@@ -1,0 +1,2 @@
+// This directory is for domain-specific models, if they differ from core.model.
+// Often, core.model is sufficient.
