@@ -1,6 +1,9 @@
 package com.example.nutritrack.domain.repository
 
-// Placeholder for NutritionAnalyzer interface
+import android.graphics.Bitmap
+import com.example.nutritrack.data.remote.dto.ParsedNutritionResponse // Import the new class
+
 interface NutritionAnalyzer {
-    // TODO: Define methods for analyzing nutritional content from an image or text
+    // Update the return type here
+    suspend fun analyzeNutrition(imageBitmap: Bitmap, prompt: String): Result<ParsedNutritionResponse>
 }

@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.rememberAsyncImagePainter
+import androidx.compose.foundation.lazy.LazyColumn
+import com.example.nutritrack.core.model.NutrientDetail
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,20 +62,22 @@ fun AnalysisScreen(
                 Text("Analyzing...")
             }
 
+            // Replace the block that displays the result
             uiState.analysisResult?.let { result ->
-                Text("AI Response:", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    tonalElevation = 2.dp,
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Text(
-                        text = result,
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .verticalScroll(rememberScrollState())
-                    )
+                // Display the food name
+                Text(
+                    text = result.foodName,
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Display the nutrients in a list
+                LazyColumn(modifier = Modifier.weight(1f)) {
+                    items(result.nutrients.size) { index ->
+                        val nutrient = result.nutrients[index]
+                        NutrientRow(nutrient = nutrient)
+                        Divider()
+                    }
                 }
             }
 
@@ -90,6 +94,21 @@ fun AnalysisScreen(
                 Text("Save Meal (Simulated)")
             }
         }
+    }
+}
+
+// Create this new Composable at the bottom of the file
+@Composable
+fun NutrientRow(nutrient: NutrientDetail) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = nutrient.name, style = MaterialTheme.typography.bodyLarge)
+        Text(text = "${nutrient.amount} ${nutrient.unit}", style = MaterialTheme.typography.bodyMedium)
     }
 }
 
