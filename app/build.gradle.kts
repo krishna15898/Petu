@@ -67,4 +67,15 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+
+    // CameraX
+    val cameraxVersion = "1.3.4" // Use the latest stable version
+    implementation("androidx.camera:camera-core:$cameraxVersion")
+    implementation("androidx.camera:camera-camera2:$cameraxVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
+    implementation("androidx.camera:camera-view:$cameraxVersion")
+
+    // Coil for image loading
+    implementation("io.coil-kt:coil-compose:2.6.0") // Use the latest version
+    implementation("com.google.accompanist:accompanist-permissions:0.35.1-alpha")
 }
