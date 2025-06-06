@@ -39,13 +39,30 @@ class RemoteLlmAnalyzerImpl @Inject constructor(
                 setBody(request)
             }.body()
 
-            val responseText = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
+            println("krishna" + response)
 
+            val responseText = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
             if (responseText != null) {
                 // --- STEP 2: PARSE THE INNER JSON STRING ---
-                // This will parse the string like '{"foodName": "Apple", ...}' into our object
-                val parsedData = Json.decodeFromString<ParsedNutritionResponse>(responseText)
-                Result.success(parsedData)
+
+                // THE FIX IS HERE: Clean the string before parsing
+                val cleanedJson = responseText
+                    .trim() // Remove leading/trailing whitespace
+                    .removePrefix("```json") // Remove the starting fence
+                    .removePrefix("```")     // Also handle cases without 'json'
+                    .removeSuffix("```")     // Remove the ending fence
+                    .trim() // Trim again to be safe
+
+                try {
+                    // Parse the CLEANED string
+                    val parsedData = Json.decodeFromString<ParsedNutritionResponse>(cleanedJson)
+                    Result.success(parsedData)
+                } catch (e: Exception) {
+                    // Catch parsing errors specifically
+                    println("Failed to parse cleaned JSON: $cleanedJson")
+                    Result.failure(Exception("Failed to parse model response.", e))
+                }
+
             } else {
                 val errorReason = response.promptFeedback?.safetyRatings?.toString() ?: "No content in response"
                 Result.failure(Exception("Analysis failed: $errorReason"))
