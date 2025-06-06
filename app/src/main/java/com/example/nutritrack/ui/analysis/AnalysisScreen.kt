@@ -31,10 +31,19 @@ fun AnalysisScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+
+    // Listen for navigation events
+    LaunchedEffect(Unit) {
+        viewModel.navigationEvent.collect {
+            onNavigateToLog()
+        }
+    }
 
     // This effect will run once when the screen is composed
     LaunchedEffect(key1 = imageUri) {
-        val bitmap = uriToBitmap(context, imageUri)
+        bitmap = uriToBitmap(context, imageUri)
         bitmap?.let { viewModel.analyzeImage(it) }
     }
 
@@ -87,11 +96,17 @@ fun AnalysisScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
             Button(
-                onClick = onNavigateToLog,
-                // Enable only when analysis is done and successful
+                onClick = {
+                    // Use the result and bitmap from the state to save
+                    val result = uiState.analysisResult
+                    val image = bitmap
+                    if (result != null && image != null) {
+                        viewModel.saveMeal(result, image)
+                    }
+                },
                 enabled = uiState.analysisResult != null && !uiState.isLoading
             ) {
-                Text("Save Meal (Simulated)")
+                Text("Save Meal") // Changed from simulated
             }
         }
     }

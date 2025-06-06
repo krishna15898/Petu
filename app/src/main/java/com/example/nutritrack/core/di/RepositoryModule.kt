@@ -1,6 +1,8 @@
 package com.example.nutritrack.core.di
 
 import com.example.nutritrack.data.repository_impl.RemoteLlmAnalyzerImpl
+import com.example.nutritrack.data.repository_impl.RoomMealLoggerImpl
+import com.example.nutritrack.domain.repository.MealLogger
 import com.example.nutritrack.domain.repository.NutritionAnalyzer
 import dagger.Binds
 import dagger.Module
@@ -17,4 +19,10 @@ abstract class RepositoryModule {
     abstract fun bindNutritionAnalyzer(
         remoteLlmAnalyzerImpl: RemoteLlmAnalyzerImpl
     ): NutritionAnalyzer
+
+    @Binds
+    @Singleton
+    abstract fun bindMealLogger(
+        roomMealLoggerImpl: RoomMealLoggerImpl
+    ): MealLogger
 }
