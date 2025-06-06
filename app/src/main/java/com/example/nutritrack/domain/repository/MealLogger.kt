@@ -1,6 +1,9 @@
 package com.example.nutritrack.domain.repository
 
-// Placeholder for MealLogger interface
+import com.example.nutritrack.data.local.model.LoggedMeal
+import kotlinx.coroutines.flow.Flow
+
 interface MealLogger {
-    // TODO: Define methods for logging meals (e.g., saveMeal, getMeal, deleteMeal)
+    suspend fun logMeal(meal: LoggedMeal)
+    fun getAllMeals(): Flow<List<LoggedMeal>>
 }

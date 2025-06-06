@@ -23,28 +23,41 @@ fun AppNavHost() {
         composable(ScreenRoutes.CAPTURE) {
             CaptureScreen(
                 onImageCaptured = { uri ->
-                    // URL-encode the URI string to handle special characters safely
                     val encodedUri = URLEncoder.encode(uri.toString(), StandardCharsets.UTF_8.name())
-                    navController.navigate("${ScreenRoutes.ANALYSIS}/$encodedUri")
+                    // Use the base route here
+                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}/$encodedUri")
                 },
                 onNavigateToLog = { navController.navigate(ScreenRoutes.LOG) }
             )
         }
-        // Update the analysis route to accept an argument
+
         composable(
-            route = "${ScreenRoutes.ANALYSIS}/{imageUri}",
-            arguments = listOf(navArgument("imageUri") { type = NavType.StringType })
+            route = "${ScreenRoutes.ANALYSIS_ROUTE}/{${ScreenRoutes.ANALYSIS_ARG_URI}}",
+            arguments = listOf(navArgument(ScreenRoutes.ANALYSIS_ARG_URI) { type = NavType.StringType })
         ) { backStackEntry ->
-            val imageUriString = backStackEntry.arguments?.getString("imageUri")
+            val imageUriString = backStackEntry.arguments?.getString(ScreenRoutes.ANALYSIS_ARG_URI)
             AnalysisScreen(
                 imageUri = Uri.parse(imageUriString),
                 onNavigateToLog = {
-                    navController.navigate(ScreenRoutes.LOG) { popUpTo(ScreenRoutes.CAPTURE) }
+                    navController.navigate(ScreenRoutes.LOG) {
+                        // Pop up to the base route name
+                        popUpTo(ScreenRoutes.ANALYSIS_ROUTE) {
+                            inclusive = true
+                        }
+                    }
                 }
             )
         }
+
         composable(ScreenRoutes.LOG) {
-            // ... (LogScreen composable remains the same)
+            LogScreen(
+                onNavigateToCapture = {
+                    // Navigate back to capture, clearing the stack
+                    navController.navigate(ScreenRoutes.CAPTURE) {
+                        popUpTo(ScreenRoutes.CAPTURE) { inclusive = true }
+                    }
+                }
+            )
         }
     }
 }

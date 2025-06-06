@@ -1,6 +1,20 @@
 package com.example.nutritrack.data.repository_impl
 
-// Placeholder for RoomMealLoggerImpl
-class RoomMealLoggerImpl {
-    // TODO: Implement MealLogger interface using Room
+import com.example.nutritrack.data.local.db.LoggedMealDao
+import com.example.nutritrack.data.local.model.LoggedMeal
+import com.example.nutritrack.domain.repository.MealLogger
+import kotlinx.coroutines.flow.Flow
+import javax.inject.Inject
+
+class RoomMealLoggerImpl @Inject constructor(
+    private val dao: LoggedMealDao
+) : MealLogger {
+
+    override suspend fun logMeal(meal: LoggedMeal) {
+        dao.insertLoggedMeal(meal)
+    }
+
+    override fun getAllMeals(): Flow<List<LoggedMeal>> {
+        return dao.getAllLoggedMeals()
+    }
 }

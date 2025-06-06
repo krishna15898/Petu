@@ -1,7 +1,7 @@
-package com.example.nutritrack.ui.navigation
-
 object ScreenRoutes {
     const val CAPTURE = "capture"
-    const val ANALYSIS = "analysis"
+    // Define the base route and the argument separately
+    const val ANALYSIS_ROUTE = "analysis"
+    const val ANALYSIS_ARG_URI = "imageUri"
     const val LOG = "log"
 }

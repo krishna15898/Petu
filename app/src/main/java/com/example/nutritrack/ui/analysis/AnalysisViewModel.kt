@@ -11,14 +11,25 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.example.nutritrack.data.local.model.LoggedMeal
+import com.example.nutritrack.data.remote.dto.ParsedNutritionResponse
+import com.example.nutritrack.domain.repository.MealLogger
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 
 @HiltViewModel
 class AnalysisViewModel @Inject constructor(
-    private val nutritionAnalyzer: NutritionAnalyzer // Hilt will provide RemoteLlmAnalyzerImpl
+    private val nutritionAnalyzer: NutritionAnalyzer, // Hilt will provide RemoteLlmAnalyzerImpl
+    private val mealLogger: MealLogger // Inject the MealLogger
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalysisUiState())
+
     val uiState = _uiState.asStateFlow()
+
+    // Add a Channel for one-time events like navigation
+    private val _navigationEvent = Channel<Unit>()
+    val navigationEvent = _navigationEvent.receiveAsFlow()
 
     fun analyzeImage(imageBitmap: Bitmap) {
         viewModelScope.launch {
@@ -40,6 +51,25 @@ class AnalysisViewModel @Inject constructor(
             }.onFailure { exception ->
                 _uiState.update { it.copy(isLoading = false, error = exception.message) }
             }
+        }
+    }
+
+    fun saveMeal(response: ParsedNutritionResponse, imageBitmap: Bitmap) {
+        viewModelScope.launch {
+            // In a real app, you would save the bitmap to a file here
+            // using an ImagePersistor and get the filename. For now, we'll use a placeholder.
+            val imageFileName = "image_${System.currentTimeMillis()}.jpg"
+
+            val loggedMeal = LoggedMeal(
+                foodName = response.foodName,
+                nutrients = response.nutrients,
+                imageFileName = imageFileName, // Placeholder filename
+                timestamp = System.currentTimeMillis()
+            )
+            mealLogger.logMeal(loggedMeal)
+
+            // Send event to navigate away
+            _navigationEvent.send(Unit)
         }
     }
 }
