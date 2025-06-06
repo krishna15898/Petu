@@ -7,6 +7,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,7 +37,18 @@ fun CaptureScreen(
     val imageCapture = remember { ImageCapture.Builder().build() }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Take Picture") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Take Picture") },
+                actions = {
+                    IconButton(onClick = onNavigateToLog) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = "View Meal Log"
+                        )
+                    }
+                }
+            )},
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
             if (cameraPermissionState.status.isGranted) {
