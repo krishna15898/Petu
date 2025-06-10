@@ -16,11 +16,13 @@ import com.example.nutritrack.data.remote.dto.ParsedNutritionResponse
 import com.example.nutritrack.domain.repository.MealLogger
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
+import com.example.nutritrack.domain.repository.ImagePersistor
 
 @HiltViewModel
 class AnalysisViewModel @Inject constructor(
-    private val nutritionAnalyzer: NutritionAnalyzer, // Hilt will provide RemoteLlmAnalyzerImpl
-    private val mealLogger: MealLogger // Inject the MealLogger
+    private val nutritionAnalyzer: NutritionAnalyzer,
+    private val mealLogger: MealLogger,
+    private val imagePersistor: ImagePersistor
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalysisUiState())
@@ -56,14 +58,18 @@ class AnalysisViewModel @Inject constructor(
 
     fun saveMeal(response: ParsedNutritionResponse, imageBitmap: Bitmap) {
         viewModelScope.launch {
-            // In a real app, you would save the bitmap to a file here
-            // using an ImagePersistor and get the filename. For now, we'll use a placeholder.
-            val imageFileName = "image_${System.currentTimeMillis()}.jpg"
+            val imageFileName = imagePersistor.saveImage(imageBitmap)
+
+            if (imageFileName == null) {
+                // Handle image save failure
+                _uiState.update { it.copy(error = "Failed to save image.") }
+                return@launch
+            }
 
             val loggedMeal = LoggedMeal(
                 foodName = response.foodName,
                 nutrients = response.nutrients,
-                imageFileName = imageFileName, // Placeholder filename
+                imageFileName = imageFileName,
                 timestamp = System.currentTimeMillis()
             )
             mealLogger.logMeal(loggedMeal)
@@ -72,4 +78,5 @@ class AnalysisViewModel @Inject constructor(
             _navigationEvent.send(Unit)
         }
     }
+
 }

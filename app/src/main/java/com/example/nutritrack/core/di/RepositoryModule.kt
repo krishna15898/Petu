@@ -2,6 +2,8 @@ package com.example.nutritrack.core.di
 
 import com.example.nutritrack.data.repository_impl.RemoteLlmAnalyzerImpl
 import com.example.nutritrack.data.repository_impl.RoomMealLoggerImpl
+import com.example.nutritrack.data.repository_impl.InternalStorageImagePersistorImpl
+import com.example.nutritrack.domain.repository.ImagePersistor
 import com.example.nutritrack.domain.repository.MealLogger
 import com.example.nutritrack.domain.repository.NutritionAnalyzer
 import dagger.Binds
@@ -25,4 +27,10 @@ abstract class RepositoryModule {
     abstract fun bindMealLogger(
         roomMealLoggerImpl: RoomMealLoggerImpl
     ): MealLogger
+
+    @Binds
+    @Singleton
+    abstract fun bindImagePersistor(
+        internalStorageImagePersistorImpl: InternalStorageImagePersistorImpl
+    ): ImagePersistor
 }
