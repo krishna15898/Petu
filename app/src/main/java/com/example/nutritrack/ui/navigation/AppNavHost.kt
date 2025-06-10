@@ -37,6 +37,9 @@ fun AppNavHost() {
                             inclusive = true
                         }
                     }
+                },
+                onNavigateBack = {
+                    navController.popBackStack() // This is the standard way to go back
                 }
             )
         }
@@ -47,6 +50,9 @@ fun AppNavHost() {
                     val encodedUri = URLEncoder.encode(uri.toString(), StandardCharsets.UTF_8.name())
                     // Use the base route here
                     navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}/$encodedUri")
+                },
+                onNavigateBack = {
+                    navController.popBackStack() // This is the standard way to go back
                 }
             )
         }
@@ -66,12 +72,19 @@ fun AppNavHost() {
                     navController.navigate(ScreenRoutes.CAPTURE) {
                         popUpTo(ScreenRoutes.CAPTURE) { inclusive = true }
                     }
+                },
+                onNavigateBack = {
+                    navController.popBackStack() // This is the standard way to go back
                 }
             )
         }
 
         composable(ScreenRoutes.SETTINGS) {
-            SettingsScreen()
+            SettingsScreen(
+                onNavigateBack = {
+                    navController.popBackStack() // This is the standard way to go back
+                }
+            )
         }
     }
 }
