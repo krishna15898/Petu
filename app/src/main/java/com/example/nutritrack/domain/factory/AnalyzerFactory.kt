@@ -1,6 +1,7 @@
 package com.example.nutritrack.domain.factory
 
 import com.example.nutritrack.core.di.GeminiAnalyzer
+import com.example.nutritrack.core.di.LocalAnalyzer
 import com.example.nutritrack.domain.model.AvailableModels
 import com.example.nutritrack.domain.repository.NutritionAnalyzer
 import javax.inject.Inject
@@ -11,10 +12,8 @@ import javax.inject.Inject
  * implementations using their qualifiers.
  */
 class AnalyzerFactory @Inject constructor(
-    // Hilt injects the specific implementation we qualified as GeminiAnalyzer
-    @GeminiAnalyzer private val geminiAnalyzer: NutritionAnalyzer
-    // TODO: As you add more analyzers, inject them here with their qualifiers
-    // e.g., @LocalAnalyzer private val localAnalyzer: NutritionAnalyzer
+    @GeminiAnalyzer private val geminiAnalyzer: NutritionAnalyzer,
+    @LocalAnalyzer private val localAnalyzer: NutritionAnalyzer
 ) {
     fun create(modelId: String): NutritionAnalyzer? {
         // Find the model info from our central list
@@ -31,6 +30,8 @@ class AnalyzerFactory @Inject constructor(
                 println("Warning: Analyzer for ${modelInfo.id} not implemented. Defaulting to Gemini.")
                 geminiAnalyzer
             }
+
+            "local-gemma-2b" -> localAnalyzer
 
             // TODO: Add case for local models once implemented
             // "local-gemma-2b" -> localAnalyzer

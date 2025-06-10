@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.rememberAsyncImagePainter
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.HorizontalDivider
 import com.example.nutritrack.core.model.NutrientDetail
 
@@ -24,6 +26,7 @@ import com.example.nutritrack.core.model.NutrientDetail
 fun AnalysisScreen(
     imageUri: Uri,
     onNavigateToLog: () -> Unit,
+    onNavigateBack: () -> Unit,
     viewModel: AnalysisViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -45,7 +48,14 @@ fun AnalysisScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Analysis") }) }
+        topBar = { TopAppBar(
+            title = { Text("Analysis") },
+            navigationIcon = {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
+                }
+            }
+        ) }
     ) { padding ->
         Column(
             modifier = Modifier

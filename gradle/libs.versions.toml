@@ -11,6 +11,7 @@ composeBom = "2024.09.00"
 room = "2.6.1"
 ksp = "2.0.0-1.0.21"
 kotlinxSerialization = "1.6.3"
+tasksVisionLlm = "0.10.13"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -35,6 +36,7 @@ androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = 
 
 # Kotlinx Serialization
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+tasks-vision-llm = { module = "com.google.mediapipe:tasks-vision-llm", version.ref = "tasksVisionLlm" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

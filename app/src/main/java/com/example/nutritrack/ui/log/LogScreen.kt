@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -28,13 +29,21 @@ import java.util.*
 @Composable
 fun LogScreen(
     onNavigateToCapture: () -> Unit,
+    onNavigateBack: () -> Unit,
     viewModel: LogViewModel = hiltViewModel() // This injects the real ViewModel
 ) {
     // Collect the list of meals from the ViewModel's StateFlow
     val meals by viewModel.loggedMeals.collectAsState()
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Meal Log") }) },
+        topBar = { TopAppBar(
+            title = { Text("Meal Log") },
+            navigationIcon = {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
+                }
+            }
+        ) },
         floatingActionButton = {
             FloatingActionButton(onClick = onNavigateToCapture) {
                 Icon(Icons.Default.Add, contentDescription = "Add New Meal")
