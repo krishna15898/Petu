@@ -123,4 +123,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
 
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("com.google.mediapipe:tasks-genai:0.10.24")
 }
