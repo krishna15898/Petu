@@ -9,6 +9,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.nutritrack.ui.capture.CaptureScreen
 import com.example.nutritrack.ui.analysis.AnalysisScreen
+import com.example.nutritrack.ui.home.HomeScreen
 import com.example.nutritrack.ui.log.LogScreen
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -18,16 +19,22 @@ fun AppNavHost() {
     val navController = rememberNavController()
     NavHost(
         navController = navController,
-        startDestination = ScreenRoutes.CAPTURE
+        startDestination = ScreenRoutes.HOME
     ) {
+        composable(ScreenRoutes.HOME) {
+            HomeScreen(
+                onNavigateToCapture = { navController.navigate(ScreenRoutes.CAPTURE) },
+                onNavigateToLog = { navController.navigate(ScreenRoutes.LOG) }
+            )
+        }
+
         composable(ScreenRoutes.CAPTURE) {
             CaptureScreen(
                 onImageCaptured = { uri ->
                     val encodedUri = URLEncoder.encode(uri.toString(), StandardCharsets.UTF_8.name())
                     // Use the base route here
                     navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}/$encodedUri")
-                },
-                onNavigateToLog = { navController.navigate(ScreenRoutes.LOG) }
+                }
             )
         }
 
