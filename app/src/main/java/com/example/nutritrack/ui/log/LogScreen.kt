@@ -69,18 +69,13 @@ fun LogScreen(
 @Composable
 fun MealCard(meal: LoggedMeal) {
     val context = LocalContext.current
-    // We need to implement the ImagePersistor to actually save the image,
-    // but this is how we would load it if it were saved.
-    val imageFile = File(context.cacheDir, meal.imageFileName) // Note: Using cacheDir for now
+    val imageFile = File(context.filesDir, "images/${meal.imageFileName}")
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(Modifier.padding(16.dp)) {
-            // This will attempt to load the image.
-            // Since we haven't implemented the persistor yet, it might not show,
-            // but the code is ready.
             if (imageFile.exists()) {
                 AsyncImage(
                     model = ImageRequest.Builder(context)
@@ -88,9 +83,6 @@ fun MealCard(meal: LoggedMeal) {
                         .crossfade(true)
                         .build(),
                     contentDescription = meal.foodName,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp),
                     contentScale = ContentScale.Crop
                 )
                 Spacer(Modifier.height(16.dp))

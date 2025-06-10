@@ -1,6 +1,12 @@
 package com.example.nutritrack.domain.repository
 
-// Placeholder for ImagePersistor interface
+import android.graphics.Bitmap
+
 interface ImagePersistor {
-    // TODO: Define methods for persisting images (e.g., saveImage, deleteImage, getImagePath)
+    /**
+     * Saves a bitmap to permanent storage.
+     * @param imageBitmap The bitmap to save.
+     * @return The filename of the saved image, or null on failure.
+     */
+    suspend fun saveImage(imageBitmap: Bitmap): String?
 }
