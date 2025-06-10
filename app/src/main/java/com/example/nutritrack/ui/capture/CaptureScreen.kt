@@ -7,7 +7,6 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,8 +19,6 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import java.io.File
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -30,7 +27,6 @@ import java.util.*
 @Composable
 fun CaptureScreen(
     onImageCaptured: (Uri) -> Unit,
-    onNavigateToLog: () -> Unit // Kept for the "View Log" button
 ) {
     val context = LocalContext.current
     val cameraPermissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
@@ -40,14 +36,6 @@ fun CaptureScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Take Picture") },
-                actions = {
-                    IconButton(onClick = onNavigateToLog) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = "View Meal Log"
-                        )
-                    }
-                }
             )},
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {

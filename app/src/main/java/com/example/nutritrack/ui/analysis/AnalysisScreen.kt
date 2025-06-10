@@ -4,12 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.rememberAsyncImagePainter
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.HorizontalDivider
 import com.example.nutritrack.core.model.NutrientDetail
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,7 +82,7 @@ fun AnalysisScreen(
                     items(result.nutrients.size) { index ->
                         val nutrient = result.nutrients[index]
                         NutrientRow(nutrient = nutrient)
-                        Divider()
+                        HorizontalDivider()
                     }
                 }
             }
