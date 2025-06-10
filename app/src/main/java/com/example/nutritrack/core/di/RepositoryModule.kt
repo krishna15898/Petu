@@ -18,6 +18,7 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    @GeminiAnalyzer
     abstract fun bindNutritionAnalyzer(
         remoteLlmAnalyzerImpl: RemoteLlmAnalyzerImpl
     ): NutritionAnalyzer

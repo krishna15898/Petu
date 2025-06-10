@@ -4,29 +4,31 @@ import AnalysisUiState
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.nutritrack.domain.repository.NutritionAnalyzer // Import the REAL interface
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.example.nutritrack.data.local.model.LoggedMeal
 import com.example.nutritrack.data.remote.dto.ParsedNutritionResponse
+import com.example.nutritrack.domain.factory.AnalyzerFactory
 import com.example.nutritrack.domain.repository.MealLogger
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import com.example.nutritrack.domain.repository.ImagePersistor
+import com.example.nutritrack.domain.repository.UserPreferencesRepository
 
 @HiltViewModel
 class AnalysisViewModel @Inject constructor(
-    private val nutritionAnalyzer: NutritionAnalyzer,
+    private val analyzerFactory: AnalyzerFactory,
+    private val userPreferencesRepository: UserPreferencesRepository,
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalysisUiState())
-
     val uiState = _uiState.asStateFlow()
 
     // Add a Channel for one-time events like navigation
@@ -36,6 +38,14 @@ class AnalysisViewModel @Inject constructor(
     fun analyzeImage(imageBitmap: Bitmap) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
+            val preferences = userPreferencesRepository.userPreferences.first()
+            val selectedModelId = preferences.selectedModelId
+            val analyzer = analyzerFactory.create(selectedModelId)
+
+            if (analyzer == null) {
+                _uiState.update { it.copy(isLoading = false, error = "Invalid analysis model selected.") }
+                return@launch
+            }
 
             // The prompt is crucial! We ask for JSON to make parsing easy later.
             val prompt = """
@@ -45,11 +55,10 @@ class AnalysisViewModel @Inject constructor(
                 Example: {"foodName": "Apple", "nutrients": [{"name": "Calories", "amount": 95, "unit": "kcal"}]}
             """.trimIndent()
 
-            // REAL API CALL
-            val result = nutritionAnalyzer.analyzeNutrition(imageBitmap, prompt)
+            val result = analyzer.analyzeNutrition(imageBitmap, prompt)
 
-            result.onSuccess { resultText ->
-                _uiState.update { it.copy(isLoading = false, analysisResult = resultText) }
+            result.onSuccess { parsedData ->
+                _uiState.update { it.copy(isLoading = false, analysisResult = parsedData) }
             }.onFailure { exception ->
                 _uiState.update { it.copy(isLoading = false, error = exception.message) }
             }

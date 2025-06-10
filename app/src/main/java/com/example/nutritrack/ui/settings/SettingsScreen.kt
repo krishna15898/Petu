@@ -3,6 +3,8 @@ package com.example.nutritrack.ui.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -18,10 +20,23 @@ import com.example.nutritrack.domain.model.ModelInfo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    onNavigateBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
     val preferences by viewModel.userPreferences.collectAsState(initial = null)
 
-    Scaffold(topBar = { TopAppBar(title = { Text("AI Model Settings") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(
+        title = { Text("AI Model Settings") },
+        navigationIcon = {
+            IconButton(onClick = onNavigateBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Go back"
+                )
+            }
+        }
+    ) }) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
