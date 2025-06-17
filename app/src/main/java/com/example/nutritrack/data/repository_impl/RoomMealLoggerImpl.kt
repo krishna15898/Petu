@@ -17,4 +17,9 @@ class RoomMealLoggerImpl @Inject constructor(
     override fun getAllMeals(): Flow<List<LoggedMeal>> {
         return dao.getAllLoggedMeals()
     }
+
+    // Implement the new method
+    override fun getMealsForDate(startTime: Long, endTime: Long): Flow<List<LoggedMeal>> {
+        return dao.getMealsForDate(startTime, endTime)
+    }
 }
