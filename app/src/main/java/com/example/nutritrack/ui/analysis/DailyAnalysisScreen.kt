@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
@@ -39,6 +40,7 @@ import kotlin.math.roundToInt
 @Composable
 fun DailyAnalysisScreen(
     onNavigateToCapture: () -> Unit,
+    onNavigateBack: () -> Unit,
     viewModel: DailyAnalysisViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -48,7 +50,15 @@ fun DailyAnalysisScreen(
             FloatingActionButton(onClick = onNavigateToCapture) {
                 Icon(Icons.Default.Add, contentDescription = "Add New Meal")
             }
-        }
+        },
+        topBar = { TopAppBar(
+            title = { Text("Daily Nutrition Info") },
+            navigationIcon = {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
+                }
+            }
+        ) }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
