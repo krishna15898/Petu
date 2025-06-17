@@ -1,0 +1,320 @@
+package com.example.nutritrack.ui.analysis
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.nutritrack.data.local.model.LoggedMeal
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.*
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DailyAnalysisScreen(
+    onNavigateToCapture: () -> Unit,
+    viewModel: DailyAnalysisViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsState()
+
+    Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(onClick = onNavigateToCapture) {
+                Icon(Icons.Default.Add, contentDescription = "Add New Meal")
+            }
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(bottom = 80.dp) // Space for the FAB
+        ) {
+            item {
+                DateSelector(
+                    selectedDate = uiState.selectedDate,
+                    onDateSelected = { viewModel.selectDate(it) }
+                )
+            }
+
+            item {
+                DailySummarySection(totals = uiState.dailyTotals)
+            }
+
+            item {
+                Text(
+                    "Meals for the Day",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+
+            if (uiState.mealsForDate.isEmpty()) {
+                item {
+                    Text(
+                        "No meals logged for this day.",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            } else {
+                items(uiState.mealsForDate) { meal ->
+                    MealItem(meal = meal)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DateSelector(selectedDate: Long, onDateSelected: (Long) -> Unit) {
+    val sdf = SimpleDateFormat("EEE, dd MMM", Locale.getDefault())
+    val dates = (0..30).map {
+        Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -it) }.timeInMillis
+    }
+
+    Column {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(dates) { date ->
+                val isSelected = isSameDay(date, selectedDate)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { onDateSelected(date) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isSameDay(date, System.currentTimeMillis())) "Today" else sdf.format(Date(date)),
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+fun isSameDay(millis1: Long, millis2: Long): Boolean {
+    val cal1 = Calendar.getInstance().apply { timeInMillis = millis1 }
+    val cal2 = Calendar.getInstance().apply { timeInMillis = millis2 }
+    return cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR) &&
+            cal1.get(Calendar.DAY_OF_YEAR) == cal2.get(Calendar.DAY_OF_YEAR)
+}
+
+@Composable
+fun DailySummarySection(totals: DailyTotals) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        NutrientProgressCircle(
+            progress = totals.calories.first,
+            target = totals.calories.second,
+            label = "Calories",
+            unit = "kcal",
+            color = MaterialTheme.colorScheme.primary,
+            size = 180.dp
+        )
+        Spacer(Modifier.height(24.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceAround
+        ) {
+            NutrientProgressCircle(
+                progress = totals.carbs.first,
+                target = totals.carbs.second,
+                label = "Carbs",
+                unit = "g",
+                color = Color(0xFF58C898)
+            )
+            NutrientProgressCircle(
+                progress = totals.protein.first,
+                target = totals.protein.second,
+                label = "Protein",
+                unit = "g",
+                color = Color(0xFFF47B7A)
+            )
+            NutrientProgressCircle(
+                progress = totals.fats.first,
+                target = totals.fats.second,
+                label = "Fats",
+                unit = "g",
+                color = Color(0xFFF7C576)
+            )
+        }
+    }
+}
+
+@Composable
+fun NutrientProgressCircle(
+    progress: Float,
+    target: Float,
+    label: String,
+    unit: String, // Added unit parameter
+    color: Color,
+    size: androidx.compose.ui.unit.Dp = 100.dp
+) {
+    val progressAngle = if (target > 0) 360f * (progress / target) else 0f
+    val strokeWidth = 8.dp
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier.size(size),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawArc(
+                    color = color.copy(alpha = 0.2f),
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = color,
+                    startAngle = -90f,
+                    sweepAngle = progressAngle,
+                    useCenter = false,
+                    style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+                )
+            }
+            // MODIFIED: Column now includes the unit
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "${progress.roundToInt()}",
+                    fontSize = if (size > 120.dp) 32.sp else 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = unit,
+                    fontSize = if (size > 120.dp) 16.sp else 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+fun MealItem(meal: LoggedMeal) {
+    val context = LocalContext.current
+    val imageFile = File(context.filesDir, "images/${meal.imageFileName}")
+    val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = ImageRequest.Builder(context).data(imageFile).crossfade(true).build(),
+                contentDescription = meal.foodName,
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(RoundedCornerShape(8.dp)),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = meal.foodName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = timeFormat.format(Date(meal.timestamp)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp)) // Increased spacing
+
+                // MODIFIED: Redesigned Row for detailed nutrients
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val cal = meal.nutrients.find { it.name.equals("Calories", true) }?.amount?.roundToInt() ?: 0
+                    val protein = meal.nutrients.find { it.name.equals("Protein", true) }?.amount?.roundToInt() ?: 0
+                    val carbs = meal.nutrients.find { it.name.equals("Carbohydrates", true) }?.amount?.roundToInt() ?: 0
+                    val fat = meal.nutrients.find { it.name.equals("Fat", true) }?.amount?.roundToInt() ?: 0
+
+                    NutrientDisplay(
+                        value = "${cal}kcal",
+                        color = Color(0xFF6B5B95)  // Muted Purple for Calories
+                    )
+                    NutrientDisplay(
+                        value = "${carbs}g",
+                        color = Color(0xFF88B04B) // Leaf Green for Carbs
+                    )
+                    NutrientDisplay(
+                        value = "${protein}g",
+                        color = Color(0xFFFF6F61) // Coral Red for Calories
+                    )
+                    NutrientDisplay(
+                        value = "${fat}g",
+                        color = Color(0xFFF7C576) // Muted Yellow for Fat
+                    )
+                }
+            }
+        }
+    }
+}
+
+// NEW: Helper composable for displaying individual nutrient info in the meal item
+@Composable
+fun NutrientDisplay(value: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = Icons.Filled.CheckCircle, // Using a simple circle as a placeholder icon
+            contentDescription = null, // Decorative
+            tint = color,
+            modifier = Modifier.size(8.dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}

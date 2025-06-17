@@ -13,6 +13,10 @@ interface LoggedMealDao {
     @Query("SELECT * FROM logged_meals ORDER BY timestamp DESC")
     fun getAllLoggedMeals(): Flow<List<LoggedMeal>>
 
+    // Add this new query to get meals for a specific time range (i.e., a single day)
+    @Query("SELECT * FROM logged_meals WHERE timestamp BETWEEN :startTime AND :endTime ORDER BY timestamp DESC")
+    fun getMealsForDate(startTime: Long, endTime: Long): Flow<List<LoggedMeal>>
+
     @Query("SELECT * FROM logged_meals WHERE id = :mealId")
     fun getLoggedMealById(mealId: Long): Flow<LoggedMeal?>
 
