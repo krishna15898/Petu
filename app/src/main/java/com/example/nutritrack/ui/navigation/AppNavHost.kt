@@ -11,6 +11,7 @@ import com.example.nutritrack.ui.capture.CaptureScreen
 import com.example.nutritrack.ui.analysis.AnalysisScreen
 import com.example.nutritrack.ui.home.HomeScreen
 import com.example.nutritrack.ui.log.LogScreen
+import com.example.nutritrack.ui.settings.ModelSelectionScreen
 import com.example.nutritrack.ui.settings.SettingsScreen
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -82,7 +83,19 @@ fun AppNavHost() {
         composable(ScreenRoutes.SETTINGS) {
             SettingsScreen(
                 onNavigateBack = {
-                    navController.popBackStack() // This is the standard way to go back
+                    navController.popBackStack()
+                },
+                onNavigateToModelSelection = {
+                    navController.navigate(ScreenRoutes.MODEL_SELECTION)
+                }
+            )
+        }
+
+        // Add the new destination for the model selection screen
+        composable(ScreenRoutes.MODEL_SELECTION) {
+            ModelSelectionScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
                 }
             )
         }
