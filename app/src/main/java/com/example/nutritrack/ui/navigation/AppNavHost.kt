@@ -73,6 +73,9 @@ fun AppNavHost() {
                     navController.navigate(ScreenRoutes.CAPTURE) {
                         popUpTo(ScreenRoutes.HOME)
                     }
+                },
+                onNavigateBack = {
+                    navController.popBackStack()
                 }
             )
         }
