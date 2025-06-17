@@ -4,6 +4,7 @@ object ScreenRoutes {
     const val CAPTURE = "capture"
     const val HOME = "home"
     const val LOG = "log"
+    const val MODEL_SELECTION = "model_selection"
 
     const val SETTINGS = "settings"
 }
