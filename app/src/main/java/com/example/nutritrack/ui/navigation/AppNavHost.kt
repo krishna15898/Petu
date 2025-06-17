@@ -12,6 +12,7 @@ import com.example.nutritrack.ui.analysis.AnalysisScreen
 import com.example.nutritrack.ui.home.HomeScreen
 import com.example.nutritrack.ui.log.LogScreen
 import com.example.nutritrack.ui.settings.ModelSelectionScreen
+import com.example.nutritrack.ui.settings.NutritionTargetsScreen
 import com.example.nutritrack.ui.settings.SettingsScreen
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -33,14 +34,13 @@ fun AppNavHost() {
                 imageUri = Uri.parse(imageUriString),
                 onNavigateToLog = {
                     navController.navigate(ScreenRoutes.LOG) {
-                        // Pop up to the base route name
                         popUpTo(ScreenRoutes.ANALYSIS_ROUTE) {
                             inclusive = true
                         }
                     }
                 },
                 onNavigateBack = {
-                    navController.popBackStack() // This is the standard way to go back
+                    navController.popBackStack()
                 }
             )
         }
@@ -49,11 +49,10 @@ fun AppNavHost() {
             CaptureScreen(
                 onImageCaptured = { uri ->
                     val encodedUri = URLEncoder.encode(uri.toString(), StandardCharsets.UTF_8.name())
-                    // Use the base route here
                     navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}/$encodedUri")
                 },
                 onNavigateBack = {
-                    navController.popBackStack() // This is the standard way to go back
+                    navController.popBackStack()
                 }
             )
         }
@@ -69,13 +68,12 @@ fun AppNavHost() {
         composable(ScreenRoutes.LOG) {
             LogScreen(
                 onNavigateToCapture = {
-                    // Navigate back to capture, clearing the stack
                     navController.navigate(ScreenRoutes.CAPTURE) {
                         popUpTo(ScreenRoutes.CAPTURE) { inclusive = true }
                     }
                 },
                 onNavigateBack = {
-                    navController.popBackStack() // This is the standard way to go back
+                    navController.popBackStack()
                 }
             )
         }
@@ -87,13 +85,25 @@ fun AppNavHost() {
                 },
                 onNavigateToModelSelection = {
                     navController.navigate(ScreenRoutes.MODEL_SELECTION)
+                },
+                // Add the new navigation action
+                onNavigateToNutritionTargets = {
+                    navController.navigate(ScreenRoutes.NUTRITION_TARGETS)
                 }
             )
         }
 
-        // Add the new destination for the model selection screen
         composable(ScreenRoutes.MODEL_SELECTION) {
             ModelSelectionScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // Add the composable for the new screen
+        composable(ScreenRoutes.NUTRITION_TARGETS) {
+            NutritionTargetsScreen(
                 onNavigateBack = {
                     navController.popBackStack()
                 }

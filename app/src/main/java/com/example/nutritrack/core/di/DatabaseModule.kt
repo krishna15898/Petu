@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.example.nutritrack.data.local.db.AppDatabase
 import com.example.nutritrack.data.local.db.LoggedMealDao
+import com.example.nutritrack.data.local.db.NutritionTargetDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -21,13 +22,24 @@ object DatabaseModule {
         return Room.databaseBuilder(
             context,
             AppDatabase::class.java,
-            "nutritrack_database" // You can use a constant for this
-        ).build()
+            "nutritrack_database"
+        )
+            // Add this line to handle the schema change without a formal migration.
+            // This will clear the database, which is fine for development.
+            .fallbackToDestructiveMigration()
+            .build()
     }
 
     @Provides
-    @Singleton // Providing as Singleton since it's tied to the Singleton DB
+    @Singleton
     fun provideLoggedMealDao(appDatabase: AppDatabase): LoggedMealDao {
         return appDatabase.loggedMealDao()
+    }
+
+    // Add this provider for the new DAO
+    @Provides
+    @Singleton
+    fun provideNutritionTargetDao(appDatabase: AppDatabase): NutritionTargetDao {
+        return appDatabase.nutritionTargetDao()
     }
 }

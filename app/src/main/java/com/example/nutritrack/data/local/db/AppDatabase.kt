@@ -4,26 +4,14 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.example.nutritrack.data.local.model.LoggedMeal
+import com.example.nutritrack.data.local.model.NutritionTarget
 
-@Database(entities = [LoggedMeal::class], version = 1, exportSchema = false)
+// 1. Add NutritionTarget::class to the entities array
+// 2. Increment the database version to 2
+@Database(entities = [LoggedMeal::class, NutritionTarget::class], version = 2, exportSchema = false)
 @TypeConverters(NutrientListConverter::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun loggedMealDao(): LoggedMealDao
-
-    // Companion object for Singleton instance (often provided by Hilt)
-    // companion object {
-    //     @Volatile
-    //     private var INSTANCE: AppDatabase? = null
-    //     fun getInstance(context: android.content.Context): AppDatabase {
-    //         return INSTANCE ?: synchronized(this) {
-    //             val instance = Room.databaseBuilder(
-    //                 context.applicationContext,
-    //                 AppDatabase::class.java,
-    //                 "nutritrack_database"
-    //             ).build()
-    //             INSTANCE = instance
-    //             instance
-    //         }
-    //     }
-    // }
+    // 3. Add the abstract method for the new DAO
+    abstract fun nutritionTargetDao(): NutritionTargetDao
 }
