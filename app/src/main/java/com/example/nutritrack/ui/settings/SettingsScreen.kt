@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -27,7 +27,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToModelSelection: () -> Unit
+    onNavigateToModelSelection: () -> Unit,
+    onNavigateToNutritionTargets: () -> Unit // Add this navigation callback
 ) {
     Scaffold(
         topBar = {
@@ -57,7 +58,15 @@ fun SettingsScreen(
                 )
                 HorizontalDivider()
             }
-            // You can add more settings items here in the future
+            // Add the new item to navigate to the targets screen
+            item {
+                SettingsItem(
+                    title = "Daily Nutrition Targets",
+                    subtitle = "Set your daily goals for all nutrients",
+                    onClick = onNavigateToNutritionTargets
+                )
+                HorizontalDivider()
+            }
         }
     }
 }
@@ -80,7 +89,7 @@ private fun SettingsItem(
             Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(
-            imageVector = Icons.Default.Settings,
+            imageVector = Icons.Default.Edit,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
