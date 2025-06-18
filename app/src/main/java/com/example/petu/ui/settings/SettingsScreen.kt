@@ -28,7 +28,8 @@ import androidx.compose.ui.unit.dp
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToModelSelection: () -> Unit,
-    onNavigateToNutritionTargets: () -> Unit // Add this navigation callback
+    onNavigateToNutritionTargets: () -> Unit,
+    onNavigateToExportImport: () -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -64,6 +65,14 @@ fun SettingsScreen(
                     title = "Daily Nutrition Targets",
                     subtitle = "Set your daily goals for all nutrients",
                     onClick = onNavigateToNutritionTargets
+                )
+                HorizontalDivider()
+            }
+            item {
+                SettingsItem(
+                    title = "Export & Import Data",
+                    subtitle = "Save a backup or restore from a file",
+                    onClick = onNavigateToExportImport
                 )
                 HorizontalDivider()
             }
