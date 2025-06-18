@@ -39,8 +39,6 @@ class RemoteLlmAnalyzerImpl @Inject constructor(
                 setBody(request)
             }.body()
 
-            println("krishna" + response)
-
             val responseText = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
             if (responseText != null) {
                 // --- STEP 2: PARSE THE INNER JSON STRING ---

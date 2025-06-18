@@ -3,12 +3,15 @@ package com.example.petu.ui.capture
 import android.Manifest
 import android.content.Context
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,51 +23,74 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.*
 
-// Add this dependency to build.gradle.kts for Accompanist Permissions
 @OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CaptureScreen(
-    onImageCaptured: (Uri) -> Unit,
+    // Renamed callback to handle images from both sources
+    onImageAvailable: (Uri) -> Unit,
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
     val cameraPermissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
     val imageCapture = remember { ImageCapture.Builder().build() }
 
+    // This launcher handles the result from the Photo Picker
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        // When an image is selected, its URI is passed to the navigation callback
+        uri?.let(onImageAvailable)
+    }
+
     Scaffold(
         topBar = { TopAppBar(
-                title = { Text("Take Picture") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
-                    }
+            title = { Text("Select or Take a Picture") }, // Updated title
+            navigationIcon = {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
                 }
-            ) },
+            }
+        ) },
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
             if (cameraPermissionState.status.isGranted) {
                 // --- Camera UI when permission is granted ---
                 CameraPreview(imageCapture = imageCapture)
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Bottom,
-                    horizontalAlignment = Alignment.CenterHorizontally
+
+                // Updated layout to include both gallery and camera buttons
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 48.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Gallery Button
+                    Button(
+                        onClick = { galleryLauncher.launch("image/*") },
+                        modifier = Modifier.height(72.dp)
+                    ) {
+                        Icon(Icons.Default.AddCircle, contentDescription = "Upload Picture", modifier = Modifier.size(36.dp))
+                        Text("Upload", modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                    }
+
+                    Spacer(modifier = Modifier.width(40.dp))
+
+                    // Capture Button
                     Button(
                         onClick = {
-                            takePhoto(context, imageCapture, onImageCaptured)
+                            takePhoto(context, imageCapture, onImageAvailable)
                         },
-                        modifier = Modifier.padding(bottom = 32.dp)
+                        modifier = Modifier.height(72.dp)
                     ) {
-                        Icon(Icons.Filled.Person, contentDescription = "Take Picture")
-                        Text("Capture", modifier = Modifier.padding(start = 8.dp))
+                        Icon(Icons.Default.CheckCircle, contentDescription = "Take Picture", modifier = Modifier.size(36.dp))
+                        Text("Capture", modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
                     }
                 }
             } else {
-                // --- Permission request UI ---
+                // --- Permission request UI (unchanged) ---
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.Center,
@@ -84,11 +110,12 @@ fun CaptureScreen(
 private fun takePhoto(
     context: Context,
     imageCapture: ImageCapture,
-    onImageCaptured: (Uri) -> Unit
+    // Renamed callback
+    onImageAvailable: (Uri) -> Unit
 ) {
     val photoFile = File(
         context.cacheDir,
-        SimpleDateFormat("yyyy-MM-dd-HH-mm-ss-SSS", Locale.US).format(System.currentTimeMillis()) + ".jpg"
+        "petu_${System.currentTimeMillis()}.jpg"
     )
 
     val outputOptions = ImageCapture.OutputFileOptions.Builder(photoFile).build()
@@ -99,7 +126,7 @@ private fun takePhoto(
         object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                 val savedUri = Uri.fromFile(photoFile)
-                onImageCaptured(savedUri)
+                onImageAvailable(savedUri)
             }
 
             override fun onError(exc: ImageCaptureException) {
