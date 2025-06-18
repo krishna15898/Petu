@@ -1,9 +1,13 @@
 import com.example.petu.data.remote.dto.ParsedNutritionResponse
+import android.net.Uri
 
 data class AnalysisUiState(
     val isLoading: Boolean = false,
     val analysisResult: ParsedNutritionResponse? = null,
     val error: String? = null,
-    val isViewingSavedMeal: Boolean = false, // ADD THIS LINE
-    val imageUri: android.net.Uri? = null // Add this to hold the image URI for display
+    val isViewingSavedMeal: Boolean = false,
+    val imageUri: Uri? = null,
+    val mealId: Long? = null,
+    val imageFileName: String? = null,
+    val timestamp: Long? = null
 )

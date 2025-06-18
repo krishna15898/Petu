@@ -6,24 +6,30 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.rememberAsyncImagePainter
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.example.petu.core.model.NutrientDetail
+import com.example.petu.data.remote.dto.ParsedNutritionResponse
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnalysisScreen(
-    imageUriToAnalyze: Uri?, // Can be null now
+    imageUriToAnalyze: Uri?,
     onNavigateToLog: () -> Unit,
     onNavigateBack: () -> Unit,
     viewModel: AnalysisViewModel = hiltViewModel()
@@ -31,8 +37,14 @@ fun AnalysisScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     var bitmapToSave by remember { mutableStateOf<Bitmap?>(null) }
+    var editableResult by remember { mutableStateOf<ParsedNutritionResponse?>(null) }
+    var isInEditMode by remember { mutableStateOf(false) }
 
-    // This effect runs once when the screen is composed with a new image URI
+    // This effect now handles both initial load and subsequent updates from the ViewModel
+    LaunchedEffect(uiState.analysisResult) {
+        editableResult = uiState.analysisResult
+    }
+
     LaunchedEffect(key1 = imageUriToAnalyze) {
         imageUriToAnalyze?.let { uri ->
             val bitmap = uriToBitmap(context, uri)
@@ -41,7 +53,6 @@ fun AnalysisScreen(
         }
     }
 
-    // Listen for navigation events
     LaunchedEffect(Unit) {
         viewModel.navigationEvent.collect {
             onNavigateToLog()
@@ -51,14 +62,29 @@ fun AnalysisScreen(
     val imageToShow = uiState.imageUri ?: imageUriToAnalyze
 
     Scaffold(
-        topBar = { TopAppBar(
-            title = { Text("Analysis") },
-            navigationIcon = {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
+        topBar = {
+            TopAppBar(
+                title = { Text("Analysis") },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
+                    }
+                }
+            )
+        },
+        floatingActionButton = {
+            if (isInEditMode) {
+                FloatingActionButton(onClick = {
+                    // When editing a saved meal, this button now saves the changes.
+                    if (uiState.isViewingSavedMeal) {
+                        editableResult?.let { viewModel.updateMeal(it) }
+                    }
+                    isInEditMode = false // Switch back to view mode
+                }) {
+                    Icon(imageVector = Icons.Default.Done, contentDescription = "Confirm Edits")
                 }
             }
-        ) }
+        }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -77,19 +103,61 @@ fun AnalysisScreen(
             }
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (uiState.isLoading) {
+            if (uiState.isLoading && editableResult == null) {
                 CircularProgressIndicator()
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Analyzing...")
             }
 
-            uiState.analysisResult?.let { result ->
-                Text(text = result.foodName, style = MaterialTheme.typography.headlineSmall)
+            editableResult?.let { currentResult ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (isInEditMode) {
+                        OutlinedTextField(
+                            value = currentResult.foodName,
+                            onValueChange = { newName ->
+                                editableResult = currentResult.copy(foodName = newName)
+                            },
+                            label = { Text("Food Name") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Text(
+                            text = currentResult.foodName,
+                            style = MaterialTheme.typography.headlineSmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        // MODIFICATION: The Edit button is now always visible if there is data,
+                        // allowing edits for both new and saved meals.
+                        TextButton(onClick = { isInEditMode = true }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Edit")
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(16.dp))
+
                 LazyColumn(modifier = Modifier.weight(1f)) {
-                    items(result.nutrients.size) { index ->
-                        val nutrient = result.nutrients[index]
-                        NutrientRow(nutrient = nutrient)
+                    items(currentResult.nutrients.size) { index ->
+                        val nutrient = currentResult.nutrients[index]
+                        if (isInEditMode) {
+                            EditableNutrientRow(
+                                nutrient = nutrient,
+                                onAmountChange = { newAmount ->
+                                    val updatedNutrients = currentResult.nutrients.toMutableList()
+                                    updatedNutrients[index] = updatedNutrients[index].copy(
+                                        amount = newAmount.toDoubleOrNull() ?: 0.0
+                                    )
+                                    editableResult = currentResult.copy(nutrients = updatedNutrients)
+                                }
+                            )
+                        } else {
+                            NutrientRow(nutrient = nutrient)
+                        }
                         HorizontalDivider()
                     }
                 }
@@ -101,17 +169,16 @@ fun AnalysisScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Show the save button only if it's a new analysis
-            if (!uiState.isViewingSavedMeal) {
+            if (!uiState.isViewingSavedMeal && !isInEditMode) {
                 Button(
                     onClick = {
-                        val result = uiState.analysisResult
+                        val result = editableResult
                         val image = bitmapToSave
                         if (result != null && image != null) {
                             viewModel.saveMeal(result, image)
                         }
                     },
-                    enabled = uiState.analysisResult != null && !uiState.isLoading
+                    enabled = editableResult != null && !uiState.isLoading
                 ) {
                     Text("Save Meal")
                 }
@@ -120,18 +187,48 @@ fun AnalysisScreen(
     }
 }
 
-// ... (NutrientRow and uriToBitmap functions remain the same)
+// --- Helper composables (NutrientRow, EditableNutrientRow, uriToBitmap) remain unchanged ---
 @Composable
 fun NutrientRow(nutrient: NutrientDetail) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text = nutrient.name, style = MaterialTheme.typography.bodyLarge)
         Text(text = "${nutrient.amount} ${nutrient.unit}", style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+fun EditableNutrientRow(
+    nutrient: NutrientDetail,
+    onAmountChange: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = nutrient.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        OutlinedTextField(
+            value = nutrient.amount.toString(),
+            onValueChange = onAmountChange,
+            modifier = Modifier.weight(0.7f),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            textStyle = LocalTextStyle.current.copy(textAlign = TextAlign.End)
+        )
+        Text(
+            text = nutrient.unit,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .width(40.dp)
+        )
     }
 }
 
