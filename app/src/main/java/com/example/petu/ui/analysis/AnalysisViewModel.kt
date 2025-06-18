@@ -107,12 +107,19 @@ class AnalysisViewModel @Inject constructor(
             val nutrientListString = Nutrients.allNutrients.joinToString(", ")
 
             val prompt = """
-                Identify the food item in this image. 
-                Provide an estimation of its nutritional content for the following nutrients: $nutrientListString.
-                Respond ONLY with a JSON object that has two keys: "foodName" (string) and "nutrients" (an array of objects, where each object has "name", "amount", and "unit" keys).
-                If you cannot determine a value for a specific nutrient, set its "amount" to 0.
-                Ensure every nutrient from the requested list is present in your response.
-                Example: {"foodName": "Apple", "nutrients": [{"name": "Calories", "amount": 95, "unit": "kcal"}, {"name": "Protein", "amount": 0.5, "unit": "g"}]}
+                Follow these steps carefully to analyze the food image:
+
+                1.  **Identify Items and Quantities:** First, identify every distinct food item in the image. For each item, estimate its quantity, count, or weight (e.g., "2 rotis", "1 bowl of dal (approx. 250g)", "1 glass of milk (approx. 200ml)").
+
+                2.  **Calculate and Sum Nutrients:** Next, calculate the nutritional values for each identified item *based on its estimated quantity*. Then, sum up the values for all items to get a single, aggregated total for the entire meal.
+
+                3.  **Format Response:** Finally, respond ONLY with a single JSON object.
+                    - For the "foodName" key, provide a short, comma-separated summary of the primary items (e.g., "Roti, Dal, and Paneer").
+                    - For the "nutrients" key, provide the final summed-up totals for the entire meal for the following nutrients: $nutrientListString.
+                    - If you cannot determine a value for a specific nutrient, set its "amount" to 0. Ensure every nutrient from the requested list is present in your response.
+
+                Example of the final JSON output:
+                {"foodName": "Roti and Dal", "nutrients": [{"name": "Calories", "amount": 450, "unit": "kcal"}, {"name": "Protein", "amount": 15.5, "unit": "g"}]}
             """.trimIndent()
 
             val result = analyzer.analyzeNutrition(imageBitmap, prompt)

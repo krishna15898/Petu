@@ -69,7 +69,7 @@ fun AppNavHost() {
 
         composable(ScreenRoutes.CAPTURE) {
             CaptureScreen(
-                onImageCaptured = { uri ->
+                onImageAvailable = { uri ->
                     val encodedUri = URLEncoder.encode(uri.toString(), StandardCharsets.UTF_8.name())
                     navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_URI}=$encodedUri")
                 },
