@@ -8,7 +8,7 @@ import com.example.petu.domain.repository.NutritionTargetRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
-import java.util.*
+import java.time.LocalDate
 import javax.inject.Inject
 
 // Data class to hold the calculated daily summary
@@ -21,7 +21,8 @@ data class DailyTotals(
 
 // Main UI state for the screen
 data class DailyAnalysisUiState(
-    val selectedDate: Long = System.currentTimeMillis(),
+    // Changed to LocalDate for type safety
+    val selectedDate: LocalDate = LocalDate.now(),
     val dailyTotals: DailyTotals = DailyTotals(),
     val mealsForDate: List<LoggedMeal> = emptyList(),
     val isLoading: Boolean = true
@@ -34,30 +35,20 @@ class DailyAnalysisViewModel @Inject constructor(
     private val targetRepository: NutritionTargetRepository
 ) : ViewModel() {
 
-    private val _selectedDate = MutableStateFlow(System.currentTimeMillis())
+    // The StateFlow now holds a LocalDate object, which is a much cleaner approach.
+    private val _selectedDate = MutableStateFlow(LocalDate.now())
 
-    // Combine the flows of targets, all meals, and the selected date to produce the final UI state
+    // The logic is refactored to be simpler and more reactive.
+    // It triggers a new database query whenever the selectedDate changes.
     val uiState: StateFlow<DailyAnalysisUiState> =
-        combine(
-            targetRepository.getAllTargets(),
-            _selectedDate
-        ) { targets, date ->
-            // Create a map of nutrient targets for quick lookup
-            val targetMap = targets.associate { it.name.lowercase() to it.targetAmount.toFloat() }
+        _selectedDate.flatMapLatest { date ->
+            // Combine the flow of meals for the selected date with the flow of targets.
+            combine(
+                mealLogger.getMealsForDate(date), // This now correctly calls the updated method
+                targetRepository.getAllTargets()
+            ) { meals, targets ->
+                val targetMap = targets.associate { it.name.lowercase() to it.targetAmount.toFloat() }
 
-            // Set the start and end of the selected day
-            val calendar = Calendar.getInstance().apply { timeInMillis = date }
-            calendar.set(Calendar.HOUR_OF_DAY, 0)
-            calendar.set(Calendar.MINUTE, 0)
-            calendar.set(Calendar.SECOND, 0)
-            val startTime = calendar.timeInMillis
-            calendar.add(Calendar.DAY_OF_YEAR, 1)
-            val endTime = calendar.timeInMillis - 1
-
-            Pair(targetMap, mealLogger.getMealsForDate(startTime, endTime))
-        }.flatMapLatest { (targetMap, mealsFlow) ->
-            mealsFlow.map { meals ->
-                // Calculate the daily totals from the list of meals
                 var totalCalories = 0f
                 var totalCarbs = 0f
                 var totalProtein = 0f
@@ -74,7 +65,6 @@ class DailyAnalysisViewModel @Inject constructor(
                     }
                 }
 
-                // Create the final totals object, using defaults if targets aren't set
                 val dailyTotals = DailyTotals(
                     calories = totalCalories to (targetMap["calories"] ?: 2000f),
                     carbs = totalCarbs to (targetMap["carbohydrates"] ?: 300f),
@@ -82,8 +72,9 @@ class DailyAnalysisViewModel @Inject constructor(
                     fats = totalFats to (targetMap["fat"] ?: 70f)
                 )
 
+                // The final UI state is created with all the calculated data.
                 DailyAnalysisUiState(
-                    selectedDate = _selectedDate.value,
+                    selectedDate = date,
                     dailyTotals = dailyTotals,
                     mealsForDate = meals,
                     isLoading = false
@@ -95,7 +86,10 @@ class DailyAnalysisViewModel @Inject constructor(
             initialValue = DailyAnalysisUiState()
         )
 
-    fun selectDate(dateMillis: Long) {
-        _selectedDate.value = dateMillis
+    /**
+     * Updates the selected date. This will trigger the flow above to re-calculate the UI state.
+     */
+    fun selectDate(date: LocalDate) {
+        _selectedDate.value = date
     }
 }

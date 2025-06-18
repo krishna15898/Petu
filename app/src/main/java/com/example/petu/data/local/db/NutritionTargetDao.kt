@@ -2,6 +2,7 @@ package com.example.petu.data.local.db
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import com.example.petu.data.local.model.NutritionTarget
 import kotlinx.coroutines.flow.Flow
@@ -12,6 +13,21 @@ interface NutritionTargetDao {
     @Query("SELECT * FROM nutrition_targets")
     fun getAllTargets(): Flow<List<NutritionTarget>>
 
-    @Upsert // This is a convenient annotation that inserts if the entry is new, or updates if it exists.
+    @Upsert
     suspend fun saveTargets(targets: List<NutritionTarget>)
+
+    // --- ADD THE FOLLOWING METHODS ---
+
+    @Query("DELETE FROM nutrition_targets")
+    suspend fun deleteAll()
+
+    /**
+     * Deletes all existing targets and inserts a new list within a single database transaction.
+     * This ensures the operation is atomic and data remains consistent.
+     */
+    @Transaction
+    suspend fun replaceAll(targets: List<NutritionTarget>) {
+        deleteAll()
+        saveTargets(targets) // Reuses the existing upsert logic
+    }
 }

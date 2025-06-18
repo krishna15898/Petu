@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -16,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +35,8 @@ import coil.request.ImageRequest
 import com.example.petu.data.local.model.LoggedMeal
 import java.io.File
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.*
 import kotlin.math.roundToInt
 
@@ -109,42 +113,40 @@ fun DailyAnalysisScreen(
 }
 
 @Composable
-fun DateSelector(selectedDate: Long, onDateSelected: (Long) -> Unit) {
-    val sdf = SimpleDateFormat("EEE, dd MMM", Locale.getDefault())
-    val dates = (0..30).map {
-        Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -it) }.timeInMillis
-    }
+fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
+    // 1. The list of dates is now correctly created as List<LocalDate>
+    val dates = remember { (0..30).map { LocalDate.now().minusDays(it.toLong()) } }
+    // This helps ensure the selected date is visible when the list first appears
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = dates.indexOf(selectedDate).coerceAtLeast(0))
 
-    Column {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(dates) { date ->
-                val isSelected = isSameDay(date, selectedDate)
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { onDateSelected(date) }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isSameDay(date, System.currentTimeMillis())) "Today" else sdf.format(Date(date)),
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+    LazyRow(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(dates) { date ->
+            // 2. With LocalDate, checking for selection or if it's today is a simple, direct comparison.
+            val isSelected = (date == selectedDate)
+            val isToday = (date == LocalDate.now())
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { onDateSelected(date) } // Correctly passes the LocalDate object
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val formatter = DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault())
+                Text(
+                    // 3. The text correctly shows "Today" for the current date.
+                    text = if (isToday) "Today" else date.format(formatter),
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
-}
-
-fun isSameDay(millis1: Long, millis2: Long): Boolean {
-    val cal1 = Calendar.getInstance().apply { timeInMillis = millis1 }
-    val cal2 = Calendar.getInstance().apply { timeInMillis = millis2 }
-    return cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR) &&
-            cal1.get(Calendar.DAY_OF_YEAR) == cal2.get(Calendar.DAY_OF_YEAR)
 }
 
 @Composable
