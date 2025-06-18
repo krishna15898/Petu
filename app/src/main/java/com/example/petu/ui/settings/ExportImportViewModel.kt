@@ -9,6 +9,8 @@ import com.example.petu.domain.repository.MealLogger
 import com.example.petu.domain.repository.NutritionTargetRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
@@ -18,6 +20,14 @@ import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.time.Instant
 import javax.inject.Inject
+import kotlinx.serialization.SerializationException
+
+sealed interface ExportImportUiState {
+    data object Idle : ExportImportUiState
+    data object InProgress : ExportImportUiState
+    data class Success(val message: String) : ExportImportUiState
+    data class Error(val message: String) : ExportImportUiState
+}
 
 @HiltViewModel
 class ExportImportViewModel @Inject constructor(
@@ -26,15 +36,14 @@ class ExportImportViewModel @Inject constructor(
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
-    // NOTE: In the next phase, we'll add a StateFlow here to provide UI feedback
-    // like "Export successful" or "Error during import".
+    private val _uiState = MutableStateFlow<ExportImportUiState>(ExportImportUiState.Idle)
+    val uiState = _uiState.asStateFlow()
 
-    /**
-     * Fetches all data, serializes it to JSON, and writes it to the user-selected URI.
-     */
+    private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
+
     fun exportData(uri: Uri) {
         viewModelScope.launch {
-            // In a real app, show a loading indicator here.
+            _uiState.value = ExportImportUiState.InProgress
             try {
                 val meals = mealLogger.getAllMeals().first()
                 val targets = targetRepository.getAllTargets().first()
@@ -46,8 +55,6 @@ class ExportImportViewModel @Inject constructor(
                     targets = targets
                 )
 
-                // Using a properly configured Json instance
-                val json = Json { prettyPrint = true }
                 val jsonString = json.encodeToString(backup)
 
                 context.contentResolver.openFileDescriptor(uri, "w")?.use {
@@ -55,20 +62,17 @@ class ExportImportViewModel @Inject constructor(
                         fos.write(jsonString.toByteArray())
                     }
                 }
-                // TODO: Update UI with success message
+                _uiState.value = ExportImportUiState.Success("Export successful!")
             } catch (e: Exception) {
                 e.printStackTrace()
-                // TODO: Update UI with error message
+                _uiState.value = ExportImportUiState.Error("Export failed: ${e.message}")
             }
         }
     }
 
-    /**
-     * Reads a JSON backup file from a URI, and replaces the database content with the file's content.
-     */
     fun importData(uri: Uri) {
         viewModelScope.launch {
-            // In a real app, show a loading indicator here.
+            _uiState.value = ExportImportUiState.InProgress
             try {
                 val jsonString = context.contentResolver.openInputStream(uri)?.use { inputStream ->
                     BufferedReader(InputStreamReader(inputStream)).use { reader ->
@@ -77,21 +81,27 @@ class ExportImportViewModel @Inject constructor(
                 }
 
                 if (jsonString != null) {
-                    val backup = Json.decodeFromString<AppBackup>(jsonString)
+                    val backup = json.decodeFromString<AppBackup>(jsonString)
 
-                    // TODO: In the next phase, we will implement the logic to clear
-                    // existing data and insert the new data within a database transaction.
+                    // --- REVERTED TO REPLACE LOGIC ---
+                    mealLogger.replaceAll(backup.meals)
+                    targetRepository.replaceAll(backup.targets)
 
-                    // placeholder for logic to be added
-                    // mealRepository.replaceAllMeals(backup.meals)
-                    // targetRepository.replaceAllTargets(backup.targets)
-
-                    // TODO: Update UI with success message
+                    _uiState.value = ExportImportUiState.Success("Import successful! All data has been replaced.")
+                } else {
+                    _uiState.value = ExportImportUiState.Error("Could not read from the selected file.")
                 }
+            } catch (e: SerializationException) {
+                e.printStackTrace()
+                _uiState.value = ExportImportUiState.Error("Import failed: The file format is invalid or corrupted.")
             } catch (e: Exception) {
                 e.printStackTrace()
-                // TODO: Update UI with error message
+                _uiState.value = ExportImportUiState.Error("Import failed: An unexpected error occurred.")
             }
         }
+    }
+
+    fun resetState() {
+        _uiState.value = ExportImportUiState.Idle
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -23,7 +24,28 @@ fun ExportImportScreen(
     onNavigateBack: () -> Unit,
     viewModel: ExportImportViewModel = hiltViewModel()
 ) {
-    // This launcher handles the result from the system file saver.
+    val uiState by viewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(uiState) {
+        when (val state = uiState) {
+            is ExportImportUiState.Success -> {
+                scope.launch {
+                    snackbarHostState.showSnackbar(state.message)
+                    viewModel.resetState()
+                }
+            }
+            is ExportImportUiState.Error -> {
+                scope.launch {
+                    snackbarHostState.showSnackbar(state.message, withDismissAction = true)
+                    viewModel.resetState()
+                }
+            }
+            else -> {}
+        }
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -34,7 +56,6 @@ fun ExportImportScreen(
         }
     }
 
-    // This launcher handles the result from the system file picker.
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -48,6 +69,7 @@ fun ExportImportScreen(
     var showImportConfirmDialog by remember { mutableStateOf(false) }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Export & Import Data") },
@@ -65,30 +87,34 @@ fun ExportImportScreen(
                 .padding(padding)
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Button(
-                onClick = {
-                    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                    val fileName = "petu_backup_${sdf.format(Date())}.json"
-                    // Use the Storage Access Framework to let the user choose where to save the file.
-                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "application/json"
-                        putExtra(Intent.EXTRA_TITLE, fileName)
-                    }
-                    exportLauncher.launch(intent)
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Export Data")
-            }
-
-            Button(
-                onClick = { showImportConfirmDialog = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Import Data")
+            if (uiState is ExportImportUiState.InProgress) {
+                CircularProgressIndicator()
+                Spacer(Modifier.height(8.dp))
+                Text("Processing...")
+            } else {
+                Button(
+                    onClick = {
+                        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                        val fileName = "petu_backup_${sdf.format(Date())}.json"
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_TITLE, fileName)
+                        }
+                        exportLauncher.launch(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Export Data")
+                }
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = { showImportConfirmDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Import Data")
+                }
             }
         }
 
@@ -96,19 +122,20 @@ fun ExportImportScreen(
             AlertDialog(
                 onDismissRequest = { showImportConfirmDialog = false },
                 title = { Text("Confirm Import") },
+                // Reverted dialog text to warn about overwriting
                 text = { Text("This will overwrite all existing app data. This action cannot be undone. Are you sure you want to continue?") },
                 confirmButton = {
                     Button(
                         onClick = {
                             showImportConfirmDialog = false
-                            // Use the Storage Access Framework to let the user pick a file.
                             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                                 addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "*/*" // Allow any file type, can be restricted to json
+                                type = "*/*"
                             }
                             importLauncher.launch(intent)
                         }
                     ) {
+                        // Reverted button text
                         Text("Continue & Overwrite")
                     }
                 },

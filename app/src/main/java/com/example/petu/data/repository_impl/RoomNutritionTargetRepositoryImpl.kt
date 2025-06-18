@@ -17,4 +17,9 @@ class RoomNutritionTargetRepositoryImpl @Inject constructor(
     override suspend fun saveTargets(targets: List<NutritionTarget>) {
         dao.saveTargets(targets)
     }
+
+    // Add the implementation for the new method
+    override suspend fun replaceAll(targets: List<NutritionTarget>) {
+        dao.replaceAll(targets)
+    }
 }
