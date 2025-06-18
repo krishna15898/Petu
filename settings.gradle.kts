@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NutriTrack"
+rootProject.name = "Petu"
 include(":app")
