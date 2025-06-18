@@ -41,6 +41,9 @@ class AnalysisViewModel @Inject constructor(
     private val _navigationEvent = Channel<Unit>()
     val navigationEvent = _navigationEvent.receiveAsFlow()
 
+    private val _navigateBackEvent = Channel<Unit>()
+    val navigateBackEvent = _navigateBackEvent.receiveAsFlow()
+
     fun loadMealById(mealId: Long) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
@@ -149,6 +152,17 @@ class AnalysisViewModel @Inject constructor(
             )
             mealLogger.logMeal(loggedMeal)
             _navigationEvent.send(Unit)
+        }
+    }
+
+    fun deleteMeal() {
+        viewModelScope.launch {
+            val mealIdToDelete = _uiState.value.mealId
+            if (mealIdToDelete != null) {
+                mealLogger.deleteMealById(mealIdToDelete)
+                // Send an event to tell the UI to navigate back
+                _navigateBackEvent.send(Unit)
+            }
         }
     }
 }
