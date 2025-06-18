@@ -8,23 +8,23 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.model.NutrientDetail
 import com.example.petu.core.model.Nutrients
-import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import javax.inject.Inject
 import com.example.petu.data.local.model.LoggedMeal
 import com.example.petu.data.remote.dto.ParsedNutritionResponse
 import com.example.petu.domain.factory.AnalyzerFactory
 import com.example.petu.domain.repository.MealLogger
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
 import com.example.petu.domain.repository.ImagePersistor
 import com.example.petu.domain.repository.UserPreferencesRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.io.File
+import javax.inject.Inject
 
 @HiltViewModel
 class AnalysisViewModel @Inject constructor(
@@ -32,7 +32,7 @@ class AnalysisViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor,
-    @ApplicationContext private val context: Context // Inject context
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalysisUiState())
@@ -41,12 +41,9 @@ class AnalysisViewModel @Inject constructor(
     private val _navigationEvent = Channel<Unit>()
     val navigationEvent = _navigationEvent.receiveAsFlow()
 
-    // NEW FUNCTION: To load a previously saved meal
     fun loadMealById(mealId: Long) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            // Note: This assumes your MealLogger has a method to get a single meal.
-            // Let's assume we need to add it or use the DAO directly for simplicity here.
             val meal = mealLogger.getAllMeals().first().find { it.id == mealId }
 
             if (meal != null) {
@@ -59,7 +56,11 @@ class AnalysisViewModel @Inject constructor(
                             nutrients = meal.nutrients
                         ),
                         isViewingSavedMeal = true,
-                        imageUri = imageFile.toUri()
+                        imageUri = imageFile.toUri(),
+                        // Store the original meal's details for updating
+                        mealId = meal.id,
+                        imageFileName = meal.imageFileName,
+                        timestamp = meal.timestamp
                     )
                 }
             } else {
@@ -68,7 +69,26 @@ class AnalysisViewModel @Inject constructor(
         }
     }
 
+    // NEW FUNCTION: To update an existing meal in the database.
+    fun updateMeal(updatedResult: ParsedNutritionResponse) {
+        viewModelScope.launch {
+            val currentState = _uiState.value
+            // Ensure we have the ID and other details of the meal we're editing
+            if (currentState.mealId != null && currentState.imageFileName != null && currentState.timestamp != null) {
+                val mealToUpdate = LoggedMeal(
+                    id = currentState.mealId, // Use existing ID
+                    foodName = updatedResult.foodName,
+                    nutrients = updatedResult.nutrients,
+                    imageFileName = currentState.imageFileName, // Use existing image
+                    timestamp = currentState.timestamp // Use existing timestamp
+                )
+                // The DAO's onConflict strategy will handle the update
+                mealLogger.logMeal(mealToUpdate)
+            }
+        }
+    }
 
+    // --- analyzeImage and saveMeal functions remain the same ---
     fun analyzeImage(imageBitmap: Bitmap, imageUri: android.net.Uri) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null, imageUri = imageUri) }
