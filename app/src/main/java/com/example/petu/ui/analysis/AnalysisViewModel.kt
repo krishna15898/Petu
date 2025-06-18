@@ -1,7 +1,9 @@
 package com.example.petu.ui.analysis
 
 import AnalysisUiState
+import android.content.Context
 import android.graphics.Bitmap
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.model.NutrientDetail
@@ -21,25 +23,55 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import com.example.petu.domain.repository.ImagePersistor
 import com.example.petu.domain.repository.UserPreferencesRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 
 @HiltViewModel
 class AnalysisViewModel @Inject constructor(
     private val analyzerFactory: AnalyzerFactory,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val mealLogger: MealLogger,
-    private val imagePersistor: ImagePersistor
+    private val imagePersistor: ImagePersistor,
+    @ApplicationContext private val context: Context // Inject context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalysisUiState())
     val uiState = _uiState.asStateFlow()
 
-    // Add a Channel for one-time events like navigation
     private val _navigationEvent = Channel<Unit>()
     val navigationEvent = _navigationEvent.receiveAsFlow()
 
-    fun analyzeImage(imageBitmap: Bitmap) {
+    // NEW FUNCTION: To load a previously saved meal
+    fun loadMealById(mealId: Long) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            _uiState.update { it.copy(isLoading = true) }
+            // Note: This assumes your MealLogger has a method to get a single meal.
+            // Let's assume we need to add it or use the DAO directly for simplicity here.
+            val meal = mealLogger.getAllMeals().first().find { it.id == mealId }
+
+            if (meal != null) {
+                val imageFile = File(context.filesDir, "images/${meal.imageFileName}")
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        analysisResult = ParsedNutritionResponse(
+                            foodName = meal.foodName,
+                            nutrients = meal.nutrients
+                        ),
+                        isViewingSavedMeal = true,
+                        imageUri = imageFile.toUri()
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(isLoading = false, error = "Meal not found.") }
+            }
+        }
+    }
+
+
+    fun analyzeImage(imageBitmap: Bitmap, imageUri: android.net.Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null, imageUri = imageUri) }
             val preferences = userPreferencesRepository.userPreferences.first()
             val selectedModelId = preferences.selectedModelId
             val analyzer = analyzerFactory.create(selectedModelId)
@@ -49,10 +81,8 @@ class AnalysisViewModel @Inject constructor(
                 return@launch
             }
 
-            // Dynamically create the list of nutrients for the prompt
             val nutrientListString = Nutrients.allNutrients.joinToString(", ")
 
-            // The prompt is updated to request all nutrients from our standard list.
             val prompt = """
                 Identify the food item in this image. 
                 Provide an estimation of its nutritional content for the following nutrients: $nutrientListString.
@@ -65,21 +95,16 @@ class AnalysisViewModel @Inject constructor(
             val result = analyzer.analyzeNutrition(imageBitmap, prompt)
 
             result.onSuccess { parsedData ->
-                // Standardize the response to include all requested nutrients
                 val receivedNutrients = parsedData.nutrients.associateBy { it.name.lowercase() }
-
-                // Create the final, standardized list, filling in any missing nutrients with a default value of 0.
                 val standardizedNutrients = Nutrients.allNutrients.map { nutrientName ->
                     receivedNutrients[nutrientName.lowercase()]
                         ?: NutrientDetail(
                             name = nutrientName,
                             amount = 0.0,
-                            unit = Nutrients.defaultUnits[nutrientName] ?: "g" // Use default unit, fallback to "g"
+                            unit = Nutrients.defaultUnits[nutrientName] ?: "g"
                         )
                 }
-
                 val finalResponse = parsedData.copy(nutrients = standardizedNutrients)
-
                 _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
             }.onFailure { exception ->
                 _uiState.update { it.copy(isLoading = false, error = exception.message) }
@@ -92,7 +117,6 @@ class AnalysisViewModel @Inject constructor(
             val imageFileName = imagePersistor.saveImage(imageBitmap)
 
             if (imageFileName == null) {
-                // Handle image save failure
                 _uiState.update { it.copy(error = "Failed to save image.") }
                 return@launch
             }
@@ -104,10 +128,7 @@ class AnalysisViewModel @Inject constructor(
                 timestamp = System.currentTimeMillis()
             )
             mealLogger.logMeal(loggedMeal)
-
-            // Send event to navigate away
             _navigationEvent.send(Unit)
         }
     }
-
 }

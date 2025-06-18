@@ -18,21 +18,28 @@ import coil.compose.rememberAsyncImagePainter
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.HorizontalDivider
 import com.example.petu.core.model.NutrientDetail
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnalysisScreen(
-    imageUri: Uri,
+    imageUriToAnalyze: Uri?, // Can be null now
     onNavigateToLog: () -> Unit,
     onNavigateBack: () -> Unit,
     viewModel: AnalysisViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
-    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var bitmapToSave by remember { mutableStateOf<Bitmap?>(null) }
 
+    // This effect runs once when the screen is composed with a new image URI
+    LaunchedEffect(key1 = imageUriToAnalyze) {
+        imageUriToAnalyze?.let { uri ->
+            val bitmap = uriToBitmap(context, uri)
+            bitmapToSave = bitmap
+            bitmap?.let { viewModel.analyzeImage(it, uri) }
+        }
+    }
 
     // Listen for navigation events
     LaunchedEffect(Unit) {
@@ -41,11 +48,7 @@ fun AnalysisScreen(
         }
     }
 
-    // This effect will run once when the screen is composed
-    LaunchedEffect(key1 = imageUri) {
-        bitmap = uriToBitmap(context, imageUri)
-        bitmap?.let { viewModel.analyzeImage(it) }
-    }
+    val imageToShow = uiState.imageUri ?: imageUriToAnalyze
 
     Scaffold(
         topBar = { TopAppBar(
@@ -64,12 +67,14 @@ fun AnalysisScreen(
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Image(
-                painter = rememberAsyncImagePainter(imageUri),
-                contentDescription = "Captured food image",
-                modifier = Modifier.height(250.dp).fillMaxWidth(),
-                contentScale = ContentScale.Fit
-            )
+            if (imageToShow != null) {
+                Image(
+                    painter = rememberAsyncImagePainter(imageToShow),
+                    contentDescription = "Food image",
+                    modifier = Modifier.height(250.dp).fillMaxWidth(),
+                    contentScale = ContentScale.Fit
+                )
+            }
             Spacer(modifier = Modifier.height(16.dp))
 
             if (uiState.isLoading) {
@@ -78,16 +83,9 @@ fun AnalysisScreen(
                 Text("Analyzing...")
             }
 
-            // Replace the block that displays the result
             uiState.analysisResult?.let { result ->
-                // Display the food name
-                Text(
-                    text = result.foodName,
-                    style = MaterialTheme.typography.headlineSmall
-                )
+                Text(text = result.foodName, style = MaterialTheme.typography.headlineSmall)
                 Spacer(modifier = Modifier.height(16.dp))
-
-                // Display the nutrients in a list
                 LazyColumn(modifier = Modifier.weight(1f)) {
                     items(result.nutrients.size) { index ->
                         val nutrient = result.nutrients[index]
@@ -102,24 +100,27 @@ fun AnalysisScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Button(
-                onClick = {
-                    // Use the result and bitmap from the state to save
-                    val result = uiState.analysisResult
-                    val image = bitmap
-                    if (result != null && image != null) {
-                        viewModel.saveMeal(result, image)
-                    }
-                },
-                enabled = uiState.analysisResult != null && !uiState.isLoading
-            ) {
-                Text("Save Meal") // Changed from simulated
+
+            // Show the save button only if it's a new analysis
+            if (!uiState.isViewingSavedMeal) {
+                Button(
+                    onClick = {
+                        val result = uiState.analysisResult
+                        val image = bitmapToSave
+                        if (result != null && image != null) {
+                            viewModel.saveMeal(result, image)
+                        }
+                    },
+                    enabled = uiState.analysisResult != null && !uiState.isLoading
+                ) {
+                    Text("Save Meal")
+                }
             }
         }
     }
 }
 
-// Create this new Composable at the bottom of the file
+// ... (NutrientRow and uriToBitmap functions remain the same)
 @Composable
 fun NutrientRow(nutrient: NutrientDetail) {
     Row(

@@ -41,6 +41,7 @@ import kotlin.math.roundToInt
 fun DailyAnalysisScreen(
     onNavigateToCapture: () -> Unit,
     onNavigateBack: () -> Unit,
+    onNavigateToMealDetail: (Long) -> Unit,
     viewModel: DailyAnalysisViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -97,7 +98,10 @@ fun DailyAnalysisScreen(
                 }
             } else {
                 items(uiState.mealsForDate) { meal ->
-                    MealItem(meal = meal)
+                    MealItem(
+                        meal = meal,
+                        onClick = { onNavigateToMealDetail(meal.id) }
+                    )
                 }
             }
         }
@@ -243,7 +247,7 @@ fun NutrientProgressCircle(
 }
 
 @Composable
-fun MealItem(meal: LoggedMeal) {
+fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
     val context = LocalContext.current
     val imageFile = File(context.filesDir, "images/${meal.imageFileName}")
     val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
@@ -251,7 +255,8 @@ fun MealItem(meal: LoggedMeal) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clickable(onClick = onClick),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -1,5 +1,6 @@
 object ScreenRoutes {
     const val ANALYSIS_ARG_URI = "imageUri"
+    const val ANALYSIS_ARG_MEAL_ID = "mealId"
     const val ANALYSIS_ROUTE = "analysis"
     const val CAPTURE = "capture"
     const val DAILY_ANALYSIS = "daily_analysis"
