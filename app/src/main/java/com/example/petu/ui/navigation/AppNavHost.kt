@@ -19,6 +19,7 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.core.net.toUri
+import com.example.petu.ui.settings.ExportImportScreen
 
 @Composable
 fun AppNavHost() {
@@ -78,14 +79,6 @@ fun AppNavHost() {
             )
         }
 
-        composable(ScreenRoutes.HOME) {
-            HomeScreen(
-                onNavigateToCapture = { navController.navigate(ScreenRoutes.CAPTURE) },
-                onNavigateToLog = { navController.navigate(ScreenRoutes.DAILY_ANALYSIS) },
-                onNavigateToSettings = { navController.navigate(ScreenRoutes.SETTINGS) }
-            )
-        }
-
         composable(ScreenRoutes.DAILY_ANALYSIS) {
             DailyAnalysisScreen(
                 onNavigateToCapture = {
@@ -102,18 +95,19 @@ fun AppNavHost() {
             )
         }
 
-
-        composable(ScreenRoutes.SETTINGS) {
-            SettingsScreen(
+        composable(ScreenRoutes.EXPORT_IMPORT) {
+            ExportImportScreen(
                 onNavigateBack = {
                     navController.popBackStack()
-                },
-                onNavigateToModelSelection = {
-                    navController.navigate(ScreenRoutes.MODEL_SELECTION)
-                },
-                onNavigateToNutritionTargets = {
-                    navController.navigate(ScreenRoutes.NUTRITION_TARGETS)
                 }
+            )
+        }
+
+        composable(ScreenRoutes.HOME) {
+            HomeScreen(
+                onNavigateToCapture = { navController.navigate(ScreenRoutes.CAPTURE) },
+                onNavigateToLog = { navController.navigate(ScreenRoutes.DAILY_ANALYSIS) },
+                onNavigateToSettings = { navController.navigate(ScreenRoutes.SETTINGS) }
             )
         }
 
@@ -129,6 +123,23 @@ fun AppNavHost() {
             NutritionTargetsScreen(
                 onNavigateBack = {
                     navController.popBackStack()
+                }
+            )
+        }
+
+        composable(ScreenRoutes.SETTINGS) {
+            SettingsScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onNavigateToModelSelection = {
+                    navController.navigate(ScreenRoutes.MODEL_SELECTION)
+                },
+                onNavigateToNutritionTargets = {
+                    navController.navigate(ScreenRoutes.NUTRITION_TARGETS)
+                },
+                onNavigateToExportImport = {
+                    navController.navigate(ScreenRoutes.EXPORT_IMPORT)
                 }
             )
         }
