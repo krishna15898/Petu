@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
@@ -39,6 +40,7 @@ fun AnalysisScreen(
     var bitmapToSave by remember { mutableStateOf<Bitmap?>(null) }
     var editableResult by remember { mutableStateOf<ParsedNutritionResponse?>(null) }
     var isInEditMode by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     // This effect now handles both initial load and subsequent updates from the ViewModel
     LaunchedEffect(uiState.analysisResult) {
@@ -59,7 +61,38 @@ fun AnalysisScreen(
         }
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.navigateBackEvent.collect {
+            onNavigateBack()
+        }
+    }
+
     val imageToShow = uiState.imageUri ?: imageUriToAnalyze
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete Meal") },
+            text = { Text("Are you sure you want to permanently delete this meal log?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteMeal()
+                        showDeleteDialog = false
+                        // Navigation will be handled by the LaunchedEffect
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Yes, Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -68,6 +101,18 @@ fun AnalysisScreen(
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
+                    }
+                },
+                actions = {
+                    // Show delete icon only when viewing a saved meal
+                    if (uiState.isViewingSavedMeal) {
+                        IconButton(onClick = { showDeleteDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete Meal",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             )

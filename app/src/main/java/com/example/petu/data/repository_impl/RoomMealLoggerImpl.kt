@@ -37,4 +37,13 @@ class RoomMealLoggerImpl @Inject constructor(
     override suspend fun replaceAll(meals: List<LoggedMeal>) {
         dao.replaceAll(meals)
     }
+
+    override suspend fun insertAll(meals: List<LoggedMeal>) {
+        dao.insertAll(meals)
+    }
+
+    // Add the implementation for the delete method
+    override suspend fun deleteMealById(mealId: Long) {
+        dao.deleteLoggedMealById(mealId)
+    }
 }
