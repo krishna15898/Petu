@@ -1,21 +1,24 @@
 package com.example.petu.ui.navigation
 
-import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.petu.ui.capture.CaptureScreen
 import com.example.petu.ui.analysis.AnalysisScreen
-import com.example.petu.ui.analysis.DailyAnalysisScreen
+import com.example.petu.ui.analysis.AnalysisViewModel
+import com.example.petu.ui.capture.CaptureScreen
 import com.example.petu.ui.home.HomeScreen
+import com.example.petu.ui.analysis.DailyAnalysisScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.NutritionTargetsScreen
 import com.example.petu.ui.settings.SettingsScreen
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.core.net.toUri
 
 @Composable
 fun AppNavHost() {
@@ -26,22 +29,40 @@ fun AppNavHost() {
 
     ) {
         composable(
-            route = "${ScreenRoutes.ANALYSIS_ROUTE}/{${ScreenRoutes.ANALYSIS_ARG_URI}}",
-            arguments = listOf(navArgument(ScreenRoutes.ANALYSIS_ARG_URI) { type = NavType.StringType })
+            route = "${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}={${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}}&${ScreenRoutes.ANALYSIS_ARG_URI}={${ScreenRoutes.ANALYSIS_ARG_URI}}",
+            arguments = listOf(
+                navArgument(ScreenRoutes.ANALYSIS_ARG_MEAL_ID) {
+                    type = NavType.StringType
+                    nullable = true
+                },
+                navArgument(ScreenRoutes.ANALYSIS_ARG_URI) {
+                    type = NavType.StringType
+                    nullable = true
+                }
+            )
         ) { backStackEntry ->
-            val imageUriString = backStackEntry.arguments?.getString(ScreenRoutes.ANALYSIS_ARG_URI)
+            val viewModel: AnalysisViewModel = hiltViewModel()
+            val mealId = backStackEntry.arguments?.getString(ScreenRoutes.ANALYSIS_ARG_MEAL_ID)?.toLongOrNull()
+
+            // Load existing meal if ID is present
+            LaunchedEffect(mealId) {
+                mealId?.let {
+                    viewModel.loadMealById(it)
+                }
+            }
+
             AnalysisScreen(
-                imageUri = Uri.parse(imageUriString),
+                imageUriToAnalyze = backStackEntry.arguments?.getString(ScreenRoutes.ANALYSIS_ARG_URI)
+                    ?.toUri(),
                 onNavigateToLog = {
-                    navController.navigate(ScreenRoutes.DAILY_ANALYSIS) { // Navigate to the new screen
-                        popUpTo(ScreenRoutes.ANALYSIS_ROUTE) {
-                            inclusive = true
-                        }
+                    navController.navigate(ScreenRoutes.DAILY_ANALYSIS) {
+                        popUpTo(ScreenRoutes.ANALYSIS_ROUTE) { inclusive = true }
                     }
                 },
                 onNavigateBack = {
                     navController.popBackStack()
-                }
+                },
+                viewModel = viewModel
             )
         }
 
@@ -49,8 +70,7 @@ fun AppNavHost() {
             CaptureScreen(
                 onImageCaptured = { uri ->
                     val encodedUri = URLEncoder.encode(uri.toString(), StandardCharsets.UTF_8.name())
-                    // The analysis screen route is now separate from the log/daily analysis screen
-                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}/$encodedUri")
+                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_URI}=$encodedUri")
                 },
                 onNavigateBack = {
                     navController.popBackStack()
@@ -61,24 +81,27 @@ fun AppNavHost() {
         composable(ScreenRoutes.HOME) {
             HomeScreen(
                 onNavigateToCapture = { navController.navigate(ScreenRoutes.CAPTURE) },
-                onNavigateToLog = { navController.navigate(ScreenRoutes.DAILY_ANALYSIS) }, // Update this
+                onNavigateToLog = { navController.navigate(ScreenRoutes.DAILY_ANALYSIS) },
                 onNavigateToSettings = { navController.navigate(ScreenRoutes.SETTINGS) }
             )
         }
 
-        // Replace the old LogScreen composable with the new DailyAnalysisScreen
         composable(ScreenRoutes.DAILY_ANALYSIS) {
             DailyAnalysisScreen(
                 onNavigateToCapture = {
                     navController.navigate(ScreenRoutes.CAPTURE) {
-                        popUpTo(ScreenRoutes.HOME)
+                        popUpTo(ScreenRoutes.CAPTURE) { inclusive = true }
                     }
                 },
                 onNavigateBack = {
                     navController.popBackStack()
+                },
+                onNavigateToMealDetail = { mealId ->
+                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}=$mealId")
                 }
             )
         }
+
 
         composable(ScreenRoutes.SETTINGS) {
             SettingsScreen(
