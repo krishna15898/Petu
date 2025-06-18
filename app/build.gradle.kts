@@ -19,7 +19,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.nutritrack"
+    namespace = "com.example.petu"
     compileSdk = 36
 
     defaultConfig {
