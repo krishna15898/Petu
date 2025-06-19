@@ -26,12 +26,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.rememberAsyncImagePainter
 import com.example.petu.core.model.NutrientDetail
 import com.example.petu.data.remote.dto.ParsedNutritionResponse
+import kotlinx.serialization.json.Json
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnalysisScreen(
     imageUriToAnalyze: Uri?,
     onNavigateToLog: () -> Unit,
+    textAnalysisResultJson: String?,
     onNavigateBack: () -> Unit,
     viewModel: AnalysisViewModel = hiltViewModel()
 ) {
@@ -64,6 +68,27 @@ fun AnalysisScreen(
     LaunchedEffect(Unit) {
         viewModel.navigateBackEvent.collect {
             onNavigateBack()
+        }
+    }
+
+    LaunchedEffect(imageUriToAnalyze, textAnalysisResultJson) {
+        if (imageUriToAnalyze != null) {
+            val bitmap = uriToBitmap(context, imageUriToAnalyze)
+            bitmapToSave = bitmap
+            bitmap?.let { viewModel.analyzeImage(it, imageUriToAnalyze) }
+        } else if (textAnalysisResultJson != null) {
+            // --- MODIFICATION START ---
+            try {
+                // Decode the URL-encoded string to convert '+' back to spaces
+                val decodedJson = URLDecoder.decode(textAnalysisResultJson, StandardCharsets.UTF_8.name())
+                // Parse the corrected JSON string
+                val result = Json.decodeFromString<ParsedNutritionResponse>(decodedJson)
+                editableResult = result
+            } catch (e: Exception) {
+                // Handle any potential errors during decoding or parsing
+                e.printStackTrace()
+            }
+            // --- MODIFICATION END ---
         }
     }
 
@@ -213,14 +238,18 @@ fun AnalysisScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-
             if (!uiState.isViewingSavedMeal && !isInEditMode) {
                 Button(
                     onClick = {
                         val result = editableResult
-                        val image = bitmapToSave
-                        if (result != null && image != null) {
-                            viewModel.saveMeal(result, image)
+                        if (result != null) {
+                            // Call the correct saveMeal overload based on whether we have a bitmap
+                            val image = bitmapToSave
+                            if (image != null) {
+                                viewModel.saveMeal(result, image)
+                            } else {
+                                viewModel.saveMeal(result)
+                            }
                         }
                     },
                     enabled = editableResult != null && !uiState.isLoading

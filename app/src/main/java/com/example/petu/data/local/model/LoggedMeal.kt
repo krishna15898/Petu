@@ -11,7 +11,7 @@ data class LoggedMeal(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
     val foodName: String,
-    val imageFileName: String, // We'll save the image file name
+    val imageFileName: String?,
     val timestamp: Long,
-    val nutrients: List<NutrientDetail> // This will be stored as JSON via TypeConverter
+    val nutrients: List<NutrientDetail>
 )

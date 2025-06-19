@@ -9,3 +9,8 @@ annotation class GeminiAnalyzer
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class LocalAnalyzer
+
+// Add a new qualifier for the text-based analyzer
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class TextAnalyzer

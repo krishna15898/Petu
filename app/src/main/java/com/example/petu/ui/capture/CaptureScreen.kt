@@ -7,15 +7,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.petu.ui.capture.components.CameraPreview
@@ -27,25 +33,23 @@ import java.io.File
 @OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CaptureScreen(
-    // Renamed callback to handle images from both sources
     onImageAvailable: (Uri) -> Unit,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onNavigateToTextInput: () -> Unit
 ) {
     val context = LocalContext.current
     val cameraPermissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
     val imageCapture = remember { ImageCapture.Builder().build() }
 
-    // This launcher handles the result from the Photo Picker
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        // When an image is selected, its URI is passed to the navigation callback
         uri?.let(onImageAvailable)
     }
 
     Scaffold(
         topBar = { TopAppBar(
-            title = { Text("Select or Take a Picture") }, // Updated title
+            title = { Text("Capture, Upload, or Describe") },
             navigationIcon = {
                 IconButton(onClick = onNavigateBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
@@ -55,10 +59,10 @@ fun CaptureScreen(
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
             if (cameraPermissionState.status.isGranted) {
-                // --- Camera UI when permission is granted ---
                 CameraPreview(imageCapture = imageCapture)
 
-                // Updated layout to include both gallery and camera buttons
+                // --- MODIFICATION START ---
+                // The Row is now centered with fixed spacing for a balanced look.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -68,29 +72,42 @@ fun CaptureScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Gallery Button
-                    Button(
+                    IconButton(
                         onClick = { galleryLauncher.launch("image/*") },
-                        modifier = Modifier.height(72.dp)
+                        modifier = Modifier.size(64.dp)
                     ) {
-                        Icon(Icons.Default.AddCircle, contentDescription = "Upload Picture", modifier = Modifier.size(36.dp))
-                        Text("Upload", modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                        Icon(
+                            Icons.Default.PhotoLibrary,
+                            contentDescription = "Select from Gallery",
+                            modifier = Modifier.size(32.dp)
+                        )
                     }
 
                     Spacer(modifier = Modifier.width(40.dp))
 
-                    // Capture Button
-                    Button(
+                    ShutterButton(
                         onClick = {
                             takePhoto(context, imageCapture, onImageAvailable)
-                        },
-                        modifier = Modifier.height(72.dp)
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.width(40.dp))
+
+                    // Text Input Button
+                    IconButton(
+                        onClick = onNavigateToTextInput,
+                        modifier = Modifier.size(64.dp)
                     ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = "Take Picture", modifier = Modifier.size(36.dp))
-                        Text("Capture", modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                        Icon(
+                            Icons.Default.TextFields,
+                            contentDescription = "Describe with Text",
+                            modifier = Modifier.size(32.dp)
+                        )
                     }
                 }
+                // --- MODIFICATION END ---
             } else {
-                // --- Permission request UI (unchanged) ---
+                // Permission request UI (unchanged)
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.Center,
@@ -107,10 +124,30 @@ fun CaptureScreen(
     }
 }
 
+// NEW: A dedicated composable for the shutter button UI
+@Composable
+private fun ShutterButton(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(80.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .border(4.dp, Color.White, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+        )
+    }
+}
+
+
 private fun takePhoto(
     context: Context,
     imageCapture: ImageCapture,
-    // Renamed callback
     onImageAvailable: (Uri) -> Unit
 ) {
     val photoFile = File(
@@ -130,7 +167,6 @@ private fun takePhoto(
             }
 
             override fun onError(exc: ImageCaptureException) {
-                // Handle error, e.g., show a toast
                 println("Photo capture failed: ${exc.message}")
             }
         }

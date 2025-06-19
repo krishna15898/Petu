@@ -10,6 +10,7 @@ import androidx.navigation.navArgument
 import com.example.petu.ui.analysis.AnalysisScreen
 import com.example.petu.ui.analysis.AnalysisViewModel
 import com.example.petu.ui.capture.CaptureScreen
+import com.example.petu.ui.capture.TextInputScreen
 import com.example.petu.ui.home.HomeScreen
 import com.example.petu.ui.analysis.DailyAnalysisScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
@@ -30,13 +31,17 @@ fun AppNavHost() {
 
     ) {
         composable(
-            route = "${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}={${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}}&${ScreenRoutes.ANALYSIS_ARG_URI}={${ScreenRoutes.ANALYSIS_ARG_URI}}",
+            route = "${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}={${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}}&${ScreenRoutes.ANALYSIS_ARG_URI}={${ScreenRoutes.ANALYSIS_ARG_URI}}&${ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT}={${ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT}}",
             arguments = listOf(
                 navArgument(ScreenRoutes.ANALYSIS_ARG_MEAL_ID) {
                     type = NavType.StringType
                     nullable = true
                 },
                 navArgument(ScreenRoutes.ANALYSIS_ARG_URI) {
+                    type = NavType.StringType
+                    nullable = true
+                },
+                navArgument(ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT) {
                     type = NavType.StringType
                     nullable = true
                 }
@@ -63,7 +68,8 @@ fun AppNavHost() {
                 onNavigateBack = {
                     navController.popBackStack()
                 },
-                viewModel = viewModel
+                viewModel = viewModel,
+                textAnalysisResultJson = backStackEntry.arguments?.getString(ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT)
             )
         }
 
@@ -75,6 +81,9 @@ fun AppNavHost() {
                 },
                 onNavigateBack = {
                     navController.popBackStack()
+                },
+                onNavigateToTextInput = { // Add this navigation action
+                    navController.navigate(ScreenRoutes.TEXT_INPUT)
                 }
             )
         }
@@ -140,6 +149,21 @@ fun AppNavHost() {
                 },
                 onNavigateToExportImport = {
                     navController.navigate(ScreenRoutes.EXPORT_IMPORT)
+                }
+            )
+        }
+
+        composable(ScreenRoutes.TEXT_INPUT) {
+            TextInputScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onAnalysisComplete = { jsonResult ->
+                    // URL encode the result to ensure it's passed safely as a navigation argument
+                    val encodedResult = URLEncoder.encode(jsonResult, StandardCharsets.UTF_8.name())
+                    // Navigate to the same analysis screen, but pass the text result
+                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT}=$encodedResult") {
+                        // Pop the text input screen off the back stack
+                        popUpTo(ScreenRoutes.TEXT_INPUT) { inclusive = true }
+                    }
                 }
             )
         }
