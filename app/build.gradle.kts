@@ -124,4 +124,5 @@ dependencies {
 
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("com.google.mediapipe:tasks-genai:0.10.24")
+    implementation("androidx.compose.material:material-icons-extended-android:1.6.8")
 }

@@ -109,7 +109,8 @@ class AnalysisViewModel @Inject constructor(
             val prompt = """
                 Follow these steps carefully to analyze the food image:
 
-                1.  **Identify Items and Quantities:** First, identify every distinct food item in the image. For each item, estimate its quantity, count, or weight (e.g., "2 rotis", "1 bowl of dal (approx. 250g)", "1 glass of milk (approx. 200ml)").
+                1.  **Identify Items and Quantities:** First, identify every distinct food item in the image. Make sure each food item is recognizable in the image and no food items in the image are missed. 
+                    For each item, estimate its quantity, count, or weight (e.g., "2 rotis", "1 bowl of dal (approx. 250g)", "1 glass of milk (approx. 200ml)").
 
                 2.  **Calculate and Sum Nutrients:** Next, calculate the nutritional values for each identified item *based on its estimated quantity*. Then, sum up the values for all items to get a single, aggregated total for the entire meal.
 
@@ -142,19 +143,32 @@ class AnalysisViewModel @Inject constructor(
         }
     }
 
+    // Keep the original saveMeal for image-based entries
     fun saveMeal(response: ParsedNutritionResponse, imageBitmap: Bitmap) {
         viewModelScope.launch {
             val imageFileName = imagePersistor.saveImage(imageBitmap)
-
             if (imageFileName == null) {
                 _uiState.update { it.copy(error = "Failed to save image.") }
                 return@launch
             }
-
             val loggedMeal = LoggedMeal(
                 foodName = response.foodName,
                 nutrients = response.nutrients,
                 imageFileName = imageFileName,
+                timestamp = System.currentTimeMillis()
+            )
+            mealLogger.logMeal(loggedMeal)
+            _navigationEvent.send(Unit)
+        }
+    }
+
+    // NEW OVERLOAD: For text-only entries where bitmap is null
+    fun saveMeal(response: ParsedNutritionResponse) {
+        viewModelScope.launch {
+            val loggedMeal = LoggedMeal(
+                foodName = response.foodName,
+                nutrients = response.nutrients,
+                imageFileName = null, // The key change is here
                 timestamp = System.currentTimeMillis()
             )
             mealLogger.logMeal(loggedMeal)

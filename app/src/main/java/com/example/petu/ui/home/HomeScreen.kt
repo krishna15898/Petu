@@ -64,7 +64,7 @@ fun HomeScreen(
                     modifier = Modifier.size(ButtonDefaults.IconSize)
                 )
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text("Capture New Meal")
+                Text("Log a Meal")
             }
 
             Spacer(modifier = Modifier.height(16.dp))

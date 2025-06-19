@@ -12,8 +12,8 @@ class RoomMealLoggerImpl @Inject constructor(
     private val dao: LoggedMealDao
 ) : MealLogger {
 
-    override suspend fun logMeal(meal: LoggedMeal) {
-        dao.insertLoggedMeal(meal)
+    override suspend fun logMeal(meal: LoggedMeal): Long {
+        return dao.insertLoggedMeal(meal)
     }
 
     override fun getAllMeals(): Flow<List<LoggedMeal>> {
