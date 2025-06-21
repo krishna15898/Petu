@@ -18,10 +18,10 @@ class RemoteLlmAnalyzerImpl @Inject constructor(
 ) : NutritionAnalyzer {
 
     private val apiKey = BuildConfig.GEMINI_API_KEY
-    private val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent?key=$apiKey"
 
-    override suspend fun analyzeNutrition(imageBitmap: Bitmap, prompt: String): Result<ParsedNutritionResponse> {
+    override suspend fun analyzeNutrition(imageBitmap: Bitmap, prompt: String, modelId: String): Result<ParsedNutritionResponse> {
         return try {
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent?key=$apiKey"
             val request = GeminiRequest(
                 contents = listOf(
                     Content(

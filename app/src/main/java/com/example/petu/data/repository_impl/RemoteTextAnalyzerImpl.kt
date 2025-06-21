@@ -23,11 +23,10 @@ class RemoteTextAnalyzerImpl @Inject constructor(
 ) : TextNutritionAnalyzer {
 
     private val apiKey = BuildConfig.GEMINI_API_KEY
-    // Note: The endpoint is the same, but the request body will be different.
-    private val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent?key=$apiKey"
 
-    override suspend fun analyzeNutritionFromText(description: String, prompt: String): Result<ParsedNutritionResponse> {
+    override suspend fun analyzeNutritionFromText(description: String, prompt: String, modelId: String): Result<ParsedNutritionResponse> {
         return try {
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent?key=$apiKey"
             // Create a request with only text parts.
             val fullPrompt = "$prompt\n\nFood Description: \"$description\""
             val request = GeminiRequest(

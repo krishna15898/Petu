@@ -4,9 +4,10 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.petu.data.local.model.AppBackup
+import com.example.petu.data.model.AppBackup
 import com.example.petu.domain.repository.MealLogger
 import com.example.petu.domain.repository.NutritionTargetRepository
+import com.example.petu.domain.repository.UserPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,8 @@ sealed interface ExportImportUiState {
 class ExportImportViewModel @Inject constructor(
     private val mealLogger: MealLogger,
     private val targetRepository: NutritionTargetRepository,
+    // Inject the UserPreferencesRepository
+    private val userPreferencesRepository: UserPreferencesRepository,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -45,12 +48,15 @@ class ExportImportViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = ExportImportUiState.InProgress
             try {
+                // Fetch all data, including the model preference
                 val meals = mealLogger.getAllMeals().first()
                 val targets = targetRepository.getAllTargets().first()
+                val prefs = userPreferencesRepository.userPreferences.first()
 
                 val backup = AppBackup(
                     backupVersion = 1,
                     exportDate = Instant.now().toString(),
+                    userModelSelection = prefs.selectedModelId, // Include preference in backup
                     meals = meals,
                     targets = targets
                 )
@@ -83,7 +89,8 @@ class ExportImportViewModel @Inject constructor(
                 if (jsonString != null) {
                     val backup = json.decodeFromString<AppBackup>(jsonString)
 
-                    // --- REVERTED TO REPLACE LOGIC ---
+                    // Restore all data, including the model preference
+                    userPreferencesRepository.updateSelectedModel(backup.userModelSelection)
                     mealLogger.replaceAll(backup.meals)
                     targetRepository.replaceAll(backup.targets)
 
