@@ -123,7 +123,7 @@ class AnalysisViewModel @Inject constructor(
                 {"foodName": "Roti and Dal", "nutrients": [{"name": "Calories", "amount": 450, "unit": "kcal"}, {"name": "Protein", "amount": 15.5, "unit": "g"}]}
             """.trimIndent()
 
-            val result = analyzer.analyzeNutrition(imageBitmap, prompt)
+            val result = analyzer.analyzeNutrition(imageBitmap, prompt, selectedModelId)
 
             result.onSuccess { parsedData ->
                 val receivedNutrients = parsedData.nutrients.associateBy { it.name.lowercase() }

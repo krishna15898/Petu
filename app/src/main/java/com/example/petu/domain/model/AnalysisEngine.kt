@@ -20,7 +20,9 @@ data class ModelInfo(
 object AvailableModels {
     val allModels = listOf(
         // Online Models
-        ModelInfo("gemini-1.5-pro", "Google Gemini 1.5 Pro", AnalysisEngineType.Online, "Fast and powerful model from Google."),
+        ModelInfo("gemini-2.5-pro", "Gemini 2.5 Pro", AnalysisEngineType.Online, "Smartest but unbelievably slow."),
+        ModelInfo("gemini-2.5-flash", "Gemini 2.5 Flash", AnalysisEngineType.Online, "Smart and fast"),
+        ModelInfo("gemini-1.5-pro", "Google Gemini 1.5 Pro", AnalysisEngineType.Online, "SOTA old version but FAST."),
         ModelInfo("chat-gpt-4o", "OpenAI ChatGPT 4o", AnalysisEngineType.Online, "Advanced multimodal model by OpenAI. (Placeholder)"),
         ModelInfo("llama-3", "Meta Llama 3", AnalysisEngineType.Online, "Powerful open-source model by Meta. (Placeholder)"),
         ModelInfo("deepseek-v2", "DeepSeek V2", AnalysisEngineType.Online, "Strong open-source model. (Placeholder)"),

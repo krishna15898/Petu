@@ -21,7 +21,7 @@ class DataStorePreferencesRepositoryImpl @Inject constructor(
     override val userPreferences: Flow<UserPreferences> = dataStore.data
         .map { preferences ->
             UserPreferences(
-                selectedModelId = preferences[Keys.SELECTED_MODEL_ID] ?: "gemini-1.5-pro" // Default to Gemini
+                selectedModelId = preferences[Keys.SELECTED_MODEL_ID] ?: "gemini-2.5-pro"
             )
         }
 

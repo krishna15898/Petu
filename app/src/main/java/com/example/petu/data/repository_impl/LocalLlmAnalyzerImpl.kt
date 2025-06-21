@@ -13,7 +13,7 @@ class LocalLlmAnalyzerImpl @Inject constructor(
     @ApplicationContext private val context: Context
 ) : NutritionAnalyzer {
 
-    override suspend fun analyzeNutrition(imageBitmap: Bitmap, prompt: String): Result<ParsedNutritionResponse> {
+    override suspend fun analyzeNutrition(imageBitmap: Bitmap, prompt: String, modelId: String): Result<ParsedNutritionResponse> {
         // For now, return a failure or a mocked response.
         // This indicates that the local model is not yet functional.
         return Result.failure(NotImplementedError("Local LLM analysis is not yet implemented."))
