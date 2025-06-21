@@ -1,6 +1,7 @@
 package com.example.petu.domain.service
 
 import android.content.Context
+import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.example.petu.data.model.AppBackup
 import com.example.petu.domain.repository.MealLogger
@@ -16,7 +17,6 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-import androidx.core.net.toUri
 
 @Singleton
 class AutoBackupService @Inject constructor(
@@ -28,24 +28,25 @@ class AutoBackupService @Inject constructor(
 
     suspend fun triggerAutoBackup() {
         val prefs = userPreferencesRepository.userPreferences.first()
-        // Only proceed if auto-backup is enabled and a folder has been chosen
+
+        // Simplified check: only proceed if auto-backup is enabled AND a folder has been chosen.
         if (!prefs.isAutoBackupEnabled || prefs.backupFolderUri == null) {
             return
         }
 
         try {
-            val folderUri = prefs.backupFolderUri.toUri()
+            val folderUri = Uri.parse(prefs.backupFolderUri)
             val dir = DocumentFile.fromTreeUri(context, folderUri)
 
             if (dir == null || !dir.canWrite()) {
-                // Folder permission might have been revoked
+                // If we can't write, we simply fail silently for now.
+                // The UI will warn the user that no valid folder is selected.
                 return
             }
 
-            // Fetch all data for the backup
+            // ... (rest of the backup logic remains the same)
             val meals = mealLogger.getAllMeals().first()
             val targets = targetRepository.getAllTargets().first()
-
             val backup = AppBackup(
                 backupVersion = 1,
                 exportDate = Instant.now().toString(),
@@ -53,27 +54,14 @@ class AutoBackupService @Inject constructor(
                 meals = meals,
                 targets = targets
             )
-
             val jsonString = Json { prettyPrint = true }.encodeToString(backup)
-
-            val fileName = if (prefs.shouldOverrideBackup) {
-                "petu_auto_backup.json"
-            } else {
-                val sdf = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault())
-                "petu_backup_${sdf.format(Date())}.json"
-            }
-
-            // Find an existing file or create a new one
+            val fileName = if (prefs.shouldOverrideBackup) "petu_auto_backup.json" else "petu_backup_${SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(Date())}.json"
             val file = dir.findFile(fileName) ?: dir.createFile("application/json", fileName)
-
             if (file != null) {
-                context.contentResolver.openOutputStream(file.uri)?.use { outputStream ->
-                    outputStream.write(jsonString.toByteArray())
-                }
+                context.contentResolver.openOutputStream(file.uri)?.use { it.write(jsonString.toByteArray()) }
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            // In a real app, you might log this error to a crash reporting service
         }
     }
 }
