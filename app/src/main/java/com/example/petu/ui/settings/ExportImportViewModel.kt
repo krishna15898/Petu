@@ -1,6 +1,7 @@
 package com.example.petu.ui.settings
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -34,7 +35,6 @@ sealed interface ExportImportUiState {
 class ExportImportViewModel @Inject constructor(
     private val mealLogger: MealLogger,
     private val targetRepository: NutritionTargetRepository,
-    // Inject the UserPreferencesRepository
     private val userPreferencesRepository: UserPreferencesRepository,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
@@ -43,6 +43,8 @@ class ExportImportViewModel @Inject constructor(
     val uiState = _uiState.asStateFlow()
 
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
+
+    val userPreferences = userPreferencesRepository.userPreferences
 
     fun exportData(uri: Uri) {
         viewModelScope.launch {
@@ -110,5 +112,29 @@ class ExportImportViewModel @Inject constructor(
 
     fun resetState() {
         _uiState.value = ExportImportUiState.Idle
+    }
+
+    // Add methods to update settings from the UI
+    fun onAutoBackupToggled(isEnabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.updateAutoBackupEnabled(isEnabled)
+        }
+    }
+
+    fun onOverrideToggled(shouldOverride: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.updateShouldOverrideBackup(shouldOverride)
+        }
+    }
+
+    fun onFolderSelected(uri: Uri) {
+        val contentResolver = context.contentResolver
+        val takeFlags: Int = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        contentResolver.takePersistableUriPermission(uri, takeFlags)
+
+        viewModelScope.launch {
+            userPreferencesRepository.updateBackupFolderUri(uri.toString())
+        }
     }
 }

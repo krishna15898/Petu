@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.petu.domain.repository.UserPreferences
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -24,6 +25,20 @@ fun ExportImportScreen(
     onNavigateBack: () -> Unit,
     viewModel: ExportImportViewModel = hiltViewModel()
 ) {
+
+    val prefs by viewModel.userPreferences.collectAsState(
+        initial = UserPreferences("", true, true, null)
+    )
+    // State for managing confirmation dialogs
+    var showAutoBackupDialog by remember { mutableStateOf(false) }
+    var showOverrideDialog by remember { mutableStateOf(false) }
+
+    // Launcher for selecting the backup directory
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        uri?.let { viewModel.onFolderSelected(it) }
+    }
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -68,31 +83,89 @@ fun ExportImportScreen(
 
     var showImportConfirmDialog by remember { mutableStateOf(false) }
 
+    if (showAutoBackupDialog) {
+        ConfirmationDialog(
+            title = "Disable Automatic Backups?",
+            text = "Petu doesn't upload or keep your data on a cloud. If you delete the app, all your data will be lost. Are you sure?",
+            onConfirm = {
+                viewModel.onAutoBackupToggled(false)
+                showAutoBackupDialog = false
+            },
+            onDismiss = { showAutoBackupDialog = false }
+        )
+    }
+
+    if (showOverrideDialog) {
+        ConfirmationDialog(
+            title = "Disable Override?",
+            text = "Every action (like saving a meal or changing targets) will create a new, separate backup file. This may use a lot of storage. Are you sure?",
+            onConfirm = {
+                viewModel.onOverrideToggled(false)
+                showOverrideDialog = false
+            },
+            onDismiss = { showOverrideDialog = false }
+        )
+    }
+
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text("Export & Import Data") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Go back")
+        topBar = { TopAppBar(title = { Text("Backup & Restore") }, navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back") }}) }
+    ) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+        ) {
+            // --- AUTO BACKUP SETTINGS ---
+            Text("Automatic Backups", style = MaterialTheme.typography.titleMedium)
+
+            SettingRow(
+                text = "Enable automatic backups",
+                checked = prefs.isAutoBackupEnabled,
+                onCheckedChange = { isChecked ->
+                    if (isChecked) {
+                        viewModel.onAutoBackupToggled(true)
+                    } else {
+                        showAutoBackupDialog = true
                     }
                 }
             )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+
+            SettingRow(
+                text = "Override existing backup file",
+                checked = prefs.shouldOverrideBackup,
+                onCheckedChange = { isChecked ->
+                    if (isChecked) {
+                        viewModel.onOverrideToggled(true)
+                    } else {
+                        showOverrideDialog = true
+                    }
+                },
+                enabled = prefs.isAutoBackupEnabled // Disable this if auto-backup is off
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Button(
+                onClick = { folderPickerLauncher.launch(null) },
+                enabled = prefs.isAutoBackupEnabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (prefs.backupFolderUri == null) "Select Backup Folder" else "Change Backup Folder")
+            }
+            if (prefs.backupFolderUri != null) {
+                Text("Current folder selected", style = MaterialTheme.typography.labelSmall)
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 24.dp))
+
+            Text("Manual Actions", style = MaterialTheme.typography.titleMedium)
+
             if (uiState is ExportImportUiState.InProgress) {
                 CircularProgressIndicator()
                 Spacer(Modifier.height(8.dp))
                 Text("Processing...")
             } else {
+                Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
                         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
@@ -135,7 +208,6 @@ fun ExportImportScreen(
                             importLauncher.launch(intent)
                         }
                     ) {
-                        // Reverted button text
                         Text("Continue & Overwrite")
                     }
                 },
@@ -147,4 +219,27 @@ fun ExportImportScreen(
             )
         }
     }
+}
+
+@Composable
+private fun SettingRow(text: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(text, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}
+
+@Composable
+private fun ConfirmationDialog(title: String, text: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { Button(onClick = onConfirm) { Text("Yes, I'm Sure") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
