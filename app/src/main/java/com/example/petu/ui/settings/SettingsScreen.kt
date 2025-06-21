@@ -70,7 +70,7 @@ fun SettingsScreen(
             }
             item {
                 SettingsItem(
-                    title = "Export & Import Data",
+                    title = "Backup and Restore",
                     subtitle = "Save a backup or restore from a file",
                     onClick = onNavigateToExportImport
                 )

@@ -28,7 +28,7 @@ class DataStorePreferencesRepositoryImpl @Inject constructor(
             UserPreferences(
                 selectedModelId = preferences[Keys.SELECTED_MODEL_ID] ?: "gemini-2.5-pro",
                 // Provide default values (both enabled by default)
-                isAutoBackupEnabled = preferences[Keys.AUTO_BACKUP_ENABLED] ?: true,
+                isAutoBackupEnabled = preferences[Keys.AUTO_BACKUP_ENABLED] ?: false,
                 shouldOverrideBackup = preferences[Keys.OVERRIDE_BACKUP] ?: true,
                 backupFolderUri = preferences[Keys.BACKUP_FOLDER_URI]
             )

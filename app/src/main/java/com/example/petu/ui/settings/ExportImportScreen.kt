@@ -25,23 +25,23 @@ fun ExportImportScreen(
     onNavigateBack: () -> Unit,
     viewModel: ExportImportViewModel = hiltViewModel()
 ) {
-
     val prefs by viewModel.userPreferences.collectAsState(
-        initial = UserPreferences("", true, true, null)
+        initial = UserPreferences("", false, true, null)
     )
-    // State for managing confirmation dialogs
+    val uiState by viewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    // States for confirmation dialogs
     var showAutoBackupDialog by remember { mutableStateOf(false) }
     var showOverrideDialog by remember { mutableStateOf(false) }
 
-    // Launcher for selecting the backup directory
+    // This launcher prompts the user to select a backup directory
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         uri?.let { viewModel.onFolderSelected(it) }
     }
-    val uiState by viewModel.uiState.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(uiState) {
         when (val state = uiState) {
@@ -86,7 +86,7 @@ fun ExportImportScreen(
     if (showAutoBackupDialog) {
         ConfirmationDialog(
             title = "Disable Automatic Backups?",
-            text = "Petu doesn't upload or keep your data on a cloud. If you delete the app, all your data will be lost. Are you sure?",
+            text = "Petu doesn't keep your data on a cloud. If you delete the app without a backup, all your data will be lost. Are you sure?",
             onConfirm = {
                 viewModel.onAutoBackupToggled(false)
                 showAutoBackupDialog = false
@@ -98,7 +98,7 @@ fun ExportImportScreen(
     if (showOverrideDialog) {
         ConfirmationDialog(
             title = "Disable Override?",
-            text = "Every action (like saving a meal or changing targets) will create a new, separate backup file. This may use a lot of storage. Are you sure?",
+            text = "Every backup will create a new, separate file, which may use a lot of storage. Are you sure?",
             onConfirm = {
                 viewModel.onOverrideToggled(false)
                 showOverrideDialog = false
@@ -107,7 +107,6 @@ fun ExportImportScreen(
         )
     }
 
-
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = { TopAppBar(title = { Text("Backup & Restore") }, navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back") }}) }
@@ -115,7 +114,6 @@ fun ExportImportScreen(
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
         ) {
-            // --- AUTO BACKUP SETTINGS ---
             Text("Automatic Backups", style = MaterialTheme.typography.titleMedium)
 
             SettingRow(
@@ -123,37 +121,48 @@ fun ExportImportScreen(
                 checked = prefs.isAutoBackupEnabled,
                 onCheckedChange = { isChecked ->
                     if (isChecked) {
+                        // When the user turns the toggle ON, immediately prompt them to pick a folder.
+                        folderPickerLauncher.launch(null)
                         viewModel.onAutoBackupToggled(true)
                     } else {
+                        // If they turn it OFF, show the warning dialog.
                         showAutoBackupDialog = true
                     }
                 }
             )
 
-            SettingRow(
-                text = "Override existing backup file",
-                checked = prefs.shouldOverrideBackup,
-                onCheckedChange = { isChecked ->
-                    if (isChecked) {
-                        viewModel.onOverrideToggled(true)
-                    } else {
-                        showOverrideDialog = true
+            // Show the override toggle only if auto-backup is enabled
+            if (prefs.isAutoBackupEnabled) {
+                SettingRow(
+                    text = "Override existing backup file",
+                    checked = prefs.shouldOverrideBackup,
+                    onCheckedChange = { isChecked ->
+                        if (isChecked) {
+                            viewModel.onOverrideToggled(true)
+                        } else {
+                            showOverrideDialog = true
+                        }
                     }
-                },
-                enabled = prefs.isAutoBackupEnabled // Disable this if auto-backup is off
-            )
+                )
 
-            Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(16.dp))
 
-            Button(
-                onClick = { folderPickerLauncher.launch(null) },
-                enabled = prefs.isAutoBackupEnabled,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (prefs.backupFolderUri == null) "Select Backup Folder" else "Change Backup Folder")
-            }
-            if (prefs.backupFolderUri != null) {
-                Text("Current folder selected", style = MaterialTheme.typography.labelSmall)
+                // Show the folder selection button and warning message
+                Button(
+                    onClick = { folderPickerLauncher.launch(null) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (prefs.backupFolderUri == null) "Select Backup Folder" else "Change Backup Folder")
+                }
+
+                if (prefs.backupFolderUri == null) {
+                    Text(
+                        "No folder selected. Auto-backups are currently disabled.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 24.dp))
