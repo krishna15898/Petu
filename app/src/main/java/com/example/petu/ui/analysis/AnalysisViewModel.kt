@@ -11,6 +11,7 @@ import com.example.petu.core.model.Nutrients
 import com.example.petu.data.local.model.LoggedMeal
 import com.example.petu.data.remote.dto.ParsedNutritionResponse
 import com.example.petu.domain.factory.AnalyzerFactory
+import com.example.petu.domain.service.AutoBackupService
 import com.example.petu.domain.repository.MealLogger
 import com.example.petu.domain.repository.ImagePersistor
 import com.example.petu.domain.repository.UserPreferencesRepository
@@ -32,6 +33,7 @@ class AnalysisViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor,
+    private val autoBackupService: AutoBackupService,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -87,6 +89,7 @@ class AnalysisViewModel @Inject constructor(
                 )
                 // The DAO's onConflict strategy will handle the update
                 mealLogger.logMeal(mealToUpdate)
+                autoBackupService.triggerAutoBackup()
             }
         }
     }
@@ -159,6 +162,7 @@ class AnalysisViewModel @Inject constructor(
             )
             mealLogger.logMeal(loggedMeal)
             _navigationEvent.send(Unit)
+            autoBackupService.triggerAutoBackup()
         }
     }
 
@@ -173,6 +177,7 @@ class AnalysisViewModel @Inject constructor(
             )
             mealLogger.logMeal(loggedMeal)
             _navigationEvent.send(Unit)
+            autoBackupService.triggerAutoBackup()
         }
     }
 
@@ -183,6 +188,7 @@ class AnalysisViewModel @Inject constructor(
                 mealLogger.deleteMealById(mealIdToDelete)
                 // Send an event to tell the UI to navigate back
                 _navigateBackEvent.send(Unit)
+                autoBackupService.triggerAutoBackup()
             }
         }
     }

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.data.local.model.NutritionTarget
 import com.example.petu.domain.repository.NutritionTargetRepository
+// Import the backup service
+import com.example.petu.domain.service.AutoBackupService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,16 +16,13 @@ import javax.inject.Inject
 
 @HiltViewModel
 class NutritionTargetsViewModel @Inject constructor(
-    private val repository: NutritionTargetRepository
+    private val repository: NutritionTargetRepository,
+    // Inject the service
+    private val autoBackupService: AutoBackupService
 ) : ViewModel() {
 
-    /**
-     * A StateFlow that emits the currently saved targets from the database,
-     * converted to a Map for easy use in the UI's text fields.
-     */
     val targets: StateFlow<Map<String, String>> = repository.getAllTargets()
         .map { targetsList ->
-            // Convert the list of target objects to a map of [NutrientName, AmountString]
             targetsList.associate { it.name to it.targetAmount.toString() }
         }
         .stateIn(
@@ -32,22 +31,20 @@ class NutritionTargetsViewModel @Inject constructor(
             initialValue = emptyMap()
         )
 
-    /**
-     * Saves all the targets from the UI's local state to the database.
-     */
     fun saveAllTargets(targetsMap: Map<String, String>) {
         viewModelScope.launch {
             val targetsToSave = targetsMap.mapNotNull { (name, value) ->
-                // Ensure the value is a valid number before creating the entity
                 val amount = value.toDoubleOrNull()
                 if (amount != null) {
                     NutritionTarget(name = name, targetAmount = amount)
                 } else {
-                    null // Ignore invalid or empty fields
+                    null
                 }
             }
             if (targetsToSave.isNotEmpty()) {
                 repository.saveTargets(targetsToSave)
+                // Trigger the backup after saving the new targets
+                autoBackupService.triggerAutoBackup()
             }
         }
     }
