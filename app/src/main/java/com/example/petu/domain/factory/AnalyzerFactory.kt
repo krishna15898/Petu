@@ -2,6 +2,7 @@ package com.example.petu.domain.factory
 
 import com.example.petu.core.di.GeminiAnalyzer
 import com.example.petu.core.di.LocalAnalyzer
+import com.example.petu.core.di.OpenAiAnalyzer
 import com.example.petu.domain.model.AvailableModels
 import com.example.petu.domain.repository.NutritionAnalyzer
 import javax.inject.Inject
@@ -13,7 +14,8 @@ import javax.inject.Inject
  */
 class AnalyzerFactory @Inject constructor(
     @GeminiAnalyzer private val geminiAnalyzer: NutritionAnalyzer,
-    @LocalAnalyzer private val localAnalyzer: NutritionAnalyzer
+    @LocalAnalyzer private val localAnalyzer: NutritionAnalyzer,
+    @OpenAiAnalyzer private val openAiAnalyzer: NutritionAnalyzer
 ) {
     fun create(modelId: String): NutritionAnalyzer? {
         // Find the model info from our central list
@@ -22,7 +24,7 @@ class AnalyzerFactory @Inject constructor(
         return when (modelInfo?.id) {
             // Return the correct, injected implementation based on the ID
             "gemini-1.5-pro" -> geminiAnalyzer
-
+            "gpt-4o" -> openAiAnalyzer
             // --- Placeholder logic for other models ---
             // For now, these will also default to Gemini to prevent crashes.
             // As you implement them, you will return their specific analyzer instance.
