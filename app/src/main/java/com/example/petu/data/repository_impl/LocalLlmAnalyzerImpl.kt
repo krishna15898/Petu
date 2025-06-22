@@ -18,4 +18,12 @@ class LocalLlmAnalyzerImpl @Inject constructor(
         // This indicates that the local model is not yet functional.
         return Result.failure(NotImplementedError("Local LLM analysis is not yet implemented."))
     }
+
+    override suspend fun analyzeNutritionFromText(
+        description: String,
+        prompt: String,
+        modelId: String
+    ): Result<ParsedNutritionResponse> {
+        TODO("Not yet implemented")
+    }
 }

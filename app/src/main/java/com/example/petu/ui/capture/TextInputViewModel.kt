@@ -2,10 +2,9 @@ package com.example.petu.ui.capture
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.petu.core.di.TextAnalyzer
 import com.example.petu.core.model.Nutrients
+import com.example.petu.domain.factory.AnalyzerFactory
 import com.example.petu.domain.repository.UserPreferencesRepository
-import com.example.petu.domain.repository.TextNutritionAnalyzer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,8 +24,8 @@ data class TextInputUiState(
 
 @HiltViewModel
 class TextInputViewModel @Inject constructor(
-    @TextAnalyzer private val textAnalyzer: TextNutritionAnalyzer,
-    // Inject the UserPreferencesRepository
+    // Inject the factory instead of a specific analyzer
+    private val analyzerFactory: AnalyzerFactory,
     private val userPreferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
 
@@ -40,12 +39,16 @@ class TextInputViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
 
-            // Fetch the user's currently selected model ID
             val selectedModelId = userPreferencesRepository.userPreferences.first().selectedModelId
-            val nutrientListString = Nutrients.allNutrients.joinToString(", ")
+            val analyzer = analyzerFactory.create(selectedModelId)
 
-            val prompt = """
-                Analyze the following food description. First, identify every distinct food item and its quantity. Then, calculate and sum the nutritional values for all items to get a single, aggregated total for the entire meal.
+            if (analyzer == null) {
+                _uiState.update { it.copy(isLoading = false, error = "Invalid analysis model selected.") }
+                return@launch
+            }
+
+            val nutrientListString = Nutrients.allNutrients.joinToString(", ")
+            val prompt = """Analyze the following food description. First, identify every distinct food item and its quantity. Then, calculate and sum the nutritional values for all items to get a single, aggregated total for the entire meal.
                 Respond ONLY with a single JSON object. The "nutrients" key MUST be a JSON array of objects.
                 - The "foodName" key should be a short, comma-separated summary of the primary items.
                 - Each object in the "nutrients" array must have three keys: "name", "amount", and "unit".
@@ -53,8 +56,8 @@ class TextInputViewModel @Inject constructor(
                 - If you cannot determine a value for a specific nutrient, set its "amount" to 0.
             """.trimIndent()
 
-            // Pass the selectedModelId to the analyzer
-            val result = textAnalyzer.analyzeNutritionFromText(description, prompt, selectedModelId)
+            // Call the unified interface method
+            val result = analyzer.analyzeNutritionFromText(description, prompt, selectedModelId)
 
             result.onSuccess { parsedData ->
                 _uiState.update { it.copy(isLoading = false) }
@@ -62,7 +65,7 @@ class TextInputViewModel @Inject constructor(
                 _navigationEvent.send(jsonResult)
 
             }.onFailure { exception ->
-                _uiState.update { it.copy(isLoading = false, error = exception.message ?: "An unknown error occurred") }
+                _uiState.update { it.copy(isLoading = false, error = exception.message) }
             }
         }
     }

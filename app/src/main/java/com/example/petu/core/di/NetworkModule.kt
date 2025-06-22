@@ -1,46 +1,77 @@
 package com.example.petu.core.di
 
+import com.example.petu.BuildConfig
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.*
 import io.ktor.client.engine.cio.*
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.*
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.header
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
+import javax.inject.Qualifier
 import javax.inject.Singleton
-// --- ADD THIS IMPORT ---
-import io.ktor.client.plugins.HttpTimeout
+
+// Define qualifiers here to avoid a separate file if you prefer
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class GeminiClient
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class OpenAiClient
 
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
 
+    // This client is specifically for Gemini
     @Provides
     @Singleton
-    fun provideHttpClient(): HttpClient {
+    @GeminiClient
+    fun provideGeminiHttpClient(): HttpClient {
         return HttpClient(CIO) {
-            // --- MODIFICATION START ---
-            // Install and configure the HttpTimeout plugin
             install(HttpTimeout) {
-                // Set a generous timeout for establishing a connection (e.g., 5 seconds)
                 connectTimeoutMillis = 30000
-
-                // Set a generous timeout for the entire request, including receiving the response
-                // This is the most important one to increase for long-running AI tasks.
-                requestTimeoutMillis = 60000 // 60 seconds
-
-                // Set a timeout for individual socket read/write operations
-                socketTimeoutMillis = 60000 // 60 seconds
+                requestTimeoutMillis = 60000
+                socketTimeoutMillis = 60000
             }
-            // --- MODIFICATION END ---
-
             install(ContentNegotiation) {
                 json(Json {
                     ignoreUnknownKeys = true
                     prettyPrint = true
                 })
+            }
+        }
+    }
+
+    // This new client is specifically for OpenAI
+    @Provides
+    @Singleton
+    @OpenAiClient
+    fun provideOpenAiHttpClient(): HttpClient {
+        return HttpClient(CIO) {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 30000
+                requestTimeoutMillis = 60000
+                socketTimeoutMillis = 60000
+            }
+            install(ContentNegotiation) {
+                json(Json {
+                    ignoreUnknownKeys = true
+                    prettyPrint = true
+                })
+            }
+            // This plugin adds the Authorization header to every request automatically
+            defaultRequest {
+                header("Authorization", "Bearer ${BuildConfig.OPENAI_API_KEY}")
+                contentType(ContentType.Application.Json)
             }
         }
     }
