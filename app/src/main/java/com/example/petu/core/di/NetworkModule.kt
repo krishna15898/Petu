@@ -14,7 +14,9 @@ import io.ktor.client.request.header
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.*
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNamingStrategy
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
@@ -26,6 +28,10 @@ annotation class GeminiClient
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class OpenAiClient
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class FitbitClient
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -72,6 +78,26 @@ object NetworkModule {
             defaultRequest {
                 header("Authorization", "Bearer ${BuildConfig.OPENAI_API_KEY}")
                 contentType(ContentType.Application.Json)
+            }
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @Provides
+    @Singleton
+    @FitbitClient
+    fun provideFitbitHttpClient(): HttpClient {
+        return HttpClient(CIO) {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 30000
+                requestTimeoutMillis = 60000
+            }
+            install(ContentNegotiation) {
+                json(Json {
+                    ignoreUnknownKeys = true
+                    // Fitbit API uses snake_case, so we should configure our parser for it
+                    namingStrategy = JsonNamingStrategy.SnakeCase
+                })
             }
         }
     }

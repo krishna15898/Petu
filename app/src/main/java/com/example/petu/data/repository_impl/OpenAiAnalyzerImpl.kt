@@ -29,7 +29,6 @@ class OpenAiAnalyzerImpl @Inject constructor(
                     Message(
                         role = "user",
                         content = listOf(
-                            // We no longer pass the 'type' parameter here
                             TextPart(text = prompt),
                             ImageUrlPart(imageUrl = ImageUrl(url = base64Image))
                         )
@@ -60,7 +59,6 @@ class OpenAiAnalyzerImpl @Inject constructor(
                     Message(
                         role = "user",
                         content = listOf(
-                            // We no longer pass the 'type' parameter here either
                             TextPart(text = fullPrompt)
                         )
                     )
@@ -80,14 +78,10 @@ class OpenAiAnalyzerImpl @Inject constructor(
         }
     }
 
-    /**
-     * A helper function to parse the nested JSON from OpenAI's response.
-     */
     private fun parseOpenAiResponse(response: OpenAiResponse): Result<ParsedNutritionResponse> {
         val content = response.choices?.firstOrNull()?.message?.content
         if (content != null) {
             try {
-                // The model's response is a string, which itself is a JSON object. We parse it here.
                 val cleanedJson = content.trim().removePrefix("```json").removeSuffix("```").trim()
                 val parsedData = jsonParser.decodeFromString<ParsedNutritionResponse>(cleanedJson)
                 return Result.success(parsedData)
