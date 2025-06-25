@@ -12,6 +12,7 @@ import com.example.petu.data.local.model.LoggedMeal
 import com.example.petu.data.remote.dto.ParsedNutritionResponse
 import com.example.petu.domain.factory.AnalyzerFactory
 import com.example.petu.domain.service.AutoBackupService
+import com.example.petu.domain.service.FitbitLogService
 import com.example.petu.domain.repository.MealLogger
 import com.example.petu.domain.repository.ImagePersistor
 import com.example.petu.domain.repository.UserPreferencesRepository
@@ -34,6 +35,7 @@ class AnalysisViewModel @Inject constructor(
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor,
     private val autoBackupService: AutoBackupService,
+    private val fitbitLogService: FitbitLogService,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -65,31 +67,12 @@ class AnalysisViewModel @Inject constructor(
                         // Store the original meal's details for updating
                         mealId = meal.id,
                         imageFileName = meal.imageFileName,
-                        timestamp = meal.timestamp
+                        timestamp = meal.timestamp,
+                        fitbitLogId = meal.fitbitLogId,
                     )
                 }
             } else {
                 _uiState.update { it.copy(isLoading = false, error = "Meal not found.") }
-            }
-        }
-    }
-
-    // NEW FUNCTION: To update an existing meal in the database.
-    fun updateMeal(updatedResult: ParsedNutritionResponse) {
-        viewModelScope.launch {
-            val currentState = _uiState.value
-            // Ensure we have the ID and other details of the meal we're editing
-            if (currentState.mealId != null && currentState.imageFileName != null && currentState.timestamp != null) {
-                val mealToUpdate = LoggedMeal(
-                    id = currentState.mealId, // Use existing ID
-                    foodName = updatedResult.foodName,
-                    nutrients = updatedResult.nutrients,
-                    imageFileName = currentState.imageFileName, // Use existing image
-                    timestamp = currentState.timestamp // Use existing timestamp
-                )
-                // The DAO's onConflict strategy will handle the update
-                mealLogger.logMeal(mealToUpdate)
-                autoBackupService.triggerAutoBackup()
             }
         }
     }
@@ -146,7 +129,40 @@ class AnalysisViewModel @Inject constructor(
         }
     }
 
-    // Keep the original saveMeal for image-based entries
+    // Helper function to handle saving logic
+    private fun processMealSave(meal: LoggedMeal) {
+        viewModelScope.launch {
+            // First, save the meal to the local DB. This returns the meal with its new auto-generated ID.
+            val savedMealId = mealLogger.logMeal(meal)
+            val savedMeal = meal.copy(id = savedMealId)
+
+            // Now, log this meal (with its ID) to Fitbit
+            fitbitLogService.logMealToFitbitIfConnected(savedMeal)
+            autoBackupService.triggerAutoBackup()
+
+            // Navigate only after all operations are complete
+            _navigationEvent.send(Unit)
+        }
+    }
+
+    fun updateMeal(updatedResult: ParsedNutritionResponse) {
+        viewModelScope.launch {
+            val currentState = _uiState.value
+            if (currentState.mealId != null && currentState.timestamp != null) {
+                val mealToUpdate = LoggedMeal(
+                    id = currentState.mealId,
+                    foodName = updatedResult.foodName,
+                    nutrients = updatedResult.nutrients,
+                    imageFileName = currentState.imageFileName,
+                    timestamp = currentState.timestamp,
+                    fitbitLogId = currentState.fitbitLogId
+                )
+                // Use the same two-step process for updates
+                processMealSave(mealToUpdate)
+            }
+        }
+    }
+
     fun saveMeal(response: ParsedNutritionResponse, imageBitmap: Bitmap) {
         viewModelScope.launch {
             val imageFileName = imagePersistor.saveImage(imageBitmap)
@@ -160,9 +176,7 @@ class AnalysisViewModel @Inject constructor(
                 imageFileName = imageFileName,
                 timestamp = System.currentTimeMillis()
             )
-            mealLogger.logMeal(loggedMeal)
-            _navigationEvent.send(Unit)
-            autoBackupService.triggerAutoBackup()
+            processMealSave(loggedMeal)
         }
     }
 
@@ -175,9 +189,7 @@ class AnalysisViewModel @Inject constructor(
                 imageFileName = null, // The key change is here
                 timestamp = System.currentTimeMillis()
             )
-            mealLogger.logMeal(loggedMeal)
-            _navigationEvent.send(Unit)
-            autoBackupService.triggerAutoBackup()
+            processMealSave(loggedMeal)
         }
     }
 
@@ -185,10 +197,17 @@ class AnalysisViewModel @Inject constructor(
         viewModelScope.launch {
             val mealIdToDelete = _uiState.value.mealId
             if (mealIdToDelete != null) {
+                // Find the full meal object to get its fitbitLogId
+                val mealToDelete = mealLogger.getAllMeals().first().find { it.id == mealIdToDelete }
+                if (mealToDelete != null) {
+                    // First, attempt to delete from Fitbit
+                    fitbitLogService.deleteLogFromFitbitIfConnected(mealToDelete)
+                }
+
+                // Then, delete from the local database
                 mealLogger.deleteMealById(mealIdToDelete)
-                // Send an event to tell the UI to navigate back
-                _navigateBackEvent.send(Unit)
                 autoBackupService.triggerAutoBackup()
+                _navigateBackEvent.send(Unit)
             }
         }
     }

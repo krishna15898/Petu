@@ -1,7 +1,10 @@
 package com.example.petu.domain.repository
 
+import com.example.petu.data.local.model.LoggedMeal
+
 interface FitbitAuthRepository {
     suspend fun exchangeCodeForToken(authCode: String): Result<Unit>
     suspend fun getAccessToken(): String?
-    suspend fun logFood(calories: Int, foodName: String): Result<Unit>
+    suspend fun logFood(meal: LoggedMeal): Result<Long>
+    suspend fun deleteFoodLog(foodLogId: Long): Result<Unit>
 }
