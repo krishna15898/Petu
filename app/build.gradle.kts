@@ -60,6 +60,26 @@ android {
             "OPENAI_API_KEY",
             "\"${localProperties.getProperty("OPENAI_API_KEY") ?: ""}\""
         )
+        buildConfigField(
+            "String",
+            "FITBIT_CLIENT_ID",
+            "\"${localProperties.getProperty("FITBIT_CLIENT_ID") ?: ""}\""
+        )
+        buildConfigField(
+            "String",
+            "FITBIT_CLIENT_SECRET",
+            "\"${localProperties.getProperty("FITBIT_CLIENT_SECRET") ?: ""}\""
+        )
+        buildConfigField(
+            "String",
+            "FITBIT_OAUTH_2_0_AUTH_URI",
+            "\"${localProperties.getProperty("FITBIT_OAUTH_2_0_AUTH_URI") ?: ""}\""
+        )
+        buildConfigField(
+            "String",
+            "FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI",
+            "\"${localProperties.getProperty("FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI") ?: ""}\""
+        )
     }
 
     compileOptions {
@@ -129,6 +149,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
 
     implementation("androidx.datastore:datastore-preferences:1.1.1")
-    implementation("com.google.mediapipe:tasks-genai:0.10.24")
+//    implementation("com.google.mediapipe:tasks-genai:0.10.24")
     implementation("androidx.compose.material:material-icons-extended-android:1.6.8")
+
+    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.security:security-crypto:1.0.0")
 }
