@@ -13,5 +13,6 @@ data class LoggedMeal(
     val foodName: String,
     val imageFileName: String?,
     val timestamp: Long,
-    val nutrients: List<NutrientDetail>
+    val nutrients: List<NutrientDetail>,
+    val fitbitLogId: Long? = null
 )

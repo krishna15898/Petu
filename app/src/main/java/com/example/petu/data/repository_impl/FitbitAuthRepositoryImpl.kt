@@ -2,25 +2,34 @@ package com.example.petu.data.repository_impl
 
 import android.content.SharedPreferences
 import android.util.Base64
+import androidx.core.content.edit
 import com.example.petu.BuildConfig
 import com.example.petu.core.di.FitbitClient
+import com.example.petu.data.local.model.LoggedMeal
+import com.example.petu.data.remote.fitbit_dto.FitbitFoodLogResponse
 import com.example.petu.data.remote.fitbit_dto.FitbitTokenResponse
 import com.example.petu.domain.repository.FitbitAuthRepository
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.client.request.forms.*
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
 import java.net.UnknownHostException
 import javax.inject.Inject
-import androidx.core.content.edit
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
 
 class FitbitAuthRepositoryImpl @Inject constructor(
     @FitbitClient private val httpClient: HttpClient,
     private val encryptedPrefs: SharedPreferences
 ) : FitbitAuthRepository {
 
-    private val tokenUrl = "https://api.fitbit.com/oauth2/token"
+    private val tokenUrl = BuildConfig.FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI
+    private val logFoodUrl = BuildConfig.FITBIT_CREATE_FOOD_LOG_URL
 
     override suspend fun exchangeCodeForToken(authCode: String): Result<Unit> {
         return try {
@@ -56,8 +65,47 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         return encryptedPrefs.getString("fitbit_access_token", null)
     }
 
-    override suspend fun logFood(calories: Int, foodName: String): Result<Unit> {
-        return Result.failure(NotImplementedError("Food logging not yet implemented."))
+    override suspend fun logFood(meal: LoggedMeal): Result<Long> {
+        val accessToken = getAccessToken() ?: return Result.failure(Exception("Not authenticated with Fitbit."))
+
+        return try {
+            val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(meal.timestamp))
+
+            val response: FitbitFoodLogResponse = httpClient.post(logFoodUrl) {
+                header("Authorization", "Bearer $accessToken")
+                contentType(ContentType.Application.FormUrlEncoded)
+                setBody(FormDataContent(Parameters.build {
+                    append("foodName", meal.foodName)
+                    append("amount", "1")
+                    append("unitId", "233") // "serving"
+                    append("date", currentDate)
+                    append("mealTypeId", "7") // "Anytime"
+
+                    meal.nutrients.forEach { nutrient ->
+                        val paramName = nutrient.name.toFitbitParam()
+                        if (paramName.isNotBlank()) {
+                            // Correctly format the number: round to an integer and convert to a string.
+                            val amountString = nutrient.amount.roundToInt().toString()
+                            append(paramName, amountString)
+                        }
+                    }
+                }))
+            }.body()
+
+            // Check if the response was a success (foodLog is present) or a failure (errors is present)
+            if (response.foodLog != null) {
+                Result.success(response.foodLog.logId)
+            } else if (!response.errors.isNullOrEmpty()) {
+                val error = response.errors.first()
+                Result.failure(Exception("Fitbit API Error: ${error.message} (Field: ${error.fieldName})"))
+            } else {
+                Result.failure(Exception("Unknown error from Fitbit API."))
+            }
+
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
+        }
     }
 
     private fun saveTokens(tokenResponse: FitbitTokenResponse) {
@@ -66,5 +114,43 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                 .putString("fitbit_refresh_token", tokenResponse.refreshToken)
                 .putString("fitbit_user_id", tokenResponse.userId)
         }
+    }
+
+    override suspend fun deleteFoodLog(foodLogId: Long): Result<Unit> {
+        val accessToken = getAccessToken() ?: return Result.failure(Exception("Not authenticated with Fitbit."))
+
+        return try {
+            // Make the DELETE request
+            val response: HttpResponse = httpClient.delete("https://api.fitbit.com/1/user/-/foods/log/${foodLogId}.json") {
+                header("Authorization", "Bearer $accessToken")
+            }
+
+            // Check if the request was successful (HTTP 204 No Content)
+            if (response.status == HttpStatusCode.NoContent) {
+                Result.success(Unit)
+            } else {
+                // If not successful, log the response body and return a failure
+                val errorBody = response.bodyAsText()
+                println("Fitbit Delete Error Response: $errorBody")
+                Result.failure(Exception("Failed to delete Fitbit log: ${response.status} - $errorBody"))
+            }
+
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+
+
+    // Helper to map our nutrient names to Fitbit's specific query parameter names
+    private fun String.toFitbitParam(): String = when(this.lowercase()) {
+        "calories" -> "calories"
+        "fat" -> "totalFat"
+        "carbohydrates" -> "totalCarbohydrate"
+        "fiber" -> "dietaryFiber"
+        "sugar" -> "sugars"
+        "protein" -> "protein"
+        "sodium" -> "sodium"
+        else -> "" // Ignore others for now
     }
 }

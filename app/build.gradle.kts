@@ -80,6 +80,11 @@ android {
             "FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI",
             "\"${localProperties.getProperty("FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI") ?: ""}\""
         )
+        buildConfigField(
+            "String",
+            "FITBIT_CREATE_FOOD_LOG_URL",
+            "\"${localProperties.getProperty("FITBIT_CREATE_FOOD_LOG_URL") ?: ""}\""
+        )
     }
 
     compileOptions {
