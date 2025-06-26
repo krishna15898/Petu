@@ -9,20 +9,24 @@ import javax.inject.Singleton
 @Singleton
 class FitbitLogService @Inject constructor(
     private val fitbitAuthRepository: FitbitAuthRepository,
-    private val mealLogger: MealLogger // Inject MealLogger to update entries
+    private val mealLogger: MealLogger
 ) {
     suspend fun logMealToFitbitIfConnected(meal: LoggedMeal) {
-        if (fitbitAuthRepository.getAccessToken().isNullOrBlank()) return
+        if (fitbitAuthRepository.getAccessToken().isNullOrBlank()) {
+            return
+        }
 
         val result = fitbitAuthRepository.logFood(meal)
 
-        // If we successfully log to Fitbit and get a logId...
         if (result.isSuccess) {
+
             val fitbitLogId = result.getOrNull()
+
             if (fitbitLogId != null) {
-                // ...update the meal in our local database with the new ID.
                 val updatedMeal = meal.copy(fitbitLogId = fitbitLogId)
+
                 mealLogger.logMeal(updatedMeal)
+
             }
         }
     }
@@ -31,7 +35,6 @@ class FitbitLogService @Inject constructor(
         val token = fitbitAuthRepository.getAccessToken()
         val logId = meal.fitbitLogId
 
-        // Only proceed if we are connected and this meal has a Fitbit log ID
         if (token.isNullOrBlank() || logId == null) {
             return
         }

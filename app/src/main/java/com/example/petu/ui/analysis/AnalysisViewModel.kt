@@ -200,11 +200,9 @@ class AnalysisViewModel @Inject constructor(
                 // Find the full meal object to get its fitbitLogId
                 val mealToDelete = mealLogger.getAllMeals().first().find { it.id == mealIdToDelete }
                 if (mealToDelete != null) {
-                    // First, attempt to delete from Fitbit
                     fitbitLogService.deleteLogFromFitbitIfConnected(mealToDelete)
                 }
 
-                // Then, delete from the local database
                 mealLogger.deleteMealById(mealIdToDelete)
                 autoBackupService.triggerAutoBackup()
                 _navigateBackEvent.send(Unit)

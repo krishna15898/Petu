@@ -5,19 +5,16 @@ import kotlinx.serialization.Serializable
 
 /**
  * A robust data class that can handle both success and error responses from the Fitbit API.
- * All top-level fields are nullable to prevent parsing errors if one is not present.
+ * The success-related fields are nullable to handle cases where an error is returned.
  */
 @Serializable
 data class FitbitFoodLogResponse(
-    // This field is present on success
     @SerialName("foodLog")
     val foodLog: FoodLog? = null,
 
-    // This field is present in the successful response but we don't need its data
     @SerialName("foodDay")
     val foodDay: FoodDaySummary? = null,
 
-    // This field is present on failure
     val errors: List<FitbitError>? = null
 )
 
@@ -32,9 +29,14 @@ data class FoodDaySummary(
     val date: String? = null
 )
 
+/**
+ * A highly resilient data class for Fitbit API errors.
+ * All fields are nullable and have default null values, allowing the parser to
+ * handle any combination of error fields returned by the API without crashing.
+ */
 @Serializable
 data class FitbitError(
-    val errorType: String,
-    val fieldName: String,
-    val message: String
+    val errorType: String? = null,
+    val fieldName: String? = null,
+    val message: String? = null
 )

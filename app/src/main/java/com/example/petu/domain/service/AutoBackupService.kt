@@ -1,7 +1,6 @@
 package com.example.petu.domain.service
 
 import android.content.Context
-import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.example.petu.data.model.AppBackup
 import com.example.petu.domain.repository.MealLogger
@@ -17,6 +16,7 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import androidx.core.net.toUri
 
 @Singleton
 class AutoBackupService @Inject constructor(
@@ -35,7 +35,7 @@ class AutoBackupService @Inject constructor(
         }
 
         try {
-            val folderUri = Uri.parse(prefs.backupFolderUri)
+            val folderUri = prefs.backupFolderUri.toUri()
             val dir = DocumentFile.fromTreeUri(context, folderUri)
 
             if (dir == null || !dir.canWrite()) {
