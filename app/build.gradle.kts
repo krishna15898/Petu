@@ -82,8 +82,8 @@ android {
         )
         buildConfigField(
             "String",
-            "FITBIT_CREATE_FOOD_LOG_URL",
-            "\"${localProperties.getProperty("FITBIT_CREATE_FOOD_LOG_URL") ?: ""}\""
+            "FITBIT_API_URL",
+            "\"${localProperties.getProperty("FITBIT_API_URL") ?: ""}\""
         )
     }
 
