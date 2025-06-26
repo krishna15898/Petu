@@ -7,4 +7,5 @@ interface FitbitAuthRepository {
     suspend fun getAccessToken(): String?
     suspend fun logFood(meal: LoggedMeal): Result<Long>
     suspend fun deleteFoodLog(foodLogId: Long): Result<Unit>
+    suspend fun updateFoodLog(meal: LoggedMeal): Result<Unit>
 }

@@ -29,7 +29,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 ) : FitbitAuthRepository {
 
     private val tokenUrl = BuildConfig.FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI
-    private val logFoodUrl = BuildConfig.FITBIT_CREATE_FOOD_LOG_URL
+    private val fitbitApiUrl = BuildConfig.FITBIT_API_URL
 
     override suspend fun exchangeCodeForToken(authCode: String): Result<Unit> {
         return try {
@@ -71,7 +71,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         return try {
             val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(meal.timestamp))
 
-            val response: FitbitFoodLogResponse = httpClient.post(logFoodUrl) {
+            val response: FitbitFoodLogResponse = httpClient.post("$fitbitApiUrl/1/user/-/foods/log.json") {
                 header("Authorization", "Bearer $accessToken")
                 contentType(ContentType.Application.FormUrlEncoded)
                 setBody(FormDataContent(Parameters.build {
@@ -121,7 +121,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 
         return try {
             // Make the DELETE request
-            val response: HttpResponse = httpClient.delete("https://api.fitbit.com/1/user/-/foods/log/${foodLogId}.json") {
+            val response: HttpResponse = httpClient.delete("$fitbitApiUrl/1/user/-/foods/log/${foodLogId}.json") {
                 header("Authorization", "Bearer $accessToken")
             }
 
@@ -141,6 +141,33 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         }
     }
 
+
+    override suspend fun updateFoodLog(meal: LoggedMeal): Result<Unit> {
+        val accessToken = getAccessToken() ?: return Result.failure(Exception("Not authenticated with Fitbit."))
+        val foodLogId = meal.fitbitLogId ?: return Result.failure(Exception("Cannot update meal without a Fitbit Log ID."))
+
+        return try {
+            // The API for updating a log is a POST to a URL that includes the log ID.
+            httpClient.post("$fitbitApiUrl/1/user/-/foods/log/${foodLogId}.json") {
+                header("Authorization", "Bearer $accessToken")
+                parameter("mealTypeId", "7") // "Anytime"
+                parameter("amount", "1")
+
+                // Add updated nutritional info as parameters
+                meal.nutrients.forEach { nutrient ->
+                    val paramName = nutrient.name.toFitbitParam()
+                    if (paramName.isNotBlank()) {
+                        val amountString = nutrient.amount.roundToInt().toString()
+                        parameter(paramName, amountString)
+                    }
+                }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
 
     // Helper to map our nutrient names to Fitbit's specific query parameter names
     private fun String.toFitbitParam(): String = when(this.lowercase()) {
