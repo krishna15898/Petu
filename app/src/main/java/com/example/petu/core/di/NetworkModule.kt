@@ -14,9 +14,7 @@ import io.ktor.client.request.header
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.*
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonNamingStrategy
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
@@ -82,7 +80,6 @@ object NetworkModule {
         }
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
     @Provides
     @Singleton
     @FitbitClient
@@ -95,8 +92,6 @@ object NetworkModule {
             install(ContentNegotiation) {
                 json(Json {
                     ignoreUnknownKeys = true
-                    // Fitbit API uses snake_case, so we should configure our parser for it
-                    namingStrategy = JsonNamingStrategy.SnakeCase
                 })
             }
         }
