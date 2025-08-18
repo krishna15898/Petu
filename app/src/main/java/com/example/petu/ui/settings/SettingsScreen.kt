@@ -24,7 +24,7 @@ fun SettingsScreen(
     onNavigateToModelSelection: () -> Unit,
     onNavigateToNutritionTargets: () -> Unit,
     onNavigateToExportImport: () -> Unit,
-    onInvalidateFitbitToken: () -> Unit // Changed signature
+    onNavigateToSavedMeals: () -> Unit
 ) {
     val context = LocalContext.current
 
@@ -52,20 +52,29 @@ fun SettingsScreen(
             }
             item {
                 SettingsItem(
+                    title = "Saved Meals",
+                    subtitle = "Manage your saved meal presets",
+                    onClick = onNavigateToSavedMeals
+                )
+                HorizontalDivider()
+            }
+            item {
+                SettingsItem(
                     title = "Connect to Fitbit",
                     subtitle = "Automatically log your meals to your Fitbit account",
                     onClick = { launchFitbitAuth(context) }
                 )
                 HorizontalDivider()
             }
-            item {
-                SettingsItem(
-                    title = "Invalidate Fitbit Token",
-                    subtitle = "Invalidate fitbit token (for testing)",
-                    onClick = onInvalidateFitbitToken // Updated onClick
-                )
-                HorizontalDivider()
-            }
+//            item originally added to test fitbit access token invalidation
+//            item {
+//                SettingsItem(
+//                    title = "Invalidate Fitbit Token",
+//                    subtitle = "Invalidate fitbit token (for testing)",
+//                    onClick = onInvalidateFitbitToken // Updated onClick
+//                )
+//                HorizontalDivider()
+//            }
             item {
                 SettingsItem(
                     title = "Backup & Restore",

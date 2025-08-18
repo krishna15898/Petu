@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
@@ -26,6 +27,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.rememberAsyncImagePainter
 import com.example.petu.core.model.NutrientDetail
 import com.example.petu.data.remote.dto.ParsedNutritionResponse
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -45,6 +47,44 @@ fun AnalysisScreen(
     var editableResult by remember { mutableStateOf<ParsedNutritionResponse?>(null) }
     var isInEditMode by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showSavePresetDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    if (showSavePresetDialog) {
+        var mealName by remember { mutableStateOf(editableResult?.foodName ?: "") }
+        AlertDialog(
+            onDismissRequest = { showSavePresetDialog = false },
+            title = { Text("Save as Preset") },
+            text = {
+                OutlinedTextField(
+                    value = mealName,
+                    onValueChange = { mealName = it },
+                    label = { Text("Meal Name") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    editableResult?.let {
+                        viewModel.saveMealAsPreset(mealName, it)
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Meal saved!")
+                        }
+                    }
+                    showSavePresetDialog = false
+                }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSavePresetDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
 
     // This effect now handles both initial load and subsequent updates from the ViewModel
     LaunchedEffect(uiState.analysisResult) {
@@ -120,6 +160,7 @@ fun AnalysisScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Analysis") },
@@ -129,12 +170,21 @@ fun AnalysisScreen(
                     }
                 },
                 actions = {
+                    // Show save preset icon only when viewing a result
+                    if (editableResult != null) {
+                        IconButton(onClick = { showSavePresetDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Bookmark,
+                                contentDescription = "Save the meal"
+                            )
+                        }
+                    }
                     // Show delete icon only when viewing a saved meal
                     if (uiState.isViewingSavedMeal) {
                         IconButton(onClick = { showDeleteDialog = true }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete Meal",
+                                contentDescription = "Delete Saved Meal",
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
