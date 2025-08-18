@@ -24,10 +24,4 @@ class SettingsViewModel @Inject constructor(
             autoBackupService.triggerAutoBackup()
         }
     }
-
-    fun invalidateFitbitToken() {
-        viewModelScope.launch {
-            fitbitAuthRepository.invalidateAccessTokenForTesting()
-        }
-    }
 }

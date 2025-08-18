@@ -31,6 +31,7 @@ import java.util.*
 @Composable
 fun LogScreen(
     onNavigateToCapture: () -> Unit,
+    onNavigateToSavedMeals: () -> Unit,
     onNavigateBack: () -> Unit,
     viewModel: LogViewModel = hiltViewModel(),
     savedMealsViewModel: SavedMealsViewModel = hiltViewModel()
@@ -44,6 +45,11 @@ fun LogScreen(
             navigationIcon = {
                 IconButton(onClick = onNavigateBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
+                }
+            },
+            actions = {
+                IconButton(onClick = onNavigateToSavedMeals) {
+                    Icon(Icons.Default.Bookmark, contentDescription = "Saved Meals")
                 }
             }
         ) },
