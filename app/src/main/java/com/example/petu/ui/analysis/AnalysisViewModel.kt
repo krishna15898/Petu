@@ -3,12 +3,14 @@ package com.example.petu.ui.analysis
 import AnalysisUiState
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.model.NutrientDetail
 import com.example.petu.core.model.Nutrients
 import com.example.petu.data.local.model.LoggedMeal
+import com.example.petu.data.local.model.SavedMeal
 import com.example.petu.data.remote.dto.ParsedNutritionResponse
 import com.example.petu.domain.factory.AnalyzerFactory
 import com.example.petu.domain.service.AutoBackupService
@@ -109,7 +111,9 @@ class AnalysisViewModel @Inject constructor(
                 {"foodName": "Roti and Dal", "nutrients": [{"name": "Calories", "amount": 450, "unit": "kcal"}, {"name": "Protein", "amount": 15.5, "unit": "g"}]}
             """.trimIndent()
 
+            Log.d("AnalysisViewModel", "requesting")
             val result = analyzer.analyzeNutrition(imageBitmap, prompt, selectedModelId)
+            Log.d("AnalysisViewModel", "received response")
 
             result.onSuccess { parsedData ->
                 val receivedNutrients = parsedData.nutrients.associateBy { it.name.lowercase() }
@@ -207,6 +211,21 @@ class AnalysisViewModel @Inject constructor(
                 autoBackupService.triggerAutoBackup()
                 _navigateBackEvent.send(Unit)
             }
+        }
+    }
+
+    fun saveMealAsPreset(mealName: String, response: ParsedNutritionResponse) {
+        viewModelScope.launch {
+            val savedMeal = SavedMeal(
+                name = mealName,
+                imageUrl = _uiState.value.imageFileName,
+                nutrients = response.nutrients,
+                calories = response.nutrients.find { it.name.equals("calories", true) }?.amount ?: 0.0,
+                protein = response.nutrients.find { it.name.equals("protein", true) }?.amount ?: 0.0,
+                carbs = response.nutrients.find { it.name.equals("carbohydrates", true) }?.amount ?: 0.0,
+                fat = response.nutrients.find { it.name.equals("fat", true) }?.amount ?: 0.0
+            )
+            mealLogger.insertSavedMeal(savedMeal)
         }
     }
 }

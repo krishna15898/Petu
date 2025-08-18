@@ -11,4 +11,5 @@ object ScreenRoutes {
     const val NUTRITION_TARGETS = "nutrition_targets"
     const val SETTINGS = "settings"
     const val TEXT_INPUT = "text_input"
+    const val SAVED_MEALS = "saved_meals"
 }

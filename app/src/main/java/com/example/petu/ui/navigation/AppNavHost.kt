@@ -13,6 +13,7 @@ import com.example.petu.ui.capture.CaptureScreen
 import com.example.petu.ui.capture.TextInputScreen
 import com.example.petu.ui.home.HomeScreen
 import com.example.petu.ui.analysis.DailyAnalysisScreen
+import com.example.petu.ui.saved_meals.SavedMealsScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.NutritionTargetsScreen
 import com.example.petu.ui.settings.SettingsScreen
@@ -136,6 +137,14 @@ fun AppNavHost() {
                 }
             )
         }
+        
+        composable(ScreenRoutes.SAVED_MEALS) {
+            SavedMealsScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
 
         composable(ScreenRoutes.SETTINGS) {
             val viewModel: SettingsViewModel = hiltViewModel()
@@ -151,6 +160,9 @@ fun AppNavHost() {
                 },
                 onNavigateToExportImport = {
                     navController.navigate(ScreenRoutes.EXPORT_IMPORT)
+                },
+                onNavigateToSavedMeals = {
+                    navController.navigate(ScreenRoutes.SAVED_MEALS)
                 },
                 onInvalidateFitbitToken = {
                     viewModel.invalidateFitbitToken()

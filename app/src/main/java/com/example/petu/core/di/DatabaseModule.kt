@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.example.petu.data.local.db.AppDatabase
 import com.example.petu.data.local.db.LoggedMealDao
 import com.example.petu.data.local.db.NutritionTargetDao
+import com.example.petu.data.local.db.SavedMealDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -34,6 +35,12 @@ object DatabaseModule {
     @Singleton
     fun provideLoggedMealDao(appDatabase: AppDatabase): LoggedMealDao {
         return appDatabase.loggedMealDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideSavedMealDao(appDatabase: AppDatabase): SavedMealDao {
+        return appDatabase.savedMealDao()
     }
 
     // Add this provider for the new DAO
