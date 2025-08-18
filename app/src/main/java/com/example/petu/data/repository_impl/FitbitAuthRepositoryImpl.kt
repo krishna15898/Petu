@@ -2,6 +2,7 @@ package com.example.petu.data.repository_impl
 
 import android.content.SharedPreferences
 import android.util.Base64
+import android.util.Log
 import androidx.core.content.edit
 import com.example.petu.BuildConfig
 import com.example.petu.core.di.FitbitClient
@@ -18,10 +19,10 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
 import java.net.UnknownHostException
-import javax.inject.Inject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import javax.inject.Inject
 import kotlin.math.roundToInt
 
 class FitbitAuthRepositoryImpl @Inject constructor(
@@ -64,6 +65,17 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 
     override suspend fun getAccessToken(): String? {
         return encryptedPrefs.getString("fitbit_access_token", null)
+    }
+
+    override suspend fun refreshTokenOnAppStart() {
+        Log.d(TAG, "Checking for Fitbit token refresh on app start.")
+        val refreshToken = encryptedPrefs.getString("fitbit_refresh_token", null)
+        if (refreshToken != null) {
+            Log.d(TAG, "Refresh token found, attempting to refresh access token.")
+            refreshAccessToken()
+        } else {
+            Log.d(TAG, "No refresh token found, skipping refresh.")
+        }
     }
 
     override suspend fun logFood(meal: LoggedMeal): Result<Long> {
@@ -170,6 +182,13 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun invalidateAccessTokenForTesting() {
+        Log.d(TAG, "Invalidating access token for testing.")
+        encryptedPrefs.edit {
+            putString("fitbit_access_token", "INVALID_TOKEN_FOR_TESTING")
+        }
+    }
+
     // Helper to map our nutrient names to Fitbit's specific query parameter names
     private fun String.toFitbitParam(): String = when(this.lowercase()) {
         "calories" -> "calories"
@@ -185,7 +204,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
     /**
      * A private function to handle refreshing the access token using the refresh_token.
      */
-    private suspend fun refreshAccessToken(): Result<Unit> {
+    suspend fun refreshAccessToken(): Result<Unit> {
         val refreshToken = encryptedPrefs.getString("fitbit_refresh_token", null)
             ?: return Result.failure(Exception("No refresh token available. Please reconnect Fitbit."))
 
@@ -203,10 +222,12 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             }.body()
 
             saveTokens(response) // Save the new set of tokens
+            Log.d(TAG, "Fitbit token refresh successful.")
             Result.success(Unit)
 
         } catch (e: Exception) {
             e.printStackTrace()
+            Log.e(TAG, "Fitbit token refresh failed.", e)
             // If the refresh itself fails, the refresh token is likely invalid.
             // We should clear the tokens to force a full re-authentication.
             clearTokens()
@@ -245,5 +266,9 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             remove("fitbit_access_token")
             remove("fitbit_refresh_token")
         }
+    }
+
+    companion object {
+        private const val TAG = "FitbitAuthRepo"
     }
 }

@@ -23,7 +23,8 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToModelSelection: () -> Unit,
     onNavigateToNutritionTargets: () -> Unit,
-    onNavigateToExportImport: () -> Unit
+    onNavigateToExportImport: () -> Unit,
+    onInvalidateFitbitToken: () -> Unit // Changed signature
 ) {
     val context = LocalContext.current
 
@@ -49,12 +50,19 @@ fun SettingsScreen(
                 )
                 HorizontalDivider()
             }
-            // Add the new item to connect to Fitbit
             item {
                 SettingsItem(
                     title = "Connect to Fitbit",
                     subtitle = "Automatically log your meals to your Fitbit account",
                     onClick = { launchFitbitAuth(context) }
+                )
+                HorizontalDivider()
+            }
+            item {
+                SettingsItem(
+                    title = "Invalidate Fitbit Token",
+                    subtitle = "Invalidate fitbit token (for testing)",
+                    onClick = onInvalidateFitbitToken // Updated onClick
                 )
                 HorizontalDivider()
             }
