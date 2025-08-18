@@ -182,13 +182,6 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun invalidateAccessTokenForTesting() {
-        Log.d(TAG, "Invalidating access token for testing.")
-        encryptedPrefs.edit {
-            putString("fitbit_access_token", "INVALID_TOKEN_FOR_TESTING")
-        }
-    }
-
     // Helper to map our nutrient names to Fitbit's specific query parameter names
     private fun String.toFitbitParam(): String = when(this.lowercase()) {
         "calories" -> "calories"

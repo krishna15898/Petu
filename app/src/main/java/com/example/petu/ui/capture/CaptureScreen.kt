@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -44,7 +45,8 @@ import kotlin.coroutines.suspendCoroutine
 fun CaptureScreen(
     onImageAvailable: (Uri) -> Unit,
     onNavigateBack: () -> Unit,
-    onNavigateToTextInput: () -> Unit
+    onNavigateToTextInput: () -> Unit,
+    onNavigateToSavedMeals: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -119,16 +121,27 @@ fun CaptureScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 48.dp),
-                    horizontalArrangement = Arrangement.Center,
+                        .padding(bottom = 120.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ShutterButton(onClick = { takePhoto(context, imageCapture, onImageAvailable) })
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 36.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { galleryLauncher.launch("image/*") }, modifier = Modifier.size(64.dp)) {
                         Icon(Icons.Outlined.PhotoLibrary, "Select from Gallery", modifier = Modifier.size(32.dp))
                     }
-                    Spacer(modifier = Modifier.width(40.dp))
-                    ShutterButton(onClick = { takePhoto(context, imageCapture, onImageAvailable) })
-                    Spacer(modifier = Modifier.width(40.dp))
+                    IconButton(onClick = onNavigateToSavedMeals, modifier = Modifier.size(64.dp)) {
+                        Icon(Icons.Outlined.Bookmark, "Select from Saved Meals", modifier = Modifier.size(32.dp))
+                    }
                     IconButton(onClick = onNavigateToTextInput, modifier = Modifier.size(64.dp)) {
                         Icon(Icons.Outlined.TextFields, "Describe with Text", modifier = Modifier.size(32.dp))
                     }
@@ -163,10 +176,17 @@ private suspend fun Context.getCameraProvider(): ProcessCameraProvider =
 @Composable
 private fun ShutterButton(onClick: () -> Unit) {
     Box(
-        modifier = Modifier.size(80.dp).clip(CircleShape).clickable(onClick = onClick).border(4.dp, Color.White, CircleShape),
+        modifier = Modifier
+            .size(80.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .border(4.dp, Color.White, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(Color.White))
+        Box(modifier = Modifier
+            .size(64.dp)
+            .clip(CircleShape)
+            .background(Color.White))
     }
 }
 

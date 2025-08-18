@@ -84,8 +84,11 @@ fun AppNavHost() {
                 onNavigateBack = {
                     navController.popBackStack()
                 },
-                onNavigateToTextInput = { // Add this navigation action
+                onNavigateToTextInput = { 
                     navController.navigate(ScreenRoutes.TEXT_INPUT)
+                },
+                onNavigateToSavedMeals = {
+                    navController.navigate(ScreenRoutes.SAVED_MEALS)
                 }
             )
         }
@@ -163,9 +166,6 @@ fun AppNavHost() {
                 },
                 onNavigateToSavedMeals = {
                     navController.navigate(ScreenRoutes.SAVED_MEALS)
-                },
-                onInvalidateFitbitToken = {
-                    viewModel.invalidateFitbitToken()
                 }
             )
         }
