@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.core.net.toUri
 import com.example.petu.ui.settings.ExportImportScreen
+import com.example.petu.ui.settings.SettingsViewModel
 
 @Composable
 fun AppNavHost() {
@@ -137,6 +138,7 @@ fun AppNavHost() {
         }
 
         composable(ScreenRoutes.SETTINGS) {
+            val viewModel: SettingsViewModel = hiltViewModel()
             SettingsScreen(
                 onNavigateBack = {
                     navController.popBackStack()
@@ -149,6 +151,9 @@ fun AppNavHost() {
                 },
                 onNavigateToExportImport = {
                     navController.navigate(ScreenRoutes.EXPORT_IMPORT)
+                },
+                onInvalidateFitbitToken = {
+                    viewModel.invalidateFitbitToken()
                 }
             )
         }

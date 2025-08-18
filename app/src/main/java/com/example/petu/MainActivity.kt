@@ -4,15 +4,30 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.petu.domain.repository.FitbitAuthRepository
 import com.example.petu.ui.navigation.AppNavHost
 import com.example.petu.ui.theme.PetuTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
-@AndroidEntryPoint // <-- ADD THIS ANNOTATION
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var fitbitAuthRepository: FitbitAuthRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Refresh the Fitbit token when the app starts
+        CoroutineScope(Dispatchers.IO).launch {
+            fitbitAuthRepository.refreshTokenOnAppStart()
+        }
+
         setContent {
             PetuTheme {
                 AppNavHost()
