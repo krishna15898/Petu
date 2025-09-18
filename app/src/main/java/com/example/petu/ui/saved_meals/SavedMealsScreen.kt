@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -27,10 +28,17 @@ import java.io.File
 @Composable
 fun SavedMealsScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToLog: () -> Unit,
     viewModel: SavedMealsViewModel = hiltViewModel()
 ) {
     val savedMeals by viewModel.savedMeals.collectAsState()
     val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        viewModel.navigationEvent.collect {
+            onNavigateToLog()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -67,7 +75,6 @@ fun SavedMealsScreen(
                         onMealClicked = {
                             val mealName = viewModel.logMeal(meal)
                             Toast.makeText(context, "Logged $mealName successfully", Toast.LENGTH_SHORT).show()
-                            onNavigateBack()
                         }
                     )
                 }
