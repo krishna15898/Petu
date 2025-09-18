@@ -4,8 +4,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import com.example.petu.domain.repository.FitbitAuthRepository
 import com.example.petu.ui.navigation.AppNavHost
+import com.example.petu.ui.settings.ThemeViewModel
 import com.example.petu.ui.theme.PetuTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +20,7 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var fitbitAuthRepository: FitbitAuthRepository
+    private val themeViewModel: ThemeViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,7 +32,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            PetuTheme {
+            PetuTheme(themeViewModel) {
                 AppNavHost()
             }
         }
