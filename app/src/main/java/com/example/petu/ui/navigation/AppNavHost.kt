@@ -145,6 +145,11 @@ fun AppNavHost() {
             SavedMealsScreen(
                 onNavigateBack = {
                     navController.popBackStack()
+                },
+                onNavigateToLog = {
+                    navController.navigate(ScreenRoutes.DAILY_ANALYSIS) {
+                        popUpTo(ScreenRoutes.SAVED_MEALS) { inclusive = true }
+                    }
                 }
             )
         }
