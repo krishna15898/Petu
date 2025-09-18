@@ -10,12 +10,19 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.BuildConfig
 import androidx.core.net.toUri
+import com.example.petu.data.preferences.Theme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -24,9 +31,23 @@ fun SettingsScreen(
     onNavigateToModelSelection: () -> Unit,
     onNavigateToNutritionTargets: () -> Unit,
     onNavigateToExportImport: () -> Unit,
-    onNavigateToSavedMeals: () -> Unit
+    onNavigateToSavedMeals: () -> Unit,
+    themeViewModel: ThemeViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val currentTheme by themeViewModel.theme.collectAsState()
+    var showThemeDialog by remember { mutableStateOf(false) }
+
+    if (showThemeDialog) {
+        ThemeSelectionDialog(
+            currentTheme = currentTheme,
+            onThemeSelected = {
+                themeViewModel.setTheme(it)
+                showThemeDialog = false
+            },
+            onDismiss = { showThemeDialog = false }
+        )
+    }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Settings") }, navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back") } }) }
@@ -34,6 +55,14 @@ fun SettingsScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding)
         ) {
+            item {
+                SettingsItem(
+                    title = "Theme",
+                    subtitle = "Current: ${currentTheme.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                    onClick = { showThemeDialog = true }
+                )
+                HorizontalDivider()
+            }
             item {
                 SettingsItem(
                     title = "AI Model Settings",
@@ -85,6 +114,43 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ThemeSelectionDialog(
+    currentTheme: Theme,
+    onThemeSelected: (Theme) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose Theme") },
+        text = {
+            Column {
+                Theme.values().forEach { theme ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onThemeSelected(theme) }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = currentTheme == theme,
+                            onClick = { onThemeSelected(theme) }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(theme.name.lowercase().replaceFirstChar { it.uppercase() })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 private fun launchFitbitAuth(context: Context) {
