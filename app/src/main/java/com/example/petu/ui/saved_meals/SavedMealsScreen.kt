@@ -7,11 +7,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -33,11 +37,67 @@ fun SavedMealsScreen(
 ) {
     val savedMeals by viewModel.savedMeals.collectAsState()
     val context = LocalContext.current
+    var showLogConfirmationDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirmationDialog by remember { mutableStateOf(false) }
+    var selectedMeal by remember { mutableStateOf<SavedMeal?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.navigationEvent.collect {
             onNavigateToLog()
         }
+    }
+
+    if (showLogConfirmationDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogConfirmationDialog = false },
+            title = { Text("Log Meal") },
+            text = { Text("Are you sure you want to log this meal?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        selectedMeal?.let {
+                            val mealName = viewModel.logMeal(it)
+                            Toast.makeText(context, "Logged $mealName successfully", Toast.LENGTH_SHORT).show()
+                        }
+                        showLogConfirmationDialog = false
+                    }
+                ) {
+                    Text("Log")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogConfirmationDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showDeleteConfirmationDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmationDialog = false },
+            title = { Text("Delete Meal") },
+            text = { Text("Are you sure you want to permanently delete this saved meal?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        selectedMeal?.let {
+                            viewModel.deleteSavedMeal(it)
+                            Toast.makeText(context, "${it.name} deleted", Toast.LENGTH_SHORT).show()
+                        }
+                        showDeleteConfirmationDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Yes, Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmationDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -73,8 +133,12 @@ fun SavedMealsScreen(
                     SavedMealCard(
                         meal = meal,
                         onMealClicked = {
-                            val mealName = viewModel.logMeal(meal)
-                            Toast.makeText(context, "Logged $mealName successfully", Toast.LENGTH_SHORT).show()
+                            selectedMeal = meal
+                            showLogConfirmationDialog = true
+                        },
+                        onDeleteClicked = {
+                            selectedMeal = meal
+                            showDeleteConfirmationDialog = true
                         }
                     )
                 }
@@ -86,7 +150,8 @@ fun SavedMealsScreen(
 @Composable
 fun SavedMealCard(
     meal: SavedMeal,
-    onMealClicked: () -> Unit
+    onMealClicked: () -> Unit,
+    onDeleteClicked: () -> Unit
 ) {
     val context = LocalContext.current
     val imageFile = meal.imageUrl?.let { File(context.filesDir, "images/$it") }
@@ -114,11 +179,24 @@ fun SavedMealCard(
                 Spacer(Modifier.height(16.dp))
             }
 
-            Text(
-                text = meal.name,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = meal.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = onDeleteClicked) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Delete Saved Meal",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
             Spacer(Modifier.height(12.dp))
 
             val calories = meal.nutrients.find { it.name.equals("Calories", ignoreCase = true) || it.name.contains("kcal") }
