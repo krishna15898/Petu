@@ -31,6 +31,10 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +54,50 @@ fun AnalysisScreen(
     var showSavePresetDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    var showDatePicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState()
+    val confirmEnabled = remember {
+        derivedStateOf { datePickerState.selectedDateMillis != null }
+    }
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = {
+                showDatePicker = false
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDatePicker = false
+                        datePickerState.selectedDateMillis?.let {
+                            val calendar = Calendar.getInstance()
+                            calendar.timeInMillis = it
+                            viewModel.setSelectedDate(
+                                calendar.get(Calendar.YEAR),
+                                calendar.get(Calendar.MONTH),
+                                calendar.get(Calendar.DAY_OF_MONTH)
+                            )
+                        }
+                    },
+                    enabled = confirmEnabled.value
+                ) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 
     if (showSavePresetDialog) {
         var mealName by remember { mutableStateOf(editableResult?.foodName ?: "") }
@@ -270,7 +318,7 @@ fun AnalysisScreen(
                                 onAmountChange = { newAmount ->
                                     val updatedNutrients = currentResult.nutrients.toMutableList()
                                     updatedNutrients[index] = updatedNutrients[index].copy(
-                                        amount = newAmount.toDoubleOrNull() ?: 0.0
+                                        amount = newAmount.toDoubleOrNull() ?: 0.0 // Convert to Double, default to 0.0 if invalid
                                     )
                                     editableResult = currentResult.copy(nutrients = updatedNutrients)
                                 }
@@ -289,22 +337,35 @@ fun AnalysisScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
             if (!isInEditMode) {
-                Button(
-                    onClick = {
-                        val result = editableResult
-                        if (result != null) {
-                            // Call the correct saveMeal overload based on whether we have a bitmap
-                            val image = bitmapToSave
-                            if (image != null) {
-                                viewModel.saveMeal(result, image)
-                            } else {
-                                viewModel.saveMeal(result)
-                            }
-                        }
-                    },
-                    enabled = editableResult != null && !uiState.isLoading
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Save Meal")
+                    TextButton(onClick = { showDatePicker = true }) {
+                        val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                        val dateString = uiState.selectedDate?.let {
+                            dateFormat.format(Date(it))
+                        } ?: "Change Date"
+                        Text(dateString)
+                    }
+                    Button(
+                        onClick = {
+                            val result = editableResult
+                            if (result != null) {
+                                // Call the correct saveMeal overload based on whether we have a bitmap
+                                val image = bitmapToSave
+                                if (image != null) {
+                                    viewModel.saveMeal(result, image)
+                                } else {
+                                    viewModel.saveMeal(result)
+                                }
+                            }
+                        },
+                        enabled = editableResult != null && !uiState.isLoading
+                    ) {
+                        Text("Save Meal")
+                    }
                 }
             }
         }

@@ -11,4 +11,5 @@ data class AnalysisUiState(
     val imageFileName: String? = null,
     val timestamp: Long? = null,
     val fitbitLogId: Long? = null,
+    val selectedDate: Long? = null
 )

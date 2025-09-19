@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Calendar
 import javax.inject.Inject
 
 @HiltViewModel
@@ -49,6 +50,16 @@ class AnalysisViewModel @Inject constructor(
 
     private val _navigateBackEvent = Channel<Unit>()
     val navigateBackEvent = _navigateBackEvent.receiveAsFlow()
+
+    fun setSelectedDate(year: Int, month: Int, day: Int) {
+        val calendar = Calendar.getInstance()
+        // If a timestamp already exists (i.e., we are editing), preserve its time.
+        _uiState.value.timestamp?.let {
+            calendar.timeInMillis = it
+        }
+        calendar.set(year, month, day)
+        _uiState.update { it.copy(selectedDate = calendar.timeInMillis) }
+    }
 
     fun loadMealById(mealId: Long) {
         viewModelScope.launch {
@@ -158,7 +169,8 @@ class AnalysisViewModel @Inject constructor(
                     foodName = updatedResult.foodName,
                     nutrients = updatedResult.nutrients,
                     imageFileName = currentState.imageFileName,
-                    timestamp = currentState.timestamp,
+                    // Use the newly selected date if available, otherwise keep the original timestamp
+                    timestamp = currentState.selectedDate ?: currentState.timestamp,
                     fitbitLogId = currentState.fitbitLogId
                 )
                 // Use the same two-step process for updates
@@ -178,7 +190,7 @@ class AnalysisViewModel @Inject constructor(
                 foodName = response.foodName,
                 nutrients = response.nutrients,
                 imageFileName = imageFileName,
-                timestamp = System.currentTimeMillis()
+                timestamp = _uiState.value.selectedDate ?: System.currentTimeMillis()
             )
             processMealSave(loggedMeal)
         }
@@ -191,7 +203,7 @@ class AnalysisViewModel @Inject constructor(
                 foodName = response.foodName,
                 nutrients = response.nutrients,
                 imageFileName = null, // The key change is here
-                timestamp = System.currentTimeMillis()
+                timestamp = _uiState.value.selectedDate ?: System.currentTimeMillis()
             )
             processMealSave(loggedMeal)
         }
