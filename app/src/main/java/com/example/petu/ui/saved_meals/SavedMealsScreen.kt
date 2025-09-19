@@ -33,6 +33,7 @@ import java.io.File
 fun SavedMealsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToLog: () -> Unit,
+    onNavigateToAnalysis: (Int) -> Unit,
     viewModel: SavedMealsViewModel = hiltViewModel()
 ) {
     val savedMeals by viewModel.savedMeals.collectAsState()
@@ -133,8 +134,7 @@ fun SavedMealsScreen(
                     SavedMealCard(
                         meal = meal,
                         onMealClicked = {
-                            selectedMeal = meal
-                            showLogConfirmationDialog = true
+                            onNavigateToAnalysis(meal.id)
                         },
                         onDeleteClicked = {
                             selectedMeal = meal

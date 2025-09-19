@@ -288,7 +288,7 @@ fun AnalysisScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            if (!uiState.isViewingSavedMeal && !isInEditMode) {
+            if (!isInEditMode) {
                 Button(
                     onClick = {
                         val result = editableResult
@@ -337,7 +337,7 @@ fun EditableNutrientRow(
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = nutrient.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(text = nutrient.name, style = MaterialTheme. typography.bodyLarge, modifier = Modifier.weight(1f))
         OutlinedTextField(
             value = nutrient.amount.toString(),
             onValueChange = onAmountChange,

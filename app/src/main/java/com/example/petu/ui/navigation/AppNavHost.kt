@@ -150,6 +150,9 @@ fun AppNavHost() {
                     navController.navigate(ScreenRoutes.DAILY_ANALYSIS) {
                         popUpTo(ScreenRoutes.SAVED_MEALS) { inclusive = true }
                     }
+                },
+                onNavigateToAnalysis = { mealId ->
+                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}=$mealId")
                 }
             )
         }
