@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -200,12 +201,25 @@ fun NutrientProgressCircle(
     progress: Float,
     target: Float,
     label: String,
-    unit: String, // Added unit parameter
+    unit: String,
     color: Color,
     size: androidx.compose.ui.unit.Dp = 100.dp
 ) {
-    val progressAngle = if (target > 0) 360f * (progress / target) else 0f
+    val isOverflow = progress > target
+    val progressAngle = if (target > 0) 360f * (progress / target).coerceAtMost(1f) else 0f
+    
+    // Calculate overflow angle based on the overflow amount relative to the target
+    val overflowAngle = if (isOverflow && target > 0) {
+        360f * ((progress - target) / target)
+    } else {
+        0f
+    }
+
     val strokeWidth = 8.dp
+    val overflowBrush = Brush.radialGradient(
+        colors = listOf(Color(0xFFFFB8B8), Color(0xFFFF6B6B)),
+    )
+    val surfaceColor = MaterialTheme.colorScheme.surface
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -213,22 +227,43 @@ fun NutrientProgressCircle(
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokeWidthPx = strokeWidth.toPx()
+
+                // When overflowing, draw the red gradient segment *inside* the circle
+                if (isOverflow) {
+                    // Draw the filled pie slice for the overflow amount
+                    drawArc(
+                        brush = overflowBrush,
+                        startAngle = -90f,
+                        sweepAngle = overflowAngle.coerceAtMost(360f), // Cap overflow visual at 360
+                        useCenter = true
+                    )
+                    // "Cut out" the center to leave only a filled ring segment,
+                    // revealing the composable's background.
+                    drawCircle(
+                        color = surfaceColor,
+                        radius = (this.size.width / 2) - strokeWidthPx
+                    )
+                }
+
+                // Draw the grey background track for the ring
                 drawArc(
                     color = color.copy(alpha = 0.2f),
                     startAngle = -90f,
                     sweepAngle = 360f,
                     useCenter = false,
-                    style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
                 )
+
+                // Draw the main progress ring
                 drawArc(
                     color = color,
                     startAngle = -90f,
                     sweepAngle = progressAngle,
                     useCenter = false,
-                    style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
                 )
             }
-            // MODIFIED: Column now includes the unit
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "${progress.roundToInt()}",
@@ -241,6 +276,14 @@ fun NutrientProgressCircle(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Medium
                 )
+                if (isOverflow) {
+                    Text(
+                        text = "+${(progress - target).roundToInt()} $unit",
+                        fontSize = if (size > 120.dp) 14.sp else 10.sp,
+                        color = Color.Red,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
         Spacer(Modifier.height(4.dp))
