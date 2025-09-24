@@ -23,6 +23,8 @@ import java.nio.charset.StandardCharsets
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.core.net.toUri
 import com.example.petu.ui.settings.ExportImportScreen
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 @Composable
 fun AppNavHost() {
@@ -30,10 +32,9 @@ fun AppNavHost() {
     NavHost(
         navController = navController,
         startDestination = ScreenRoutes.HOME
-
     ) {
         composable(
-            route = "${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}={${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}}&${ScreenRoutes.ANALYSIS_ARG_URI}={${ScreenRoutes.ANALYSIS_ARG_URI}}&${ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT}={${ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT}}",
+            route = "${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}={${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}}&${ScreenRoutes.ANALYSIS_ARG_URI}={${ScreenRoutes.ANALYSIS_ARG_URI}}&${ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT}={${ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT}}&${ScreenRoutes.ANALYSIS_ARG_SAVED_MEAL_JSON}={${ScreenRoutes.ANALYSIS_ARG_SAVED_MEAL_JSON}}",
             arguments = listOf(
                 navArgument(ScreenRoutes.ANALYSIS_ARG_MEAL_ID) {
                     type = NavType.StringType
@@ -46,16 +47,22 @@ fun AppNavHost() {
                 navArgument(ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT) {
                     type = NavType.StringType
                     nullable = true
+                },
+                navArgument(ScreenRoutes.ANALYSIS_ARG_SAVED_MEAL_JSON) {
+                    type = NavType.StringType
+                    nullable = true
                 }
             )
         ) { backStackEntry ->
             val viewModel: AnalysisViewModel = hiltViewModel()
             val mealId = backStackEntry.arguments?.getString(ScreenRoutes.ANALYSIS_ARG_MEAL_ID)?.toLongOrNull()
+            val savedMealJson = backStackEntry.arguments?.getString(ScreenRoutes.ANALYSIS_ARG_SAVED_MEAL_JSON)
 
-            // Load existing meal if ID is present
-            LaunchedEffect(mealId) {
-                mealId?.let {
-                    viewModel.loadMealById(it)
+            LaunchedEffect(mealId, savedMealJson) {
+                savedMealJson?.let {
+                    viewModel.loadSavedMeal(it)
+                } ?: mealId?.let {
+                    viewModel.loadLoggedMealById(it)
                 }
             }
 
@@ -84,7 +91,7 @@ fun AppNavHost() {
                 onNavigateBack = {
                     navController.popBackStack()
                 },
-                onNavigateToTextInput = { 
+                onNavigateToTextInput = {
                     navController.navigate(ScreenRoutes.TEXT_INPUT)
                 },
                 onNavigateToSavedMeals = {
@@ -143,7 +150,7 @@ fun AppNavHost() {
                 }
             )
         }
-        
+
         composable(ScreenRoutes.SAVED_MEALS) {
             SavedMealsScreen(
                 onNavigateBack = {
@@ -154,8 +161,10 @@ fun AppNavHost() {
                         popUpTo(ScreenRoutes.SAVED_MEALS) { inclusive = true }
                     }
                 },
-                onNavigateToAnalysis = { mealId ->
-                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}=$mealId")
+                onNavigateToAnalysis = { savedMeal ->
+                    val jsonString = Json.encodeToString(savedMeal)
+                    val encodedJson = URLEncoder.encode(jsonString, StandardCharsets.UTF_8.name())
+                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_SAVED_MEAL_JSON}=$encodedJson")
                 }
             )
         }
