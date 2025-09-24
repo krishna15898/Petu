@@ -16,15 +16,15 @@ import com.example.petu.data.preferences.Theme
 import com.example.petu.ui.settings.ThemeViewModel
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = AppIconPurplePrimary,
+    secondary = AppIconPurpleSecondary,
+    tertiary = AppIconPurpleTertiary
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+    primary = AppIconPurplePrimary,
+    secondary = AppIconPurpleSecondary,
+    tertiary = AppIconPurpleTertiary
 
     /* Other default colors to override
     background = Color(0xFFFFFBFE),
@@ -41,7 +41,7 @@ private val LightColorScheme = lightColorScheme(
 fun PetuTheme(
     themeViewModel: ThemeViewModel = hiltViewModel(),
     // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val theme by themeViewModel.theme.collectAsState()
