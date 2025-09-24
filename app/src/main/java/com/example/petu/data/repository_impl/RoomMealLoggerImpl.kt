@@ -19,6 +19,10 @@ class RoomMealLoggerImpl @Inject constructor(
         return loggedMealDao.insertLoggedMeal(meal)
     }
 
+    override suspend fun updateMeal(meal: LoggedMeal) {
+        loggedMealDao.updateLoggedMeal(meal)
+    }
+
     override fun getAllMeals(): Flow<List<LoggedMeal>> {
         return loggedMealDao.getAllLoggedMeals()
     }

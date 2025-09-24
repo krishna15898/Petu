@@ -160,6 +160,20 @@ class AnalysisViewModel @Inject constructor(
         }
     }
 
+    private fun processMealUpdate(meal: LoggedMeal) {
+        viewModelScope.launch {
+            // First, save the meal to the local DB.
+            mealLogger.updateMeal(meal)
+
+            // Now, log this meal to Fitbit
+            fitbitLogService.logMealToFitbitIfConnected(meal)
+            autoBackupService.triggerAutoBackup()
+
+            // Navigate only after all operations are complete
+            _navigationEvent.send(Unit)
+        }
+    }
+
     fun updateMeal(updatedResult: ParsedNutritionResponse) {
         viewModelScope.launch {
             val currentState = _uiState.value
@@ -173,8 +187,8 @@ class AnalysisViewModel @Inject constructor(
                     timestamp = currentState.selectedDate ?: currentState.timestamp,
                     fitbitLogId = currentState.fitbitLogId
                 )
-                // Use the same two-step process for updates
-                processMealSave(mealToUpdate)
+                // Use the new update process
+                processMealUpdate(mealToUpdate)
             }
         }
     }
