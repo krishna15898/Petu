@@ -126,13 +126,13 @@ private fun ThemeSelectionDialog(
         onDismissRequest = onDismiss,
         title = { Text("Choose Theme") },
         text = {
-            Column {
-                Theme.values().forEach { theme ->
+            Column(Modifier.fillMaxWidth()) {
+                Theme.entries.forEach { theme ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onThemeSelected(theme) }
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
