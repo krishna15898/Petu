@@ -13,6 +13,7 @@ import com.example.petu.ui.capture.CaptureScreen
 import com.example.petu.ui.capture.TextInputScreen
 import com.example.petu.ui.home.HomeScreen
 import com.example.petu.ui.analysis.DailyAnalysisScreen
+import com.example.petu.ui.analysis.TargetSettingScreen
 import com.example.petu.ui.saved_meals.SavedMealsScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.NutritionTargetsScreen
@@ -22,7 +23,6 @@ import java.nio.charset.StandardCharsets
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.core.net.toUri
 import com.example.petu.ui.settings.ExportImportScreen
-import com.example.petu.ui.settings.SettingsViewModel
 
 @Composable
 fun AppNavHost() {
@@ -105,6 +105,9 @@ fun AppNavHost() {
                 },
                 onNavigateToMealDetail = { mealId ->
                     navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}=$mealId")
+                },
+                onNavigateToTargetSetting = {
+                    navController.navigate(ScreenRoutes.TARGET_SETTING)
                 }
             )
         }
@@ -137,6 +140,9 @@ fun AppNavHost() {
             NutritionTargetsScreen(
                 onNavigateBack = {
                     navController.popBackStack()
+                },
+                onNavigateToTargetSetting = {
+                    navController.navigate(ScreenRoutes.TARGET_SETTING)
                 }
             )
         }
@@ -158,7 +164,6 @@ fun AppNavHost() {
         }
 
         composable(ScreenRoutes.SETTINGS) {
-            val viewModel: SettingsViewModel = hiltViewModel()
             SettingsScreen(
                 onNavigateBack = {
                     navController.popBackStack()
@@ -174,6 +179,14 @@ fun AppNavHost() {
                 },
                 onNavigateToSavedMeals = {
                     navController.navigate(ScreenRoutes.SAVED_MEALS)
+                }
+            )
+        }
+
+        composable(ScreenRoutes.TARGET_SETTING) {
+            TargetSettingScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
                 }
             )
         }
