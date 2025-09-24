@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -53,8 +54,16 @@ fun CaptureScreen(
     val cameraPermissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
 
     // Remember the CameraX UseCase instances
-    val imageCapture = remember { ImageCapture.Builder().build() }
-    val preview = remember { Preview.Builder().build() }
+    val imageCapture = remember {
+        ImageCapture.Builder()
+            .setTargetAspectRatio(AspectRatio.RATIO_16_9)
+            .build()
+    }
+    val preview = remember {
+        Preview.Builder()
+            .setTargetAspectRatio(AspectRatio.RATIO_16_9)
+            .build()
+    }
 
     // --- MODIFICATION START: State management for flashlight ---
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -112,10 +121,16 @@ fun CaptureScreen(
             )
         },
     ) { padding ->
-        Box(modifier = Modifier.padding(padding)) {
+        Box(modifier = Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
             if (cameraPermissionState.status.isGranted) {
                 // Pass the Preview use case to our simplified component
-                CameraPreview(preview = preview)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                ) {
+                    CameraPreview(preview = preview, modifier = Modifier.fillMaxSize())
+                }
 
                 Row(
                     modifier = Modifier
