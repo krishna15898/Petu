@@ -9,7 +9,8 @@ object ScreenRoutes {
     const val HOME = "home"
     const val MODEL_SELECTION = "model_selection"
     const val NUTRITION_TARGETS = "nutrition_targets"
-    const val SETTINGS = "settings"
-    const val TEXT_INPUT = "text_input"
     const val SAVED_MEALS = "saved_meals"
+    const val SETTINGS = "settings"
+    const val TARGET_SETTING = "target_setting"
+    const val TEXT_INPUT = "text_input"
 }

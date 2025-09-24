@@ -47,6 +47,7 @@ fun DailyAnalysisScreen(
     onNavigateToCapture: () -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToMealDetail: (Long) -> Unit,
+    onNavigateToTargetSetting: () -> Unit,
     viewModel: DailyAnalysisViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -77,6 +78,21 @@ fun DailyAnalysisScreen(
                     selectedDate = uiState.selectedDate,
                     onDateSelected = { viewModel.selectDate(it) }
                 )
+            }
+
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onNavigateToTargetSetting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Set Targets with AI")
+                    }
+                }
             }
 
             item {

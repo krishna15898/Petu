@@ -21,16 +21,28 @@ class DataStorePreferencesRepositoryImpl @Inject constructor(
         val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
         val OVERRIDE_BACKUP = booleanPreferencesKey("override_backup")
         val BACKUP_FOLDER_URI = stringPreferencesKey("backup_folder_uri")
+        val WEIGHT = stringPreferencesKey("weight")
+        val HEIGHT = stringPreferencesKey("height")
+        val AGE = stringPreferencesKey("age")
+        val GENDER = stringPreferencesKey("gender")
+        val ACTIVITY_LEVEL = stringPreferencesKey("activity_level")
+        val GOAL = stringPreferencesKey("goal")
     }
 
     override val userPreferences: Flow<UserPreferences> = dataStore.data
         .map { preferences ->
             UserPreferences(
-                selectedModelId = preferences[Keys.SELECTED_MODEL_ID] ?: "gemini-2.5-pro",
+                selectedModelId = preferences[Keys.SELECTED_MODEL_ID] ?: "gemini-1.5-pro-latest",
                 // Provide default values (both enabled by default)
                 isAutoBackupEnabled = preferences[Keys.AUTO_BACKUP_ENABLED] ?: false,
                 shouldOverrideBackup = preferences[Keys.OVERRIDE_BACKUP] ?: true,
-                backupFolderUri = preferences[Keys.BACKUP_FOLDER_URI]
+                backupFolderUri = preferences[Keys.BACKUP_FOLDER_URI],
+                weight = preferences[Keys.WEIGHT] ?: "",
+                height = preferences[Keys.HEIGHT] ?: "",
+                age = preferences[Keys.AGE] ?: "",
+                gender = preferences[Keys.GENDER] ?: "Male",
+                activityLevel = preferences[Keys.ACTIVITY_LEVEL] ?: "Sedentary",
+                goal = preferences[Keys.GOAL] ?: "Maintain weight"
             )
         }
 
@@ -60,6 +72,24 @@ class DataStorePreferencesRepositoryImpl @Inject constructor(
             } else {
                 preferences.remove(Keys.BACKUP_FOLDER_URI)
             }
+        }
+    }
+
+    override suspend fun updateTargetSettingInfo(
+        weight: String,
+        height: String,
+        age: String,
+        gender: String,
+        activityLevel: String,
+        goal: String
+    ) {
+        dataStore.edit { preferences ->
+            preferences[Keys.WEIGHT] = weight
+            preferences[Keys.HEIGHT] = height
+            preferences[Keys.AGE] = age
+            preferences[Keys.GENDER] = gender
+            preferences[Keys.ACTIVITY_LEVEL] = activityLevel
+            preferences[Keys.GOAL] = goal
         }
     }
 }

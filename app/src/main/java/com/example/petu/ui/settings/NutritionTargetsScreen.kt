@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Done
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +22,7 @@ import com.example.petu.core.model.Nutrients
 @Composable
 fun NutritionTargetsScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToTargetSetting: () -> Unit,
     viewModel: NutritionTargetsViewModel = hiltViewModel()
 ) {
     val savedTargets by viewModel.targets.collectAsState()
@@ -29,9 +31,7 @@ fun NutritionTargetsScreen(
     // This effect ensures that the local state of the form is populated
     // with the values from the database when the screen first loads.
     LaunchedEffect(savedTargets) {
-        if (localTargets.isEmpty()) { // Only populate once to avoid overwriting user input
-            localTargets = savedTargets
-        }
+        localTargets = savedTargets
     }
 
     Scaffold(
@@ -54,27 +54,52 @@ fun NutritionTargetsScreen(
             }
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(Nutrients.allNutrients) { nutrientName ->
-                val unit = Nutrients.defaultUnits[nutrientName] ?: ""
-                val currentValue = localTargets[nutrientName] ?: ""
+        Column(modifier = Modifier.padding(padding)) {
+            // AI Target Setting Section
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onNavigateToTargetSetting,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Set Daily Targets with AI")
+                }
+            }
 
-                TargetInputRow(
-                    nutrientName = nutrientName,
-                    value = currentValue,
-                    unit = unit,
-                    onValueChange = { newValue ->
-                        // Update the local map with the new value from the text field
-                        localTargets = localTargets + (nutrientName to newValue)
-                    }
-                )
-                HorizontalDivider()
+            HorizontalDivider()
+
+            // Manual Target Setting Section
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    Text(
+                        text = "Or set them manually:",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+                items(Nutrients.allNutrients) { nutrientName ->
+                    val unit = Nutrients.defaultUnits[nutrientName] ?: ""
+                    val currentValue = localTargets[nutrientName] ?: ""
+
+                    TargetInputRow(
+                        nutrientName = nutrientName,
+                        value = currentValue,
+                        unit = unit,
+                        onValueChange = { newValue ->
+                            // Update the local map with the new value from the text field
+                            localTargets = localTargets + (nutrientName to newValue)
+                        }
+                    )
+                    HorizontalDivider()
+                }
             }
         }
     }
