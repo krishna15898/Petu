@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.Calendar
 import javax.inject.Inject
@@ -140,6 +142,60 @@ class AnalysisViewModel @Inject constructor(
                 _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
             }.onFailure { exception ->
                 _uiState.update { it.copy(isLoading = false, error = exception.message) }
+            }
+        }
+    }
+
+    fun editWithAi(prompt: String, currentData: ParsedNutritionResponse) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            val preferences = userPreferencesRepository.userPreferences.first()
+            val selectedModelId = preferences.selectedModelId
+            val analyzer = analyzerFactory.create(selectedModelId)
+
+            if (analyzer == null) {
+                _uiState.update { it.copy(isLoading = false, error = "Invalid analysis model selected.") }
+                return@launch
+            }
+
+            val nutrientListString = Nutrients.allNutrients.joinToString(", ")
+            val currentDataJson = Json.encodeToString(currentData)
+
+            val fullPrompt = """
+                You are an expert nutrition assistant. A user has provided the following nutritional data for a meal:
+                $currentDataJson
+
+                The user wants to modify this data based on the following instruction: "$prompt"
+
+                Follow these steps to generate the updated nutritional information:
+                1.  **Analyze the Request:** Carefully read the user's instruction to understand the desired change. This could be adjusting a quantity (e.g., "I had two of these," "I didn't eat the rice"), substituting an item (e.g., "it was a crepe, not a pancake"), or adding a missing item.
+                2.  **Calculate New Values:** Based on the instruction, recalculate the nutritional values. If the user mentions a multiplier (like "2 and a half"), multiply the relevant nutrients. If an item is removed, subtract its estimated nutritional value. If an item is substituted, replace its nutritional values.
+                3.  **Update Food Name:** If necessary, update the "foodName" to reflect the changes (e.g., if "Pancake" becomes "2 Pancakes" or "Crepe").
+                4.  **Format Response:** Finally, respond ONLY with a single, updated JSON object in the exact same format as the original.
+                    - For the "nutrients" key, provide the final, recalculated totals for the entire meal for the following nutrients: $nutrientListString.
+                    - Ensure every nutrient from the requested list is present in your response. If a value isn't applicable or is zero, set its "amount" to 0.
+
+                Example - Original Data: {"foodName": "Pancake", "nutrients": [{"name": "Calories", "amount": 200, "unit": "kcal"}, ...]}
+                Example - User Instruction: "I had two and a half of those pancakes"
+                Example - Final JSON Output: {"foodName": "2.5 Pancakes", "nutrients": [{"name": "Calories", "amount": 500, "unit": "kcal"}, ...]}
+            """.trimIndent()
+
+            val result = analyzer.analyzeNutritionFromText(currentDataJson, fullPrompt, selectedModelId)
+
+            result.onSuccess { parsedData ->
+                val receivedNutrients = parsedData.nutrients.associateBy { it.name.lowercase() }
+                val standardizedNutrients = Nutrients.allNutrients.map { nutrientName ->
+                    receivedNutrients[nutrientName.lowercase()]
+                        ?: NutrientDetail(
+                            name = nutrientName,
+                            amount = 0.0,
+                            unit = Nutrients.defaultUnits[nutrientName] ?: "g"
+                        )
+                }
+                val finalResponse = parsedData.copy(nutrients = standardizedNutrients)
+                _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
+            }.onFailure { exception ->
+                _uiState.update { it.copy(isLoading = false, error = "AI Edit Failed: ${exception.message}") }
             }
         }
     }
