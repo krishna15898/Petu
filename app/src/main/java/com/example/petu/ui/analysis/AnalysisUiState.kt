@@ -5,7 +5,7 @@ data class AnalysisUiState(
     val isLoading: Boolean = false,
     val analysisResult: ParsedNutritionResponse? = null,
     val error: String? = null,
-    val isViewingSavedMeal: Boolean = false,
+    val isEditingLoggedMeal: Boolean = false,
     val imageUri: Uri? = null,
     val mealId: Long? = null,
     val imageFileName: String? = null,

@@ -264,8 +264,8 @@ fun AnalysisScreen(
                             )
                         }
                     }
-                    // Show delete icon only when viewing a saved meal
-                    if (uiState.isViewingSavedMeal) {
+                    // Show delete icon only when editing a logged meal
+                    if (uiState.isEditingLoggedMeal) {
                         IconButton(onClick = { showDeleteDialog = true }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
@@ -402,7 +402,7 @@ fun AnalysisScreen(
                             onClick = {
                                 val result = editableResult
                                 if (result != null) {
-                                    if (uiState.isViewingSavedMeal) {
+                                    if (uiState.isEditingLoggedMeal) {
                                         viewModel.updateMeal(result)
                                     } else {
                                         // Call the correct saveMeal overload based on whether we have a bitmap
@@ -417,7 +417,7 @@ fun AnalysisScreen(
                             },
                             enabled = editableResult != null && !uiState.isLoading
                         ) {
-                            Text("Save Meal")
+                            Text(if (uiState.isEditingLoggedMeal) "Update Meal" else "Save Meal")
                         }
                     }
                 }

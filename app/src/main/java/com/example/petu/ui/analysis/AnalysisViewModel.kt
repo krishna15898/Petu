@@ -63,13 +63,13 @@ class AnalysisViewModel @Inject constructor(
         _uiState.update { it.copy(selectedDate = calendar.timeInMillis) }
     }
 
-    fun loadMealById(mealId: Long) {
+    fun loadLoggedMealById(mealId: Long) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val meal = mealLogger.getAllMeals().first().find { it.id == mealId }
 
             if (meal != null) {
-                val imageFile = File(context.filesDir, "images/${meal.imageFileName}")
+                val imageFile = meal.imageFileName?.let { File(context.filesDir, "images/$it") }
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -77,9 +77,8 @@ class AnalysisViewModel @Inject constructor(
                             foodName = meal.foodName,
                             nutrients = meal.nutrients
                         ),
-                        isViewingSavedMeal = true,
-                        imageUri = imageFile.toUri(),
-                        // Store the original meal's details for updating
+                        isEditingLoggedMeal = true, // This is a logged meal being edited
+                        imageUri = imageFile?.toUri(),
                         mealId = meal.id,
                         imageFileName = meal.imageFileName,
                         timestamp = meal.timestamp,
@@ -88,6 +87,31 @@ class AnalysisViewModel @Inject constructor(
                 }
             } else {
                 _uiState.update { it.copy(isLoading = false, error = "Meal not found.") }
+            }
+        }
+    }
+
+    fun loadSavedMeal(savedMealJson: String) {
+        viewModelScope.launch {
+            try {
+                _uiState.update { it.copy(isLoading = true) }
+                val savedMeal = Json.decodeFromString<SavedMeal>(savedMealJson)
+                val imageFile = savedMeal.imageUrl?.let { File(context.filesDir, "images/$it") }
+
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        analysisResult = ParsedNutritionResponse(
+                            foodName = savedMeal.name,
+                            nutrients = savedMeal.nutrients
+                        ),
+                        isEditingLoggedMeal = false, // This is a preset, not an existing log
+                        imageUri = imageFile?.toUri(),
+                        imageFileName = savedMeal.imageUrl
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isLoading = false, error = "Failed to load saved meal: ${e.message}") }
             }
         }
     }
@@ -272,7 +296,7 @@ class AnalysisViewModel @Inject constructor(
             val loggedMeal = LoggedMeal(
                 foodName = response.foodName,
                 nutrients = response.nutrients,
-                imageFileName = null, // The key change is here
+                imageFileName = _uiState.value.imageFileName, // Preserve image if it came from a saved meal
                 timestamp = _uiState.value.selectedDate ?: System.currentTimeMillis()
             )
             processMealSave(loggedMeal)
