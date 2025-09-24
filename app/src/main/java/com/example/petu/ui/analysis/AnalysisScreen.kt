@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,12 +13,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,6 +63,40 @@ fun AnalysisScreen(
     val confirmEnabled = remember {
         derivedStateOf { datePickerState.selectedDateMillis != null }
     }
+
+    var showAiEditDialog by remember { mutableStateOf(false) }
+    var aiEditPrompt by remember { mutableStateOf("") }
+
+    if (showAiEditDialog) {
+        AlertDialog(
+            onDismissRequest = { showAiEditDialog = false },
+            title = { Text("Edit with AI") },
+            text = {
+                OutlinedTextField(
+                    value = aiEditPrompt,
+                    onValueChange = { aiEditPrompt = it },
+                    label = { Text("Describe the change...") },
+                    placeholder = { Text("e.g., \"I had 2 and a half of these pancakes\"") }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    editableResult?.let {
+                        viewModel.editWithAi(aiEditPrompt, it)
+                    }
+                    showAiEditDialog = false
+                }) {
+                    Text("Submit")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAiEditDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
 
     if (showDatePicker) {
         DatePickerDialog(
@@ -250,121 +287,151 @@ fun AnalysisScreen(
             }
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
         ) {
-            if (imageToShow != null) {
-                Image(
-                    painter = rememberAsyncImagePainter(imageToShow),
-                    contentDescription = "Food image",
-                    modifier = Modifier.height(250.dp).fillMaxWidth(),
-                    contentScale = ContentScale.Fit
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (uiState.isLoading && editableResult == null) {
-                CircularProgressIndicator()
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Analyzing...")
-            }
-
-            editableResult?.let { currentResult ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    if (isInEditMode) {
-                        OutlinedTextField(
-                            value = currentResult.foodName,
-                            onValueChange = { newName ->
-                                editableResult = currentResult.copy(foodName = newName)
-                            },
-                            label = { Text("Food Name") },
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
-                        Text(
-                            text = currentResult.foodName,
-                            style = MaterialTheme.typography.headlineSmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        // MODIFICATION: The Edit button is now always visible if there is data,
-                        // allowing edits for both new and saved meals.
-                        TextButton(onClick = { isInEditMode = true }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Edit")
-                        }
-                    }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (imageToShow != null) {
+                    Image(
+                        painter = rememberAsyncImagePainter(imageToShow),
+                        contentDescription = "Food image",
+                        modifier = Modifier.height(250.dp).fillMaxWidth(),
+                        contentScale = ContentScale.Fit
+                    )
                 }
                 Spacer(modifier = Modifier.height(16.dp))
 
-                LazyColumn(modifier = Modifier.weight(1f)) {
-                    items(currentResult.nutrients.size) { index ->
-                        val nutrient = currentResult.nutrients[index]
+                if (uiState.isLoading && editableResult == null) {
+                    CircularProgressIndicator()
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Analyzing...")
+                }
+
+                editableResult?.let { currentResult ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         if (isInEditMode) {
-                            EditableNutrientRow(
-                                nutrient = nutrient,
-                                onAmountChange = { newAmount ->
-                                    val updatedNutrients = currentResult.nutrients.toMutableList()
-                                    updatedNutrients[index] = updatedNutrients[index].copy(
-                                        amount = newAmount.toDoubleOrNull() ?: 0.0 // Convert to Double, default to 0.0 if invalid
-                                    )
-                                    editableResult = currentResult.copy(nutrients = updatedNutrients)
-                                }
+                            OutlinedTextField(
+                                value = currentResult.foodName,
+                                onValueChange = { newName ->
+                                    editableResult = currentResult.copy(foodName = newName)
+                                },
+                                label = { Text("Food Name") },
+                                modifier = Modifier.weight(1f)
                             )
                         } else {
-                            NutrientRow(nutrient = nutrient)
+                            Text(
+                                text = currentResult.foodName,
+                                style = MaterialTheme.typography.headlineSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            // MODIFICATION: The Edit button is now always visible if there is data,
+                            // allowing edits for both new and saved meals.
+                            Row {
+                                TextButton(onClick = { showAiEditDialog = true }) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = "Edit with AI",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Edit with AI")
+                                }
+
+                                TextButton(onClick = { isInEditMode = true }) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Edit")
+                                }
+                            }
                         }
-                        HorizontalDivider()
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    LazyColumn(modifier = Modifier.weight(1f)) {
+                        items(currentResult.nutrients.size) { index ->
+                            val nutrient = currentResult.nutrients[index]
+                            if (isInEditMode) {
+                                EditableNutrientRow(
+                                    nutrient = nutrient,
+                                    onAmountChange = { newAmount ->
+                                        val updatedNutrients = currentResult.nutrients.toMutableList()
+                                        updatedNutrients[index] = updatedNutrients[index].copy(
+                                            amount = newAmount.toDoubleOrNull() ?: 0.0 // Convert to Double, default to 0.0 if invalid
+                                        )
+                                        editableResult = currentResult.copy(nutrients = updatedNutrients)
+                                    }
+                                )
+                            } else {
+                                NutrientRow(nutrient = nutrient)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+
+                uiState.error?.let { error ->
+                    Text(text = "Error: $error", color = MaterialTheme.colorScheme.error)
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+                if (!isInEditMode) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { showDatePicker = true }) {
+                            val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                            val dateString = uiState.selectedDate?.let {
+                                dateFormat.format(Date(it))
+                            } ?: "Change Date"
+                            Text(dateString)
+                        }
+                        Button(
+                            onClick = {
+                                val result = editableResult
+                                if (result != null) {
+                                    if (uiState.isViewingSavedMeal) {
+                                        viewModel.updateMeal(result)
+                                    } else {
+                                        // Call the correct saveMeal overload based on whether we have a bitmap
+                                        val image = bitmapToSave
+                                        if (image != null) {
+                                            viewModel.saveMeal(result, image)
+                                        } else {
+                                            viewModel.saveMeal(result)
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = editableResult != null && !uiState.isLoading
+                        ) {
+                            Text("Save Meal")
+                        }
                     }
                 }
             }
-
-            uiState.error?.let { error ->
-                Text(text = "Error: $error", color = MaterialTheme.colorScheme.error)
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            if (!isInEditMode) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceAround,
-                    verticalAlignment = Alignment.CenterVertically
+            // Show loading indicator overlay when AI is editing
+            if (uiState.isLoading && editableResult != null) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(enabled = false) {}, // Prevent clicks
+                    color = Color.Black.copy(alpha = 0.5f)
                 ) {
-                    TextButton(onClick = { showDatePicker = true }) {
-                        val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-                        val dateString = uiState.selectedDate?.let {
-                            dateFormat.format(Date(it))
-                        } ?: "Change Date"
-                        Text(dateString)
-                    }
-                    Button(
-                        onClick = {
-                            val result = editableResult
-                            if (result != null) {
-                                if (uiState.isViewingSavedMeal) {
-                                    viewModel.updateMeal(result)
-                                } else {
-                                    // Call the correct saveMeal overload based on whether we have a bitmap
-                                    val image = bitmapToSave
-                                    if (image != null) {
-                                        viewModel.saveMeal(result, image)
-                                    } else {
-                                        viewModel.saveMeal(result)
-                                    }
-                                }
-                            }
-                        },
-                        enabled = editableResult != null && !uiState.isLoading
-                    ) {
-                        Text("Save Meal")
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
                 }
             }
