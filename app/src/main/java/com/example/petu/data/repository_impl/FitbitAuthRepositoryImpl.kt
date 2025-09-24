@@ -156,25 +156,38 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 
     override suspend fun updateFoodLog(meal: LoggedMeal): Result<Unit> {
         val foodLogId = meal.fitbitLogId ?: return Result.failure(Exception("Cannot update meal without a Fitbit Log ID."))
+        Log.d(TAG, "Updating Fitbit log for meal with fitbit ID: $foodLogId")
 
         return try {
-            // The API for updating a log is a POST to a URL that includes the log ID.
             withTokenRefresh { accessToken ->
-                httpClient.post("$fitbitApiUrl/1/user/-/foods/log/${foodLogId}.json") {
+                val response: HttpResponse = httpClient.post("$fitbitApiUrl/1/user/-/foods/log/$foodLogId.json") {
                     header("Authorization", "Bearer $accessToken")
-                    parameter("mealTypeId", "7") // "Anytime"
-                    parameter("amount", "1")
+                    contentType(ContentType.Application.FormUrlEncoded)
+                    setBody(FormDataContent(Parameters.build {
+                        append("food-log-id", foodLogId.toString())
+                        append("mealTypeId", "7") // "Anytime"
+                        append("amount", "1")
+                        append("unitId", "233") // "serving"
 
-                    // Add updated nutritional info as parameters
-                    meal.nutrients.forEach { nutrient ->
-                        val paramName = nutrient.name.toFitbitParam()
-                        if (paramName.isNotBlank()) {
-                            val amountString = nutrient.amount.roundToInt().toString()
-                            parameter(paramName, amountString)
+                        // Add updated nutritional info as parameters
+                        meal.nutrients.forEach { nutrient ->
+                            val paramName = nutrient.name.toFitbitParam()
+                            if (paramName.isNotBlank()) {
+                                val amountString = nutrient.amount.roundToInt().toString()
+                                append(paramName, amountString)
+                            }
                         }
-                    }
+                    }))
                 }
-                Result.success(Unit)
+
+                Log.d(TAG, "Fitbit update response status: ${response.status}")
+                Log.d(TAG, "Fitbit update response content: ${response.bodyAsText()}")
+
+                if (response.status.isSuccess()) {
+                    Result.success(Unit)
+                } else {
+                    Result.failure(Exception("Fitbit API Error: ${response.status} - ${response.bodyAsText()}"))
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
