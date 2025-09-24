@@ -105,9 +105,6 @@ fun AppNavHost() {
                 },
                 onNavigateToMealDetail = { mealId ->
                     navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}=$mealId")
-                },
-                onNavigateToTargetSetting = {
-                    navController.navigate(ScreenRoutes.TARGET_SETTING)
                 }
             )
         }

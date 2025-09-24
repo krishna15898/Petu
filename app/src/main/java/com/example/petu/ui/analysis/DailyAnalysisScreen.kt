@@ -47,7 +47,6 @@ fun DailyAnalysisScreen(
     onNavigateToCapture: () -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToMealDetail: (Long) -> Unit,
-    onNavigateToTargetSetting: () -> Unit,
     viewModel: DailyAnalysisViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -78,21 +77,6 @@ fun DailyAnalysisScreen(
                     selectedDate = uiState.selectedDate,
                     onDateSelected = { viewModel.selectDate(it) }
                 )
-            }
-
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onNavigateToTargetSetting,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Set Targets with AI")
-                    }
-                }
             }
 
             item {
@@ -287,7 +271,7 @@ fun NutrientProgressCircle(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = unit,
+                    text = "/ ${target.roundToInt()} $unit",
                     fontSize = if (size > 120.dp) 16.sp else 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Medium
