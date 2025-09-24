@@ -176,14 +176,6 @@ fun AnalysisScreen(
         editableResult = uiState.analysisResult
     }
 
-    LaunchedEffect(key1 = imageUriToAnalyze) {
-        imageUriToAnalyze?.let { uri ->
-            val bitmap = uriToBitmap(context, uri)
-            bitmapToSave = bitmap
-            bitmap?.let { viewModel.analyzeImage(it, uri) }
-        }
-    }
-
     LaunchedEffect(Unit) {
         viewModel.navigationEvent.collect {
             onNavigateToLog()
