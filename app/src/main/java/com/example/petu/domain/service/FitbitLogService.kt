@@ -16,19 +16,32 @@ class FitbitLogService @Inject constructor(
             return
         }
 
-        val result = fitbitAuthRepository.logFood(meal)
-
-        if (result.isSuccess) {
-
-            val fitbitLogId = result.getOrNull()
-
-            if (fitbitLogId != null) {
-                val updatedMeal = meal.copy(fitbitLogId = fitbitLogId)
-
-                mealLogger.logMeal(updatedMeal)
-
+        // If the meal already has a Fitbit ID, it means we should update it.
+        if (meal.fitbitLogId != null) {
+            updateMealOnFitbitIfConnected(meal)
+        } else {
+            // Otherwise, log it as a new meal.
+            val result = fitbitAuthRepository.logFood(meal)
+            if (result.isSuccess) {
+                val fitbitLogId = result.getOrNull()
+                if (fitbitLogId != null) {
+                    val updatedMeal = meal.copy(fitbitLogId = fitbitLogId)
+                    // We need to update the existing meal record with the new Fitbit ID.
+                    mealLogger.updateMeal(updatedMeal)
+                }
             }
         }
+    }
+
+    suspend fun updateMealOnFitbitIfConnected(meal: LoggedMeal) {
+        val token = fitbitAuthRepository.getAccessToken()
+        val logId = meal.fitbitLogId
+
+        if (token.isNullOrBlank() || logId == null) {
+            return
+        }
+
+        fitbitAuthRepository.updateFoodLog(meal)
     }
 
     suspend fun deleteLogFromFitbitIfConnected(meal: LoggedMeal) {
