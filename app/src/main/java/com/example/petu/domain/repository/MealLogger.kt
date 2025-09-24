@@ -7,6 +7,7 @@ import java.time.LocalDate
 
 interface MealLogger {
     suspend fun logMeal(meal: LoggedMeal): Long
+    suspend fun updateMeal(meal: LoggedMeal)
     fun getAllMeals(): Flow<List<LoggedMeal>>
     fun getMealsForDate(date: LocalDate): Flow<List<LoggedMeal>>
     suspend fun replaceAll(meals: List<LoggedMeal>)

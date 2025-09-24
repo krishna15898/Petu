@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import com.example.petu.data.local.model.LoggedMeal
 import kotlinx.coroutines.flow.Flow
 
@@ -20,6 +21,9 @@ interface LoggedMealDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLoggedMeal(loggedMeal: LoggedMeal): Long
+
+    @Update
+    suspend fun updateLoggedMeal(loggedMeal: LoggedMeal)
 
     @Delete
     suspend fun deleteLoggedMeal(loggedMeal: LoggedMeal)

@@ -243,10 +243,6 @@ fun AnalysisScreen(
         floatingActionButton = {
             if (isInEditMode) {
                 FloatingActionButton(onClick = {
-                    // When editing a saved meal, this button now saves the changes.
-                    if (uiState.isViewingSavedMeal) {
-                        editableResult?.let { viewModel.updateMeal(it) }
-                    }
                     isInEditMode = false // Switch back to view mode
                 }) {
                     Icon(imageVector = Icons.Default.Done, contentDescription = "Confirm Edits")
@@ -353,12 +349,16 @@ fun AnalysisScreen(
                         onClick = {
                             val result = editableResult
                             if (result != null) {
-                                // Call the correct saveMeal overload based on whether we have a bitmap
-                                val image = bitmapToSave
-                                if (image != null) {
-                                    viewModel.saveMeal(result, image)
+                                if (uiState.isViewingSavedMeal) {
+                                    viewModel.updateMeal(result)
                                 } else {
-                                    viewModel.saveMeal(result)
+                                    // Call the correct saveMeal overload based on whether we have a bitmap
+                                    val image = bitmapToSave
+                                    if (image != null) {
+                                        viewModel.saveMeal(result, image)
+                                    } else {
+                                        viewModel.saveMeal(result)
+                                    }
                                 }
                             }
                         },
