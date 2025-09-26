@@ -18,6 +18,7 @@ import com.example.petu.ui.saved_meals.SavedMealsScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.NutritionTargetsScreen
 import com.example.petu.ui.settings.SettingsScreen
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -60,7 +61,8 @@ fun AppNavHost() {
 
             LaunchedEffect(mealId, savedMealJson) {
                 savedMealJson?.let {
-                    viewModel.loadSavedMeal(it)
+                    val decodedJson = URLDecoder.decode(it, StandardCharsets.UTF_8.name())
+                    viewModel.loadSavedMeal(decodedJson)
                 } ?: mealId?.let {
                     viewModel.loadLoggedMealById(it)
                 }
