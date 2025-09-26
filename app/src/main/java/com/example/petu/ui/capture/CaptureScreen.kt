@@ -151,14 +151,44 @@ fun CaptureScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { galleryLauncher.launch("image/*") }, modifier = Modifier.size(64.dp)) {
-                        Icon(Icons.Outlined.PhotoLibrary, "Select from Gallery", modifier = Modifier.size(32.dp))
+                    IconButton(
+                        onClick = { galleryLauncher.launch("image/*") },
+                        modifier = Modifier
+                            .size(64.dp)
+                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    ) {
+                        Icon(
+                            Icons.Outlined.PhotoLibrary,
+                            "Select from Gallery",
+                            modifier = Modifier.size(32.dp),
+                            tint = Color.White
+                        )
                     }
-                    IconButton(onClick = onNavigateToSavedMeals, modifier = Modifier.size(64.dp)) {
-                        Icon(Icons.Outlined.Bookmark, "Select from Saved Meals", modifier = Modifier.size(32.dp))
+                    IconButton(
+                        onClick = onNavigateToSavedMeals,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    ) {
+                        Icon(
+                            Icons.Outlined.Bookmark,
+                            "Select from Saved Meals",
+                            modifier = Modifier.size(32.dp),
+                            tint = Color.White
+                        )
                     }
-                    IconButton(onClick = onNavigateToTextInput, modifier = Modifier.size(64.dp)) {
-                        Icon(Icons.Outlined.TextFields, "Describe with Text", modifier = Modifier.size(32.dp))
+                    IconButton(
+                        onClick = onNavigateToTextInput,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    ) {
+                        Icon(
+                            Icons.Outlined.TextFields,
+                            "Describe with Text",
+                            modifier = Modifier.size(32.dp),
+                            tint = Color.White
+                        )
                     }
                 }
             } else {
