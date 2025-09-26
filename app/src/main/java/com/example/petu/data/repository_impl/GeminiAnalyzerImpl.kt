@@ -1,7 +1,6 @@
 package com.example.petu.data.repository_impl
 
 import android.graphics.Bitmap
-import android.util.Log
 import com.example.petu.BuildConfig
 import com.example.petu.core.di.GeminiClient
 import com.example.petu.core.util.toBase64
@@ -53,16 +52,12 @@ class GeminiAnalyzerImpl @Inject constructor(
 
     private suspend fun executeRequest(request: GeminiRequest, url: String): Result<ParsedNutritionResponse> {
         return try {
-            Log.d("GeminiAnalyzerImpl", "Request: $request")
-            Log.d("GeminiAnalyzerImpl", "URL: $url")
             val httpResponse = httpClient.post(url) {
                 contentType(ContentType.Application.Json)
                 setBody(request)
             }
-            Log.d("GeminiAnalyzerImpl", "Raw HTTP Response: ${httpResponse.body<String>()}")
 
             val response: GeminiResponse = httpResponse.body()
-            Log.d("GeminiAnalyzerImpl", "Response: $response")
 
             val responseText = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
             if (responseText != null) {

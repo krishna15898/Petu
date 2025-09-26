@@ -24,7 +24,7 @@ class AnalyzerFactory @Inject constructor(
         return when (modelInfo?.id) {
             // Return the correct, injected implementation based on the ID
             "gemini-1.5-pro", "gemini-2.5-flash", "gemini-2.5-pro" -> geminiAnalyzer
-            "gpt-4o" -> openAiAnalyzer
+            "gpt-4o", "gpt-5" -> openAiAnalyzer
             // --- Placeholder logic for other models ---
             // For now, these will also default to Gemini to prevent crashes.
             // As you implement them, you will return their specific analyzer instance.
