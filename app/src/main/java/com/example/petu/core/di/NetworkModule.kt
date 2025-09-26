@@ -1,6 +1,9 @@
 package com.example.petu.core.di
 
 import com.example.petu.BuildConfig
+import com.example.petu.data.remote.openai_dto.OutputMessage
+import com.example.petu.data.remote.openai_dto.OutputPart
+import com.example.petu.data.remote.openai_dto.ReasoningOutput
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -15,6 +18,9 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
+import kotlinx.serialization.modules.subclass
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
@@ -60,6 +66,18 @@ object NetworkModule {
     @Singleton
     @OpenAiClient
     fun provideOpenAiHttpClient(): HttpClient {
+        val json = Json {
+            ignoreUnknownKeys = true
+            prettyPrint = true
+            serializersModule = SerializersModule {
+                polymorphic(OutputPart::class) {
+                    subclass(OutputMessage::class)
+                    subclass(ReasoningOutput::class)
+                }
+            }
+            classDiscriminator = "type"
+        }
+
         return HttpClient(CIO) {
             install(HttpTimeout) {
                 connectTimeoutMillis = 30000
@@ -67,10 +85,7 @@ object NetworkModule {
                 socketTimeoutMillis = 60000
             }
             install(ContentNegotiation) {
-                json(Json {
-                    ignoreUnknownKeys = true
-                    prettyPrint = true
-                })
+                json(json)
             }
             // This plugin adds the Authorization header to every request automatically
             defaultRequest {
