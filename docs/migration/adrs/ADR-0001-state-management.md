@@ -1,12 +1,12 @@
 # ADR-0001: React Native State Management
 
 ## Status
-Accepted
+Proposed
 
 ## Context
 The migrated app needs predictable state handling across async AI analysis, meal persistence, backup settings, and Fitbit auth flows. The current Android app mixes local UI state and orchestration in ViewModels.
 
-## Decision (proposed)
+## Decision
 Use:
 - React Query for async server/data-fetching state.
 - Zustand for cross-screen client state where needed.
