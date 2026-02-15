@@ -25,3 +25,8 @@ This file tracks explicit follow-ups applied after review comments on migration 
 ## Follow-up required
 - Team sign-off on ADR-0001, ADR-0002, ADR-0003.
 - After sign-off, update ADR status to `Accepted` and then re-check corresponding taskboard items.
+
+
+### 2026-02-15 comment-specific follow-up
+- Fixed backup v1 compatibility docs by introducing `MealLogV1` with numeric `id` and `timestamp` and making `BackupBundleV1.meals` use `MealLogV1[]`.
+- Added required legacy model-ID migration mapping (e.g., `gemini-1.5-pro-latest` -> `gemini-2.5-flash`) before fail-fast unknown-model validation.
