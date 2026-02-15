@@ -12,13 +12,25 @@ interface NutrientDetail {
 }
 ```
 
-## MealLog
+## MealLog (normalized app model)
 ```ts
 interface MealLog {
-  id: string; // UUID on RN side
+  id: string; // internal RN identifier (UUID/string key)
   foodName: string;
   nutrients: NutrientDetail[];
-  timestamp: string; // ISO-8601
+  timestamp: string; // ISO-8601 in normalized domain model
+  imageFileName?: string | null;
+  fitbitLogId?: number | null;
+}
+```
+
+## MealLogV1 (legacy backup compatibility)
+```ts
+interface MealLogV1 {
+  id: number; // Android LoggedMeal.id (Long)
+  foodName: string;
+  nutrients: NutrientDetail[];
+  timestamp: number; // Android LoggedMeal.timestamp epoch millis (Long)
   imageFileName?: string | null;
   fitbitLogId?: number | null;
 }
@@ -67,7 +79,18 @@ interface BackupBundleV1 {
   backupVersion: 1;
   exportDate: string; // ISO-8601
   userModelSelection: string;
-  meals: MealLog[];
+  meals: MealLogV1[]; // preserve Android numeric id/timestamp types
   targets: NutritionTarget[];
+}
+```
+
+## Required transform for normalized runtime usage
+```ts
+function normalizeMealFromV1(meal: MealLogV1): MealLog {
+  return {
+    ...meal,
+    id: String(meal.id),
+    timestamp: new Date(meal.timestamp).toISOString(),
+  };
 }
 ```

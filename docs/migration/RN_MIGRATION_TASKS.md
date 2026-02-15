@@ -66,7 +66,7 @@ This document is the durable implementation backlog for migrating Petu from the 
 
 ### Tasks
 - [x] Create a single source of truth for model IDs and metadata (`docs/migration/contracts/model-catalog.md`).
-- [x] Resolve model ID inconsistencies (default selected model must exist in catalog).
+- [x] Resolve model ID inconsistencies (default selected model must exist in catalog, including legacy-ID migration mapping).
 - [x] Define provider capability matrix (`supportsImage`, `supportsText`, `supportsEditPrompt`, `supportsOffline`).
 - [x] Remove/avoid silent fallbacks for unknown models; define explicit error handling UX.
 - [x] Define response schema validation rules for parsed nutrition data.

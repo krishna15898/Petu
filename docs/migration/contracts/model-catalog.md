@@ -16,8 +16,23 @@
 | `local-phi-2` | Phi-2 | Local | offline | planned |
 
 ## Default selection
-- **Default model ID:** `gemini-2.5-flash`
-- Rationale: fastest and available in catalog.
+- **Target default model ID:** `gemini-2.5-flash`
+- Rationale: fast and available in catalog.
+
+## Legacy model ID migration map (required before validation)
+Apply this mapping during app-start preference load and backup import **before** fail-fast validation:
+
+| Legacy ID | Canonical ID |
+|---|---|
+| `gemini-1.5-pro-latest` | `gemini-2.5-flash` |
+| `gemini-1.5-pro` | `gemini-2.5-flash` |
+| `chat-gpt-4o` | `gpt-4o` |
+
+Validation order:
+1. Read stored/backup model ID.
+2. If ID is in legacy map, replace with canonical ID and persist migrated value.
+3. Validate canonical ID exists in catalog.
+4. Only then apply fail-fast unknown-model error handling.
 
 ## Provider capability matrix
 | Provider | supportsImage | supportsText | supportsEditPrompt | supportsOffline |
@@ -35,7 +50,7 @@ Response must satisfy:
 5. Parsing failures return typed `ParsingError` and should not persist partial data.
 
 ## Error handling policy
-- Unknown model IDs: fail fast with user-facing configuration error.
+- Unknown model IDs: fail fast with user-facing configuration error **after legacy-ID migration step**.
 - Unsupported operation on selected provider: block action with actionable message.
 - Do not silently swap to another provider without explicit user override.
 

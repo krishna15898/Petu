@@ -20,3 +20,6 @@
 - Added `07-phase1-sprint-scope.md` and marked Phase 0 sprint-scope planning complete.
 
 - Applied review resolution pass to align ADR/task statuses with pending sign-off state and added `REVIEW_RESOLUTIONS.md`.
+
+- Addressed review comments: added V1-compatible `MealLogV1` numeric ID/timestamp schema and legacy model-ID migration map before fail-fast validation.
+- Added `docs/AGENTS_INDEX.md` to keep a durable index of agent rule sources and pre-change workflow checklist.
