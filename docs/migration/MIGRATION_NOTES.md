@@ -38,3 +38,9 @@
   - replace-all import conflict/corruption handling requirements.
 - Updated `RN_MIGRATION_TASKS.md` to mark Epic 3 definition tasks completed for image storage, secure storage, backup versioning, and replace-all behavior policy.
 - Next focus: implement backup import compatibility plan and fixture-based validation workflow.
+
+## 2026-02-15 (Session: Backup import compatibility planning)
+- Added `docs/migration/contracts/backup-import-compatibility-plan.md` with a transaction-safe V1 import pipeline, validation matrix, legacy model-ID migration step, fixture plan, and observability/UX contract.
+- Specified migration utility module boundaries for parser/validator/normalizer/snapshot/transaction/reporting workflows.
+- Updated `RN_MIGRATION_TASKS.md` to mark backup import compatibility plan and data migration utilities specification as complete.
+- Next focus: start implementation tickets for import utilities and wire fixture tests into CI contract-test flow.
