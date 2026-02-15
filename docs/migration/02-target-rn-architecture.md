@@ -32,7 +32,7 @@
 - Avoid large serialized JSON payloads in navigation.
 - Keep transient editing state in feature store/screen state.
 
-## State management strategy (proposed)
+## State management strategy (draft)
 - Server/network state: React Query
 - App/feature local state: Zustand (or Redux Toolkit if team preference)
 - Form-heavy screens: component state + schema validation
@@ -49,3 +49,11 @@ No feature enters RN UI without:
 - domain interface defined,
 - adapter contract tested,
 - parity criteria documented.
+
+
+## Proposed implementation defaults (pending sign-off)
+- RN runtime: bare React Native workflow.
+- Server-state: React Query.
+- Client cross-screen state: Zustand.
+- Local DB: SQLite with typed repositories.
+- Navigation payloads: IDs + mode flags only (no serialized JSON blobs).

@@ -6,7 +6,7 @@ Proposed
 ## Context
 Current Fitbit integration uses Android activity callback handling with custom scheme redirect. RN version must support both Android and iOS with consistent token lifecycle management.
 
-## Decision (proposed)
+## Decision
 - Keep custom scheme callback for parity: `petuapp://logincallback`.
 - Centralize callback parsing and token exchange in a platform-neutral Fitbit auth service.
 - Store tokens via secure storage adapter with refresh-on-demand and startup refresh strategy.
