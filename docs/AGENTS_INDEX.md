@@ -23,3 +23,12 @@ This file is a durable index of agent-rule sources and workflow requirements for
 - Re-ran AGENTS file discovery: none present in repository tree.
 - Pre-change sync attempt executed: `git pull --ff-only` failed due missing upstream tracking on branch `work`.
 - Continued with local-doc updates after confirming no configured remotes/tracking branch in this environment.
+
+## Session update (2026-02-15, main-branch workflow)
+- Renamed local branch from `work` to `main` to align with the requested workflow.
+- Attempted to link upstream with `git branch --set-upstream-to=origin/main main`; failed because no `origin` remote/branch exists in this environment.
+- Attempted `git fetch origin main`; failed because `origin` is not configured.
+- Follow-up required once remote URL is available:
+  1. `git remote add origin <repo-url>`
+  2. `git fetch origin main`
+  3. `git branch --set-upstream-to=origin/main main`
