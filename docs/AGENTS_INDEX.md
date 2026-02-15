@@ -37,3 +37,8 @@ This file is a durable index of agent-rule sources and workflow requirements for
 - Pre-change sync attempted with `git pull --ff-only` (failed: no upstream tracking configured).
 - Fallback sync executed with `git fetch --all --prune`.
 - Continued by updating migration documentation and task tracking artifacts.
+
+## Session update (2026-02-15, backup import compatibility)
+- Pre-change sync attempted with `git pull --ff-only` (no upstream tracking configured on current branch).
+- Fallback sync executed: `git fetch --all --prune`.
+- Continued with migration-doc updates for backup import compatibility planning and taskboard status refresh.

@@ -87,9 +87,9 @@ This document is the durable implementation backlog for migrating Petu from the 
 - [x] Define image storage strategy for RN and naming/path conventions.
 - [x] Define secure storage strategy for tokens/secrets on Android+iOS.
 - [x] Specify backup format versioning policy and compatibility guarantees.
-- [ ] Implement backup import compatibility plan for existing Android-exported JSON.
+- [x] Implement backup import compatibility plan for existing Android-exported JSON.
 - [x] Define replace-all import behavior, conflict handling, and corruption handling.
-- [ ] Specify data migration scripts/utilities if needed.
+- [x] Specify data migration scripts/utilities if needed.
 
 ### Deliverables
 - Approved persistence architecture and backup compatibility plan.
@@ -210,6 +210,7 @@ This document is the durable implementation backlog for migrating Petu from the 
 - [~] Starting Phase 1 foundations planning from drafted architecture defaults pending sign-off.
 - [~] Detailing data/platform adapter contracts for backup/image/token storage implementation sequencing.
 - [~] Planning V1 backup import implementation details and fixture-based validation cases.
+- [~] Breaking import utilities into implementation tickets (parser/validator/normalizer/transaction/reporting).
 
 ### Done
 - [x] Identified migration risks and transformed them into actionable epics/tasks.
@@ -220,6 +221,7 @@ This document is the durable implementation backlog for migrating Petu from the 
 - [x] Added model catalog, provider capability matrix, response validation rules, and canonical domain schemas.
 - [x] Added storage schema mapping (Room -> RN) and navigation screen parity matrix for implementation handoff.
 - [x] Added data lifecycle/storage policy covering image naming, secure token storage, backup versioning, and replace-all corruption handling rules.
+- [x] Added Android V1 backup import compatibility plan and migration utility specification with fixture-based validation coverage.
 
 ### Blockers
 - [~] Decide RN stack preferences (Expo vs bare RN, state library, DB library) pending sign-off.
