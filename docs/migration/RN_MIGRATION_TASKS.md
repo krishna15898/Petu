@@ -26,9 +26,9 @@ This document is the durable implementation backlog for migrating Petu from the 
 - [x] Create `docs/migration/03-phase-plan.md` with sprint-by-sprint deliverables.
 - [x] Create `docs/migration/04-testing-strategy.md` with test pyramid and required quality gates.
 - [x] Create `docs/migration/05-risk-register.md` and track mitigations for each risk below.
-- [ ] Define ownership by vertical slice (analysis, capture, settings, auth, storage).
-- [ ] Define Definition of Done (DoD) for migration PRs (tests/docs/telemetry/rollback notes).
-- [ ] Decide and document release strategy (parallel native maintenance vs RN cutover).
+- [x] Define ownership by vertical slice (analysis, capture, settings, auth, storage).
+- [x] Define Definition of Done (DoD) for migration PRs (tests/docs/telemetry/rollback notes).
+- [x] Decide and document release strategy (parallel native maintenance vs RN cutover).
 
 ### Deliverables
 - Migration docs folder complete and versioned.
@@ -53,8 +53,8 @@ This document is the durable implementation backlog for migrating Petu from the 
   - portable
   - adapter-needed
   - android-only
-- [ ] Define canonical domain model schemas for RN (meal, nutrient, target, backup payload, user prefs).
-- [ ] Replace route-passed JSON payload strategy with ID/store-based strategy in target architecture docs.
+- [x] Define canonical domain model schemas for RN (meal, nutrient, target, backup payload, user prefs).
+- [x] Replace route-passed JSON payload strategy with ID/store-based strategy in target architecture docs.
 
 ### Deliverables
 - Shared domain contract docs and clear mapping from existing Kotlin code.
@@ -65,13 +65,13 @@ This document is the durable implementation backlog for migrating Petu from the 
 **Goal:** Stabilize provider behavior and model selection so RN migration inherits reliable behavior.
 
 ### Tasks
-- [ ] Create a single source of truth for model IDs and metadata (`docs/migration/contracts/model-catalog.md`).
-- [ ] Resolve model ID inconsistencies (default selected model must exist in catalog).
-- [ ] Define provider capability matrix (`supportsImage`, `supportsText`, `supportsEditPrompt`, `supportsOffline`).
-- [ ] Remove/avoid silent fallbacks for unknown models; define explicit error handling UX.
-- [ ] Define response schema validation rules for parsed nutrition data.
-- [ ] Add fixture-based contract tests plan for Gemini and OpenAI responses.
-- [ ] Document local/offline model roadmap and non-goals for v1 RN parity.
+- [x] Create a single source of truth for model IDs and metadata (`docs/migration/contracts/model-catalog.md`).
+- [x] Resolve model ID inconsistencies (default selected model must exist in catalog, including legacy-ID migration mapping).
+- [x] Define provider capability matrix (`supportsImage`, `supportsText`, `supportsEditPrompt`, `supportsOffline`).
+- [x] Remove/avoid silent fallbacks for unknown models; define explicit error handling UX.
+- [x] Define response schema validation rules for parsed nutrition data.
+- [x] Add fixture-based contract tests plan for Gemini and OpenAI responses.
+- [x] Document local/offline model roadmap and non-goals for v1 RN parity.
 
 ### Deliverables
 - Stable provider contract and migration-ready model catalog.
@@ -82,7 +82,7 @@ This document is the durable implementation backlog for migrating Petu from the 
 **Goal:** Design RN-compatible data persistence with migration path from existing backups.
 
 ### Tasks
-- [ ] Choose RN local database technology and record ADR.
+- [~] Choose RN local database technology and record ADR (draft proposed; pending sign-off).
 - [ ] Define schema mapping from Room entities to RN entities.
 - [ ] Define image storage strategy for RN and naming/path conventions.
 - [ ] Define secure storage strategy for tokens/secrets on Android+iOS.
@@ -100,8 +100,8 @@ This document is the durable implementation backlog for migrating Petu from the 
 **Goal:** Rebuild Fitbit integration as a platform-neutral service with robust token lifecycle.
 
 ### Tasks
-- [ ] Define RN OAuth redirect/deep-link flow for Android+iOS.
-- [ ] Define shared Fitbit auth contract:
+- [~] Define RN OAuth redirect/deep-link flow for Android+iOS (draft proposed; pending sign-off).
+- [~] Define shared Fitbit auth contract (draft proposed; pending sign-off):
   - exchange code
   - refresh token
   - token expiry handling
@@ -121,9 +121,9 @@ This document is the durable implementation backlog for migrating Petu from the 
 
 ### Tasks
 - [ ] Create screen parity matrix from current routes to RN navigation graph.
-- [ ] Define state management approach (store/query/local component state) and ADR.
+- [~] Define state management approach (store/query/local component state) and ADR (draft proposed; pending sign-off).
 - [ ] Define where each current ViewModel responsibility maps in RN.
-- [ ] Define navigation payload standards (prefer IDs over serialized JSON in routes).
+- [x] Define navigation payload standards (prefer IDs over serialized JSON in routes).
 - [ ] Define side-effect orchestration strategy (analysis calls, save/update/delete, backup triggers).
 - [ ] Define deep-link handling for app routes and OAuth callbacks.
 
@@ -173,9 +173,9 @@ This document is the durable implementation backlog for migrating Petu from the 
 ### Proposed phases
 
 #### Phase 0 (Setup)
-- [ ] Complete Epics 0 and 1 docs.
-- [ ] Finalize ADRs for DB + state + auth flow.
-- [ ] Define first implementation sprint scope.
+- [x] Complete Epics 0 and 1 docs.
+- [~] Finalize ADRs for DB + state + auth flow (drafted; awaiting sign-off).
+- [x] Define first implementation sprint scope.
 
 #### Phase 1 (Foundations)
 - [ ] Establish RN workspace scaffolding and package boundaries.
@@ -202,20 +202,23 @@ This document is the durable implementation backlog for migrating Petu from the 
 1. [x] Create `docs/migration/01-current-architecture.md`.
 2. [x] Create `docs/migration/02-target-rn-architecture.md`.
 3. [x] Create `docs/migration/matrices/class-mapping.md`.
-4. [~] Create ADR: RN state management choice (draft created, decision pending).
-5. [~] Create ADR: RN database choice (draft created, decision pending).
-6. [~] Create ADR: OAuth/deep-link handling choice (draft created, decision pending).
+4. [~] Create ADR: RN state management choice (drafted; pending sign-off).
+5. [~] Create ADR: RN database choice (drafted; pending sign-off).
+6. [~] Create ADR: OAuth/deep-link handling choice (drafted; pending sign-off).
 
 ### In progress
-- [~] Running Phase 0 documentation baseline and architecture scaffolding.
+- [~] Starting Phase 1 foundations planning from drafted architecture defaults pending sign-off.
 
 ### Done
 - [x] Identified migration risks and transformed them into actionable epics/tasks.
 - [x] Added foundational migration docs (architecture, phase plan, tests, risk register, contracts, mapping, notes).
 - [x] Added ADR drafts for state management, local database, and OAuth/deep-link strategy.
+- [~] ADRs for state, DB, and OAuth/deep-link strategy drafted; acceptance pending sign-off.
+- [x] Added governance, ownership, DoD, and release strategy documentation.
+- [x] Added model catalog, provider capability matrix, response validation rules, and canonical domain schemas.
 
 ### Blockers
-- [ ] Decide RN stack preferences (Expo vs bare RN, state library, DB library).
+- [~] Decide RN stack preferences (Expo vs bare RN, state library, DB library) pending sign-off.
 
 ---
 

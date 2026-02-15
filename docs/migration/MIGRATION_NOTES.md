@@ -12,3 +12,14 @@
   - `ADR-0001-state-management.md`
   - `ADR-0002-local-database.md`
   - `ADR-0003-oauth-deeplink-strategy.md`
+
+- Added governance and delivery model doc (`06-governance-and-delivery.md`) with vertical ownership, DoD, and parallel-track release strategy.
+- Added canonical domain schemas (`contracts/domain-schemas.md`).
+- Added model catalog and provider capability matrix (`contracts/model-catalog.md`) including default model policy and validation/error handling rules.
+- Drafted ADR-0001/0002/0003 and proposed stack defaults (bare RN + React Query + Zustand + SQLite), pending sign-off.
+- Added `07-phase1-sprint-scope.md` and marked Phase 0 sprint-scope planning complete.
+
+- Applied review resolution pass to align ADR/task statuses with pending sign-off state and added `REVIEW_RESOLUTIONS.md`.
+
+- Addressed review comments: added V1-compatible `MealLogV1` numeric ID/timestamp schema and legacy model-ID migration map before fail-fast validation.
+- Added `docs/AGENTS_INDEX.md` to keep a durable index of agent rule sources and pre-change workflow checklist.

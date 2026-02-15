@@ -6,13 +6,8 @@ Proposed
 ## Context
 Current app relies on Room for meals, targets, and saved meals. RN migration needs local relational querying, good performance, and maintainable schema migrations on Android and iOS.
 
-## Decision (proposed)
-Evaluate and choose one of:
-1. SQLite + typed repository layer.
-2. WatermelonDB for larger scale sync/perf.
-3. Realm if object model and sync features are preferred.
-
-Shortlist currently favors **SQLite** for simplicity and migration control, pending team confirmation.
+## Decision
+Use **SQLite + typed repository layer** as the RN local database strategy for parity phases.
 
 ## Consequences
 ### Positive
