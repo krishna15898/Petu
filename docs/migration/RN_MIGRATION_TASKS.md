@@ -21,11 +21,11 @@ This document is the durable implementation backlog for migrating Petu from the 
 **Goal:** Establish delivery structure and non-ambiguous scope before code migration.
 
 ### Tasks
-- [ ] Create `docs/migration/01-current-architecture.md` with module map of current Android app.
-- [ ] Create `docs/migration/02-target-rn-architecture.md` with target layers (app, feature, domain, data, platform adapters).
-- [ ] Create `docs/migration/03-phase-plan.md` with sprint-by-sprint deliverables.
-- [ ] Create `docs/migration/04-testing-strategy.md` with test pyramid and required quality gates.
-- [ ] Create `docs/migration/05-risk-register.md` and track mitigations for each risk below.
+- [x] Create `docs/migration/01-current-architecture.md` with module map of current Android app.
+- [x] Create `docs/migration/02-target-rn-architecture.md` with target layers (app, feature, domain, data, platform adapters).
+- [x] Create `docs/migration/03-phase-plan.md` with sprint-by-sprint deliverables.
+- [x] Create `docs/migration/04-testing-strategy.md` with test pyramid and required quality gates.
+- [x] Create `docs/migration/05-risk-register.md` and track mitigations for each risk below.
 - [ ] Define ownership by vertical slice (analysis, capture, settings, auth, storage).
 - [ ] Define Definition of Done (DoD) for migration PRs (tests/docs/telemetry/rollback notes).
 - [ ] Decide and document release strategy (parallel native maintenance vs RN cutover).
@@ -40,7 +40,7 @@ This document is the durable implementation backlog for migrating Petu from the 
 **Goal:** Uncouple business logic from Android APIs and express core contracts for RN.
 
 ### Tasks
-- [ ] Write `docs/migration/contracts/domain-contracts.md` describing core interfaces:
+- [x] Write `docs/migration/contracts/domain-contracts.md` describing core interfaces:
   - analysis
   - meal log
   - saved meals
@@ -48,7 +48,7 @@ This document is the durable implementation backlog for migrating Petu from the 
   - preferences
   - backup
   - fitbit auth/logging
-- [ ] Build a migration matrix file mapping current classes to RN targets (`docs/migration/matrices/class-mapping.md`).
+- [x] Build a migration matrix file mapping current classes to RN targets (`docs/migration/matrices/class-mapping.md`).
 - [ ] Mark each Android class as:
   - portable
   - adapter-needed
@@ -160,7 +160,7 @@ This document is the durable implementation backlog for migrating Petu from the 
 - [ ] Fix/flag files with inconsistent packaging or architecture drift.
 - [ ] Mark placeholder modules explicitly as `TODO-migration` with owners and due phases.
 - [ ] Identify dead/commented modules and decide keep/remove.
-- [ ] Add `docs/migration/MIGRATION_NOTES.md` to track cleanup decisions and rationale.
+- [x] Add `docs/migration/MIGRATION_NOTES.md` to track cleanup decisions and rationale.
 
 ### Deliverables
 - Cleaner baseline to reduce migration ambiguity.
@@ -199,18 +199,20 @@ This document is the durable implementation backlog for migrating Petu from the 
 ## Session task board (update each session)
 
 ### Next up (recommended order)
-1. [ ] Create `docs/migration/01-current-architecture.md`.
-2. [ ] Create `docs/migration/02-target-rn-architecture.md`.
-3. [ ] Create `docs/migration/matrices/class-mapping.md`.
-4. [ ] Create ADR: RN state management choice.
-5. [ ] Create ADR: RN database choice.
-6. [ ] Create ADR: OAuth/deep-link handling choice.
+1. [x] Create `docs/migration/01-current-architecture.md`.
+2. [x] Create `docs/migration/02-target-rn-architecture.md`.
+3. [x] Create `docs/migration/matrices/class-mapping.md`.
+4. [~] Create ADR: RN state management choice (draft created, decision pending).
+5. [~] Create ADR: RN database choice (draft created, decision pending).
+6. [~] Create ADR: OAuth/deep-link handling choice (draft created, decision pending).
 
 ### In progress
-- [~] Seeded this master plan and backlog.
+- [~] Running Phase 0 documentation baseline and architecture scaffolding.
 
 ### Done
 - [x] Identified migration risks and transformed them into actionable epics/tasks.
+- [x] Added foundational migration docs (architecture, phase plan, tests, risk register, contracts, mapping, notes).
+- [x] Added ADR drafts for state management, local database, and OAuth/deep-link strategy.
 
 ### Blockers
 - [ ] Decide RN stack preferences (Expo vs bare RN, state library, DB library).
