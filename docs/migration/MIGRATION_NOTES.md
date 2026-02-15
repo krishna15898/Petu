@@ -29,3 +29,12 @@
 - Added `docs/migration/matrices/screen-parity-matrix.md` to define Android route parity and enforce ID-based RN navigation payloads.
 - Updated `RN_MIGRATION_TASKS.md` statuses for completed matrix work (class classification, schema mapping, and screen parity).
 - Next focus: convert mapping docs into implementation-ready adapter interface stubs (backup/image/token storage + route param typing).
+
+## 2026-02-15 (Session: Epic 3 policy definition)
+- Added `docs/migration/contracts/data-lifecycle-storage-policy.md` to define:
+  - image storage scope, naming/path conventions, and cleanup behavior,
+  - secure storage policy for Fitbit tokens/PKCE data,
+  - backup versioning policy (V1 support + V2 rollout guardrails),
+  - replace-all import conflict/corruption handling requirements.
+- Updated `RN_MIGRATION_TASKS.md` to mark Epic 3 definition tasks completed for image storage, secure storage, backup versioning, and replace-all behavior policy.
+- Next focus: implement backup import compatibility plan and fixture-based validation workflow.

@@ -32,3 +32,8 @@ This file is a durable index of agent-rule sources and workflow requirements for
   1. `git remote add origin <repo-url>`
   2. `git fetch origin main`
   3. `git branch --set-upstream-to=origin/main main`
+
+## Session update (2026-02-15, Epic 3 continuation)
+- Pre-change sync attempted with `git pull --ff-only` (failed: no upstream tracking configured).
+- Fallback sync executed with `git fetch --all --prune`.
+- Continued by updating migration documentation and task tracking artifacts.

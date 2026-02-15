@@ -84,11 +84,11 @@ This document is the durable implementation backlog for migrating Petu from the 
 ### Tasks
 - [~] Choose RN local database technology and record ADR (draft proposed; pending sign-off).
 - [x] Define schema mapping from Room entities to RN entities.
-- [ ] Define image storage strategy for RN and naming/path conventions.
-- [ ] Define secure storage strategy for tokens/secrets on Android+iOS.
-- [ ] Specify backup format versioning policy and compatibility guarantees.
+- [x] Define image storage strategy for RN and naming/path conventions.
+- [x] Define secure storage strategy for tokens/secrets on Android+iOS.
+- [x] Specify backup format versioning policy and compatibility guarantees.
 - [ ] Implement backup import compatibility plan for existing Android-exported JSON.
-- [ ] Define replace-all import behavior, conflict handling, and corruption handling.
+- [x] Define replace-all import behavior, conflict handling, and corruption handling.
 - [ ] Specify data migration scripts/utilities if needed.
 
 ### Deliverables
@@ -209,6 +209,7 @@ This document is the durable implementation backlog for migrating Petu from the 
 ### In progress
 - [~] Starting Phase 1 foundations planning from drafted architecture defaults pending sign-off.
 - [~] Detailing data/platform adapter contracts for backup/image/token storage implementation sequencing.
+- [~] Planning V1 backup import implementation details and fixture-based validation cases.
 
 ### Done
 - [x] Identified migration risks and transformed them into actionable epics/tasks.
@@ -218,6 +219,7 @@ This document is the durable implementation backlog for migrating Petu from the 
 - [x] Added governance, ownership, DoD, and release strategy documentation.
 - [x] Added model catalog, provider capability matrix, response validation rules, and canonical domain schemas.
 - [x] Added storage schema mapping (Room -> RN) and navigation screen parity matrix for implementation handoff.
+- [x] Added data lifecycle/storage policy covering image naming, secure token storage, backup versioning, and replace-all corruption handling rules.
 
 ### Blockers
 - [~] Decide RN stack preferences (Expo vs bare RN, state library, DB library) pending sign-off.
