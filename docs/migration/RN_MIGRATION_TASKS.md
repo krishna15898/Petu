@@ -1,0 +1,227 @@
+# React Native Migration Master Plan & Task Backlog
+
+## Purpose
+This document is the durable implementation backlog for migrating Petu from the current Android-native app to a React Native app that can run on Android and iOS. It is intended to be read across sessions and updated iteratively.
+
+## How to use this file
+- Treat each section as an epic.
+- Convert checklist items into issues/PRs in small batches.
+- Keep statuses updated at least once per session.
+- Add decisions to ADRs under `docs/migration/adrs/` when architecture choices are finalized.
+
+## Status legend
+- [ ] Not started
+- [~] In progress
+- [x] Completed
+- [!] Blocked
+
+---
+
+## Epic 0 — Migration governance and baseline docs
+**Goal:** Establish delivery structure and non-ambiguous scope before code migration.
+
+### Tasks
+- [x] Create `docs/migration/01-current-architecture.md` with module map of current Android app.
+- [x] Create `docs/migration/02-target-rn-architecture.md` with target layers (app, feature, domain, data, platform adapters).
+- [x] Create `docs/migration/03-phase-plan.md` with sprint-by-sprint deliverables.
+- [x] Create `docs/migration/04-testing-strategy.md` with test pyramid and required quality gates.
+- [x] Create `docs/migration/05-risk-register.md` and track mitigations for each risk below.
+- [ ] Define ownership by vertical slice (analysis, capture, settings, auth, storage).
+- [ ] Define Definition of Done (DoD) for migration PRs (tests/docs/telemetry/rollback notes).
+- [ ] Decide and document release strategy (parallel native maintenance vs RN cutover).
+
+### Deliverables
+- Migration docs folder complete and versioned.
+- Governance cadence and ownership clear.
+
+---
+
+## Epic 1 — Platform-agnostic domain contracts
+**Goal:** Uncouple business logic from Android APIs and express core contracts for RN.
+
+### Tasks
+- [x] Write `docs/migration/contracts/domain-contracts.md` describing core interfaces:
+  - analysis
+  - meal log
+  - saved meals
+  - nutrition targets
+  - preferences
+  - backup
+  - fitbit auth/logging
+- [x] Build a migration matrix file mapping current classes to RN targets (`docs/migration/matrices/class-mapping.md`).
+- [ ] Mark each Android class as:
+  - portable
+  - adapter-needed
+  - android-only
+- [ ] Define canonical domain model schemas for RN (meal, nutrient, target, backup payload, user prefs).
+- [ ] Replace route-passed JSON payload strategy with ID/store-based strategy in target architecture docs.
+
+### Deliverables
+- Shared domain contract docs and clear mapping from existing Kotlin code.
+
+---
+
+## Epic 2 — AI model/provider contract hardening
+**Goal:** Stabilize provider behavior and model selection so RN migration inherits reliable behavior.
+
+### Tasks
+- [ ] Create a single source of truth for model IDs and metadata (`docs/migration/contracts/model-catalog.md`).
+- [ ] Resolve model ID inconsistencies (default selected model must exist in catalog).
+- [ ] Define provider capability matrix (`supportsImage`, `supportsText`, `supportsEditPrompt`, `supportsOffline`).
+- [ ] Remove/avoid silent fallbacks for unknown models; define explicit error handling UX.
+- [ ] Define response schema validation rules for parsed nutrition data.
+- [ ] Add fixture-based contract tests plan for Gemini and OpenAI responses.
+- [ ] Document local/offline model roadmap and non-goals for v1 RN parity.
+
+### Deliverables
+- Stable provider contract and migration-ready model catalog.
+
+---
+
+## Epic 3 — Cross-platform data, storage, and backup architecture
+**Goal:** Design RN-compatible data persistence with migration path from existing backups.
+
+### Tasks
+- [ ] Choose RN local database technology and record ADR.
+- [ ] Define schema mapping from Room entities to RN entities.
+- [ ] Define image storage strategy for RN and naming/path conventions.
+- [ ] Define secure storage strategy for tokens/secrets on Android+iOS.
+- [ ] Specify backup format versioning policy and compatibility guarantees.
+- [ ] Implement backup import compatibility plan for existing Android-exported JSON.
+- [ ] Define replace-all import behavior, conflict handling, and corruption handling.
+- [ ] Specify data migration scripts/utilities if needed.
+
+### Deliverables
+- Approved persistence architecture and backup compatibility plan.
+
+---
+
+## Epic 4 — Fitbit auth/session and API logging parity
+**Goal:** Rebuild Fitbit integration as a platform-neutral service with robust token lifecycle.
+
+### Tasks
+- [ ] Define RN OAuth redirect/deep-link flow for Android+iOS.
+- [ ] Define shared Fitbit auth contract:
+  - exchange code
+  - refresh token
+  - token expiry handling
+  - logout/clear token
+- [ ] Define standardized nutrient-to-Fitbit parameter mapper.
+- [ ] Define retry/backoff behavior for API failures.
+- [ ] Define error taxonomy and user-facing messages (network/auth/server/validation).
+- [ ] Add contract test plan with token refresh and retry scenarios.
+
+### Deliverables
+- Fitbit parity architecture and testable contract.
+
+---
+
+## Epic 5 — Navigation and state migration strategy
+**Goal:** Move from ViewModel + route-arg-heavy flow to RN navigation/state patterns.
+
+### Tasks
+- [ ] Create screen parity matrix from current routes to RN navigation graph.
+- [ ] Define state management approach (store/query/local component state) and ADR.
+- [ ] Define where each current ViewModel responsibility maps in RN.
+- [ ] Define navigation payload standards (prefer IDs over serialized JSON in routes).
+- [ ] Define side-effect orchestration strategy (analysis calls, save/update/delete, backup triggers).
+- [ ] Define deep-link handling for app routes and OAuth callbacks.
+
+### Deliverables
+- RN navigation/state plan with parity checklist.
+
+---
+
+## Epic 6 — Testing strategy and CI quality gates
+**Goal:** Ensure migration is safe and incremental with measurable confidence.
+
+### Tasks
+- [ ] Define test pyramid with required suites:
+  - domain unit tests
+  - service adapter contract tests
+  - component tests
+  - E2E journeys
+- [ ] Define minimum coverage targets by layer.
+- [ ] Create deterministic API fixtures for AI and Fitbit adapters.
+- [ ] Define CI gates (lint, format, typecheck, unit tests, contract tests, E2E smoke).
+- [ ] Define backup round-trip tests using versioned fixtures.
+- [ ] Define release-blocking checks for each phase.
+
+### Deliverables
+- Documented and enforceable quality gates for iterative migration.
+
+---
+
+## Epic 7 — Pre-migration cleanup in current codebase
+**Goal:** Remove known structural inconsistencies that can confuse migration.
+
+### Tasks
+- [ ] Audit package naming/application IDs and align conventions.
+- [ ] Fix/flag files with inconsistent packaging or architecture drift.
+- [ ] Mark placeholder modules explicitly as `TODO-migration` with owners and due phases.
+- [ ] Identify dead/commented modules and decide keep/remove.
+- [x] Add `docs/migration/MIGRATION_NOTES.md` to track cleanup decisions and rationale.
+
+### Deliverables
+- Cleaner baseline to reduce migration ambiguity.
+
+---
+
+## Epic 8 — Iterative execution roadmap
+**Goal:** Sequence delivery in small, reversible increments.
+
+### Proposed phases
+
+#### Phase 0 (Setup)
+- [ ] Complete Epics 0 and 1 docs.
+- [ ] Finalize ADRs for DB + state + auth flow.
+- [ ] Define first implementation sprint scope.
+
+#### Phase 1 (Foundations)
+- [ ] Establish RN workspace scaffolding and package boundaries.
+- [ ] Implement foundational data and service adapters (no full feature parity yet).
+- [ ] Stand up CI pipelines for RN checks.
+
+#### Phase 2 (Core meal flow)
+- [ ] Implement capture/input → analyze → save → daily log core path in RN.
+- [ ] Validate parity against current app behavior.
+
+#### Phase 3 (Settings and backup)
+- [ ] Implement model settings, targets, export/import, and theming in RN.
+- [ ] Verify backup compatibility and restore behavior.
+
+#### Phase 4 (Fitbit + hardening)
+- [ ] Implement Fitbit full parity including refresh/retry edge cases.
+- [ ] Run full E2E and rollout readiness checklist.
+
+---
+
+## Session task board (update each session)
+
+### Next up (recommended order)
+1. [x] Create `docs/migration/01-current-architecture.md`.
+2. [x] Create `docs/migration/02-target-rn-architecture.md`.
+3. [x] Create `docs/migration/matrices/class-mapping.md`.
+4. [~] Create ADR: RN state management choice (draft created, decision pending).
+5. [~] Create ADR: RN database choice (draft created, decision pending).
+6. [~] Create ADR: OAuth/deep-link handling choice (draft created, decision pending).
+
+### In progress
+- [~] Running Phase 0 documentation baseline and architecture scaffolding.
+
+### Done
+- [x] Identified migration risks and transformed them into actionable epics/tasks.
+- [x] Added foundational migration docs (architecture, phase plan, tests, risk register, contracts, mapping, notes).
+- [x] Added ADR drafts for state management, local database, and OAuth/deep-link strategy.
+
+### Blockers
+- [ ] Decide RN stack preferences (Expo vs bare RN, state library, DB library).
+
+---
+
+## PR checklist for migration work
+- [ ] Scope is small and phase-aligned.
+- [ ] Docs updated in `docs/migration/`.
+- [ ] ADR added/updated when architecture decisions changed.
+- [ ] Tests added/updated according to phase requirements.
+- [ ] Risks and follow-ups documented.
