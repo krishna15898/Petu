@@ -49,7 +49,7 @@ This document is the durable implementation backlog for migrating Petu from the 
   - backup
   - fitbit auth/logging
 - [x] Build a migration matrix file mapping current classes to RN targets (`docs/migration/matrices/class-mapping.md`).
-- [ ] Mark each Android class as:
+- [x] Mark each Android class as:
   - portable
   - adapter-needed
   - android-only
@@ -83,13 +83,13 @@ This document is the durable implementation backlog for migrating Petu from the 
 
 ### Tasks
 - [~] Choose RN local database technology and record ADR (draft proposed; pending sign-off).
-- [ ] Define schema mapping from Room entities to RN entities.
-- [ ] Define image storage strategy for RN and naming/path conventions.
-- [ ] Define secure storage strategy for tokens/secrets on Android+iOS.
-- [ ] Specify backup format versioning policy and compatibility guarantees.
-- [ ] Implement backup import compatibility plan for existing Android-exported JSON.
-- [ ] Define replace-all import behavior, conflict handling, and corruption handling.
-- [ ] Specify data migration scripts/utilities if needed.
+- [x] Define schema mapping from Room entities to RN entities.
+- [x] Define image storage strategy for RN and naming/path conventions.
+- [x] Define secure storage strategy for tokens/secrets on Android+iOS.
+- [x] Specify backup format versioning policy and compatibility guarantees.
+- [x] Implement backup import compatibility plan for existing Android-exported JSON.
+- [x] Define replace-all import behavior, conflict handling, and corruption handling.
+- [x] Specify data migration scripts/utilities if needed.
 
 ### Deliverables
 - Approved persistence architecture and backup compatibility plan.
@@ -106,10 +106,10 @@ This document is the durable implementation backlog for migrating Petu from the 
   - refresh token
   - token expiry handling
   - logout/clear token
-- [ ] Define standardized nutrient-to-Fitbit parameter mapper.
-- [ ] Define retry/backoff behavior for API failures.
-- [ ] Define error taxonomy and user-facing messages (network/auth/server/validation).
-- [ ] Add contract test plan with token refresh and retry scenarios.
+- [x] Define standardized nutrient-to-Fitbit parameter mapper.
+- [x] Define retry/backoff behavior for API failures.
+- [x] Define error taxonomy and user-facing messages (network/auth/server/validation).
+- [x] Add contract test plan with token refresh and retry scenarios.
 
 ### Deliverables
 - Fitbit parity architecture and testable contract.
@@ -120,12 +120,12 @@ This document is the durable implementation backlog for migrating Petu from the 
 **Goal:** Move from ViewModel + route-arg-heavy flow to RN navigation/state patterns.
 
 ### Tasks
-- [ ] Create screen parity matrix from current routes to RN navigation graph.
+- [x] Create screen parity matrix from current routes to RN navigation graph.
 - [~] Define state management approach (store/query/local component state) and ADR (draft proposed; pending sign-off).
-- [ ] Define where each current ViewModel responsibility maps in RN.
+- [x] Define where each current ViewModel responsibility maps in RN.
 - [x] Define navigation payload standards (prefer IDs over serialized JSON in routes).
-- [ ] Define side-effect orchestration strategy (analysis calls, save/update/delete, backup triggers).
-- [ ] Define deep-link handling for app routes and OAuth callbacks.
+- [x] Define side-effect orchestration strategy (analysis calls, save/update/delete, backup triggers).
+- [x] Define deep-link handling for app routes and OAuth callbacks.
 
 ### Deliverables
 - RN navigation/state plan with parity checklist.
@@ -136,16 +136,16 @@ This document is the durable implementation backlog for migrating Petu from the 
 **Goal:** Ensure migration is safe and incremental with measurable confidence.
 
 ### Tasks
-- [ ] Define test pyramid with required suites:
+- [x] Define test pyramid with required suites:
   - domain unit tests
   - service adapter contract tests
   - component tests
   - E2E journeys
-- [ ] Define minimum coverage targets by layer.
-- [ ] Create deterministic API fixtures for AI and Fitbit adapters.
-- [ ] Define CI gates (lint, format, typecheck, unit tests, contract tests, E2E smoke).
-- [ ] Define backup round-trip tests using versioned fixtures.
-- [ ] Define release-blocking checks for each phase.
+- [x] Define minimum coverage targets by layer.
+- [x] Create deterministic API fixtures for AI and Fitbit adapters.
+- [x] Define CI gates (lint, format, typecheck, unit tests, contract tests, E2E smoke).
+- [x] Define backup round-trip tests using versioned fixtures.
+- [x] Define release-blocking checks for each phase.
 
 ### Deliverables
 - Documented and enforceable quality gates for iterative migration.
@@ -208,6 +208,8 @@ This document is the durable implementation backlog for migrating Petu from the 
 
 ### In progress
 - [~] Starting Phase 1 foundations planning from drafted architecture defaults pending sign-off.
+- [~] Breaking import utilities into implementation tickets (parser/validator/normalizer/transaction/reporting).
+- [~] Preparing implementation sequence for Fitbit/auth hooks and deep-link parser utilities.
 
 ### Done
 - [x] Identified migration risks and transformed them into actionable epics/tasks.
@@ -216,6 +218,13 @@ This document is the durable implementation backlog for migrating Petu from the 
 - [~] ADRs for state, DB, and OAuth/deep-link strategy drafted; acceptance pending sign-off.
 - [x] Added governance, ownership, DoD, and release strategy documentation.
 - [x] Added model catalog, provider capability matrix, response validation rules, and canonical domain schemas.
+- [x] Added storage schema mapping (Room -> RN) and navigation screen parity matrix for implementation handoff.
+- [x] Added data lifecycle/storage policy covering image naming, secure token storage, backup versioning, and replace-all corruption handling rules.
+- [x] Added Android V1 backup import compatibility plan and migration utility specification with fixture-based validation coverage.
+- [x] Added Fitbit integration contract (OAuth/session lifecycle, mapper rules, retry/error taxonomy, and contract test scenarios).
+- [x] Added ViewModel-to-RN responsibility mapping and side-effect ownership boundaries.
+- [x] Added deep-link route table and validation/error-handling contract for app and OAuth callbacks.
+- [x] Added CI quality gates, coverage targets, fixture catalog, backup round-trip checks, and phase release blockers.
 
 ### Blockers
 - [~] Decide RN stack preferences (Expo vs bare RN, state library, DB library) pending sign-off.
