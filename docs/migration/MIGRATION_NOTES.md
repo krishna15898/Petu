@@ -16,5 +16,7 @@
 - Added governance and delivery model doc (`06-governance-and-delivery.md`) with vertical ownership, DoD, and parallel-track release strategy.
 - Added canonical domain schemas (`contracts/domain-schemas.md`).
 - Added model catalog and provider capability matrix (`contracts/model-catalog.md`) including default model policy and validation/error handling rules.
-- Marked ADR-0001/0002/0003 as Accepted and recorded chosen stack defaults (bare RN + React Query + Zustand + SQLite).
+- Drafted ADR-0001/0002/0003 and proposed stack defaults (bare RN + React Query + Zustand + SQLite), pending sign-off.
 - Added `07-phase1-sprint-scope.md` and marked Phase 0 sprint-scope planning complete.
+
+- Applied review resolution pass to align ADR/task statuses with pending sign-off state and added `REVIEW_RESOLUTIONS.md`.

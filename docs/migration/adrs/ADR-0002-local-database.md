@@ -1,12 +1,12 @@
 # ADR-0002: React Native Local Database
 
 ## Status
-Accepted
+Proposed
 
 ## Context
 Current app relies on Room for meals, targets, and saved meals. RN migration needs local relational querying, good performance, and maintainable schema migrations on Android and iOS.
 
-## Decision (proposed)
+## Decision
 Use **SQLite + typed repository layer** as the RN local database strategy for parity phases.
 
 ## Consequences
