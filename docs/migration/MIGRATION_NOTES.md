@@ -44,3 +44,11 @@
 - Specified migration utility module boundaries for parser/validator/normalizer/snapshot/transaction/reporting workflows.
 - Updated `RN_MIGRATION_TASKS.md` to mark backup import compatibility plan and data migration utilities specification as complete.
 - Next focus: start implementation tickets for import utilities and wire fixture tests into CI contract-test flow.
+
+## 2026-02-15 (Session: Epic 4/5/6 contract expansion)
+- Added `docs/migration/contracts/fitbit-integration-contract.md` with OAuth/deep-link callback contract, token lifecycle, nutrient mapper policy, retry/backoff behavior, typed error taxonomy, and fixture-backed contract-test scenarios.
+- Added `docs/migration/matrices/viewmodel-responsibility-mapping.md` to map Android ViewModel responsibilities into RN hooks/services and state ownership boundaries.
+- Added `docs/migration/contracts/navigation-side-effects-and-deeplinks.md` to finalize navigation payload constraints, side-effect owner boundaries, deep-link route table, and validation behavior.
+- Added `docs/migration/08-ci-quality-gates-and-fixtures.md` to define coverage targets, deterministic fixtures, CI jobs, backup round-trip checks, and phase release blockers.
+- Updated `RN_MIGRATION_TASKS.md` to mark Epic 4, Epic 5, and Epic 6 definition tasks completed where covered by the new contracts.
+- Next focus: implement RN foundations (workspace scaffolding + import utilities + fitbit/deeplink hooks) and attach these specs to implementation PRs.
