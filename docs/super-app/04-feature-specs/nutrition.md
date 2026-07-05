@@ -1,0 +1,66 @@
+# Feature Spec — Nutrition (`:feature:nutrition`)
+
+A **move-and-rewire**, not a redesign: user-visible behavior is unchanged. The work
+is relocating today's code into the module structure, swapping the seams
+(`AnalyzerFactory` → `LlmService`, `kotlin.Result` → `AppResult`, string routes →
+type-safe routes), and paying down known debt in the moved code.
+
+## Move map
+
+| Today (`app/src/main/java/com/example/petu/`) | Destination |
+|---|---|
+| `core/model/NutritionData.kt`, `NutrientDetail.kt`, `NutrientList.kt` | `:feature:nutrition` `domain/model` |
+| `domain/repository/{MealLogger, NutritionTargetRepository, ImagePersistor, ImageProcessor, ImageCaptureProvider}.kt` | `:feature:nutrition` `domain` |
+| `domain/repository/NutritionAnalyzer.kt`, `domain/factory/AnalyzerFactory.kt`, `domain/model/AnalysisEngine.kt` | **deleted** — replaced by `:core:ai` tasks (`LlmTask`, `ModelCatalog`) |
+| `data/local/db/*` (AppDatabase, DAOs, converter), `data/local/model/{LoggedMeal, SavedMeal, NutritionTarget}.kt` | `:feature:nutrition` `data/db` (DB file name stays `petu_database`) |
+| `data/repository_impl/{RoomMealLoggerImpl, RoomNutritionTargetRepositoryImpl, InternalStorageImagePersistorImpl, DefaultImageProcessorImpl, CameraXImageCaptureProviderImpl}.kt` | `:feature:nutrition` `data` |
+| `data/repository_impl/{GeminiAnalyzerImpl, OpenAiAnalyzerImpl, LocalLlmAnalyzerImpl}.kt`, `data/remote/dto/*`, `openai_dto/*` | ported into `:core:ai` providers; `ParsedNutritionResponse` stays in nutrition (it's the task output type) |
+| `ui/{analysis, capture, log, saved_meals}` + `ui/settings/{NutritionTargets*, TargetSetting*}` | `:feature:nutrition` `ui/*` |
+| `ui/fitbit/*`, `data/repository_impl/FitbitAuthRepositoryImpl.kt`, `domain/service/FitbitLogService.kt`, fitbit DTOs | `:core:integrations:fitbit` |
+| `domain/service/AutoBackupService.kt`, `ui/settings/ExportImport*` | `:core:backup` (rewritten as engine + nutrition contributor) |
+| `ui/theme/*`, `ui/common/*` | `:core:designsystem` / `:core:ui` (stubs deleted) |
+| `ui/home/HomeScreen.kt`, `ui/navigation/*`, `ui/settings/SettingsScreen.kt`, `ModelSelectionScreen` | replaced by shell dashboard / registry nav / settings hub / Settings > AI |
+
+Deleted outright (dead code): `LogScreen.kt` (unregistered; `DailyAnalysisScreen` is
+the real log), `LogListItem.kt` stub, `CaptureViewModel` stub,
+`ProcessAndAnalyzeImageUseCase` placeholder, `ServiceModule`/`AppModule` commented
+scaffolds, `BaseViewModel`/`UiState` stubs, `ResultWrapper`.
+
+## MiniApp implementation
+
+- `manifest`: id `nutrition`, entry route `NutritionHomeRoute` (the capture/log hub —
+  today's HomeScreen content minus the shell chrome).
+- `dashboardCard`: today's calories vs. target + "Log a meal" action (data from
+  `LoggedMealDao.getMealsForDay` + targets).
+- `settingsEntries`: Daily Nutrition Targets, Saved Meals, Connect to Fitbit.
+- `backupContributor`: domain `nutrition` v1 — meals, **saved meals** (new), targets,
+  profile prefs (new), plus meal images via `BackupWriteContext.putFile` (new).
+- Nav graph: `capture → analysis ⇄ dailyLog`, `savedMeals`, `textInput`, targets
+  screens — converted to `@Serializable` routes; the URL-encoded-JSON argument
+  passing (`savedMealJson`, `textResult`) becomes typed route args / shared
+  ViewModel state.
+
+## AI rewiring
+
+Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
+`NutritionPrompts`. Behavior fixes while rewiring:
+
+- **`compute_targets` returns its own typed schema** instead of smuggling a JSON
+  string through `ParsedNutritionResponse.foodName`.
+- Nutrient standardization against `Nutrients.allNutrients` stays, as a pure
+  function in the nutrition domain layer.
+- Online providers switch to native structured output (schema-enforced JSON) —
+  strictly fewer parse failures than today's fence-stripping.
+
+## Debt fixed in the move
+
+- `SavedMealsViewModel.logMeal` goes through `FitbitLogService` (persisting the
+  returned `fitbitLogId`) and stops injecting `LoggedMealDao` directly.
+- `SavedMeal.id: Int` aligned to `Long` (schema migration) for consistency.
+- All ViewModels rebased onto `PetuViewModel<S, E>`.
+
+## Acceptance
+
+Existing user flows work byte-for-byte on upgraded installs: capture→analyze→save,
+text input, edit-with-AI, saved meals, daily log, targets (manual + AI), Fitbit
+logging, theme, backup (v1 files import; new exports are v2 zips).

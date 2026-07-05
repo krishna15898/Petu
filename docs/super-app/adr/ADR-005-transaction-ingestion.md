@@ -1,0 +1,47 @@
+# ADR-005: Notification-Listener-First Transaction Ingestion
+
+**Status:** Accepted (2026-07-05, follows owner's Play-Store-eventually decision)
+
+## Context
+
+Finance needs transaction messages. Google Play prohibits `READ_SMS` for expense
+tracking (removed from permitted use cases in 2019), so an SMS-inbox reader can
+never ship to Play. The owner chose "Play Store eventually" — the store-safe path
+must be the primary design, but full SMS access remains valuable on the owner's own
+sideloaded device (historical backfill especially).
+
+## Decision
+
+One `TransactionSource` interface with three implementations:
+
+- **`NotificationListenerSource` (primary, all builds):** a
+  `NotificationListenerService` reading posted notifications from allowlisted bank/
+  UPI packages *and the default SMS app* — capturing SMS-borne transaction content
+  without any SMS permission. Play-compliant; no historical backfill.
+- **`SmsInboxSource` (sideload `petuFull` flavor only):** `content://sms/inbox`
+  scans with `READ_SMS` — full backfill + periodic incremental scan. Excluded from
+  the `play` flavor at the Hilt-binding level; no other code differs.
+- **`ManualEntrySource` (all builds).**
+
+Live capture uses the listener; scheduled scans reconcile; cross-source dedupe
+(hash + amount/account/±3min fuzzy match) collapses double-captured transactions.
+
+## Alternatives considered
+
+- **`READ_SMS`-only design:** simplest and richest, but permanently bars Play
+  distribution; rejected as the primary path.
+- **`RECEIVE_SMS` broadcast receiver:** still a restricted SMS permission with the
+  same Play problem, and adds receiver-priority fragility; rejected (periodic scan
+  covers the sideload flavor's live gap anyway).
+- **User-driven share/forward of messages:** compliant but far too much friction for
+  passive spend tracking; kept only implicitly (manual entry).
+
+## Consequences
+
+- The Play build's history starts when the user enables notification access; the
+  sideload build backfills years of SMS. For the owner's device, `petuFull` is the
+  practical flavor.
+- Notification listener access is a sensitive special access needing a guided
+  opt-in flow and a Play data-safety declaration when the time comes.
+- Notification text formats differ slightly from SMS bodies; the template bank keys
+  patterns per source+sender, and the review queue absorbs the long tail.
