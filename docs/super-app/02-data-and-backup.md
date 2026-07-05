@@ -1,0 +1,151 @@
+# Data & Backup Strategy
+
+## Databases: one Room DB per mini-app (decision #2, ADR-002)
+
+| Mini-app | DB file | Notes |
+|---|---|---|
+| Nutrition | `petu_database` | **Keeps the existing file name** so current installs keep their data through the refactor. Entities/DAOs move to `:feature:nutrition` unchanged (`LoggedMeal`, `SavedMeal`, `NutritionTarget`, `NutrientListConverter`). |
+| Finance | `finance.db` | New. |
+| Todo | `todo.db` | New. |
+| Notes | `notes.db` | New (includes an FTS table). |
+
+Rationale: independent schema versions and migrations per app (no lockstep global
+version bump), clean per-app backup contributors, stronger isolation for financial
+data, and no cross-app SQL joins are needed anywhere.
+
+`:core:database` provides the shared infra, not schemas:
+
+```kotlin
+// :core:database
+inline fun <reified T : RoomDatabase> Context.buildPetuDatabase(
+    name: String,
+    vararg migrations: Migration,
+): T = Room.databaseBuilder(this, T::class.java, name)
+    .addMigrations(*migrations)
+    .build()
+```
+
+Two debt items fixed along the way (hardening phase, `05-roadmap.md`):
+
+- **Drop `fallbackToDestructiveMigration()`** — real `Migration`s from nutrition DB
+  v5 onward. New DBs start at v1 with migrations from day one.
+- **`exportSchema = true`** with schema JSON committed per module, enabling Room's
+  migration tests.
+
+**Encryption for finance data:** rely on Android file-based encryption (min SDK 29 ⇒
+always on) plus the local-first AI policy, and do *not* add SQLCipher in v1. The
+threat SQLCipher adds protection against (extraction from an unlocked, rooted device)
+is out of scope for a personal-finance tracker whose data never leaves the device;
+the cost (native lib size, cursor perf, backup complexity) is real. Revisit if the
+app ever syncs. Recorded in ADR-002.
+
+## Preferences: DataStore per feature
+
+Today one DataStore file (`"settings"`) mixes shell concerns (theme, selected model)
+with nutrition concerns (weight/height/age/gender/activity/goal) and backup settings.
+
+Target layout:
+
+| File | Owner | Keys |
+|---|---|---|
+| `settings` (existing) | shell / `:core:datastore` | `theme`, backup settings (`auto_backup_enabled`, `override_backup`, `backup_folder_uri`) — **plus, frozen in place, the legacy nutrition profile keys** |
+| `ai` | `:core:ai` | per-task model overrides, default model id, `finance_online_llm_allowed` (the decision-#3 toggle), local-model states |
+| `finance` / `todo` / `notes` | each feature | feature preferences |
+
+Migration approach for the legacy keys: **don't move bytes, move access.** The
+nutrition profile keys stay physically in the `settings` file; `:feature:nutrition`
+reads them through a feature-scoped `NutritionPreferences` wrapper handed a
+namespaced view by `:core:datastore`. This avoids a one-shot key-migration step that
+could lose data, at the cost of one documented wart. The old `selected_model_id` key
+is read once by `:core:ai` to seed the new `ai` store, then ignored.
+
+`:core:datastore` exposes a factory so features never declare their own
+`preferencesDataStore` delegates (which would risk file-name collisions):
+
+```kotlin
+class DataStoreFactory @Inject constructor(@ApplicationContext ctx: Context) {
+    fun forFeature(name: String): DataStore<Preferences> // memoized per name
+}
+```
+
+## Backup v2 (ADR-006)
+
+### What's wrong with v1
+
+`AppBackup` (backupVersion **written but never checked**) covers only logged meals,
+targets, and the selected-model string. It omits saved meals, meal images, the
+nutrition profile prefs, and obviously has no concept of other apps. Import is a
+destructive replace-all. Export/import logic is split between
+`ExportImportViewModel` and `AutoBackupService` with duplicated envelope code.
+
+### v2 design: zip archive + per-app contributors
+
+The contract (in `:core:backup`, implemented by each feature):
+
+```kotlin
+interface BackupContributor {
+    /** Must equal the mini-app id; becomes the domain key in the envelope. */
+    val domain: String
+    /** Version of THIS domain's payload schema. */
+    val version: Int
+
+    suspend fun export(ctx: BackupWriteContext): JsonElement
+    suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext)
+}
+
+/** Lets contributors add binary files (meal images, receipts) to the archive. */
+interface BackupWriteContext { suspend fun putFile(relativePath: String, source: File) }
+interface BackupReadContext { suspend fun getFile(relativePath: String): File? }
+```
+
+Archive layout (`petu_backup_<date>.zip`):
+
+```
+backup.json
+files/
+  nutrition/images/<imageFileName>.jpg
+  finance/...           (future: receipts)
+```
+
+`backup.json` envelope:
+
+```json
+{
+  "formatVersion": 2,
+  "exportDate": "2026-07-05T10:00:00Z",
+  "appVersionCode": 12,
+  "domains": {
+    "shell":     { "version": 1, "data": { "theme": "...", "aiSettings": { "...": "..." } } },
+    "nutrition": { "version": 1, "data": { "meals": [], "savedMeals": [], "targets": [], "profile": {} } },
+    "finance":   { "version": 1, "data": { "...": "..." } }
+  }
+}
+```
+
+Engine behavior:
+
+- **Export**: iterate `MiniAppRegistry` contributors + a built-in `shell` contributor;
+  stream the zip through SAF exactly as today (`ACTION_CREATE_DOCUMENT`, and the
+  auto-backup `DocumentFile` tree flow carries over, writing `.zip` instead of `.json`).
+- **Import**: check `formatVersion`. Unknown domains in the file are preserved-and-
+  warned (forward compat: a backup from a newer install with mini-app #5 doesn't
+  fail on an older install). Each contributor receives its own `payloadVersion` and
+  handles its own domain migrations. Import remains replace-all *per domain*, behind
+  the existing confirmation dialog.
+- **Legacy v1 import**: if the payload is a bare v1 `AppBackup` JSON (no
+  `formatVersion`), the engine synthesizes a v2 envelope — `meals` + `targets` +
+  `userModelSelection` route to the nutrition contributor and AI settings. This keeps
+  every historical backup importable, which is **required before the applicationId
+  rename** (decision #6): the rename's data path is export-zip → install renamed app
+  → import-zip, and it must carry images and saved meals, hence the zip format.
+
+### Fixes folded in
+
+- Version checking on import (v1 never did).
+- Saved meals, images, nutrition profile, and shell settings included.
+- Auto-backup triggers move from scattered ViewModel calls to a debounced
+  `AutoBackupScheduler` in `:core:backup` that any contributor can poke
+  (`scheduler.requestBackup()`), executed via WorkManager instead of fire-and-forget
+  coroutines.
+- Fitbit OAuth tokens are deliberately **excluded** from backups (they're
+  device-scoped secrets; re-auth after restore).

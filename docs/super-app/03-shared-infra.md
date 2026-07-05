@@ -1,0 +1,281 @@
+# Shared Infrastructure
+
+The `:core:*` modules every mini-app builds on. The AI module is the largest section
+because it is both the owner's explicit requirement (any online LLM **and** a local
+on-device LLM, usable from every mini-app) and the most reusable asset already in the
+codebase.
+
+---
+
+## 1. `:core:ai` — the provider-pluggable LLM module (ADR-003, ADR-004)
+
+### What exists today (and what generalizes)
+
+The nutrition analyzer stack is ~90% generic transport: `GeminiAnalyzerImpl` and
+`OpenAiAnalyzerImpl` are Ktor request/response plumbing whose only nutrition coupling
+is the fixed `ParsedNutritionResponse` decode and prompts hardcoded in four
+ViewModels. `LocalLlmAnalyzerImpl` is a stub (MediaPipe was intended — the dependency
+is present but commented out). `AnalyzerFactory` selects engines via a hardcoded
+`when` whose model ids don't match the `AvailableModels` catalog (everything silently
+falls back to Gemini). API keys are compile-time `BuildConfig` fields.
+
+`:core:ai` replaces all of it with four layers:
+
+```
+LlmTask (feature-defined)  →  LlmService  →  LlmRouter  →  LlmProvider (one of N)
+                                   ↑              ↑
+                          structured-output   ModelCatalog + AiSettings
+                             execution          + privacy gates
+```
+
+### Layer 1 — Provider SPI
+
+```kotlin
+interface LlmProvider {
+    val id: ProviderId   // GEMINI, OPENAI, ANTHROPIC, OPENAI_COMPAT, LOCAL
+    suspend fun generate(request: LlmRequest): AppResult<LlmResponse>
+}
+
+data class LlmRequest(
+    val model: ModelInfo,
+    val system: String?,
+    val parts: List<LlmPart>,          // LlmPart.Text | LlmPart.Image(jpegBytes)
+    val jsonSchema: JsonObject?,       // non-null => structured output requested
+    val maxOutputTokens: Int = 4096,
+)
+
+data class LlmResponse(val text: String, val usage: TokenUsage?)
+```
+
+Providers (all thin Ktor adapters over one shared `HttpClient` from `:core:network`):
+
+| Provider | Source | Notes |
+|---|---|---|
+| `GeminiProvider` | port of `GeminiAnalyzerImpl` | Add native structured output via `generationConfig.responseSchema` + `responseMimeType: application/json` instead of today's fence-stripping. Key moves from URL query param to `x-goog-api-key` header. |
+| `OpenAiProvider` | port of `OpenAiAnalyzerImpl` | Keeps the Responses API two-step flow; adds `text.format` JSON-schema structured output (the request DTO already has the unused fields). |
+| `AnthropicProvider` | new | `POST https://api.anthropic.com/v1/messages`, headers `x-api-key` + `anthropic-version: 2023-06-01`. Structured output via `output_config: {format: {type: "json_schema", schema: ...}}`. Vision via base64 image content blocks. Catalog models: `claude-opus-4-8` (most capable), `claude-sonnet-5`, `claude-haiku-4-5` (cheap/fast — good default for extraction & classification tasks). |
+| `OpenAiCompatProvider` | new | Chat-Completions shape against a **user-configured base URL + key**. This satisfies "any API": DeepSeek, Groq, Together, an Ollama/llama.cpp server on the LAN, etc., without app changes. |
+| `LocalLlmProvider` | new | See below. |
+
+### Layer 2 — Local inference (`LocalLlmProvider` + `ModelManager`)
+
+Runtime: **MediaPipe LLM Inference** (`com.google.mediapipe:tasks-genai`) — ADR-004.
+It was the codebase's original intent, runs `.task`/`.litertlm` bundles on-device
+(CPU/GPU), and has first-party small models suited to categorization:
+
+| Catalog entry | Model | Size (int4) | Role |
+|---|---|---|---|
+| `local-gemma3-1b` | Gemma 3 1B | ~0.5 GB | Default local model: classification/extraction (finance) |
+| `local-gemma2-2b` | Gemma 2 2B | ~1.3 GB | Higher-quality local option (replaces the placeholder `local-gemma-2b`) |
+
+`ModelManager` (in `:core:ai`) owns the local-model lifecycle:
+
+- download to `filesDir/models/<id>.task` via WorkManager (resumable, wifi-only
+  constraint, progress notification), SHA-256 verify, delete;
+- exposes `Flow<LocalModelState>` (`NotDownloaded / Downloading(pct) / Ready / Failed`)
+  consumed by the Settings > AI screen (which replaces the placeholder rows in
+  today's `ModelSelectionScreen`);
+- lazily creates and caches one `LlmInference` engine per loaded model; inference
+  runs on a dedicated dispatcher.
+
+Local structured output: small models have no native JSON mode, so the provider
+uses (a) **enumerated-label decoding for classification tasks** — the prompt lists
+the allowed labels and the response is matched against them, which is far more
+reliable at 1–2B scale than JSON — and (b) for extraction tasks, schema-in-prompt +
+fence-strip + `kotlinx.serialization` parse with **one automatic repair retry**
+(re-prompt with the parse error). Persistent failure returns
+`AppError.Llm.UnparseableOutput` so callers (finance) can fall through to their
+review queue.
+
+### Layer 3 — Tasks and the structured execution API
+
+Features never touch providers. They define **tasks** and call one service:
+
+```kotlin
+class LlmTask<T>(
+    val id: String,                     // "nutrition.analyze_image", "finance.categorize"
+    val routing: RoutingPolicy,         // DEFAULT | LOCAL_FIRST | LOCAL_ONLY | ONLINE_ONLY
+    val sensitiveData: Boolean = false, // true => privacy gate applies (finance)
+    val serializer: KSerializer<T>,
+    val jsonSchema: JsonObject?,        // omit for enum-label tasks
+    val outputLabels: List<String>? = null, // enum-label mode for local classification
+)
+
+class LlmService @Inject constructor(
+    private val router: LlmRouter,
+    private val providers: Map<ProviderId, @JvmSuppressWildcards LlmProvider>,
+) {
+    suspend fun <T> execute(
+        task: LlmTask<T>,
+        system: String?,
+        parts: List<LlmPart>,
+    ): AppResult<T>
+}
+```
+
+### Layer 4 — Routing + privacy gates (`LlmRouter`)
+
+Resolution order for `task → (provider, model)`:
+
+1. **Per-task user override** (Settings > AI lets the user pin any task to any model)
+2. **Task's declared `RoutingPolicy`** (e.g. finance categorization ships `LOCAL_FIRST`)
+3. **Global default model** (successor of today's `selected_model_id`)
+
+Then the **privacy gate** (decision #3): if `task.sensitiveData` and the resolved
+model is online, the router checks the `finance_online_llm_allowed` preference
+(off by default). If not allowed: `LOCAL_FIRST` degrades to local, `ONLINE_ONLY`
+fails with `AppError.Llm.BlockedByPrivacyPolicy`. `LOCAL_FIRST` also falls back
+local→online (when permitted) if the local model isn't downloaded.
+
+### Model catalog + key vault
+
+`ModelCatalog` is data (a list, later possibly remote-updatable), replacing
+`AnalyzerFactory`'s broken `when`:
+
+```kotlin
+data class ModelInfo(
+    val id: String,
+    val provider: ProviderId,
+    val displayName: String,
+    val supportsVision: Boolean,
+    val local: LocalModelSpec?,   // downloadUrl, sizeMb, sha256 — null for online models
+)
+```
+
+Unknown/stale persisted model ids resolve to the catalog default **with a surfaced
+warning** — never a silent Gemini fallback like today.
+
+API keys move from `BuildConfig` to the `KeyVault` (`:core:security`,
+`EncryptedSharedPreferences` — the pattern already proven by
+`FitbitAuthRepositoryImpl`). Settings > AI gains per-provider key entry, plus base
+URL for `OPENAI_COMPAT`. `BuildConfig` keys remain as a debug-build seed only.
+
+### Who consumes what
+
+| Task id | Owner | Routing | Modality |
+|---|---|---|---|
+| `nutrition.analyze_image` | nutrition | DEFAULT | vision → JSON (`ParsedNutritionResponse`) |
+| `nutrition.analyze_text` | nutrition | DEFAULT | text → JSON |
+| `nutrition.edit_with_ai` | nutrition | DEFAULT | text → JSON |
+| `nutrition.compute_targets` | nutrition | DEFAULT | text → JSON (`NutritionTargetsResponse` — fixes today's foodName-smuggling hack) |
+| `finance.extract_txn` | finance | LOCAL_FIRST, sensitive | text → JSON (amount, direction, merchant, account tail) |
+| `finance.categorize` | finance | LOCAL_FIRST, sensitive | text → enum label (food_delivery, restaurants, rent, subscriptions, shopping, cabs_transport, …) |
+
+Prompts move out of ViewModels into per-feature `*Prompts` objects next to the task
+definitions — centralized per feature, not globally (prompts are feature domain
+knowledge; only the execution machinery is shared).
+
+---
+
+## 2. `:core:integrations:fitbit` (decision #7)
+
+Fitbit becomes the first **shared integration**, structured so future integrations
+(broker APIs for finance, Google Fit/Health Connect for a fitness mini-app) follow
+the same pattern: `auth` (OAuth flow + token storage via `KeyVault`) separated from
+`api` (typed client), consumed by any feature.
+
+Moves in: `FitbitAuthRepository(+Impl)`, `FitbitAuthActivity/ViewModel`, the
+`@FitbitClient` Ktor setup, `FitbitLogService`, DTOs. Fixes folded in:
+
+- **PKCE** on the authorization-code flow (today: none, and the client secret ships
+  in the APK — with PKCE the secret can be dropped for this public-client flow);
+- token refresh moves off the raw `CoroutineScope(Dispatchers.IO)` in
+  `MainActivity.onCreate` into a lifecycle-aware startup task;
+- `SavedMealsViewModel`'s direct `fitbitAuthRepository.logFood(...)` call (which
+  loses the returned `fitbitLogId`) is rerouted through `FitbitLogService`.
+
+Nutrition keeps its Fitbit *usage* (food logging) inside `:feature:nutrition`; only
+the connection machinery is shared.
+
+---
+
+## 3. `:core:designsystem` and `:core:ui`
+
+**Design system** — extract `ui/theme/` (`PetuTheme`, colors, type) plus the shared
+composables currently duplicated inline across screens: screen scaffold with
+top bar, list item card (from `LogScreen`'s private `MealCard`), empty state,
+loading overlay, confirmation dialog (backup import, deletions), section header,
+date/time pickers (todo needs them). `PetuTheme` stops taking a `ThemeViewModel`
+(a `:app` concern) and takes plain `Theme` state.
+
+**The blessed ViewModel pattern** — today `BaseViewModel`/`UiState` are dead code and
+each VM improvises. The standard, in `:core:ui`:
+
+```kotlin
+abstract class PetuViewModel<S : Any, E : Any>(initialState: S) : ViewModel() {
+    private val _state = MutableStateFlow(initialState)
+    val state: StateFlow<S> = _state.asStateFlow()
+    protected fun setState(reduce: S.() -> S) = _state.update(reduce)
+
+    private val _effects = Channel<E>(Channel.BUFFERED)
+    val effects: Flow<E> = _effects.receiveAsFlow()
+    protected fun sendEffect(effect: E) { _effects.trySend(effect) }
+}
+```
+
+- One immutable `data class` state per screen; `StateFlow` out, `setState {}` in.
+- One-shot navigation/snackbar events via the effect channel (formalizing what
+  `SavedMealsViewModel`/`TargetSettingViewModel` already do ad hoc).
+- A `collectEffects(viewModel) { ... }` composable helper for consumption.
+- Delete the unused `BaseViewModel` and generic `UiState<T>`.
+
+---
+
+## 4. `:core:common` — `AppResult`
+
+`ResultWrapper` is dead code; the analyzer stack uses `kotlin.Result` with stringly
+errors. The replacement, used at every domain boundary:
+
+```kotlin
+sealed interface AppResult<out T> {
+    data class Success<T>(val value: T) : AppResult<T>
+    data class Failure(val error: AppError) : AppResult<Nothing>
+}
+
+sealed interface AppError {
+    data class Network(val cause: Throwable?) : AppError
+    data class Api(val status: Int, val message: String?) : AppError
+    data class Parsing(val message: String?) : AppError
+    sealed interface Llm : AppError {
+        data object BlockedByPrivacyPolicy : Llm
+        data object LocalModelUnavailable : Llm
+        data class UnparseableOutput(val raw: String) : Llm
+    }
+    data class Unexpected(val cause: Throwable) : AppError
+}
+```
+
+Plus mapping helpers (`map`, `onSuccess`, `onFailure`, `getOrElse`) and a single
+`AppError → user-facing string` mapper in `:core:ui`. `kotlin.Result` stays fine
+*inside* a module; `AppResult` is the cross-boundary currency.
+
+Also here: dispatcher qualifiers (`@IoDispatcher`, `@DefaultDispatcher`), `Clock`
+abstraction for testability, currency/date formatting (finance and todo both need
+locale-aware formatting; INR by default for finance).
+
+---
+
+## 5. Cross-cutting infra
+
+**Background work** — Hilt-WorkManager (`androidx.hilt:hilt-work`) added once in
+`:app`; features contribute `WorkerRegistration`s via the contract. Users: finance
+notification/SMS rescans, todo reminders, auto-backup, local-model downloads.
+
+**Notifications** — channels registered from the contract
+(`ChannelSpec(id = "todo.reminders", ...)`); a small `Notifier` helper in `:core:ui`
+wraps `NotificationManagerCompat` + the Android 13 `POST_NOTIFICATIONS` runtime
+permission (a `PermissionSpec` on todo and finance).
+
+**Permissions** — `PermissionUtils` (partly dead: it checks storage permissions that
+aren't even declared) is replaced by contract-driven `PermissionSpec` + one shared
+rationale/request composable. Special accesses (finance's notification-listener
+access) get a guided settings-redirect flow.
+
+**Privacy stance (per mini-app, user-visible in Settings > Privacy):**
+
+| App | Leaves the device |
+|---|---|
+| Nutrition | Meal photos/descriptions to the *user-selected* online LLM; food logs to Fitbit if connected |
+| Finance | Nothing by default. Transaction text to an online LLM **only** if the off-by-default toggle is enabled |
+| Todo / Notes | Nothing |
+| Shell | Nothing (no analytics; API calls only to user-configured providers) |

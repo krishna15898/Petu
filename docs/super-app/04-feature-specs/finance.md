@@ -1,0 +1,180 @@
+# Feature Spec — Finance (`:feature:finance`)
+
+Spend analysis from transaction messages plus savings/investment tracking. The most
+infrastructure-heavy mini-app: it introduces the notification-listener ingestion
+path, the deterministic-then-LLM parsing pipeline, and is the primary customer of
+the local LLM (decisions #3 and #4).
+
+## 1. Ingestion (ADR-005)
+
+All capture goes through one interface so sources are swappable per build/policy:
+
+```kotlin
+interface TransactionSource {
+    val id: String
+    /** Live events while the app process can observe them. */
+    fun events(): Flow<RawMessage>
+    /** Catch-up scan (WorkManager-scheduled + manual "scan now"). */
+    suspend fun backfill(since: Instant): List<RawMessage>
+}
+
+data class RawMessage(
+    val sourceId: String,
+    val sender: String,       // notification package + title, or SMS address
+    val body: String,
+    val postedAt: Instant,
+)
+```
+
+| Source | Availability | Mechanism |
+|---|---|---|
+| `NotificationListenerSource` | **all builds (primary)** | A `NotificationListenerService` capturing posted notifications from an allowlisted set of packages: bank apps, UPI apps, and the default SMS app (reading the SMS app's *notifications* captures transaction SMS content without `READ_SMS` — the Play-compliant path). User grants Notification Access via a guided settings redirect (`PermissionSpec.specialAccess`). Backfill is impossible for notifications ⇒ history starts at enable time. |
+| `SmsInboxSource` | **sideload flavor only** (`petuFull`) | `ContentResolver` over `content://sms/inbox` with `READ_SMS`: full historical backfill + periodic incremental scan (WorkManager, since-last-timestamp). No `RECEIVE_SMS` receiver needed — the periodic scan plus the notification listener cover live capture. |
+| `ManualEntrySource` | all builds | In-app form; also the output of the review queue. |
+
+Build flavors: `play` (notification listener only) and `petuFull` (both). The flavor
+only toggles which `TransactionSource`s are bound into the Hilt set — no other code
+differs. Because the Play flavor can't backfill, the sideload flavor is the practical
+choice for the owner's own device until/unless Play distribution actually happens.
+
+## 2. Parsing pipeline (deterministic first, LLM fallback)
+
+```
+RawMessage
+  → Relevance filter      (cheap keyword/sender heuristics: drop OTPs, promos)
+  → Dedupe                (hash + fuzzy)
+  → TemplateParser        (regex template bank)      ─ hit → ParsedTxn(confidence=HIGH)
+  → LlmExtractor          (task finance.extract_txn, ─ ok  → ParsedTxn(confidence=MEDIUM)
+                           local-first, sensitive)
+  → ReviewQueue           (user resolves; resolution can persist a new template)
+```
+
+- **Template bank**: per-sender regex patterns extracting amount, direction
+  (debit/credit), merchant/counterparty, account tail (`XX1234`), optional balance.
+  Seeded with common Indian bank/UPI formats (HDFC, ICICI, SBI, Axis, Kotak, GPay/
+  PhonePe/Paytm UPI notifications); stored in the DB so new templates can be added
+  from review-queue resolutions without an app release.
+- **LLM extraction** (`finance.extract_txn`): JSON-schema output
+  `{amount, currency, direction, merchant, accountTail, isTransaction}` —
+  `isTransaction=false` lets the model reject non-transactional messages the
+  relevance filter let through. Local model by default; online only behind the
+  privacy toggle (`03-shared-infra.md` §1.4).
+- **Dedupe**: unique index on `sha256(sender + normalizedBody + dayBucket)` kills
+  exact re-scans; a fuzzy pass collapses cross-source duplicates (notification and
+  SMS describing the same txn) matching on (amount, accountTail, ±3 min).
+- **Review queue**: anything unparsed or low-confidence. Resolving an item creates
+  the transaction and optionally generalizes into a stored template ("apply to
+  similar messages").
+
+## 3. Categorization (rules first, local LLM second, user always wins)
+
+Category taxonomy (fixed enum v1, per the owner's list + standard extras):
+`food_delivery, restaurants, groceries, rent, subscriptions, shopping,
+cabs_transport, fuel, utilities, entertainment, health, education, personal_care,
+transfers, investments, fees_charges, income, other`.
+
+Pipeline per transaction:
+
+1. **`CategoryRule` dictionary** — normalized-merchant → category mappings, seeded
+   with obvious defaults (SWIGGY/ZOMATO → food_delivery, UBER/OLA/RAPIDO →
+   cabs_transport, NETFLIX/SPOTIFY → subscriptions, …).
+2. **Local LLM** (`finance.categorize`, enum-label mode — no JSON needed): called
+   **once per unseen merchant**, result written back into `CategoryRule` with
+   `source=LLM`, so LLM cost is one call per new merchant, not per transaction.
+3. **User correction** in the UI updates the transaction *and* upgrades the rule to
+   `source=USER` (never overwritten by the LLM). Self-improving loop.
+
+`Transaction.categorySource ∈ {RULE, LLM, USER}` is kept for transparency and for a
+"re-categorize LLM-tagged items with a better model" bulk action later.
+
+## 4. Data model (`finance.db`)
+
+```kotlin
+@Entity data class Account(              // detected from accountTail or user-created
+    @PrimaryKey(autoGenerate = true) val id: Long,
+    val name: String, val type: AccountType,          // BANK, CARD, WALLET, CASH
+    val accountTail: String?, val isArchived: Boolean,
+)
+
+@Entity data class Txn(
+    @PrimaryKey(autoGenerate = true) val id: Long,
+    val accountId: Long?,
+    val amountMinor: Long, val currency: String,      // minor units; INR default
+    val direction: Direction,                         // DEBIT, CREDIT
+    val merchant: String, val merchantNormalized: String,
+    val category: Category, val categorySource: CategorySource,
+    val occurredAt: Instant, val note: String?,
+    val source: TxnSource,                            // NOTIFICATION, SMS, MANUAL
+    val rawMessageHash: String?,                      // dedupe anchor
+)
+
+@Entity data class RawMessageRecord(...)              // kept for audit/reparse; body stored locally only
+@Entity data class MessageTemplate(...)               // regex template bank
+@Entity data class CategoryRule(
+    @PrimaryKey val merchantNormalized: String,
+    val category: Category, val source: CategorySource,
+)
+@Entity data class ReviewItem(...)                    // pending queue
+
+@Entity data class Instrument(                        // investments & savings
+    @PrimaryKey(autoGenerate = true) val id: Long,
+    val type: InstrumentType,                         // BANK_BALANCE, FD, MUTUAL_FUND, STOCK
+    val name: String,
+    // FD: principalMinor, ratePctBp, startDate, maturityDate, compounding
+    // MF/STOCK: units(micro), avgCostMinor, symbol/schemeCode
+    // BANK_BALANCE: accountId link
+    ...per-type nullable fields (single-table; enum-discriminated),
+)
+
+@Entity data class ValuationSnapshot(                 // net-worth time series
+    @PrimaryKey(autoGenerate = true) val id: Long,
+    val instrumentId: Long, val date: LocalDate, val valueMinor: Long,
+    val source: ValuationSource,                      // MANUAL, COMPUTED, PARSED
+)
+```
+
+Investment mechanics v1 (deliberately manual-friendly, no market-data APIs):
+
+- **FD**: value is *computed* from principal/rate/compounding — snapshots generated,
+  maturity reminder via a todo-style notification.
+- **MF/stocks**: user updates NAV/price manually (or edits current value); each
+  update writes a snapshot. Parsed credits/debits recognized as investments (e.g.
+  "purchase of Mutual Fund") can prompt "link to instrument?".
+- **Bank balance**: many bank messages carry a post-transaction balance — the
+  template parser captures it and writes a `PARSED` snapshot, giving a free balance
+  history.
+- **Net worth** = sum of latest snapshot per non-archived instrument; charted over
+  time from the snapshot series.
+
+## 5. Screens
+
+| Screen | Contents |
+|---|---|
+| Finance home (entry route) | Month spend total + category breakdown (donut/bars), recent transactions, review-queue badge, net-worth tile |
+| Transactions | Filterable/searchable list (month, category, account); edit sheet (category, merchant, account, note, delete) |
+| Review queue | Unparsed messages → resolve to txn / dismiss / "not a transaction, mute sender" |
+| Accounts | Detected + manual accounts, balance history where parsed |
+| Investments | Instrument list grouped by type, add/edit, net-worth chart |
+| Finance settings (via `settingsEntries`) | Sources (enable listener / SMS scan, sender allowlist), Categories & rules editor, AI policy (the online-LLM toggle, local model status), Data (delete-all) |
+
+Dashboard card: current-month spend + tiny category sparkline; tap → finance home.
+
+## 6. MiniApp wiring
+
+- `workers`: `finance.ingest-scan` (periodic 6h backfill of enabled sources),
+  `finance.fd-accrual` (daily FD valuation refresh).
+- `requiredPermissions`: `POST_NOTIFICATIONS`; special access
+  `NOTIFICATION_LISTENER`; `READ_SMS` in the `petuFull` flavor only.
+- `backupContributor`: domain `finance` v1 — all entities incl. template bank and
+  rules; raw message bodies included (they never leave the device; backups are
+  user-held files).
+- Privacy: no network calls at all except LLM tasks, which are local-first and
+  gated (see `03-shared-infra.md` §5).
+
+## 7. Testing focus
+
+The parsing pipeline is the highest-value test surface: a fixture corpus of
+anonymized real messages per bank/UPI app, asserted through
+template-parser → extractor → categorizer as pure-function tests (no Android deps).
+Every review-queue resolution that creates a template also appends its message to
+the fixture corpus.

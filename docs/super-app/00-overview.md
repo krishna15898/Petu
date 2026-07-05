@@ -1,0 +1,139 @@
+# Petu Super-App — Architecture Overview
+
+Petu evolves from a single-purpose nutrition tracker into a modular **super app**: one
+Android application hosting independent mini-apps (Nutrition, Finance, Todo, Notes)
+behind a shared shell, with an extension contract that makes adding mini-app #5 a
+one-module job.
+
+This document set is the output of the architecture planning session. It is the
+blueprint for the refactor on branch `claude/super-app-refactor-arch-gp34ek`.
+
+## Document index
+
+| Doc | Contents |
+|---|---|
+| `00-overview.md` | Vision, locked decisions, module map, dependency rules |
+| `01-mini-app-contract.md` | The `MiniApp` contract, registration, shell composition |
+| `02-data-and-backup.md` | Per-app databases, DataStore strategy, backup v2 |
+| `03-shared-infra.md` | The AI module (`:core:ai`), integrations, design system, MVI, result type, cross-cutting infra |
+| `04-feature-specs/` | Per-mini-app functional specs (finance is the deepest) |
+| `05-roadmap.md` | Strangler-fig phase plan; app ships at the end of every phase |
+| `adr/` | One ADR per major decision |
+
+## Locked decisions (confirmed with the owner, 2026-07-05)
+
+| # | Decision | Choice |
+|---|---|---|
+| 1 | Platform | **Native Kotlin/Compose.** The React Native study under `docs/migration/` is archived as reference only. |
+| 2 | Databases | **One Room database per mini-app** (`petu_database` stays as nutrition's DB to preserve existing data). |
+| 3 | Finance + AI | **Local-first.** Spend categorization runs on an on-device LLM by default; an off-by-default settings toggle permits online fallback for financial text. |
+| 4 | Distribution | **Play Store eventually.** Transaction ingestion is designed around a `NotificationListenerService` (Play-compliant); direct SMS-inbox reading lives behind the same interface, enabled only in a sideload build flavor. |
+| 5 | Shell UX | **Dashboard home + app grid.** One summary card per mini-app plus a grid of apps; both are fed by the mini-app contract, so the shell never changes when apps are added. |
+| 6 | App identity | **Full rename** (namespace *and* applicationId — currently mismatched `com.example.petu` / `com.example.nutritrack`) to a `com.petu.*` tree, executed in the hardening phase *after* backup v2 exists so data round-trips the one-time reinstall. Final applicationId to be confirmed before that PR. |
+| 7 | Fitbit | **Shared integration module** (`:core:integrations:fitbit`), abstracted like the AI module so a future fitness mini-app can reuse it. |
+
+An additional requirement cuts across everything: **all AI usage goes through one
+pluggable module** (`:core:ai`) that supports any online provider (OpenAI, Anthropic,
+Gemini, any OpenAI-compatible endpoint) *and* an on-device small LLM, with per-task
+routing.
+
+## Module map
+
+```mermaid
+graph TD
+    APP[":app (shell)"] --> FN[":feature:nutrition"]
+    APP --> FF[":feature:finance"]
+    APP --> FT[":feature:todo"]
+    APP --> FO[":feature:notes"]
+
+    FN --> MA[":core:miniapp"]
+    FF --> MA
+    FT --> MA
+    FO --> MA
+
+    FN --> AI[":core:ai"]
+    FF --> AI
+    FN --> FIT[":core:integrations:fitbit"]
+
+    MA --> DS[":core:designsystem"]
+    FN --> DS
+    FF --> DS
+    FT --> DS
+    FO --> DS
+
+    FN --> UI[":core:ui"]
+    FF --> UI
+    FT --> UI
+    FO --> UI
+
+    AI --> NET[":core:network"]
+    FIT --> NET
+    AI --> SEC[":core:security"]
+    FIT --> SEC
+
+    FN --> DB[":core:database"]
+    FF --> DB
+    FT --> DB
+    FO --> DB
+
+    FN --> BK[":core:backup"]
+    FF --> BK
+    FT --> BK
+    FO --> BK
+
+    DS --> CM[":core:common"]
+    UI --> CM
+    AI --> CM
+    NET --> CM
+    DB --> CM
+    BK --> CM
+    MA --> CM
+```
+
+### Module responsibilities
+
+| Module | Owns |
+|---|---|
+| `:app` | Shell only: `App`, `MainActivity`, root `NavHost`, dashboard home screen, settings hub, DI aggregation. No feature logic. |
+| `build-logic/` | Gradle convention plugins (`petu.android.library`, `petu.android.feature`, `petu.compose`, `petu.hilt`, `petu.room`) so new modules copy zero build config. |
+| `:core:common` | `AppResult`/`AppError`, coroutine dispatcher qualifiers, date/time + currency formatting utilities. Pure Kotlin where possible. |
+| `:core:designsystem` | `PetuTheme` (from `ui/theme/`), shared composables (cards, empty states, confirmation dialogs, list items, date pickers). No ViewModels. |
+| `:core:ui` | The blessed MVI pattern: `PetuViewModel<State, Effect>`, effect collection helpers, common UI-state shapes. |
+| `:core:network` | Ktor `HttpClient` factory + shared JSON config (replaces the three ad-hoc clients in `NetworkModule`). |
+| `:core:database` | Room infra: shared converters, database-builder helper, common DAO test utilities. **No entities** — schemas belong to features. |
+| `:core:datastore` | DataStore factory + typed preference helpers; owns the legacy `"settings"` file wrapper (see `02-data-and-backup.md`). |
+| `:core:security` | `KeyVault` on `EncryptedSharedPreferences` (generalizes the existing Fitbit-only `SecurityModule`) for API keys and OAuth tokens. |
+| `:core:ai` | The LLM abstraction: provider SPI (OpenAI/Anthropic/Gemini/OpenAI-compatible/local), local inference engine + model manager, task router with privacy gates, model catalog, prompt/schema execution. See `03-shared-infra.md`. |
+| `:core:integrations:fitbit` | Fitbit OAuth (with PKCE fix), token storage via `:core:security`, food-log API client. First instance of the shared-integration pattern. |
+| `:core:miniapp` | The `MiniApp` contract interfaces + `MiniAppRegistry`. Interfaces only; zero feature knowledge. |
+| `:core:backup` | Backup engine: versioned zip envelope, `BackupContributor` contract, legacy v1 import, SAF plumbing, auto-backup scheduling. |
+| `:feature:nutrition` | Everything the app does today, moved (see `04-feature-specs/nutrition.md`). |
+| `:feature:finance` / `:feature:todo` / `:feature:notes` | New mini-apps (see their specs). |
+
+## Dependency rules (enforced, not aspirational)
+
+1. **Feature modules never depend on other feature modules.** Cross-app needs go
+   through a `:core:*` contract or don't happen.
+2. `:feature:*` may depend on any `:core:*`; `:core:*` never depends on `:feature:*`.
+3. `:app` depends on all features and cores — it is the only aggregation point.
+4. `:core:miniapp` stays contract-only: it may depend on `:core:common`,
+   `:core:designsystem`, and navigation/compose artifacts, nothing else.
+5. `:core:ai` knows nothing about nutrition, finance, or any feature. Features hand it
+   prompts, schemas, and routing policies; it hands back typed results.
+
+The `petu.android.feature` convention plugin bakes rules 1–2 in by declaring the
+allowed `:core:*` dependencies and *not* exposing a way to add feature-to-feature
+edges without an obvious, reviewable build-file change.
+
+## "Add mini-app #5" checklist (the invariant this refactor must achieve)
+
+1. Create `:feature:newapp` from the module template (one `build.gradle.kts` line:
+   `id("petu.android.feature")`).
+2. Implement `NewAppMiniApp : MiniApp` and bind it with `@Binds @IntoSet` in one Hilt
+   module inside the feature.
+3. Add `include(":feature:newapp")` to `settings.gradle.kts`.
+4. Add `implementation(project(":feature:newapp"))` to `app/build.gradle.kts`.
+
+Nothing else: no shell edits, no navigation edits, no settings-screen edits, no backup
+edits. Dashboard card, nav graph, settings entries, backup participation, permissions,
+and background workers all flow from the contract (`01-mini-app-contract.md`).
