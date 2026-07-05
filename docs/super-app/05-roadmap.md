@@ -1,0 +1,158 @@
+# Roadmap — Strangler-Fig Phases
+
+Ground rules:
+
+- **The app builds, installs, and passes its checks at the end of every phase.**
+  Each phase is one PR (or a small stack) on `claude/super-app-refactor-arch-gp34ek`.
+- Upgraded installs keep their data at every step (nutrition DB file name and the
+  legacy `settings` DataStore are never moved — see `02-data-and-backup.md`).
+- Behavior changes and refactors never share a phase: P0–P4 are behavior-preserving
+  for nutrition; new capability arrives only in P5+.
+
+| Phase | Title | Depends on |
+|---|---|---|
+| P0 | Build foundations + CI | — |
+| P1 | Core extraction (common, designsystem, ui) | P0 |
+| P2 | Infra cores (network, datastore, security, database) | P1 |
+| P3 | `:core:ai` — provider SPI, tasks, catalog, key vault | P2 |
+| P4 | Shell + contract + carve out `:feature:nutrition` (+ fitbit core) | P3 |
+| P5 | Backup v2 | P4 |
+| P6 | `:feature:todo` | P4 |
+| P7 | `:feature:notes` | P4 |
+| P8 | Local LLM engine (`LocalLlmProvider` + `ModelManager`) | P3 |
+| P9 | `:feature:finance` (three slices) | P4, P8 |
+| P10 | Hardening: rename, migrations, PKCE, release config | P5 (backup round-trip) |
+
+P6/P7/P8 are parallelizable after P4; P9 needs P8.
+
+---
+
+## P0 — Build foundations + CI
+
+**Scope:** `build-logic/` convention plugins (`petu.android.library`,
+`petu.android.feature`, `petu.compose`, `petu.hilt`, `petu.room`); migrate hardcoded
+dependency versions in `app/build.gradle.kts` into `libs.versions.toml`; GitHub
+Actions workflow (`assembleDebug` + `testDebugUnitTest` + `lint` on PR).
+**Exit:** `:app` builds via convention plugins; CI green on the PR.
+**Risk:** AGP/KSP version friction — pin what's in the catalog today (AGP 8.12.3,
+Kotlin 2.0.0), upgrade later, separately.
+
+## P1 — Core extraction: `:core:common`, `:core:designsystem`, `:core:ui`
+
+**Scope:** create the three modules; move `ui/theme/*`; introduce `AppResult`/
+`AppError` + dispatcher qualifiers; introduce `PetuViewModel`; delete dead
+`BaseViewModel`/`UiState`/`ResultWrapper`. Rebase 2–3 ViewModels (Theme, Log,
+SavedMeals) onto `PetuViewModel` to prove the pattern; remaining VMs migrate
+opportunistically in P4.
+**Exit:** app behavior unchanged; theme comes from `:core:designsystem`.
+
+## P2 — Infra cores: `:core:network`, `:core:datastore`, `:core:security`, `:core:database`
+
+**Scope:** single Ktor client factory (three ad-hoc clients in `NetworkModule`
+become configurations of it); `DataStoreFactory` + legacy-`settings` wrapper;
+`KeyVault` generalizing the Fitbit `EncryptedSharedPreferences`; Room builder helper.
+**Exit:** app behavior unchanged; `NetworkModule`/`DataStoreModule`/`SecurityModule`
+in `:app` reduced to thin bridges (deleted fully in P4).
+
+## P3 — `:core:ai`
+
+**Scope:** provider SPI + `LlmRequest/Response`; port Gemini and OpenAI providers
+(with native structured output); add Anthropic + OpenAI-compatible providers;
+`ModelCatalog` (fixing the id mismatches); `LlmRouter` + `AiSettings`
+(seeded from legacy `selected_model_id`); `LlmService`; key vault entries + a new
+Settings > AI screen (provider keys, default model, per-task overrides). Nutrition
+ViewModels switch from `AnalyzerFactory` to the four `nutrition.*` tasks; prompts
+move to `NutritionPrompts`; `compute_targets` gets its real schema.
+`LocalLlmProvider` ships as a stub returning `LocalModelUnavailable` (UI hides
+local models until P8).
+**Exit:** all AI flows work through `LlmService` on all three online providers;
+`AnalyzerFactory` and analyzer impls deleted.
+**Risk (highest of the refactor):** silent behavior drift in analysis quality —
+mitigate with a golden-file test comparing old/new prompt payloads per provider,
+and manual smoke of capture→analyze on each provider.
+
+## P4 — Shell + contract + `:feature:nutrition` + `:core:integrations:fitbit`
+
+**Scope:** `:core:miniapp` (contract + registry + contract tests);
+type-safe navigation; `:app` becomes shell-only (dashboard home with app grid,
+settings hub, `MiniAppInitializer`); move nutrition per the move map
+(`04-feature-specs/nutrition.md`); extract fitbit core (incl. PKCE fix and the
+`SavedMealsViewModel` service fix). Largest mechanical phase — land as a short PR
+stack: (a) contract + shell with nutrition still in `:app`, (b) fitbit extraction,
+(c) nutrition module move.
+**Exit:** the "add mini-app #5" checklist (`00-overview.md`) is literally true;
+nutrition is a registered `MiniApp`; upgraded installs keep all data.
+
+## P5 — Backup v2
+
+**Scope:** `:core:backup` engine (zip envelope, contributor contract, SAF flows,
+WorkManager auto-backup, legacy v1 import); nutrition contributor with images +
+saved meals + profile; shell contributor.
+**Exit:** round-trip test green (export → wipe → import → equivalent state,
+including images); v1 JSON backups import correctly.
+
+## P6 — `:feature:todo`
+
+**Scope:** per `04-feature-specs/todo.md`, plus first use of shared notifications,
+`ReminderScheduler`, and contract-driven workers/permissions.
+**Exit:** todo fully usable; its addition touched zero shell files (the proof of P4).
+
+## P7 — `:feature:notes`
+
+**Scope:** per `04-feature-specs/notes.md` (FTS, markdown viewer).
+**Exit:** notes usable; FTS search verified; backup contributor round-trips.
+
+## P8 — Local LLM engine
+
+**Scope:** MediaPipe `tasks-genai` dependency (uncommenting history's intent);
+`LocalLlmProvider` real implementation; `ModelManager` (WorkManager download,
+SHA-256 verify, delete, state flow); Settings > AI local-model management UI;
+enum-label + JSON-repair output strategies.
+**Exit:** a downloaded Gemma model answers `nutrition.analyze_text` and a synthetic
+categorization task fully offline (airplane-mode smoke test).
+**Risk:** device memory/perf variance — the catalog's 1B default keeps the floor
+low; inference behind its own dispatcher with a watchdog timeout.
+
+## P9 — `:feature:finance` (three slices)
+
+- **P9a — Ledger:** `finance.db` entities, manual entry, accounts, transactions
+  list + edit, dashboard card, month/category summaries. No ingestion yet.
+- **P9b — Ingestion + parsing + categorization:** notification listener source,
+  SMS source behind the `petuFull` flavor, template bank + fixtures, LLM extraction
+  + categorization tasks (local-first, privacy gate), review queue, rules editor.
+- **P9c — Investments:** instruments, snapshots, FD accrual worker, parsed-balance
+  snapshots, net-worth chart.
+
+**Exit:** the owner's real device parses live transaction messages into categorized
+spend with everything on-device; review queue catches the remainder.
+**Risk:** message-format variance — the review-queue-to-template loop is the
+mitigation; fixtures grow with every resolution.
+
+## P10 — Hardening
+
+**Scope:**
+- **Identity rename** (decision #6): packages to `com.petu.*`, namespace +
+  applicationId unified (final id confirmed with the owner first). Data path for the
+  owner's device: v2 zip export → install renamed build → import. Only after P5's
+  round-trip test has proven itself.
+- Room: `exportSchema = true` everywhere, migration tests, drop
+  `fallbackToDestructiveMigration()`.
+- Release config: minify + resource shrinking + signing config; baseline profile
+  nice-to-have.
+- CI additions: per-module unit tests, contract tests, backup round-trip, lint on
+  all modules.
+
+**Exit:** installable release build under the final id with data migrated; CI covers
+every module.
+
+---
+
+## Verification strategy (applies to every phase)
+
+- **Unit:** parsing pipeline fixtures (finance), router/privacy-gate table tests,
+  backup round-trips, recurrence math (todo), FTS queries (notes).
+- **Contract:** `:core:miniapp` invariants against every registered app.
+- **Instrumented (small set):** Room migrations per DB; one nav smoke test that
+  walks every `manifest.entryRoute`.
+- **Manual smoke per phase:** capture→analyze→save on a real device, plus the
+  phase's new surface.
