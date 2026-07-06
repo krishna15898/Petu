@@ -37,7 +37,8 @@ fun LogScreen(
     savedMealsViewModel: SavedMealsViewModel = hiltViewModel()
 ) {
     // Collect the list of meals from the ViewModel's StateFlow
-    val meals by viewModel.loggedMeals.collectAsState()
+    val uiState by viewModel.state.collectAsState()
+    val meals = uiState.loggedMeals
 
     Scaffold(
         topBar = { TopAppBar(

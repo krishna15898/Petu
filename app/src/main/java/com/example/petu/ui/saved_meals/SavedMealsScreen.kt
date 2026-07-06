@@ -10,7 +10,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.petu.core.ui.mvi.CollectEffects
 import com.example.petu.data.local.model.SavedMeal
 import java.io.File
 
@@ -36,15 +36,16 @@ fun SavedMealsScreen(
     onNavigateToAnalysis: (SavedMeal) -> Unit,
     viewModel: SavedMealsViewModel = hiltViewModel()
 ) {
-    val savedMeals by viewModel.savedMeals.collectAsState()
+    val uiState by viewModel.state.collectAsState()
+    val savedMeals = uiState.savedMeals
     val context = LocalContext.current
     var showLogConfirmationDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmationDialog by remember { mutableStateOf(false) }
     var selectedMeal by remember { mutableStateOf<SavedMeal?>(null) }
 
-    LaunchedEffect(Unit) {
-        viewModel.navigationEvent.collect {
-            onNavigateToLog()
+    CollectEffects(viewModel) { effect ->
+        when (effect) {
+            SavedMealsEffect.NavigateToLog -> onNavigateToLog()
         }
     }
 

@@ -1,27 +1,26 @@
 package com.example.petu.ui.log
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.data.local.model.LoggedMeal
 import com.example.petu.domain.repository.MealLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+data class LogUiState(val loggedMeals: List<LoggedMeal> = emptyList())
+
+sealed interface LogEffect
 
 @HiltViewModel
 class LogViewModel @Inject constructor(
     // Hilt will provide the RoomMealLoggerImpl here
     mealLogger: MealLogger
-) : ViewModel() {
+) : PetuViewModel<LogUiState, LogEffect>(LogUiState()) {
 
-    // This converts the Flow from the database into a StateFlow
-    // that the UI can safely collect.
-    val loggedMeals: StateFlow<List<LoggedMeal>> = mealLogger.getAllMeals()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = emptyList()
-        )
+    init {
+        viewModelScope.launch {
+            mealLogger.getAllMeals().collect { meals -> setState { copy(loggedMeals = meals) } }
+        }
+    }
 }

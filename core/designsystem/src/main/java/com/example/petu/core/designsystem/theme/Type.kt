@@ -1,4 +1,4 @@
-package com.example.petu.ui.theme
+package com.example.petu.core.designsystem.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
