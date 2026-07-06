@@ -20,27 +20,27 @@ gradlePlugin {
     plugins {
         register("androidApplication") {
             id = "petu.android.application"
-            implementationClass = "PetuAndroidApplicationConventionPlugin"
+            implementationClass = "petu.buildlogic.PetuAndroidApplicationConventionPlugin"
         }
         register("androidLibrary") {
             id = "petu.android.library"
-            implementationClass = "PetuAndroidLibraryConventionPlugin"
+            implementationClass = "petu.buildlogic.PetuAndroidLibraryConventionPlugin"
         }
         register("androidFeature") {
             id = "petu.android.feature"
-            implementationClass = "PetuAndroidFeatureConventionPlugin"
+            implementationClass = "petu.buildlogic.PetuAndroidFeatureConventionPlugin"
         }
         register("compose") {
             id = "petu.compose"
-            implementationClass = "PetuComposeConventionPlugin"
+            implementationClass = "petu.buildlogic.PetuComposeConventionPlugin"
         }
         register("hilt") {
             id = "petu.hilt"
-            implementationClass = "PetuHiltConventionPlugin"
+            implementationClass = "petu.buildlogic.PetuHiltConventionPlugin"
         }
         register("room") {
             id = "petu.room"
-            implementationClass = "PetuRoomConventionPlugin"
+            implementationClass = "petu.buildlogic.PetuRoomConventionPlugin"
         }
     }
 }
