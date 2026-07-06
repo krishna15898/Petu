@@ -1,3 +1,5 @@
+package petu.buildlogic
+
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 
