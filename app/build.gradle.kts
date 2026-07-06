@@ -1,53 +1,29 @@
-// In app/build.gradle.kts (near the top)
-import java.util.Properties // Ensure this import is present at the top of your script block if needed
+import java.util.Properties
 
-val localProperties = Properties() // Use the imported Properties
+val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
     localPropertiesFile.inputStream().use { localProperties.load(it) }
 }
 
 plugins {
-    alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.ksp)
+    id("petu.android.application")
+    id("petu.compose")
+    id("petu.hilt")
+    id("petu.room")
     alias(libs.plugins.kotlinx.serialization)
-
-    id("com.google.dagger.hilt.android")
 }
 
 android {
     namespace = "com.example.petu"
-    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.example.nutritrack"
-        minSdk = 29
-        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
 
-    buildTypes {
-        release {
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
-        }
-    }
-
-    // Add this block
-    buildFeatures {
-        buildConfig = true
-    }
-
-    // Add this block inside the `android { ... }` block
-    defaultConfig {
         // Expose the API key as a BuildConfig field
         buildConfigField(
             "String",
@@ -86,6 +62,20 @@ android {
         )
     }
 
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -93,69 +83,46 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
-    buildFeatures {
-        compose = true
-    }
 }
 
 dependencies {
-
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.ui)
-    implementation(libs.androidx.ui.graphics)
-    implementation(libs.androidx.ui.tooling.preview)
-    implementation(libs.androidx.material3)
     implementation(libs.androidx.documentfile)
-    testImplementation(libs.junit)
-    implementation("androidx.navigation:navigation-compose:2.9.0") // Use the latest version
-    // Room dependencies
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
-
-    // Kotlinx Serialization
+    implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.junit)
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
-    debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
 
     // CameraX
-    val cameraxVersion = "1.3.4" // Use the latest stable version
-    implementation("androidx.camera:camera-core:$cameraxVersion")
-    implementation("androidx.camera:camera-camera2:$cameraxVersion")
-    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
-    implementation("androidx.camera:camera-view:$cameraxVersion")
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
 
-    // Coil for image loading
-    implementation("io.coil-kt:coil-compose:2.6.0") // Use the latest version
-    implementation("com.google.accompanist:accompanist-permissions:0.35.1-alpha")
+    // Image loading / permissions
+    implementation(libs.coil.compose)
+    implementation(libs.accompanist.permissions)
 
-    // Hilt for Dependency Injection
-    implementation("com.google.dagger:hilt-android:2.51.1")
-    ksp("com.google.dagger:hilt-compiler:2.51.1")
-    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
+    // Hilt Compose navigation integration (hilt-android/compiler come from petu.hilt)
+    implementation(libs.androidx.hilt.navigation.compose)
 
-    // Ktor for Networking
-    val ktorVersion = "2.3.11"
-    implementation("io.ktor:ktor-client-core:$ktorVersion")
-    implementation("io.ktor:ktor-client-cio:$ktorVersion") // Or another engine
-    implementation("io.ktor:ktor-client-content-negotiation:$ktorVersion")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:$ktorVersion")
+    // Ktor for networking
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.cio)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.ktor.serialization.kotlinx.json)
 
-    // Kotlinx Serialization
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
-
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation(libs.androidx.datastore.preferences)
 //    implementation("com.google.mediapipe:tasks-genai:0.10.24")
-    implementation("androidx.compose.material:material-icons-extended-android:1.6.8")
+    implementation(libs.androidx.compose.material.icons.extended)
 
-    implementation("androidx.browser:browser:1.8.0")
-    implementation("androidx.security:security-crypto:1.0.0")
+    implementation(libs.androidx.browser)
+    implementation(libs.androidx.security.crypto)
 }
