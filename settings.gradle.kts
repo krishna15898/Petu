@@ -22,3 +22,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Petu"
 include(":app")
+include(":core:common")
+include(":core:designsystem")
+include(":core:ui")
