@@ -5,11 +5,15 @@ plugins {
 group = "com.petu.buildlogic"
 
 dependencies {
-    compileOnly(libs.android.gradlePlugin)
-    compileOnly(libs.kotlin.gradlePlugin)
-    compileOnly(libs.compose.compiler.gradlePlugin)
-    compileOnly(libs.ksp.gradlePlugin)
-    compileOnly(libs.hilt.gradlePlugin)
+    // `implementation`, not `compileOnly`: pluginManager.apply("com.android.application")
+    // etc. at runtime needs these plugin classes (and their META-INF/gradle-plugins
+    // descriptors) on build-logic's own runtime classpath, not just available for
+    // this module's own compilation.
+    implementation(libs.android.gradlePlugin)
+    implementation(libs.kotlin.gradlePlugin)
+    implementation(libs.compose.compiler.gradlePlugin)
+    implementation(libs.ksp.gradlePlugin)
+    implementation(libs.hilt.gradlePlugin)
 }
 
 gradlePlugin {
