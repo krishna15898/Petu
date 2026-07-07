@@ -35,7 +35,8 @@ fun SettingsScreen(
     themeViewModel: ThemeViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    val currentTheme by themeViewModel.theme.collectAsState()
+    val themeUiState by themeViewModel.state.collectAsState()
+    val currentTheme = themeUiState.theme
     var showThemeDialog by remember { mutableStateOf(false) }
 
     if (showThemeDialog) {
