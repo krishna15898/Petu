@@ -2,6 +2,40 @@ package com.example.petu.core.designsystem.theme
 
 import androidx.compose.ui.graphics.Color
 
+// Neutrals
+val PetuCream = Color(0xFFFAF7F1)
+val PetuCreamDeep = Color(0xFFEFEBE3)
+val PetuCardOnCream = Color(0xFFFFFDF9)
+val PetuInk = Color(0xFF2E2A33)
+val PetuInkMuted = Color(0xFF8A8494)
+val PetuHairline = Color(0x0F2E2A33) // rgba(46,42,51,.06)
+
+// Lavender accent (links, selection, todo)
+val PetuLavender = Color(0xFFB7A6DC)
+val PetuLavenderDeep = Color(0xFF5F5380)
+val PetuLavenderContainer = Color(0xFFE5DDF4)
+
+// Nutrition (dimmed yellow)
+val NutritionContainer = Color(0xFFEFE6C6)
+val NutritionOnContainer = Color(0xFF6F5F2E)
+val NutritionAccent = Color(0xFFD4BC6A)
+
+// Finance (pastel blue)
+val FinanceContainer = Color(0xFFD6E3F5)
+val FinanceOnContainer = Color(0xFF3D5A85)
+val FinanceAccent = Color(0xFF8FB3E3)
+
+// Todo (pastel lilac) - shares the lavender accent above
+val TodoContainer = PetuLavenderContainer
+val TodoOnContainer = PetuLavenderDeep
+val TodoAccent = PetuLavender
+
+// Notes (sage green)
+val NotesContainer = Color(0xFFDCE7DD)
+val NotesOnContainer = Color(0xFF4A6152)
+val NotesMuted = Color(0xFF7C8A80)
+
+// Legacy Material dark scheme accents (kept for the dark theme variant)
 val AppIconPurplePrimary = Color(0xffac49ff)
 val AppIconPurpleSecondary = Color(0xFF9241d5)
 val AppIconPurpleTertiary = Color(0xFFE8DAEF)
