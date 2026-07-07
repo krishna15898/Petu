@@ -8,28 +8,32 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = AppIconPurplePrimary,
-    secondary = AppIconPurpleSecondary,
-    tertiary = AppIconPurpleTertiary
+    primary = PetuLavender,
+    onPrimary = PetuInk,
+    secondary = AppIconPurplePrimary,
+    tertiary = AppIconPurpleTertiary,
+    background = Color(0xFF1E1B23),
+    surface = Color(0xFF1E1B23),
+    onBackground = Color(0xFFEAE6EF),
+    onSurface = Color(0xFFEAE6EF),
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = AppIconPurplePrimary,
-    secondary = AppIconPurpleSecondary,
-    tertiary = AppIconPurpleTertiary
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
+    primary = PetuLavenderDeep,
     onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    secondary = PetuInk,
+    onSecondary = PetuCream,
+    tertiary = NutritionOnContainer,
+    background = PetuCream,
+    surface = PetuCream,
+    onBackground = PetuInk,
+    onSurface = PetuInk,
+    surfaceVariant = PetuCreamDeep,
+    onSurfaceVariant = PetuInkMuted,
 )
 
 @Composable
