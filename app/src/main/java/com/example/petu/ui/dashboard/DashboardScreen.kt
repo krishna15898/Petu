@@ -139,7 +139,7 @@ private fun NutritionCard(summary: NutritionSummary, onLogMeal: () -> Unit) {
         }
         Row(
             modifier = Modifier.padding(top = 10.dp),
-            verticalAlignment = Alignment.LastBaseline,
+            verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
