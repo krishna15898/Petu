@@ -62,6 +62,20 @@ android {
         )
     }
 
+    signingConfigs {
+        // Fixed debug keystore committed to the repo so every machine (CI
+        // runners included) signs debug builds with the same key. Without
+        // this, each ephemeral CI runner generates a fresh debug keystore,
+        // giving every published APK a different signature - forcing an
+        // uninstall (and data wipe) before each sideloaded update.
+        getByName("debug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
