@@ -1,4 +1,4 @@
-package com.example.petu.ui.theme
+package com.example.petu.core.designsystem.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -8,12 +8,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.hilt.navigation.compose.hiltViewModel
-import com.example.petu.data.preferences.Theme
-import com.example.petu.ui.settings.ThemeViewModel
 
 private val DarkColorScheme = darkColorScheme(
     primary = AppIconPurplePrimary,
@@ -39,17 +34,11 @@ private val LightColorScheme = lightColorScheme(
 
 @Composable
 fun PetuTheme(
-    themeViewModel: ThemeViewModel = hiltViewModel(),
+    darkTheme: Boolean = isSystemInDarkTheme(),
     // Dynamic color is available on Android 12+
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val theme by themeViewModel.theme.collectAsState()
-    val darkTheme = when (theme) {
-        Theme.LIGHT -> false
-        Theme.DARK -> true
-        Theme.SYSTEM -> isSystemInDarkTheme()
-    }
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current

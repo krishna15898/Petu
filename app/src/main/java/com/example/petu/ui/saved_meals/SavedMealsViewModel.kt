@@ -1,36 +1,34 @@
 package com.example.petu.ui.saved_meals
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.data.local.db.LoggedMealDao
 import com.example.petu.data.local.model.LoggedMeal
 import com.example.petu.data.local.model.SavedMeal
 import com.example.petu.domain.repository.FitbitAuthRepository
 import com.example.petu.domain.repository.MealLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+data class SavedMealsUiState(val savedMeals: List<SavedMeal> = emptyList())
+
+sealed interface SavedMealsEffect {
+    data object NavigateToLog : SavedMealsEffect
+}
 
 @HiltViewModel
 class SavedMealsViewModel @Inject constructor(
     private val mealLogger: MealLogger,
     private val fitbitAuthRepository: FitbitAuthRepository,
     private val loggedMealDao: LoggedMealDao
-) : ViewModel() {
+) : PetuViewModel<SavedMealsUiState, SavedMealsEffect>(SavedMealsUiState()) {
 
-    val savedMeals = mealLogger.getAllSavedMeals()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
-
-    private val _navigationEvent = Channel<Unit>()
-    val navigationEvent = _navigationEvent.receiveAsFlow()
+    init {
+        viewModelScope.launch {
+            mealLogger.getAllSavedMeals().collect { meals -> setState { copy(savedMeals = meals) } }
+        }
+    }
 
     fun logMeal(savedMeal: SavedMeal): String {
         viewModelScope.launch {
@@ -42,7 +40,7 @@ class SavedMealsViewModel @Inject constructor(
             )
             mealLogger.logMeal(loggedMeal)
             fitbitAuthRepository.logFood(loggedMeal)
-            _navigationEvent.send(Unit)
+            sendEffect(SavedMealsEffect.NavigateToLog)
         }
         return savedMeal.name
     }
