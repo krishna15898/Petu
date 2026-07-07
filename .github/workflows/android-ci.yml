@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -34,6 +36,21 @@ jobs:
 
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --stacktrace
+
+      - name: Publish installable APK to a GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "Debug build #${{ github.run_number }} (${{ github.sha }})"
+          body: |
+            Auto-built from ${{ github.sha }} after merge to main.
+            Download `app-debug.apk` below, open it on your phone, and allow
+            "install unknown apps" for your browser/file manager if prompted.
+          files: app/build/outputs/apk/debug/*.apk
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload lint report
         if: always()
