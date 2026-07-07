@@ -9,9 +9,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.petu.ui.analysis.AnalysisScreen
 import com.example.petu.ui.analysis.AnalysisViewModel
+import com.example.petu.ui.apps.AppsScreen
 import com.example.petu.ui.capture.CaptureScreen
 import com.example.petu.ui.capture.TextInputScreen
-import com.example.petu.ui.home.HomeScreen
+import com.example.petu.ui.dashboard.DashboardScreen
 import com.example.petu.ui.analysis.DailyAnalysisScreen
 import com.example.petu.ui.analysis.TargetSettingScreen
 import com.example.petu.ui.saved_meals.SavedMealsScreen
@@ -127,9 +128,22 @@ fun AppNavHost() {
         }
 
         composable(ScreenRoutes.HOME) {
-            HomeScreen(
+            DashboardScreen(
                 onNavigateToCapture = { navController.navigate(ScreenRoutes.CAPTURE) },
-                onNavigateToLog = { navController.navigate(ScreenRoutes.DAILY_ANALYSIS) },
+                onNavigateToNutrition = { navController.navigate(ScreenRoutes.DAILY_ANALYSIS) },
+                onNavigateToApps = { navController.navigate(ScreenRoutes.APPS) },
+                onNavigateToSettings = { navController.navigate(ScreenRoutes.SETTINGS) }
+            )
+        }
+
+        composable(ScreenRoutes.APPS) {
+            AppsScreen(
+                onNavigateToNutrition = { navController.navigate(ScreenRoutes.DAILY_ANALYSIS) },
+                onNavigateToHome = {
+                    navController.navigate(ScreenRoutes.HOME) {
+                        popUpTo(ScreenRoutes.HOME) { inclusive = true }
+                    }
+                },
                 onNavigateToSettings = { navController.navigate(ScreenRoutes.SETTINGS) }
             )
         }
