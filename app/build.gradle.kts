@@ -12,6 +12,7 @@ plugins {
     id("petu.hilt")
     id("petu.room")
     alias(libs.plugins.kotlinx.serialization)
+    alias(libs.plugins.compose.screenshot)
 }
 
 android {
@@ -109,6 +110,7 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.test.manifest)
+    "screenshotTestImplementation"(libs.androidx.ui.tooling)
 
     // CameraX
     implementation(libs.androidx.camera.core)
