@@ -31,7 +31,7 @@ composeMaterialIconsExtended = "1.6.8"
 browser = "1.8.0"
 securityCrypto = "1.0.0"
 datastorePreferences = "1.1.1"
-composeScreenshot = "0.0.1-alpha09"
+composeScreenshot = "0.0.1-alpha11"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
