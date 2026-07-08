@@ -18,6 +18,8 @@ plugins {
 android {
     namespace = "com.example.petu"
 
+    experimentalProperties["android.experimental.enableScreenshotTest"] = true
+
     defaultConfig {
         applicationId = "com.example.nutritrack"
         versionCode = 1
