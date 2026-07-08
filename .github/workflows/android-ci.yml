@@ -116,12 +116,24 @@ jobs:
       - name: Render preview screenshots
         run: ./gradlew :app:updateDebugScreenshotTest --stacktrace
 
+      - name: Locate generated screenshots
+        run: |
+          echo "PNG files under app/src (tracked source tree):"
+          find app/src -iname '*.png' 2>/dev/null || true
+          echo "PNG files anywhere under app/ (including build/ output):"
+          find app -iname '*.png' 2>/dev/null || true
+
       - name: Commit updated screenshots back to the PR branch
         run: |
-          if [[ -n "$(git status --porcelain app/src/screenshotTestDebug/reference)" ]]; then
+          png_dirs=$(find app/src -iname '*.png' -exec dirname {} \; 2>/dev/null | sort -u)
+          if [[ -z "$png_dirs" ]]; then
+            echo "No screenshot PNGs found under app/src - nothing to commit."
+            exit 0
+          fi
+          if [[ -n "$(git status --porcelain $png_dirs)" ]]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add app/src/screenshotTestDebug/reference
+            git add $png_dirs
             git commit -m "chore: update Compose preview screenshots [skip ci]"
             git push
           else
