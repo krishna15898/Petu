@@ -6,13 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,7 +20,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,8 +32,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.petu.core.designsystem.components.PetuPillButton
+import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.theme.PetuHairline
+import com.example.petu.core.designsystem.theme.PetuInkMuted
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiProviderKeysScreen(
     onNavigateBack: () -> Unit,
@@ -52,38 +52,32 @@ fun AiProviderKeysScreen(
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("AI Provider Keys") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Go back")
-                    }
-                }
-            )
-        },
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 18.dp)
+                .padding(top = 14.dp, bottom = 16.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            PetuTopBar(title = "AI Provider Keys", onNavigateBack = onNavigateBack)
+
             Text(
                 "Keys are stored encrypted on this device and are only sent to the provider you're calling. " +
                     "Leave a field blank to keep its current value.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = PetuInkMuted,
             )
 
             ApiKeyField(label = "Gemini API key", value = uiState.geminiKey, onValueChange = viewModel::onGeminiKeyChange)
             ApiKeyField(label = "OpenAI API key", value = uiState.openAiKey, onValueChange = viewModel::onOpenAiKeyChange)
             ApiKeyField(label = "Anthropic API key", value = uiState.anthropicKey, onValueChange = viewModel::onAnthropicKeyChange)
 
-            HorizontalDivider()
+            HorizontalDivider(color = PetuHairline)
             Text("OpenAI-compatible (DeepSeek, Groq, Together, a local Ollama server, etc.)", style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(
                 value = uiState.openAiCompatBaseUrl,
@@ -91,6 +85,7 @@ fun AiProviderKeysScreen(
                 label = { Text("Base URL") },
                 placeholder = { Text("https://api.deepseek.com/v1") },
                 singleLine = true,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
             ApiKeyField(
@@ -99,12 +94,11 @@ fun AiProviderKeysScreen(
                 onValueChange = viewModel::onOpenAiCompatKeyChange,
             )
 
-            Button(
+            PetuPillButton(
+                text = "Save",
                 onClick = viewModel::save,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Save")
-            }
+            )
         }
     }
 }
@@ -117,12 +111,14 @@ private fun ApiKeyField(label: String, value: String, onValueChange: (String) ->
         onValueChange = onValueChange,
         label = { Text(label) },
         singleLine = true,
+        shape = RoundedCornerShape(16.dp),
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = { visible = !visible }) {
                 Icon(
                     imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                     contentDescription = if (visible) "Hide" else "Show",
+                    tint = PetuInkMuted,
                 )
             }
         },

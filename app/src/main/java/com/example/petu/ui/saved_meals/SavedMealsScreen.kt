@@ -5,8 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -17,18 +17,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.theme.InstrumentSerif
+import com.example.petu.core.designsystem.theme.PetuInk
+import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.ui.mvi.CollectEffects
 import com.example.petu.data.local.model.SavedMeal
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedMealsScreen(
     onNavigateBack: () -> Unit,
@@ -102,46 +106,38 @@ fun SavedMealsScreen(
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Saved Meals") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
-                    }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 18.dp)
+                .padding(top = 14.dp),
+        ) {
+            PetuTopBar(title = "Saved Meals", onNavigateBack = onNavigateBack)
+
+            if (savedMeals.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("No meals saved yet.", style = MaterialTheme.typography.bodyMedium, color = PetuInkMuted)
                 }
-            )
-        }
-    ) { padding ->
-        if (savedMeals.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("No meals saved yet.")
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                items(savedMeals) { meal ->
-                    SavedMealCard(
-                        meal = meal,
-                        onMealClicked = {
-                            onNavigateToAnalysis(meal)
-                        },
-                        onDeleteClicked = {
-                            selectedMeal = meal
-                            showDeleteConfirmationDialog = true
-                        }
-                    )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    items(savedMeals) { meal ->
+                        SavedMealCard(
+                            meal = meal,
+                            onMealClicked = {
+                                onNavigateToAnalysis(meal)
+                            },
+                            onDeleteClicked = {
+                                selectedMeal = meal
+                                showDeleteConfirmationDialog = true
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -157,57 +153,54 @@ fun SavedMealCard(
     val context = LocalContext.current
     val imageFile = meal.imageUrl?.let { File(context.filesDir, "images/$it") }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onMealClicked() },
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            if (imageFile?.exists() == true) {
-                AsyncImage(
-                    model = ImageRequest
-                        .Builder(context)
-                        .data(imageFile)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = meal.name,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp),
-                    contentScale = ContentScale.Crop
-                )
-                Spacer(Modifier.height(16.dp))
-            }
+    PetuOutlineCard(modifier = Modifier.fillMaxWidth().clickable { onMealClicked() }) {
+        if (imageFile?.exists() == true) {
+            AsyncImage(
+                model = ImageRequest
+                    .Builder(context)
+                    .data(imageFile)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = meal.name,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(Modifier.height(14.dp))
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = meal.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = meal.name,
+                fontFamily = InstrumentSerif,
+                style = MaterialTheme.typography.headlineSmall,
+                color = PetuInk,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onDeleteClicked) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Delete Saved Meal",
+                    tint = MaterialTheme.colorScheme.error
                 )
-                IconButton(onClick = onDeleteClicked) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete Saved Meal",
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                }
             }
-            Spacer(Modifier.height(12.dp))
+        }
 
-            val calories = meal.nutrients.find { it.name.equals("Calories", ignoreCase = true) || it.name.contains("kcal") }
-            if (calories != null) {
-                Text(
-                    text = "${calories.amount.toInt()} ${calories.unit}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+        val calories = meal.nutrients.find { it.name.equals("Calories", ignoreCase = true) || it.name.contains("kcal") }
+        if (calories != null) {
+            Text(
+                text = "${calories.amount.toInt()} ${calories.unit}",
+                fontFamily = InstrumentSerif,
+                style = MaterialTheme.typography.headlineSmall,
+                color = PetuInk,
+                modifier = Modifier.padding(top = 10.dp),
+            )
         }
     }
 }
