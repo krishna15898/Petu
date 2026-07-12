@@ -29,6 +29,7 @@ import com.example.petu.data.preferences.Theme
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToModelSelection: () -> Unit,
+    onNavigateToAiProviderKeys: () -> Unit,
     onNavigateToNutritionTargets: () -> Unit,
     onNavigateToExportImport: () -> Unit,
     onNavigateToSavedMeals: () -> Unit,
@@ -69,6 +70,14 @@ fun SettingsScreen(
                     title = "AI Model Settings",
                     subtitle = "Choose between online and local models",
                     onClick = onNavigateToModelSelection
+                )
+                HorizontalDivider()
+            }
+            item {
+                SettingsItem(
+                    title = "AI Provider Keys",
+                    subtitle = "Add your Gemini, OpenAI, Anthropic, or other API keys",
+                    onClick = onNavigateToAiProviderKeys
                 )
                 HorizontalDivider()
             }

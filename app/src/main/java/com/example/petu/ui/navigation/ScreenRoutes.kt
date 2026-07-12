@@ -4,6 +4,7 @@ object ScreenRoutes {
     const val ANALYSIS_ROUTE = "analysis"
     const val ANALYSIS_ARG_TEXT_RESULT = "textResult"
     const val ANALYSIS_ARG_SAVED_MEAL_JSON = "savedMealJson"
+    const val AI_PROVIDER_KEYS = "ai_provider_keys"
     const val APPS = "apps"
     const val CAPTURE = "capture"
     const val DAILY_ANALYSIS = "daily_analysis"
