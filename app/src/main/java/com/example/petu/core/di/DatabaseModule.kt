@@ -1,7 +1,7 @@
 package com.example.petu.core.di
 
 import android.content.Context
-import androidx.room.Room
+import com.example.petu.core.database.buildPetuDatabase
 import com.example.petu.data.local.db.AppDatabase
 import com.example.petu.data.local.db.LoggedMealDao
 import com.example.petu.data.local.db.NutritionTargetDao
@@ -19,17 +19,11 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase {
-        return Room.databaseBuilder(
-            context,
-            AppDatabase::class.java,
-            "petu_database"
+    fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
+        context.buildPetuDatabase(
+            name = "petu_database",
+            fallbackToDestructiveMigration = true,
         )
-            // Add this line to handle the schema change without a formal migration.
-            // This will clear the database, which is fine for development.
-            .fallbackToDestructiveMigration()
-            .build()
-    }
 
     @Provides
     @Singleton
@@ -43,7 +37,6 @@ object DatabaseModule {
         return appDatabase.savedMealDao()
     }
 
-    // Add this provider for the new DAO
     @Provides
     @Singleton
     fun provideNutritionTargetDao(appDatabase: AppDatabase): NutritionTargetDao {
