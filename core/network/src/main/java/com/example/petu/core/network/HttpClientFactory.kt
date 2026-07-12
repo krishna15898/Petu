@@ -2,10 +2,10 @@ package com.example.petu.core.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.DefaultRequest.DefaultRequestBuilder
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
-import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
@@ -18,7 +18,7 @@ data class HttpClientTimeouts(
 fun createHttpClient(
     timeouts: HttpClientTimeouts = HttpClientTimeouts(),
     json: Json = Json { ignoreUnknownKeys = true },
-    configureRequest: HttpRequestBuilder.() -> Unit = {},
+    configureRequest: DefaultRequestBuilder.() -> Unit = {},
 ): HttpClient = HttpClient(CIO) {
     install(HttpTimeout) {
         timeouts.connectTimeoutMillis?.let { connectTimeoutMillis = it }
