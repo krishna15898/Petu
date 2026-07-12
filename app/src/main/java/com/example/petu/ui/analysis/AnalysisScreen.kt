@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -28,6 +27,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.rememberAsyncImagePainter
+import com.example.petu.core.designsystem.components.PetuListDivider
+import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuPillButton
+import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.theme.InstrumentSerif
+import com.example.petu.core.designsystem.theme.PetuCream
+import com.example.petu.core.designsystem.theme.PetuInk
+import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.model.NutrientDetail
 import com.example.petu.data.remote.dto.ParsedNutritionResponse
 import kotlinx.coroutines.launch
@@ -237,43 +244,15 @@ fun AnalysisScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text("Analysis") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
-                    }
-                },
-                actions = {
-                    // Show save preset icon only when viewing a result
-                    if (editableResult != null) {
-                        IconButton(onClick = { showSavePresetDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Default.Bookmark,
-                                contentDescription = "Save the meal"
-                            )
-                        }
-                    }
-                    // Show delete icon only when editing a logged meal
-                    if (uiState.isEditingLoggedMeal) {
-                        IconButton(onClick = { showDeleteDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete Saved Meal",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                }
-            )
-        },
         floatingActionButton = {
             if (isInEditMode) {
-                FloatingActionButton(onClick = {
-                    isInEditMode = false // Switch back to view mode
-                }) {
+                FloatingActionButton(
+                    onClick = { isInEditMode = false }, // Switch back to view mode
+                    containerColor = PetuInk,
+                    contentColor = PetuCream,
+                ) {
                     Icon(imageVector = Icons.Default.Done, contentDescription = "Confirm Edits")
                 }
             }
@@ -287,14 +266,42 @@ fun AnalysisScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(16.dp),
+                    .padding(horizontal = 18.dp)
+                    .padding(top = 14.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                PetuTopBar(
+                    title = "Analysis",
+                    onNavigateBack = onNavigateBack,
+                    actions = {
+                        // Show save preset icon only when viewing a result
+                        if (editableResult != null) {
+                            IconButton(onClick = { showSavePresetDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.Bookmark,
+                                    contentDescription = "Save the meal",
+                                    tint = PetuInkMuted,
+                                )
+                            }
+                        }
+                        // Show delete icon only when editing a logged meal
+                        if (uiState.isEditingLoggedMeal) {
+                            IconButton(onClick = { showDeleteDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Delete Saved Meal",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    },
+                )
+
                 if (imageToShow != null) {
                     Image(
                         painter = rememberAsyncImagePainter(imageToShow),
                         contentDescription = "Food image",
-                        modifier = Modifier.height(250.dp).fillMaxWidth(),
+                        modifier = Modifier.height(220.dp).fillMaxWidth(),
                         contentScale = ContentScale.Fit
                     )
                 }
@@ -303,7 +310,7 @@ fun AnalysisScreen(
                 if (uiState.isLoading && editableResult == null) {
                     CircularProgressIndicator()
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Analyzing...")
+                    Text("Analyzing...", color = PetuInkMuted, style = MaterialTheme.typography.bodyMedium)
                 }
 
                 editableResult?.let { currentResult ->
@@ -324,7 +331,9 @@ fun AnalysisScreen(
                         } else {
                             Text(
                                 text = currentResult.foodName,
-                                style = MaterialTheme.typography.headlineSmall,
+                                fontFamily = InstrumentSerif,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = PetuInk,
                                 modifier = Modifier.weight(1f)
                             )
                             // MODIFICATION: The Edit button is now always visible if there is data,
@@ -348,26 +357,31 @@ fun AnalysisScreen(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    LazyColumn(modifier = Modifier.weight(1f)) {
-                        items(currentResult.nutrients.size) { index ->
-                            val nutrient = currentResult.nutrients[index]
-                            if (isInEditMode) {
-                                EditableNutrientRow(
-                                    nutrient = nutrient,
-                                    onAmountChange = { newAmount ->
-                                        val updatedNutrients = currentResult.nutrients.toMutableList()
-                                        updatedNutrients[index] = updatedNutrients[index].copy(
-                                            amount = newAmount.toDoubleOrNull() ?: 0.0 // Convert to Double, default to 0.0 if invalid
-                                        )
-                                        editableResult = currentResult.copy(nutrients = updatedNutrients)
-                                    }
-                                )
-                            } else {
-                                NutrientRow(nutrient = nutrient)
+                    PetuOutlineCard(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            items(currentResult.nutrients.size) { index ->
+                                val nutrient = currentResult.nutrients[index]
+                                if (isInEditMode) {
+                                    EditableNutrientRow(
+                                        nutrient = nutrient,
+                                        onAmountChange = { newAmount ->
+                                            val updatedNutrients = currentResult.nutrients.toMutableList()
+                                            updatedNutrients[index] = updatedNutrients[index].copy(
+                                                amount = newAmount.toDoubleOrNull() ?: 0.0 // Convert to Double, default to 0.0 if invalid
+                                            )
+                                            editableResult = currentResult.copy(nutrients = updatedNutrients)
+                                        }
+                                    )
+                                } else {
+                                    NutrientRow(nutrient = nutrient)
+                                }
+                                if (index != currentResult.nutrients.lastIndex) PetuListDivider()
                             }
-                            HorizontalDivider()
                         }
                     }
                 }
@@ -380,7 +394,7 @@ fun AnalysisScreen(
                 if (!isInEditMode) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceAround,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(onClick = { showDatePicker = true }) {
@@ -390,7 +404,8 @@ fun AnalysisScreen(
                             } ?: "Change Date"
                             Text(dateString)
                         }
-                        Button(
+                        PetuPillButton(
+                            text = if (uiState.isEditingLoggedMeal) "Update Meal" else "Save Meal",
                             onClick = {
                                 val result = editableResult
                                 if (result != null) {
@@ -408,9 +423,7 @@ fun AnalysisScreen(
                                 }
                             },
                             enabled = editableResult != null && !uiState.isLoading
-                        ) {
-                            Text(if (uiState.isEditingLoggedMeal) "Update Meal" else "Save Meal")
-                        }
+                        )
                     }
                 }
             }
@@ -441,8 +454,8 @@ fun NutrientRow(nutrient: NutrientDetail) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = nutrient.name, style = MaterialTheme.typography.bodyLarge)
-        Text(text = "${nutrient.amount} ${nutrient.unit}", style = MaterialTheme.typography.bodyMedium)
+        Text(text = nutrient.name, style = MaterialTheme.typography.bodyLarge, color = PetuInk)
+        Text(text = "${nutrient.amount} ${nutrient.unit}", style = MaterialTheme.typography.bodyMedium, color = PetuInkMuted)
     }
 }
 
@@ -457,7 +470,7 @@ fun EditableNutrientRow(
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = nutrient.name, style = MaterialTheme. typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(text = nutrient.name, style = MaterialTheme.typography.bodyLarge, color = PetuInk, modifier = Modifier.weight(1f))
         OutlinedTextField(
             value = nutrient.amount.toString(),
             onValueChange = onAmountChange,
@@ -469,6 +482,7 @@ fun EditableNutrientRow(
         Text(
             text = nutrient.unit,
             style = MaterialTheme.typography.bodyMedium,
+            color = PetuInkMuted,
             modifier = Modifier
                 .padding(start = 8.dp)
                 .width(40.dp)

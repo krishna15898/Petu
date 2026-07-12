@@ -2,11 +2,10 @@ package com.example.petu.ui.capture
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,8 +15,10 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.petu.core.designsystem.components.PetuPillButton
+import com.example.petu.core.designsystem.components.PetuTopBar
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun TextInputScreen(
     onNavigateBack: () -> Unit,
@@ -34,28 +35,19 @@ fun TextInputScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Describe Your Meal") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Go back")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        // --- MODIFICATION START ---
-        // The Column is now scrollable and aligned to the top.
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
+                .padding(horizontal = 18.dp)
+                .padding(top = 14.dp)
                 .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            PetuTopBar(title = "Describe Your Meal", onNavigateBack = onNavigateBack)
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             uiState.error?.let {
                 Text(
                     text = "Error: $it",
@@ -68,6 +60,7 @@ fun TextInputScreen(
                 value = text,
                 onValueChange = { text = it },
                 label = { Text("e.g., 'One cup of milk tea with sugar'") },
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 // Set the number of lines for the text field
                 minLines = 4,
@@ -84,25 +77,25 @@ fun TextInputScreen(
                 isError = uiState.error != null
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            Button(
-                onClick = {
-                    if (text.isNotBlank()) {
-                        keyboardController?.hide()
-                        viewModel.performTextAnalysis(text)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = text.isNotBlank() && !uiState.isLoading
-            ) {
-                if (uiState.isLoading) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                } else {
-                    Text("Analyze Meal")
+            if (uiState.isLoading) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
                 }
+            } else {
+                PetuPillButton(
+                    text = "Analyze meal",
+                    onClick = {
+                        if (text.isNotBlank()) {
+                            keyboardController?.hide()
+                            viewModel.performTextAnalysis(text)
+                        }
+                    },
+                    enabled = text.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
-        // --- MODIFICATION END ---
     }
 }
