@@ -15,6 +15,8 @@ import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import javax.inject.Inject
 
 /**
@@ -46,6 +48,7 @@ class OpenAiCompatProvider @Inject constructor(
         return try {
             val httpResponse = httpClient.post("${baseUrl.trimEnd('/')}/chat/completions") {
                 apiKey?.let { header("Authorization", "Bearer $it") }
+                contentType(ContentType.Application.Json)
                 setBody(body)
             }
             val response: ChatCompletionResponse = httpResponse.body()

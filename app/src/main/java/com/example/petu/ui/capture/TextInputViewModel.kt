@@ -2,14 +2,15 @@ package com.example.petu.ui.capture
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.petu.core.model.Nutrients
-import com.example.petu.domain.factory.AnalyzerFactory
-import com.example.petu.domain.repository.UserPreferencesRepository
+import com.example.petu.core.ai.provider.LlmPart
+import com.example.petu.core.ai.task.LlmService
+import com.example.petu.core.common.AppResult
+import com.example.petu.domain.ai.NutritionPrompts
+import com.example.petu.domain.ai.NutritionTasks
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -24,9 +25,7 @@ data class TextInputUiState(
 
 @HiltViewModel
 class TextInputViewModel @Inject constructor(
-    // Inject the factory instead of a specific analyzer
-    private val analyzerFactory: AnalyzerFactory,
-    private val userPreferencesRepository: UserPreferencesRepository
+    private val llmService: LlmService,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TextInputUiState())
@@ -39,33 +38,20 @@ class TextInputViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
 
-            val selectedModelId = userPreferencesRepository.userPreferences.first().selectedModelId
-            val analyzer = analyzerFactory.create(selectedModelId)
-
-            if (analyzer == null) {
-                _uiState.update { it.copy(isLoading = false, error = "Invalid analysis model selected.") }
-                return@launch
-            }
-
-            val nutrientListString = Nutrients.allNutrients.joinToString(", ")
-            val prompt = """Analyze the following food description. First, identify every distinct food item and its quantity. Then, calculate and sum the nutritional values for all items to get a single, aggregated total for the entire meal.
-                Respond ONLY with a single JSON object. The "nutrients" key MUST be a JSON array of objects.
-                - The "foodName" key should be a short, comma-separated summary of the primary items.
-                - Each object in the "nutrients" array must have three keys: "name", "amount", and "unit".
-                - Provide summed-up totals for all of the following nutrients: $nutrientListString.
-                - If you cannot determine a value for a specific nutrient, set its "amount" to 0.
-            """.trimIndent()
-
-            // Call the unified interface method
-            val result = analyzer.analyzeNutritionFromText(description, prompt, selectedModelId)
-
-            result.onSuccess { parsedData ->
-                _uiState.update { it.copy(isLoading = false) }
-                val jsonResult = Json.encodeToString(parsedData)
-                _navigationEvent.send(jsonResult)
-
-            }.onFailure { exception ->
-                _uiState.update { it.copy(isLoading = false, error = exception.message) }
+            when (
+                val result = llmService.execute(
+                    task = NutritionTasks.analyzeText,
+                    system = NutritionPrompts.analyzeTextSystem(),
+                    parts = listOf(LlmPart.Text(description)),
+                )
+            ) {
+                is AppResult.Success -> {
+                    _uiState.update { it.copy(isLoading = false) }
+                    _navigationEvent.send(Json.encodeToString(result.value))
+                }
+                is AppResult.Failure -> {
+                    _uiState.update { it.copy(isLoading = false, error = result.error.toString()) }
+                }
             }
         }
     }

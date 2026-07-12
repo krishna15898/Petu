@@ -11,22 +11,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.petu.core.ai.catalog.ModelCatalog
+import com.example.petu.core.ai.catalog.ModelInfo
+import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.PetuInk
-import com.example.petu.core.designsystem.theme.PetuInkMuted
-import com.example.petu.domain.model.AnalysisEngineType
-import com.example.petu.domain.model.AvailableModels
-import com.example.petu.domain.model.ModelInfo
 
 @Composable
 fun ModelSelectionScreen(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
-    val preferences by viewModel.userPreferences.collectAsState(initial = null)
+    val selectedModelId by viewModel.selectedModelId.collectAsState(initial = null)
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         LazyColumn(
@@ -43,8 +42,8 @@ fun ModelSelectionScreen(
             item {
                 ModelSection(
                     title = "Online models",
-                    type = AnalysisEngineType.Online,
-                    selectedModelId = preferences?.selectedModelId,
+                    models = ModelCatalog.models.filter { it.provider != ProviderId.LOCAL },
+                    selectedModelId = selectedModelId,
                     onModelSelected = viewModel::onModelSelected
                 )
             }
@@ -54,8 +53,8 @@ fun ModelSelectionScreen(
             item {
                 ModelSection(
                     title = "Local models (offline)",
-                    type = AnalysisEngineType.Local,
-                    selectedModelId = preferences?.selectedModelId,
+                    models = ModelCatalog.models.filter { it.provider == ProviderId.LOCAL },
+                    selectedModelId = selectedModelId,
                     onModelSelected = viewModel::onModelSelected
                 )
             }
@@ -66,11 +65,10 @@ fun ModelSelectionScreen(
 @Composable
 private fun ModelSection(
     title: String,
-    type: AnalysisEngineType,
+    models: List<ModelInfo>,
     selectedModelId: String?,
     onModelSelected: (String) -> Unit
 ) {
-    val models = AvailableModels.allModels.filter { it.type == type }
     Column {
         SectionLabel(text = title, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
         PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
@@ -101,9 +99,6 @@ private fun ModelRow(
     ) {
         RadioButton(selected = isSelected, onClick = onClick)
         Spacer(modifier = Modifier.width(12.dp))
-        Column {
-            Text(text = modelInfo.displayName, style = MaterialTheme.typography.bodyLarge, color = PetuInk)
-            Text(text = modelInfo.description, style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
-        }
+        Text(text = modelInfo.displayName, style = MaterialTheme.typography.bodyLarge, color = PetuInk)
     }
 }
