@@ -4,10 +4,6 @@ import android.content.Context
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -19,12 +15,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.BuildConfig
 import androidx.core.net.toUri
+import com.example.petu.core.designsystem.components.PetuListDivider
+import com.example.petu.core.designsystem.components.PetuListRow
+import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.data.preferences.Theme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
@@ -51,79 +52,75 @@ fun SettingsScreen(
         )
     }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Settings") }, navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back") } }) }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding)
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 18.dp)
+                .padding(top = 14.dp, bottom = 16.dp),
         ) {
-            item {
-                SettingsItem(
+            PetuTopBar(title = "Settings", onNavigateBack = onNavigateBack)
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                PetuListRow(
                     title = "Theme",
                     subtitle = "Current: ${currentTheme.name.lowercase().replaceFirstChar { it.uppercase() }}",
-                    onClick = { showThemeDialog = true }
+                    onClick = { showThemeDialog = true },
+                    trailing = { RowChevron() },
                 )
-                HorizontalDivider()
-            }
-            item {
-                SettingsItem(
+                PetuListDivider()
+                PetuListRow(
                     title = "AI Model Settings",
                     subtitle = "Choose between online and local models",
-                    onClick = onNavigateToModelSelection
+                    onClick = onNavigateToModelSelection,
+                    trailing = { RowChevron() },
                 )
-                HorizontalDivider()
-            }
-            item {
-                SettingsItem(
+                PetuListDivider()
+                PetuListRow(
                     title = "AI Provider Keys",
                     subtitle = "Add your Gemini, OpenAI, Anthropic, or other API keys",
-                    onClick = onNavigateToAiProviderKeys
+                    onClick = onNavigateToAiProviderKeys,
+                    trailing = { RowChevron() },
                 )
-                HorizontalDivider()
-            }
-            item {
-                SettingsItem(
+                PetuListDivider()
+                PetuListRow(
                     title = "Daily Nutrition Targets",
                     subtitle = "Set your daily goals for all nutrients",
-                    onClick = onNavigateToNutritionTargets
+                    onClick = onNavigateToNutritionTargets,
+                    trailing = { RowChevron() },
                 )
-                HorizontalDivider()
-            }
-            item {
-                SettingsItem(
+                PetuListDivider()
+                PetuListRow(
                     title = "Saved Meals",
                     subtitle = "Manage your saved meal presets",
-                    onClick = onNavigateToSavedMeals
+                    onClick = onNavigateToSavedMeals,
+                    trailing = { RowChevron() },
                 )
-                HorizontalDivider()
-            }
-            item {
-                SettingsItem(
+                PetuListDivider()
+                PetuListRow(
                     title = "Connect to Fitbit",
                     subtitle = "Automatically log your meals to your Fitbit account",
-                    onClick = { launchFitbitAuth(context) }
+                    onClick = { launchFitbitAuth(context) },
+                    trailing = { RowChevron() },
                 )
-                HorizontalDivider()
-            }
-//            item originally added to test fitbit access token invalidation
-//            item {
-//                SettingsItem(
-//                    title = "Invalidate Fitbit Token",
-//                    subtitle = "Invalidate fitbit token (for testing)",
-//                    onClick = onInvalidateFitbitToken // Updated onClick
-//                )
-//                HorizontalDivider()
-//            }
-            item {
-                SettingsItem(
+                PetuListDivider()
+                PetuListRow(
                     title = "Backup & Restore",
                     subtitle = "Save a backup or restore from a file",
-                    onClick = onNavigateToExportImport
+                    onClick = onNavigateToExportImport,
+                    trailing = { RowChevron() },
                 )
-                HorizontalDivider()
             }
         }
     }
+}
+
+@Composable
+private fun RowChevron() {
+    Text(text = "›", fontSize = 18.sp, color = PetuInkMuted)
 }
 
 @Composable
@@ -181,22 +178,4 @@ private fun launchFitbitAuth(context: Context) {
     val builder = CustomTabsIntent.Builder()
     val customTabsIntent = builder.build()
     customTabsIntent.launchUrl(context, authUrl.toUri())
-}
-
-@Composable
-private fun SettingsItem(
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-            Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Icon(imageVector = Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
 }
