@@ -1,6 +1,7 @@
 package com.example.petu.core.designsystem.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,9 +10,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.petu.core.designsystem.theme.AppTint
 import com.example.petu.core.designsystem.theme.PetuCardOnCream
+import com.example.petu.core.designsystem.theme.PetuHairline
 
 /** The rounded pastel card every mini-app's dashboard summary is stacked into. */
 @Composable
@@ -28,17 +31,20 @@ fun MiniAppSummaryCard(
     )
 }
 
-/** The plain cream card used for rows without a pastel tint (transactions, quiet rows). */
+/** The plain cream card with a hairline border used for rows without a pastel tint (bento cells, transactions, quiet rows). */
 @Composable
 fun PetuOutlineCard(
     modifier: Modifier = Modifier,
     backgroundColor: Color = PetuCardOnCream,
+    cornerRadius: Dp = 22.dp,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = modifier
-            .background(backgroundColor, RoundedCornerShape(20.dp))
-            .padding(PaddingValues(horizontal = 18.dp, vertical = 14.dp)),
+            .background(backgroundColor, RoundedCornerShape(cornerRadius))
+            .border(1.dp, PetuHairline, RoundedCornerShape(cornerRadius))
+            .padding(contentPadding),
         content = content,
     )
 }
