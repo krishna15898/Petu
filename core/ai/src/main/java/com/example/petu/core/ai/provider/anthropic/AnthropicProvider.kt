@@ -15,6 +15,8 @@ import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import javax.inject.Inject
 
 private const val BASE_URL = "https://api.anthropic.com/v1/messages"
@@ -43,6 +45,7 @@ class AnthropicProvider @Inject constructor(
             val httpResponse = httpClient.post(BASE_URL) {
                 header("x-api-key", apiKey)
                 header("anthropic-version", ANTHROPIC_VERSION)
+                contentType(ContentType.Application.Json)
                 setBody(body)
             }
             val response: AnthropicResponse = httpResponse.body()

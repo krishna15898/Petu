@@ -16,6 +16,8 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import javax.inject.Inject
 
 private const val BASE_URL = "https://api.openai.com/v1/responses"
@@ -41,6 +43,7 @@ class OpenAiProvider @Inject constructor(
         return try {
             val createResponse: OpenAiCreateResponse = httpClient.post(BASE_URL) {
                 header("Authorization", "Bearer $apiKey")
+                contentType(ContentType.Application.Json)
                 setBody(body)
             }.body()
 
