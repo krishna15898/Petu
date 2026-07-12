@@ -1,12 +1,10 @@
 package com.example.petu.core.util
 
 import android.graphics.Bitmap
-import android.util.Base64
 import java.io.ByteArrayOutputStream
 
-fun Bitmap.toBase64(): String {
+fun Bitmap.toJpegBytes(): ByteArray {
     val outputStream = ByteArrayOutputStream()
     this.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)
-    val byteArray = outputStream.toByteArray()
-    return Base64.encodeToString(byteArray, Base64.NO_WRAP)
+    return outputStream.toByteArray()
 }
