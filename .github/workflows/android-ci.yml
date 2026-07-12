@@ -37,23 +37,6 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Publish preview APK for this PR (rolling "preview" release)
-        if: github.event_name == 'pull_request'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: preview
-          name: "Preview build — PR #${{ github.event.pull_request.number }}"
-          prerelease: true
-          body: |
-            Latest APK from PR #${{ github.event.pull_request.number }}
-            (`${{ github.event.pull_request.head.ref }}` @ ${{ github.event.pull_request.head.sha }}).
-            Built before merge — install to test the change on-device, then
-            approve/merge the PR if it looks good.
-          files: app/build/outputs/apk/debug/*.apk
-          generate_release_notes: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Publish installable APK to a GitHub Release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
