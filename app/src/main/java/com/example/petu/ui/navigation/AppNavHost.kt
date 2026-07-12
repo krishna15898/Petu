@@ -16,6 +16,7 @@ import com.example.petu.ui.dashboard.DashboardScreen
 import com.example.petu.ui.analysis.DailyAnalysisScreen
 import com.example.petu.ui.analysis.TargetSettingScreen
 import com.example.petu.ui.saved_meals.SavedMealsScreen
+import com.example.petu.ui.settings.AiProviderKeysScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.NutritionTargetsScreen
 import com.example.petu.ui.settings.SettingsScreen
@@ -156,6 +157,14 @@ fun AppNavHost() {
             )
         }
 
+        composable(ScreenRoutes.AI_PROVIDER_KEYS) {
+            AiProviderKeysScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
         composable(ScreenRoutes.NUTRITION_TARGETS) {
             NutritionTargetsScreen(
                 onNavigateBack = {
@@ -192,6 +201,9 @@ fun AppNavHost() {
                 },
                 onNavigateToModelSelection = {
                     navController.navigate(ScreenRoutes.MODEL_SELECTION)
+                },
+                onNavigateToAiProviderKeys = {
+                    navController.navigate(ScreenRoutes.AI_PROVIDER_KEYS)
                 },
                 onNavigateToNutritionTargets = {
                     navController.navigate(ScreenRoutes.NUTRITION_TARGETS)
