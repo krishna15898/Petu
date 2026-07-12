@@ -95,6 +95,10 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:ui"))
+    implementation(project(":core:network"))
+    implementation(project(":core:datastore"))
+    implementation(project(":core:security"))
+    implementation(project(":core:database"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -123,16 +127,8 @@ dependencies {
     // Hilt Compose navigation integration (hilt-android/compiler come from petu.hilt)
     implementation(libs.androidx.hilt.navigation.compose)
 
-    // Ktor for networking
-    implementation(libs.ktor.client.core)
-    implementation(libs.ktor.client.cio)
-    implementation(libs.ktor.client.content.negotiation)
-    implementation(libs.ktor.serialization.kotlinx.json)
-
-    implementation(libs.androidx.datastore.preferences)
 //    implementation("com.google.mediapipe:tasks-genai:0.10.24")
     implementation(libs.androidx.compose.material.icons.extended)
 
     implementation(libs.androidx.browser)
-    implementation(libs.androidx.security.crypto)
 }
