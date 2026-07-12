@@ -1,11 +1,13 @@
 package com.example.petu.ui.dashboard
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,22 +23,26 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.AddAppTile
 import com.example.petu.core.designsystem.components.AppIconTile
-import com.example.petu.core.designsystem.components.MiniAppSummaryCard
 import com.example.petu.core.designsystem.components.PetuBottomNavBar
 import com.example.petu.core.designsystem.components.PetuNavTab
-import com.example.petu.core.designsystem.components.PetuPillButton
+import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.designsystem.theme.InstrumentSerif
-import com.example.petu.core.designsystem.theme.PetuInk
-import com.example.petu.core.designsystem.theme.PetuLavenderContainer
-import com.example.petu.core.designsystem.theme.PetuLavenderDeep
+import com.example.petu.core.designsystem.theme.PetuBarTrack
+import com.example.petu.core.designsystem.theme.PetuBentoBackground
+import com.example.petu.core.designsystem.theme.PetuInkMuted
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -68,25 +74,35 @@ fun DashboardContent(
     onNavigateToSettings: () -> Unit,
 ) {
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = PetuBentoBackground,
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 18.dp)
                 .padding(top = 14.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             DashboardHeader(dateLabel = uiState.today.format(DASHBOARD_DATE_FORMAT))
 
-            NutritionCard(
-                summary = uiState.nutrition,
-                onLogMeal = onNavigateToCapture,
-            )
-            FinanceCardPlaceholder()
-            TodoCardPlaceholder()
-            NotesCardPlaceholder()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FinanceBentoCard(modifier = Modifier.weight(1f).fillMaxHeight())
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    NutritionBentoCard(summary = uiState.nutrition)
+                    TodoBentoCard()
+                }
+            }
+
+            NotesBentoCard()
 
             AppsRow(onNavigateToNutrition = onNavigateToNutrition)
 
@@ -114,7 +130,7 @@ private fun DashboardHeader(dateLabel: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -124,19 +140,112 @@ private fun DashboardHeader(dateLabel: String) {
             fontStyle = FontStyle.Italic,
             style = MaterialTheme.typography.headlineMedium,
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionLabel(text = dateLabel)
+        SectionLabel(text = dateLabel)
+    }
+}
+
+/** Small colored dot used ahead of a bento card's category label. */
+@Composable
+private fun CategoryDot(color: Color, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.size(9.dp).background(color, CircleShape))
+}
+
+@Composable
+private fun BentoCardLabel(text: String, dotColor: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        CategoryDot(color = dotColor)
+        SectionLabel(text = text)
+    }
+}
+
+@Composable
+private fun FinanceBentoCard(modifier: Modifier = Modifier) {
+    PetuOutlineCard(modifier = modifier) {
+        BentoCardLabel(text = "Finance", dotColor = AppTints.Finance.accent)
+
+        Text(
+            text = "Net worth",
+            style = MaterialTheme.typography.labelSmall,
+            color = PetuInkMuted,
+            modifier = Modifier.padding(top = 14.dp),
+        )
+        Text(
+            text = "₹4.28L",
+            fontFamily = InstrumentSerif,
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        Text(
+            text = "+₹8,120 this month",
+            style = MaterialTheme.typography.labelSmall,
+            color = AppTints.Finance.onContainer,
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .background(AppTints.Finance.container, RoundedCornerShape(100))
+                .padding(horizontal = 9.dp, vertical = 3.dp),
+        )
+
+        Text(
+            text = "July spend",
+            style = MaterialTheme.typography.labelSmall,
+            color = PetuInkMuted,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Text(
+            text = "₹18,240",
+            fontFamily = InstrumentSerif,
+            style = MaterialTheme.typography.headlineSmall,
+        )
+
+        Box(modifier = Modifier.weight(1f))
+
+        FinanceSpendChart(modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+    }
+}
+
+@Composable
+private fun FinanceSpendChart(modifier: Modifier = Modifier) {
+    val barHeights = listOf(12.dp, 22.dp, 16.dp, 26.dp, 34.dp)
+    val barColors = listOf(PetuBarTrack, PetuBarTrack, PetuBarTrack, AppTints.Finance.container, AppTints.Finance.accent)
+    Row(
+        modifier = modifier.height(34.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        barHeights.zip(barColors).forEach { (barHeight, color) ->
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .background(PetuLavenderContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
+                    .weight(1f)
+                    .height(barHeight)
+                    .background(color, RoundedCornerShape(3.dp)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NutritionBentoCard(summary: NutritionSummary, modifier: Modifier = Modifier) {
+    PetuOutlineCard(modifier = modifier.fillMaxWidth()) {
+        BentoCardLabel(text = "Nutrition", dotColor = AppTints.Nutrition.accent)
+        Row(
+            modifier = Modifier.padding(top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            NutritionRing(
+                percent = summary.percentOfTarget,
+                trackColor = AppTints.Nutrition.container,
+                progressColor = AppTints.Nutrition.accent,
+            )
+            Column {
                 Text(
-                    text = "K",
-                    color = PetuLavenderDeep,
+                    text = "${summary.consumedKcal}",
                     fontFamily = InstrumentSerif,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                Text(
+                    text = "of ${summary.targetKcal} kcal",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PetuInkMuted,
                 )
             }
         }
@@ -144,137 +253,94 @@ private fun DashboardHeader(dateLabel: String) {
 }
 
 @Composable
-private fun NutritionCard(summary: NutritionSummary, onLogMeal: () -> Unit) {
-    MiniAppSummaryCard(tint = AppTints.Nutrition, modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            SectionLabel(text = "Nutrition", color = AppTints.Nutrition.onContainer)
-            Text(
-                text = "${summary.percentOfTarget}% of target",
-                style = MaterialTheme.typography.labelSmall,
-                color = AppTints.Nutrition.onContainer,
+private fun NutritionRing(
+    percent: Int,
+    trackColor: Color,
+    progressColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val size = 64.dp
+    val strokeWidth = 7.dp
+    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.size(size)) {
+            val strokeWidthPx = strokeWidth.toPx()
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = progressColor,
+                startAngle = -90f,
+                sweepAngle = 360f * (percent.coerceIn(0, 100) / 100f),
+                useCenter = false,
+                style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round),
             )
         }
+        Text(text = "$percent%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun TodoBentoCard(modifier: Modifier = Modifier) {
+    PetuOutlineCard(modifier = modifier.fillMaxWidth()) {
+        BentoCardLabel(text = "Todo", dotColor = AppTints.Todo.accent)
         Row(
-            modifier = Modifier.padding(top = 10.dp),
+            modifier = Modifier.padding(top = 12.dp),
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = "${summary.consumedKcal}",
-                fontFamily = InstrumentSerif,
-                style = MaterialTheme.typography.headlineLarge,
-                color = PetuInk,
-            )
-            Text(
-                text = "of ${summary.targetKcal} kcal",
-                style = MaterialTheme.typography.bodyMedium,
-                color = AppTints.Nutrition.onContainer,
-            )
+            Text(text = "3", fontFamily = InstrumentSerif, style = MaterialTheme.typography.headlineMedium)
+            Text(text = "due today", style = MaterialTheme.typography.labelSmall, color = PetuInkMuted)
         }
-        Box(
+        Text(
+            text = "1 overdue",
+            style = MaterialTheme.typography.labelSmall,
+            color = AppTints.Todo.onContainer,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp)
-                .height(6.dp)
-                .background(AppTints.Nutrition.onContainer.copy(alpha = 0.16f), RoundedCornerShape(3.dp)),
-        ) {
+                .padding(top = 8.dp)
+                .background(AppTints.Todo.container, RoundedCornerShape(100))
+                .padding(horizontal = 9.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun NotesBentoCard(modifier: Modifier = Modifier) {
+    PetuOutlineCard(modifier = modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(summary.percentOfTarget / 100f)
-                    .height(6.dp)
-                    .background(AppTints.Nutrition.accent, RoundedCornerShape(3.dp)),
-            )
+                    .size(40.dp)
+                    .background(AppTints.Notes.container, RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = "A", fontFamily = InstrumentSerif, color = AppTints.Notes.onContainer, fontSize = 17.sp)
+            }
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text = "Apartment checklist", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Pinned",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppTints.Notes.onContainer,
+                        modifier = Modifier
+                            .background(AppTints.Notes.container, RoundedCornerShape(100))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+                Text(
+                    text = "Water filter service, balcony plants, fix door latch…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PetuInkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
-        PetuPillButton(text = "Log a meal", onClick = onLogMeal, modifier = Modifier.padding(top = 14.dp))
-    }
-}
-
-@Composable
-private fun FinanceCardPlaceholder() {
-    MiniAppSummaryCard(tint = AppTints.Finance, modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            SectionLabel(text = "Finance", color = AppTints.Finance.onContainer)
-            Text(
-                text = "3 to review",
-                style = MaterialTheme.typography.labelSmall,
-                color = AppTints.Finance.onContainer,
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.background, RoundedCornerShape(100))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-        Column(modifier = Modifier.padding(top = 10.dp)) {
-            Text(
-                text = "₹18,240",
-                fontFamily = InstrumentSerif,
-                style = MaterialTheme.typography.headlineLarge,
-                color = PetuInk,
-            )
-            Text(
-                text = "spent in July",
-                style = MaterialTheme.typography.bodySmall,
-                color = AppTints.Finance.onContainer,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TodoCardPlaceholder() {
-    MiniAppSummaryCard(tint = AppTints.Todo, modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            SectionLabel(text = "Todo", color = AppTints.Todo.onContainer)
-            Text(
-                text = "3 due today · 1 overdue",
-                style = MaterialTheme.typography.labelSmall,
-                color = AppTints.Todo.onContainer,
-            )
-        }
-        Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            TodoRow(text = "Pay electricity bill", done = true)
-            TodoRow(text = "Renew mutual fund SIP", done = false)
-            TodoRow(text = "Call landlord about lease", done = false)
-        }
-    }
-}
-
-@Composable
-private fun TodoRow(text: String, done: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(
-            modifier = Modifier
-                .size(16.dp)
-                .border(1.5.dp, AppTints.Todo.accent, CircleShape)
-                .let { if (done) it.background(AppTints.Todo.accent, CircleShape) else it },
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (done) AppTints.Todo.onContainer.copy(alpha = 0.5f) else PetuInk,
-            textDecoration = if (done) TextDecoration.LineThrough else null,
-        )
-    }
-}
-
-@Composable
-private fun NotesCardPlaceholder() {
-    MiniAppSummaryCard(tint = AppTints.Notes, modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            SectionLabel(text = "Notes", color = AppTints.Notes.onContainer)
-            Text(text = "Pinned", style = MaterialTheme.typography.labelSmall, color = AppTints.Notes.onContainer)
-        }
-        Text(
-            text = "Apartment checklist",
-            fontFamily = InstrumentSerif,
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        Text(
-            text = "Water filter service, balcony plants, fix door latch…",
-            style = MaterialTheme.typography.bodySmall,
-            color = AppTints.Notes.accent,
-            modifier = Modifier.padding(top = 3.dp),
-        )
     }
 }
 

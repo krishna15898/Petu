@@ -10,15 +10,19 @@ val PetuInk = Color(0xFF2E2A33)
 val PetuInkMuted = Color(0xFF8A8494)
 val PetuHairline = Color(0x0F2E2A33) // rgba(46,42,51,.06)
 
+// Bento dashboard background + chart bar track (design 1b)
+val PetuBentoBackground = Color(0xFFF3EEE6)
+val PetuBarTrack = Color(0xFFE9E2D5)
+
 // Lavender accent (links, selection, todo)
 val PetuLavender = Color(0xFFB7A6DC)
 val PetuLavenderDeep = Color(0xFF5F5380)
 val PetuLavenderContainer = Color(0xFFE5DDF4)
 
-// Nutrition (dimmed yellow)
-val NutritionContainer = Color(0xFFEFE6C6)
-val NutritionOnContainer = Color(0xFF6F5F2E)
-val NutritionAccent = Color(0xFFD4BC6A)
+// Nutrition (pastel yellow)
+val NutritionContainer = Color(0xFFF7ECC6)
+val NutritionOnContainer = Color(0xFF77652B)
+val NutritionAccent = Color(0xFFE2C55C)
 
 // Finance (pastel blue)
 val FinanceContainer = Color(0xFFD6E3F5)
@@ -30,10 +34,10 @@ val TodoContainer = PetuLavenderContainer
 val TodoOnContainer = PetuLavenderDeep
 val TodoAccent = PetuLavender
 
-// Notes (sage green)
-val NotesContainer = Color(0xFFDCE7DD)
-val NotesOnContainer = Color(0xFF4A6152)
-val NotesMuted = Color(0xFF7C8A80)
+// Notes (beige)
+val NotesContainer = Color(0xFFEDE3D2)
+val NotesOnContainer = Color(0xFF6E624B)
+val NotesMuted = PetuInkMuted
 
 // Legacy Material dark scheme accents (kept for the dark theme variant)
 val AppIconPurplePrimary = Color(0xffac49ff)
