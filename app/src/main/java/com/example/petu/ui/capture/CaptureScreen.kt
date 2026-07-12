@@ -18,7 +18,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
@@ -33,6 +32,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.petu.core.designsystem.components.PetuPillButton
+import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.ui.capture.components.CameraPreview
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
@@ -41,7 +43,7 @@ import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
-@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun CaptureScreen(
     onImageAvailable: (Uri) -> Unit,
@@ -92,16 +94,12 @@ fun CaptureScreen(
         uri?.let(onImageAvailable)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Select or Take a Picture") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
-                    }
-                },
-                // --- MODIFICATION START: Add flashlight button ---
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            PetuTopBar(
+                title = "Take a Picture",
+                onNavigateBack = onNavigateBack,
+                modifier = Modifier.padding(horizontal = 14.dp),
                 actions = {
                     // Only show the button if the camera has a flash unit
                     if (camera?.cameraInfo?.hasFlashUnit() == true) {
@@ -112,16 +110,14 @@ fun CaptureScreen(
                         }) {
                             Icon(
                                 imageVector = if (torchEnabled) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
-                                contentDescription = if (torchEnabled) "Turn Flashlight Off" else "Turn Flashlight On"
+                                contentDescription = if (torchEnabled) "Turn Flashlight Off" else "Turn Flashlight On",
+                                tint = PetuInkMuted,
                             )
                         }
                     }
-                }
-                // --- MODIFICATION END ---
+                },
             )
-        },
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (cameraPermissionState.status.isGranted) {
                 // Pass the Preview use case to our simplified component
                 Box(
@@ -193,17 +189,24 @@ fun CaptureScreen(
                 }
             } else {
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("Camera permission is required to use this feature.")
+                    Text(
+                        "Camera permission is required to use this feature.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PetuInkMuted,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = { cameraPermissionState.launchPermissionRequest() }) {
-                        Text("Grant Permission")
-                    }
+                    PetuPillButton(
+                        text = "Grant Permission",
+                        onClick = { cameraPermissionState.launchPermissionRequest() },
+                    )
                 }
             }
+        }
         }
     }
 }

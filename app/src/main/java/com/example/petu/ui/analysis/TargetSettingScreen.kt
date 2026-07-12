@@ -2,10 +2,9 @@ package com.example.petu.ui.analysis
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.material3.MenuAnchorType.Companion.PrimaryEditable
 import androidx.compose.runtime.*
@@ -14,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.petu.core.designsystem.components.PetuPillButton
+import com.example.petu.core.designsystem.components.PetuTopBar
 import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -31,32 +32,24 @@ fun TargetSettingScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Set Targets with AI") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
-                    }
-                }
-            )
-        }
-    ) { padding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(16.dp)
+                    .padding(horizontal = 18.dp)
+                    .padding(top = 14.dp, bottom = 16.dp)
                     .verticalScroll(scrollState),
-                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                PetuTopBar(title = "Set Targets with AI", onNavigateBack = onNavigateBack)
+
                 OutlinedTextField(
                     value = uiState.weight,
                     onValueChange = viewModel::onWeightChange,
                     label = { Text("Weight (kg)") },
+                    shape = RoundedCornerShape(16.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -65,6 +58,7 @@ fun TargetSettingScreen(
                     value = uiState.height,
                     onValueChange = viewModel::onHeightChange,
                     label = { Text("Height (cm)") },
+                    shape = RoundedCornerShape(16.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -73,6 +67,7 @@ fun TargetSettingScreen(
                     value = uiState.age,
                     onValueChange = viewModel::onAgeChange,
                     label = { Text("Age (years)") },
+                    shape = RoundedCornerShape(16.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -98,15 +93,14 @@ fun TargetSettingScreen(
                     onOptionSelected = viewModel::onGoalChange
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-                Button(
+                PetuPillButton(
+                    text = "Calculate & save targets",
                     onClick = viewModel::calculateTargets,
                     enabled = !uiState.isLoading,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Calculate & Save Targets")
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
                 uiState.error?.let {
                     Text(text = "Error: $it", color = MaterialTheme.colorScheme.error)
@@ -139,6 +133,7 @@ private fun ExposedDropdownMenu(
             value = selectedOption,
             onValueChange = {},
             label = { Text(label) },
+            shape = RoundedCornerShape(16.dp),
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             colors = ExposedDropdownMenuDefaults.textFieldColors(),
             modifier = Modifier

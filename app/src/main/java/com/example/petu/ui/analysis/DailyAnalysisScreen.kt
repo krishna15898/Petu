@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
@@ -33,6 +32,19 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.components.SectionLabel
+import com.example.petu.core.designsystem.theme.FinanceAccent
+import com.example.petu.core.designsystem.theme.InstrumentSerif
+import com.example.petu.core.designsystem.theme.NotesOnContainer
+import com.example.petu.core.designsystem.theme.NutritionAccent
+import com.example.petu.core.designsystem.theme.PetuCream
+import com.example.petu.core.designsystem.theme.PetuInk
+import com.example.petu.core.designsystem.theme.PetuInkMuted
+import com.example.petu.core.designsystem.theme.PetuLavenderContainer
+import com.example.petu.core.designsystem.theme.PetuLavenderDeep
+import com.example.petu.core.designsystem.theme.TodoAccent
 import com.example.petu.data.local.model.LoggedMeal
 import java.io.File
 import java.text.SimpleDateFormat
@@ -41,7 +53,6 @@ import java.time.format.DateTimeFormatter
 import java.util.*
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DailyAnalysisScreen(
     onNavigateToCapture: () -> Unit,
@@ -52,26 +63,28 @@ fun DailyAnalysisScreen(
     val uiState by viewModel.uiState.collectAsState()
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            FloatingActionButton(onClick = onNavigateToCapture) {
+            FloatingActionButton(
+                onClick = onNavigateToCapture,
+                containerColor = PetuInk,
+                contentColor = PetuCream,
+            ) {
                 Icon(Icons.Default.Add, contentDescription = "Add New Meal")
             }
         },
-        topBar = { TopAppBar(
-            title = { Text("Daily Nutrition Info") },
-            navigationIcon = {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Go back")
-                }
-            }
-        ) }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(bottom = 80.dp) // Space for the FAB
+                .padding(padding)
+                .padding(horizontal = 18.dp),
+            contentPadding = PaddingValues(top = 14.dp, bottom = 80.dp), // Space for the FAB
         ) {
+            item { PetuTopBar(title = "Daily Nutrition", onNavigateBack = onNavigateBack) }
+
+            item { Spacer(modifier = Modifier.height(4.dp)) }
+
             item {
                 DateSelector(
                     selectedDate = uiState.selectedDate,
@@ -84,10 +97,9 @@ fun DailyAnalysisScreen(
             }
 
             item {
-                Text(
-                    "Meals for the Day",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(16.dp)
+                SectionLabel(
+                    text = "Meals for the day",
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)
                 )
             }
 
@@ -95,6 +107,8 @@ fun DailyAnalysisScreen(
                 item {
                     Text(
                         "No meals logged for this day.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PetuInkMuted,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 40.dp),
@@ -123,7 +137,7 @@ fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(dates) { date ->
@@ -133,17 +147,18 @@ fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    .clip(RoundedCornerShape(100))
+                    .background(if (isSelected) PetuLavenderContainer else PetuCream)
                     .clickable { onDateSelected(date) } // Correctly passes the LocalDate object
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 val formatter = DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault())
                 Text(
                     // 3. The text correctly shows "Today" for the current date.
                     text = if (isToday) "Today" else date.format(formatter),
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isSelected) PetuLavenderDeep else PetuInkMuted,
                 )
             }
         }
@@ -155,7 +170,7 @@ fun DailySummarySection(totals: DailyTotals) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
+            .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         NutrientProgressCircle(
@@ -163,7 +178,7 @@ fun DailySummarySection(totals: DailyTotals) {
             target = totals.calories.second,
             label = "Calories",
             unit = "kcal",
-            color = MaterialTheme.colorScheme.primary,
+            color = NutritionAccent,
             size = 180.dp
         )
         Spacer(Modifier.height(24.dp))
@@ -176,21 +191,21 @@ fun DailySummarySection(totals: DailyTotals) {
                 target = totals.carbs.second,
                 label = "Carbs",
                 unit = "g",
-                color = Color(0xFF58C898)
+                color = FinanceAccent,
             )
             NutrientProgressCircle(
                 progress = totals.protein.first,
                 target = totals.protein.second,
                 label = "Protein",
                 unit = "g",
-                color = Color(0xFFF47B7A)
+                color = TodoAccent,
             )
             NutrientProgressCircle(
                 progress = totals.fats.first,
                 target = totals.fats.second,
                 label = "Fats",
                 unit = "g",
-                color = Color(0xFFF7C576)
+                color = NotesOnContainer,
             )
         }
     }
@@ -207,7 +222,7 @@ fun NutrientProgressCircle(
 ) {
     val isOverflow = progress > target
     val progressAngle = if (target > 0) 360f * (progress / target).coerceAtMost(1f) else 0f
-    
+
     // Calculate overflow angle based on the overflow amount relative to the target
     val overflowAngle = if (isOverflow && target > 0) {
         360f * ((progress - target) / target)
@@ -267,27 +282,28 @@ fun NutrientProgressCircle(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "${progress.roundToInt()}",
+                    fontFamily = InstrumentSerif,
                     fontSize = if (size > 120.dp) 32.sp else 18.sp,
-                    fontWeight = FontWeight.Bold
+                    color = PetuInk,
                 )
                 Text(
                     text = "/ ${target.roundToInt()} $unit",
-                    fontSize = if (size > 120.dp) 16.sp else 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = if (size > 120.dp) 14.sp else 11.sp,
+                    color = PetuInkMuted,
                     fontWeight = FontWeight.Medium
                 )
                 if (isOverflow) {
                     Text(
                         text = "+${(progress - target).roundToInt()} $unit",
                         fontSize = if (size > 120.dp) 14.sp else 10.sp,
-                        color = Color.Red,
+                        color = Color(0xFFCC4B4B),
                         fontWeight = FontWeight.Medium
                     )
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
     }
 }
 
@@ -297,37 +313,36 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
     val imageFile = File(context.filesDir, "images/${meal.imageFileName}")
     val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
 
-    Card(
+    PetuOutlineCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(vertical = 6.dp)
             .clickable(onClick = onClick),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(
                 model = ImageRequest.Builder(context).data(imageFile).crossfade(true).build(),
                 contentDescription = meal.foodName,
                 modifier = Modifier
-                    .size(80.dp)
-                    .clip(RoundedCornerShape(8.dp)),
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(14.dp)),
                 contentScale = ContentScale.Crop
             )
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = meal.foodName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontFamily = InstrumentSerif,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = PetuInk,
                 )
                 Text(
                     text = timeFormat.format(Date(meal.timestamp)),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = PetuInkMuted,
                 )
-                Spacer(Modifier.height(12.dp)) // Increased spacing
+                Spacer(Modifier.height(10.dp))
 
-                // MODIFIED: Redesigned Row for detailed nutrients
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -337,22 +352,10 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
                     val carbs = meal.nutrients.find { it.name.equals("Carbohydrates", true) }?.amount?.roundToInt() ?: 0
                     val fat = meal.nutrients.find { it.name.equals("Fat", true) }?.amount?.roundToInt() ?: 0
 
-                    NutrientDisplay(
-                        value = "${cal}kcal",
-                        color = Color(0xFF6B5B95)  // Muted Purple for Calories
-                    )
-                    NutrientDisplay(
-                        value = "${carbs}g",
-                        color = Color(0xFF88B04B) // Leaf Green for Carbs
-                    )
-                    NutrientDisplay(
-                        value = "${protein}g",
-                        color = Color(0xFFFF6F61) // Coral Red for Calories
-                    )
-                    NutrientDisplay(
-                        value = "${fat}g",
-                        color = Color(0xFFF7C576) // Muted Yellow for Fat
-                    )
+                    NutrientDisplay(value = "${cal}kcal", color = NutritionAccent)
+                    NutrientDisplay(value = "${carbs}g", color = FinanceAccent)
+                    NutrientDisplay(value = "${protein}g", color = TodoAccent)
+                    NutrientDisplay(value = "${fat}g", color = NotesOnContainer)
                 }
             }
         }
@@ -374,7 +377,7 @@ fun NutrientDisplay(value: String, color: Color) {
             text = value,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = PetuInkMuted,
         )
     }
 }

@@ -19,12 +19,19 @@ fun PetuPillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     TextButton(
         onClick = onClick,
         modifier = modifier,
+        enabled = enabled,
         shape = RoundedCornerShape(100),
-        colors = ButtonDefaults.textButtonColors(containerColor = PetuInk, contentColor = PetuCream),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = PetuInk,
+            contentColor = PetuCream,
+            disabledContainerColor = PetuInk.copy(alpha = 0.35f),
+            disabledContentColor = PetuCream.copy(alpha = 0.7f),
+        ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge)
@@ -37,10 +44,12 @@ fun PetuOutlinedPillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     OutlinedButton(
         onClick = onClick,
         modifier = modifier,
+        enabled = enabled,
         shape = RoundedCornerShape(100),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
     ) {
