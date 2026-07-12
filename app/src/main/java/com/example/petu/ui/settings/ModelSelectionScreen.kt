@@ -14,9 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.example.petu.domain.model.AnalysisEngineType
-import com.example.petu.domain.model.AvailableModels
-import com.example.petu.domain.model.ModelInfo
+import com.example.petu.core.ai.catalog.ModelCatalog
+import com.example.petu.core.ai.catalog.ModelInfo
+import com.example.petu.core.ai.provider.ProviderId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -24,7 +24,7 @@ fun ModelSelectionScreen(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
-    val preferences by viewModel.userPreferences.collectAsState(initial = null)
+    val selectedModelId by viewModel.selectedModelId.collectAsState(initial = null)
 
     Scaffold(topBar = { TopAppBar(
         title = { Text("AI Model Selection") },
@@ -46,8 +46,8 @@ fun ModelSelectionScreen(
             item {
                 ModelSection(
                     title = "Online Models",
-                    type = AnalysisEngineType.Online,
-                    selectedModelId = preferences?.selectedModelId,
+                    models = ModelCatalog.models.filter { it.provider != ProviderId.LOCAL },
+                    selectedModelId = selectedModelId,
                     onModelSelected = viewModel::onModelSelected
                 )
             }
@@ -57,8 +57,8 @@ fun ModelSelectionScreen(
             item {
                 ModelSection(
                     title = "Local Models (Offline)",
-                    type = AnalysisEngineType.Local,
-                    selectedModelId = preferences?.selectedModelId,
+                    models = ModelCatalog.models.filter { it.provider == ProviderId.LOCAL },
+                    selectedModelId = selectedModelId,
                     onModelSelected = viewModel::onModelSelected
                 )
             }
@@ -69,14 +69,13 @@ fun ModelSelectionScreen(
 @Composable
 private fun ModelSection(
     title: String,
-    type: AnalysisEngineType,
+    models: List<ModelInfo>,
     selectedModelId: String?,
     onModelSelected: (String) -> Unit
 ) {
     Text(text = title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Spacer(modifier = Modifier.height(8.dp))
 
-    val models = AvailableModels.allModels.filter { it.type == type }
     Column {
         models.forEach { model ->
             ModelRow(
@@ -103,9 +102,6 @@ private fun ModelRow(
     ) {
         RadioButton(selected = isSelected, onClick = onClick)
         Spacer(modifier = Modifier.width(16.dp))
-        Column {
-            Text(text = modelInfo.displayName, style = MaterialTheme.typography.bodyLarge)
-            Text(text = modelInfo.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text(text = modelInfo.displayName, style = MaterialTheme.typography.bodyLarge)
     }
 }

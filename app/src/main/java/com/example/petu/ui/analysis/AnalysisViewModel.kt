@@ -7,17 +7,21 @@ import android.util.Log
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ai.provider.LlmPart
+import com.example.petu.core.ai.task.LlmService
+import com.example.petu.core.common.AppResult
 import com.example.petu.core.model.NutrientDetail
 import com.example.petu.core.model.Nutrients
+import com.example.petu.core.util.toJpegBytes
 import com.example.petu.data.local.model.LoggedMeal
 import com.example.petu.data.local.model.SavedMeal
 import com.example.petu.data.remote.dto.ParsedNutritionResponse
-import com.example.petu.domain.factory.AnalyzerFactory
+import com.example.petu.domain.ai.NutritionPrompts
+import com.example.petu.domain.ai.NutritionTasks
 import com.example.petu.domain.service.AutoBackupService
 import com.example.petu.domain.service.FitbitLogService
 import com.example.petu.domain.repository.MealLogger
 import com.example.petu.domain.repository.ImagePersistor
-import com.example.petu.domain.repository.UserPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
@@ -35,8 +39,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class AnalysisViewModel @Inject constructor(
-    private val analyzerFactory: AnalyzerFactory,
-    private val userPreferencesRepository: UserPreferencesRepository,
+    private val llmService: LlmService,
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor,
     private val autoBackupService: AutoBackupService,
@@ -116,56 +119,40 @@ class AnalysisViewModel @Inject constructor(
         }
     }
 
+    private fun standardize(parsedData: ParsedNutritionResponse): ParsedNutritionResponse {
+        val receivedNutrients = parsedData.nutrients.associateBy { it.name.lowercase() }
+        val standardizedNutrients = Nutrients.allNutrients.map { nutrientName ->
+            receivedNutrients[nutrientName.lowercase()]
+                ?: NutrientDetail(
+                    name = nutrientName,
+                    amount = 0.0,
+                    unit = Nutrients.defaultUnits[nutrientName] ?: "g"
+                )
+        }
+        return parsedData.copy(nutrients = standardizedNutrients)
+    }
+
     // --- analyzeImage and saveMeal functions remain the same ---
     fun analyzeImage(imageBitmap: Bitmap, imageUri: android.net.Uri) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null, imageUri = imageUri) }
-            val preferences = userPreferencesRepository.userPreferences.first()
-            val selectedModelId = preferences.selectedModelId
-            val analyzer = analyzerFactory.create(selectedModelId)
-
-            if (analyzer == null) {
-                _uiState.update { it.copy(isLoading = false, error = "Invalid analysis model selected.") }
-                return@launch
-            }
-
-            val nutrientListString = Nutrients.allNutrients.joinToString(", ")
-
-            val prompt = """
-                Follow these steps carefully to analyze the food image:
-
-                1.  **Identify Items and Quantities:** First, identify every distinct food item in the image. Make sure each food item is recognizable in the image and no food items in the image are missed. 
-                    For each item, estimate its quantity, count, or weight (e.g., "2 rotis", "1 bowl of dal (approx. 250g)", "1 glass of milk (approx. 200ml)").
-
-                2.  **Calculate and Sum Nutrients:** Next, calculate the nutritional values for each identified item *based on its estimated quantity*. Then, sum up the values for all items to get a single, aggregated total for the entire meal.
-
-                3.  **Format Response:** Finally, respond ONLY with a single JSON object.
-                    - For the "foodName" key, provide a short, comma-separated summary of the primary items (e.g., "Roti, Dal, and Paneer").
-                    - For the "nutrients" key, provide the final summed-up totals for the entire meal for the following nutrients: $nutrientListString.
-                    - If you cannot determine a value for a specific nutrient, set its "amount" to 0. Ensure every nutrient from the requested list is present in your response.
-
-                Example of the final JSON output:
-                {"foodName": "Roti and Dal", "nutrients": [{"name": "Calories", "amount": 450, "unit": "kcal"}, {"name": "Protein", "amount": 15.5, "unit": "g"}]}
-            """.trimIndent()
 
             Log.d("AnalysisViewModel", "requesting")
-            val result = analyzer.analyzeNutrition(imageBitmap, prompt, selectedModelId)
+            val result = llmService.execute(
+                task = NutritionTasks.analyzeImage,
+                system = NutritionPrompts.analyzeImageSystem(),
+                parts = listOf(LlmPart.Image(imageBitmap.toJpegBytes())),
+            )
             Log.d("AnalysisViewModel", "received response")
 
-            result.onSuccess { parsedData ->
-                val receivedNutrients = parsedData.nutrients.associateBy { it.name.lowercase() }
-                val standardizedNutrients = Nutrients.allNutrients.map { nutrientName ->
-                    receivedNutrients[nutrientName.lowercase()]
-                        ?: NutrientDetail(
-                            name = nutrientName,
-                            amount = 0.0,
-                            unit = Nutrients.defaultUnits[nutrientName] ?: "g"
-                        )
+            when (result) {
+                is AppResult.Success -> {
+                    val finalResponse = standardize(result.value)
+                    _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
                 }
-                val finalResponse = parsedData.copy(nutrients = standardizedNutrients)
-                _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
-            }.onFailure { exception ->
-                _uiState.update { it.copy(isLoading = false, error = exception.message) }
+                is AppResult.Failure -> {
+                    _uiState.update { it.copy(isLoading = false, error = result.error.toString()) }
+                }
             }
         }
     }
@@ -173,53 +160,22 @@ class AnalysisViewModel @Inject constructor(
     fun editWithAi(prompt: String, currentData: ParsedNutritionResponse) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            val preferences = userPreferencesRepository.userPreferences.first()
-            val selectedModelId = preferences.selectedModelId
-            val analyzer = analyzerFactory.create(selectedModelId)
 
-            if (analyzer == null) {
-                _uiState.update { it.copy(isLoading = false, error = "Invalid analysis model selected.") }
-                return@launch
-            }
-
-            val nutrientListString = Nutrients.allNutrients.joinToString(", ")
             val currentDataJson = Json.encodeToString(currentData)
+            val result = llmService.execute(
+                task = NutritionTasks.editWithAi,
+                system = null,
+                parts = listOf(LlmPart.Text(NutritionPrompts.editWithAi(currentDataJson, prompt))),
+            )
 
-            val fullPrompt = """
-                You are an expert nutrition assistant. A user has provided the following nutritional data for a meal:
-                $currentDataJson
-
-                The user wants to modify this data based on the following instruction: "$prompt"
-
-                Follow these steps to generate the updated nutritional information:
-                1.  **Analyze the Request:** Carefully read the user's instruction to understand the desired change. This could be adjusting a quantity (e.g., "I had two of these," "I didn't eat the rice"), substituting an item (e.g., "it was a crepe, not a pancake"), or adding a missing item.
-                2.  **Calculate New Values:** Based on the instruction, recalculate the nutritional values. If the user mentions a multiplier (like "2 and a half"), multiply the relevant nutrients. If an item is removed, subtract its estimated nutritional value. If an item is substituted, replace its nutritional values.
-                3.  **Update Food Name:** If necessary, update the "foodName" to reflect the changes (e.g., if "Pancake" becomes "2 Pancakes" or "Crepe").
-                4.  **Format Response:** Finally, respond ONLY with a single, updated JSON object in the exact same format as the original.
-                    - For the "nutrients" key, provide the final, recalculated totals for the entire meal for the following nutrients: $nutrientListString.
-                    - Ensure every nutrient from the requested list is present in your response. If a value isn't applicable or is zero, set its "amount" to 0.
-
-                Example - Original Data: {"foodName": "Pancake", "nutrients": [{"name": "Calories", "amount": 200, "unit": "kcal"}, ...]}
-                Example - User Instruction: "I had two and a half of those pancakes"
-                Example - Final JSON Output: {"foodName": "2.5 Pancakes", "nutrients": [{"name": "Calories", "amount": 500, "unit": "kcal"}, ...]}
-            """.trimIndent()
-
-            val result = analyzer.analyzeNutritionFromText(currentDataJson, fullPrompt, selectedModelId)
-
-            result.onSuccess { parsedData ->
-                val receivedNutrients = parsedData.nutrients.associateBy { it.name.lowercase() }
-                val standardizedNutrients = Nutrients.allNutrients.map { nutrientName ->
-                    receivedNutrients[nutrientName.lowercase()]
-                        ?: NutrientDetail(
-                            name = nutrientName,
-                            amount = 0.0,
-                            unit = Nutrients.defaultUnits[nutrientName] ?: "g"
-                        )
+            when (result) {
+                is AppResult.Success -> {
+                    val finalResponse = standardize(result.value)
+                    _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
                 }
-                val finalResponse = parsedData.copy(nutrients = standardizedNutrients)
-                _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
-            }.onFailure { exception ->
-                _uiState.update { it.copy(isLoading = false, error = "AI Edit Failed: ${exception.message}") }
+                is AppResult.Failure -> {
+                    _uiState.update { it.copy(isLoading = false, error = "AI Edit Failed: ${result.error}") }
+                }
             }
         }
     }
