@@ -49,7 +49,24 @@ fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
+    DashboardContent(
+        uiState = uiState,
+        onNavigateToCapture = onNavigateToCapture,
+        onNavigateToNutrition = onNavigateToNutrition,
+        onNavigateToApps = onNavigateToApps,
+        onNavigateToSettings = onNavigateToSettings,
+    )
+}
 
+/** Stateless rendering of the dashboard - also the entry point for Compose previews/screenshots. */
+@Composable
+fun DashboardContent(
+    uiState: DashboardUiState,
+    onNavigateToCapture: () -> Unit,
+    onNavigateToNutrition: () -> Unit,
+    onNavigateToApps: () -> Unit,
+    onNavigateToSettings: () -> Unit,
+) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
