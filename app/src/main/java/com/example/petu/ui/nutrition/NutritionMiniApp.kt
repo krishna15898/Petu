@@ -1,0 +1,171 @@
+package com.example.petu.ui.nutrition
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
+import androidx.core.net.toUri
+import com.example.petu.core.designsystem.theme.AppTints
+import com.example.petu.core.miniapp.MiniApp
+import com.example.petu.core.miniapp.MiniAppManifest
+import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.ui.analysis.AnalysisScreen
+import com.example.petu.ui.analysis.AnalysisViewModel
+import com.example.petu.ui.analysis.DailyAnalysisScreen
+import com.example.petu.ui.analysis.TargetSettingScreen
+import com.example.petu.ui.capture.CaptureScreen
+import com.example.petu.ui.capture.TextInputScreen
+import com.example.petu.ui.navigation.AnalysisRoute
+import com.example.petu.ui.navigation.CaptureRoute
+import com.example.petu.ui.navigation.DailyAnalysisRoute
+import com.example.petu.ui.navigation.NutritionTargetsRoute
+import com.example.petu.ui.navigation.SavedMealsRoute
+import com.example.petu.ui.navigation.TargetSettingRoute
+import com.example.petu.ui.navigation.TextInputRoute
+import com.example.petu.ui.saved_meals.SavedMealsScreen
+import com.example.petu.ui.settings.NutritionTargetsScreen
+import javax.inject.Inject
+
+class NutritionMiniApp @Inject constructor() : MiniApp {
+
+    override val manifest = MiniAppManifest(
+        id = "nutrition",
+        displayName = "Nutrition",
+        icon = Icons.Filled.Restaurant,
+        accentColor = AppTints.Nutrition.accent,
+        entryRoute = DailyAnalysisRoute,
+        order = 0,
+    )
+
+    override val dashboardCard: (@Composable (onOpenApp: () -> Unit) -> Unit) = { onOpenApp ->
+        NutritionDashboardCard(onOpenApp = onOpenApp)
+    }
+
+    override val settingsEntries: List<SettingsEntry> = listOf(
+        SettingsEntry(
+            title = "Daily Nutrition Targets",
+            subtitle = "Set your daily goals for all nutrients",
+            icon = Icons.Filled.Restaurant,
+            route = NutritionTargetsRoute,
+        ),
+        SettingsEntry(
+            title = "Saved Meals",
+            subtitle = "Manage your saved meal presets",
+            icon = Icons.Filled.Restaurant,
+            route = SavedMealsRoute,
+        ),
+    )
+
+    override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
+        composable<AnalysisRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<AnalysisRoute>()
+            val viewModel: AnalysisViewModel = hiltViewModel()
+
+            LaunchedEffect(route.mealId, route.savedMealId) {
+                route.savedMealId?.let {
+                    viewModel.loadSavedMealById(it)
+                } ?: route.mealId?.let {
+                    viewModel.loadLoggedMealById(it)
+                }
+            }
+
+            AnalysisScreen(
+                imageUriToAnalyze = route.imageUri?.toUri(),
+                onNavigateToLog = {
+                    navController.navigate(DailyAnalysisRoute) {
+                        popUpTo(AnalysisRoute::class) { inclusive = true }
+                    }
+                },
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                viewModel = viewModel,
+                textAnalysisResultJson = route.textResultJson
+            )
+        }
+
+        composable<CaptureRoute> {
+            CaptureScreen(
+                onImageAvailable = { uri ->
+                    navController.navigate(AnalysisRoute(imageUri = uri.toString()))
+                },
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onNavigateToTextInput = {
+                    navController.navigate(TextInputRoute)
+                },
+                onNavigateToSavedMeals = {
+                    navController.navigate(SavedMealsRoute)
+                }
+            )
+        }
+
+        composable<DailyAnalysisRoute> {
+            DailyAnalysisScreen(
+                onNavigateToCapture = {
+                    navController.navigate(CaptureRoute) {
+                        popUpTo(CaptureRoute::class) { inclusive = true }
+                    }
+                },
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onNavigateToMealDetail = { mealId ->
+                    navController.navigate(AnalysisRoute(mealId = mealId))
+                }
+            )
+        }
+
+        composable<TextInputRoute> {
+            TextInputScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onAnalysisComplete = { jsonResult ->
+                    navController.navigate(AnalysisRoute(textResultJson = jsonResult)) {
+                        popUpTo(TextInputRoute::class) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable<SavedMealsRoute> {
+            SavedMealsScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onNavigateToLog = {
+                    navController.navigate(DailyAnalysisRoute) {
+                        popUpTo(SavedMealsRoute::class) { inclusive = true }
+                    }
+                },
+                onNavigateToAnalysis = { savedMeal ->
+                    navController.navigate(AnalysisRoute(savedMealId = savedMeal.id))
+                }
+            )
+        }
+
+        composable<NutritionTargetsRoute> {
+            NutritionTargetsScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onNavigateToTargetSetting = {
+                    navController.navigate(TargetSettingRoute)
+                }
+            )
+        }
+
+        composable<TargetSettingRoute> {
+            TargetSettingScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+    }
+}
