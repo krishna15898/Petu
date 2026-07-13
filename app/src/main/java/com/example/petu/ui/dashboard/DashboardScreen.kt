@@ -1,6 +1,5 @@
 package com.example.petu.ui.dashboard
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,10 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,6 +48,7 @@ fun DashboardScreen(
     onNavigateToNutrition: () -> Unit,
     onNavigateToApps: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    nutritionDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -61,6 +58,7 @@ fun DashboardScreen(
         onNavigateToNutrition = onNavigateToNutrition,
         onNavigateToApps = onNavigateToApps,
         onNavigateToSettings = onNavigateToSettings,
+        nutritionDashboardCard = nutritionDashboardCard,
     )
 }
 
@@ -72,6 +70,7 @@ fun DashboardContent(
     onNavigateToNutrition: () -> Unit,
     onNavigateToApps: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    nutritionDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
 ) {
     Scaffold(
         containerColor = PetuBentoBackground,
@@ -97,7 +96,7 @@ fun DashboardContent(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    NutritionBentoCard(summary = uiState.nutrition)
+                    nutritionDashboardCard(onNavigateToNutrition)
                     TodoBentoCard()
                 }
             }
@@ -219,67 +218,6 @@ private fun FinanceSpendChart(modifier: Modifier = Modifier) {
                     .background(color, RoundedCornerShape(3.dp)),
             )
         }
-    }
-}
-
-@Composable
-private fun NutritionBentoCard(summary: NutritionSummary, modifier: Modifier = Modifier) {
-    PetuOutlineCard(modifier = modifier.fillMaxWidth()) {
-        BentoCardLabel(text = "Nutrition", dotColor = AppTints.Nutrition.accent)
-        Row(
-            modifier = Modifier.padding(top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            NutritionRing(
-                percent = summary.percentOfTarget,
-                trackColor = AppTints.Nutrition.container,
-                progressColor = AppTints.Nutrition.accent,
-            )
-            Column {
-                Text(
-                    text = "${summary.consumedKcal}",
-                    fontFamily = InstrumentSerif,
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(
-                    text = "of ${summary.targetKcal} kcal",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PetuInkMuted,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun NutritionRing(
-    percent: Int,
-    trackColor: Color,
-    progressColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val size = 64.dp
-    val strokeWidth = 7.dp
-    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(size)) {
-            val strokeWidthPx = strokeWidth.toPx()
-            drawArc(
-                color = trackColor,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round),
-            )
-            drawArc(
-                color = progressColor,
-                startAngle = -90f,
-                sweepAngle = 360f * (percent.coerceIn(0, 100) / 100f),
-                useCenter = false,
-                style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round),
-            )
-        }
-        Text(text = "$percent%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
     }
 }
 

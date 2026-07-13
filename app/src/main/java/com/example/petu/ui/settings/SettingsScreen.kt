@@ -24,6 +24,7 @@ import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.theme.PetuInkMuted
+import com.example.petu.core.miniapp.SettingsEntry
 import com.example.petu.data.preferences.Theme
 
 @Composable
@@ -31,9 +32,9 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToModelSelection: () -> Unit,
     onNavigateToAiProviderKeys: () -> Unit,
-    onNavigateToNutritionTargets: () -> Unit,
     onNavigateToExportImport: () -> Unit,
-    onNavigateToSavedMeals: () -> Unit,
+    miniAppSettingsEntries: List<SettingsEntry>,
+    onNavigateToEntry: (Any) -> Unit,
     themeViewModel: ThemeViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -85,20 +86,15 @@ fun SettingsScreen(
                     onClick = onNavigateToAiProviderKeys,
                     trailing = { RowChevron() },
                 )
-                PetuListDivider()
-                PetuListRow(
-                    title = "Daily Nutrition Targets",
-                    subtitle = "Set your daily goals for all nutrients",
-                    onClick = onNavigateToNutritionTargets,
-                    trailing = { RowChevron() },
-                )
-                PetuListDivider()
-                PetuListRow(
-                    title = "Saved Meals",
-                    subtitle = "Manage your saved meal presets",
-                    onClick = onNavigateToSavedMeals,
-                    trailing = { RowChevron() },
-                )
+                miniAppSettingsEntries.forEach { entry ->
+                    PetuListDivider()
+                    PetuListRow(
+                        title = entry.title,
+                        subtitle = entry.subtitle ?: "",
+                        onClick = { onNavigateToEntry(entry.route) },
+                        trailing = { RowChevron() },
+                    )
+                }
                 PetuListDivider()
                 PetuListRow(
                     title = "Connect to Fitbit",
