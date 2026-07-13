@@ -26,18 +26,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".ui.fitbit.FitbitAuthActivity"
-            android:exported="true"
-            android:launchMode="singleTask">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="petuapp" android:host="logincallback" />
-            </intent-filter>
-        </activity>
-
     </application>
 
 </manifest>
