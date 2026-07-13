@@ -16,6 +16,9 @@ interface SavedMealDao {
     @Query("SELECT * FROM saved_meals ORDER BY name ASC")
     fun getAllSavedMeals(): Flow<List<SavedMeal>>
 
+    @Query("SELECT * FROM saved_meals WHERE id = :id")
+    suspend fun getSavedMealById(id: Int): SavedMeal?
+
     @Delete
     suspend fun deleteSavedMeal(savedMeal: SavedMeal)
 }
