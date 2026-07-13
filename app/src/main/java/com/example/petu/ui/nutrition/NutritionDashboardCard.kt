@@ -2,6 +2,7 @@ package com.example.petu.ui.nutrition
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +39,7 @@ fun NutritionDashboardCard(
 ) {
     val summary by viewModel.summary.collectAsState()
 
-    PetuOutlineCard(modifier = modifier.fillMaxWidth()) {
+    PetuOutlineCard(modifier = modifier.fillMaxWidth().clickable(onClick = onOpenApp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             CategoryDot(color = AppTints.Nutrition.accent)
             SectionLabel(text = "Nutrition")
