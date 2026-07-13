@@ -53,6 +53,10 @@ class RoomMealLoggerImpl @Inject constructor(
         return savedMealDao.getAllSavedMeals()
     }
 
+    override suspend fun getSavedMealById(id: Int): SavedMeal? {
+        return savedMealDao.getSavedMealById(id)
+    }
+
     override suspend fun deleteSavedMeal(savedMeal: SavedMeal) {
         savedMealDao.deleteSavedMeal(savedMeal)
     }

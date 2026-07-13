@@ -94,11 +94,12 @@ class AnalysisViewModel @Inject constructor(
         }
     }
 
-    fun loadSavedMeal(savedMealJson: String) {
+    fun loadSavedMealById(savedMealId: Int) {
         viewModelScope.launch {
             try {
                 _uiState.update { it.copy(isLoading = true) }
-                val savedMeal = Json.decodeFromString<SavedMeal>(savedMealJson)
+                val savedMeal = mealLogger.getSavedMealById(savedMealId)
+                    ?: return@launch _uiState.update { it.copy(isLoading = false, error = "Saved meal not found.") }
                 val imageFile = savedMeal.imageUrl?.let { File(context.filesDir, "images/$it") }
 
                 _uiState.update {
