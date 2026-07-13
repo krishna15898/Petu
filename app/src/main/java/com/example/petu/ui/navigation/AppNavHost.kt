@@ -2,11 +2,11 @@ package com.example.petu.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
+import androidx.navigation.popUpTo
+import androidx.navigation.toRoute
 import com.example.petu.ui.analysis.AnalysisScreen
 import com.example.petu.ui.analysis.AnalysisViewModel
 import com.example.petu.ui.apps.AppsScreen
@@ -20,107 +20,78 @@ import com.example.petu.ui.settings.AiProviderKeysScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.NutritionTargetsScreen
 import com.example.petu.ui.settings.SettingsScreen
-import java.net.URLDecoder
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.core.net.toUri
 import com.example.petu.ui.settings.ExportImportScreen
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 @Composable
 fun AppNavHost() {
     val navController = rememberNavController()
     NavHost(
         navController = navController,
-        startDestination = ScreenRoutes.HOME
+        startDestination = HomeRoute
     ) {
-        composable(
-            route = "${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}={${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}}&${ScreenRoutes.ANALYSIS_ARG_URI}={${ScreenRoutes.ANALYSIS_ARG_URI}}&${ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT}={${ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT}}&${ScreenRoutes.ANALYSIS_ARG_SAVED_MEAL_JSON}={${ScreenRoutes.ANALYSIS_ARG_SAVED_MEAL_JSON}}",
-            arguments = listOf(
-                navArgument(ScreenRoutes.ANALYSIS_ARG_MEAL_ID) {
-                    type = NavType.StringType
-                    nullable = true
-                },
-                navArgument(ScreenRoutes.ANALYSIS_ARG_URI) {
-                    type = NavType.StringType
-                    nullable = true
-                },
-                navArgument(ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT) {
-                    type = NavType.StringType
-                    nullable = true
-                },
-                navArgument(ScreenRoutes.ANALYSIS_ARG_SAVED_MEAL_JSON) {
-                    type = NavType.StringType
-                    nullable = true
-                }
-            )
-        ) { backStackEntry ->
+        composable<AnalysisRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<AnalysisRoute>()
             val viewModel: AnalysisViewModel = hiltViewModel()
-            val mealId = backStackEntry.arguments?.getString(ScreenRoutes.ANALYSIS_ARG_MEAL_ID)?.toLongOrNull()
-            val savedMealJson = backStackEntry.arguments?.getString(ScreenRoutes.ANALYSIS_ARG_SAVED_MEAL_JSON)
 
-            LaunchedEffect(mealId, savedMealJson) {
-                savedMealJson?.let {
-                    val decodedJson = URLDecoder.decode(it, StandardCharsets.UTF_8.name())
-                    viewModel.loadSavedMeal(decodedJson)
-                } ?: mealId?.let {
+            LaunchedEffect(route.mealId, route.savedMealId) {
+                route.savedMealId?.let {
+                    viewModel.loadSavedMealById(it)
+                } ?: route.mealId?.let {
                     viewModel.loadLoggedMealById(it)
                 }
             }
 
             AnalysisScreen(
-                imageUriToAnalyze = backStackEntry.arguments?.getString(ScreenRoutes.ANALYSIS_ARG_URI)
-                    ?.toUri(),
+                imageUriToAnalyze = route.imageUri?.toUri(),
                 onNavigateToLog = {
-                    navController.navigate(ScreenRoutes.DAILY_ANALYSIS) {
-                        popUpTo(ScreenRoutes.ANALYSIS_ROUTE) { inclusive = true }
+                    navController.navigate(DailyAnalysisRoute) {
+                        popUpTo<AnalysisRoute> { inclusive = true }
                     }
                 },
                 onNavigateBack = {
                     navController.popBackStack()
                 },
                 viewModel = viewModel,
-                textAnalysisResultJson = backStackEntry.arguments?.getString(ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT)
+                textAnalysisResultJson = route.textResultJson
             )
         }
 
-        composable(ScreenRoutes.CAPTURE) {
+        composable<CaptureRoute> {
             CaptureScreen(
                 onImageAvailable = { uri ->
-                    val encodedUri = URLEncoder.encode(uri.toString(), StandardCharsets.UTF_8.name())
-                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_URI}=$encodedUri")
+                    navController.navigate(AnalysisRoute(imageUri = uri.toString()))
                 },
                 onNavigateBack = {
                     navController.popBackStack()
                 },
                 onNavigateToTextInput = {
-                    navController.navigate(ScreenRoutes.TEXT_INPUT)
+                    navController.navigate(TextInputRoute)
                 },
                 onNavigateToSavedMeals = {
-                    navController.navigate(ScreenRoutes.SAVED_MEALS)
+                    navController.navigate(SavedMealsRoute)
                 }
             )
         }
 
-        composable(ScreenRoutes.DAILY_ANALYSIS) {
+        composable<DailyAnalysisRoute> {
             DailyAnalysisScreen(
                 onNavigateToCapture = {
-                    navController.navigate(ScreenRoutes.CAPTURE) {
-                        popUpTo(ScreenRoutes.CAPTURE) { inclusive = true }
+                    navController.navigate(CaptureRoute) {
+                        popUpTo<CaptureRoute> { inclusive = true }
                     }
                 },
                 onNavigateBack = {
                     navController.popBackStack()
                 },
                 onNavigateToMealDetail = { mealId ->
-                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_MEAL_ID}=$mealId")
+                    navController.navigate(AnalysisRoute(mealId = mealId))
                 }
             )
         }
 
-        composable(ScreenRoutes.EXPORT_IMPORT) {
+        composable<ExportImportRoute> {
             ExportImportScreen(
                 onNavigateBack = {
                     navController.popBackStack()
@@ -128,28 +99,28 @@ fun AppNavHost() {
             )
         }
 
-        composable(ScreenRoutes.HOME) {
+        composable<HomeRoute> {
             DashboardScreen(
-                onNavigateToCapture = { navController.navigate(ScreenRoutes.CAPTURE) },
-                onNavigateToNutrition = { navController.navigate(ScreenRoutes.DAILY_ANALYSIS) },
-                onNavigateToApps = { navController.navigate(ScreenRoutes.APPS) },
-                onNavigateToSettings = { navController.navigate(ScreenRoutes.SETTINGS) }
+                onNavigateToCapture = { navController.navigate(CaptureRoute) },
+                onNavigateToNutrition = { navController.navigate(DailyAnalysisRoute) },
+                onNavigateToApps = { navController.navigate(AppsRoute) },
+                onNavigateToSettings = { navController.navigate(SettingsRoute) }
             )
         }
 
-        composable(ScreenRoutes.APPS) {
+        composable<AppsRoute> {
             AppsScreen(
-                onNavigateToNutrition = { navController.navigate(ScreenRoutes.DAILY_ANALYSIS) },
+                onNavigateToNutrition = { navController.navigate(DailyAnalysisRoute) },
                 onNavigateToHome = {
-                    navController.navigate(ScreenRoutes.HOME) {
-                        popUpTo(ScreenRoutes.HOME) { inclusive = true }
+                    navController.navigate(HomeRoute) {
+                        popUpTo<HomeRoute> { inclusive = true }
                     }
                 },
-                onNavigateToSettings = { navController.navigate(ScreenRoutes.SETTINGS) }
+                onNavigateToSettings = { navController.navigate(SettingsRoute) }
             )
         }
 
-        composable(ScreenRoutes.MODEL_SELECTION) {
+        composable<ModelSelectionRoute> {
             ModelSelectionScreen(
                 onNavigateBack = {
                     navController.popBackStack()
@@ -157,7 +128,7 @@ fun AppNavHost() {
             )
         }
 
-        composable(ScreenRoutes.AI_PROVIDER_KEYS) {
+        composable<AiProviderKeysRoute> {
             AiProviderKeysScreen(
                 onNavigateBack = {
                     navController.popBackStack()
@@ -165,59 +136,57 @@ fun AppNavHost() {
             )
         }
 
-        composable(ScreenRoutes.NUTRITION_TARGETS) {
+        composable<NutritionTargetsRoute> {
             NutritionTargetsScreen(
                 onNavigateBack = {
                     navController.popBackStack()
                 },
                 onNavigateToTargetSetting = {
-                    navController.navigate(ScreenRoutes.TARGET_SETTING)
+                    navController.navigate(TargetSettingRoute)
                 }
             )
         }
 
-        composable(ScreenRoutes.SAVED_MEALS) {
+        composable<SavedMealsRoute> {
             SavedMealsScreen(
                 onNavigateBack = {
                     navController.popBackStack()
                 },
                 onNavigateToLog = {
-                    navController.navigate(ScreenRoutes.DAILY_ANALYSIS) {
-                        popUpTo(ScreenRoutes.SAVED_MEALS) { inclusive = true }
+                    navController.navigate(DailyAnalysisRoute) {
+                        popUpTo<SavedMealsRoute> { inclusive = true }
                     }
                 },
                 onNavigateToAnalysis = { savedMeal ->
-                    val jsonString = Json.encodeToString(savedMeal)
-                    val encodedJson = URLEncoder.encode(jsonString, StandardCharsets.UTF_8.name())
-                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_SAVED_MEAL_JSON}=$encodedJson")
+                    navController.navigate(AnalysisRoute(savedMealId = savedMeal.id))
                 }
             )
         }
 
-        composable(ScreenRoutes.SETTINGS) {
+        composable<SettingsRoute> {
             SettingsScreen(
                 onNavigateBack = {
                     navController.popBackStack()
                 },
                 onNavigateToModelSelection = {
-                    navController.navigate(ScreenRoutes.MODEL_SELECTION)
+                    navController.navigate(ModelSelectionRoute)
                 },
                 onNavigateToAiProviderKeys = {
-                    navController.navigate(ScreenRoutes.AI_PROVIDER_KEYS)
+                    navController.navigate(AiProviderKeysRoute)
                 },
                 onNavigateToNutritionTargets = {
-                    navController.navigate(ScreenRoutes.NUTRITION_TARGETS)
+                    navController.navigate(NutritionTargetsRoute)
                 },
                 onNavigateToExportImport = {
-                    navController.navigate(ScreenRoutes.EXPORT_IMPORT)
+                    navController.navigate(ExportImportRoute)
                 },
                 onNavigateToSavedMeals = {
-                    navController.navigate(ScreenRoutes.SAVED_MEALS)
+                    navController.navigate(SavedMealsRoute)
                 }
             )
         }
 
-        composable(ScreenRoutes.TARGET_SETTING) {
+        composable<TargetSettingRoute> {
             TargetSettingScreen(
                 onNavigateBack = {
                     navController.popBackStack()
@@ -225,16 +194,12 @@ fun AppNavHost() {
             )
         }
 
-        composable(ScreenRoutes.TEXT_INPUT) {
+        composable<TextInputRoute> {
             TextInputScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onAnalysisComplete = { jsonResult ->
-                    // URL encode the result to ensure it's passed safely as a navigation argument
-                    val encodedResult = URLEncoder.encode(jsonResult, StandardCharsets.UTF_8.name())
-                    // Navigate to the same analysis screen, but pass the text result
-                    navController.navigate("${ScreenRoutes.ANALYSIS_ROUTE}?${ScreenRoutes.ANALYSIS_ARG_TEXT_RESULT}=$encodedResult") {
-                        // Pop the text input screen off the back stack
-                        popUpTo(ScreenRoutes.TEXT_INPUT) { inclusive = true }
+                    navController.navigate(AnalysisRoute(textResultJson = jsonResult)) {
+                        popUpTo<TextInputRoute> { inclusive = true }
                     }
                 }
             )
