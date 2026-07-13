@@ -1,7 +1,8 @@
 package com.example.petu.domain.service
 
+import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
+import com.example.petu.core.integrations.fitbit.FitbitFoodLogEntry
 import com.example.petu.data.local.model.LoggedMeal
-import com.example.petu.domain.repository.FitbitAuthRepository
 import com.example.petu.domain.repository.MealLogger
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,7 +22,7 @@ class FitbitLogService @Inject constructor(
             updateMealOnFitbitIfConnected(meal)
         } else {
             // Otherwise, log it as a new meal.
-            val result = fitbitAuthRepository.logFood(meal)
+            val result = fitbitAuthRepository.logFood(meal.toFitbitFoodLogEntry())
             if (result.isSuccess) {
                 val fitbitLogId = result.getOrNull()
                 if (fitbitLogId != null) {
@@ -41,7 +42,7 @@ class FitbitLogService @Inject constructor(
             return
         }
 
-        fitbitAuthRepository.updateFoodLog(meal)
+        fitbitAuthRepository.updateFoodLog(logId, meal.toFitbitFoodLogEntry())
     }
 
     suspend fun deleteLogFromFitbitIfConnected(meal: LoggedMeal) {
@@ -54,4 +55,10 @@ class FitbitLogService @Inject constructor(
 
         fitbitAuthRepository.deleteFoodLog(logId)
     }
+
+    private fun LoggedMeal.toFitbitFoodLogEntry() = FitbitFoodLogEntry(
+        foodName = foodName,
+        timestampMillis = timestamp,
+        nutrients = nutrients.associate { it.name to it.amount },
+    )
 }
