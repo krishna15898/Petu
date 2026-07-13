@@ -5,7 +5,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.popUpTo
 import androidx.navigation.toRoute
 import com.example.petu.ui.analysis.AnalysisScreen
 import com.example.petu.ui.analysis.AnalysisViewModel
@@ -47,7 +46,7 @@ fun AppNavHost() {
                 imageUriToAnalyze = route.imageUri?.toUri(),
                 onNavigateToLog = {
                     navController.navigate(DailyAnalysisRoute) {
-                        popUpTo<AnalysisRoute> { inclusive = true }
+                        popUpTo(AnalysisRoute::class) { inclusive = true }
                     }
                 },
                 onNavigateBack = {
@@ -79,7 +78,7 @@ fun AppNavHost() {
             DailyAnalysisScreen(
                 onNavigateToCapture = {
                     navController.navigate(CaptureRoute) {
-                        popUpTo<CaptureRoute> { inclusive = true }
+                        popUpTo(CaptureRoute::class) { inclusive = true }
                     }
                 },
                 onNavigateBack = {
@@ -113,7 +112,7 @@ fun AppNavHost() {
                 onNavigateToNutrition = { navController.navigate(DailyAnalysisRoute) },
                 onNavigateToHome = {
                     navController.navigate(HomeRoute) {
-                        popUpTo<HomeRoute> { inclusive = true }
+                        popUpTo(HomeRoute::class) { inclusive = true }
                     }
                 },
                 onNavigateToSettings = { navController.navigate(SettingsRoute) }
@@ -154,7 +153,7 @@ fun AppNavHost() {
                 },
                 onNavigateToLog = {
                     navController.navigate(DailyAnalysisRoute) {
-                        popUpTo<SavedMealsRoute> { inclusive = true }
+                        popUpTo(SavedMealsRoute::class) { inclusive = true }
                     }
                 },
                 onNavigateToAnalysis = { savedMeal ->
@@ -199,7 +198,7 @@ fun AppNavHost() {
                 onNavigateBack = { navController.popBackStack() },
                 onAnalysisComplete = { jsonResult ->
                     navController.navigate(AnalysisRoute(textResultJson = jsonResult)) {
-                        popUpTo<TextInputRoute> { inclusive = true }
+                        popUpTo(TextInputRoute::class) { inclusive = true }
                     }
                 }
             )
