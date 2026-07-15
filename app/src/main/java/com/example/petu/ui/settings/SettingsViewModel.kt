@@ -5,8 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.settings.AiSettings
 import com.example.petu.core.integrations.fitbit.FitbitConnectLauncher
-import com.example.petu.domain.repository.UserPreferencesRepository
-import com.example.petu.domain.service.AutoBackupService
+import com.example.petu.feature.nutrition.domain.repository.UserPreferencesRepository
+import com.example.petu.feature.nutrition.domain.service.AutoBackupService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
