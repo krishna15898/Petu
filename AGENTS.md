@@ -1,0 +1,72 @@
+# Working in this repo
+
+Petu is a side project mid-refactor from a single-purpose nutrition tracker into a
+modular "super app." Read `docs/super-app/00-overview.md` and `docs/super-app/PROGRESS.md`
+before touching architecture — they're the source of truth for the plan and for what's
+already done.
+
+This is a **pre-launch side project**, not a company codebase. The rules below are
+kept deliberately light. Don't add process, tooling, or ceremony beyond what's here —
+save full production rigor (strict lint gates, 100% coverage, formal security review,
+release signing) for the P10 hardening phase in `05-roadmap.md`, right before the
+actual Play Store release. Adding it earlier just slows down a project that's still
+finding its shape.
+
+## The one build-verification oracle: CI
+
+There is no local Android SDK in most agent sandboxes here. **You cannot compile or
+run this app locally.** Push your branch and check GitHub Actions (`lint`,
+`testDebugUnitTest`, `assembleDebug`) — that's the only way to know if something
+actually compiles. Don't claim something builds without having seen a green CI run.
+
+Because of this, keep changes to a size where a single CI failure is easy to diagnose.
+Prefer several small, independently-buildable PRs over one giant one — see "Slicing"
+below.
+
+## Module conventions
+
+- New Gradle modules apply the `petu.*` convention plugins from `build-logic/`
+  (`petu.android.library`, `petu.android.feature`, `petu.compose`, `petu.hilt`,
+  `petu.room`) — don't hand-write plugin/dependency boilerplate that a convention
+  plugin already provides.
+- **Never hardcode a dependency coordinate or version.** Everything goes through
+  `gradle/libs.versions.toml`.
+- Dependency direction is one-way: `:feature:*` → `:core:*`, never the reverse;
+  `:feature:*` never depends on another `:feature:*` (see `00-overview.md`'s
+  numbered dependency rules — they're enforced by convention, not just convention).
+- Cross-module return types use `AppResult`/`AppError` (`:core:common`). Plain
+  `kotlin.Result` is fine *inside* a single module.
+- New screens/features use `PetuViewModel<State, Effect>` (`:core:ui`), not a bespoke
+  ViewModel base.
+- Routes are type-safe `@Serializable` classes/objects (`ui/navigation/NavRoutes.kt`),
+  not string constants.
+
+## Working the roadmap
+
+- `docs/super-app/05-roadmap.md` is the phase plan; `PROGRESS.md` tracks what's
+  actually landed. Update `PROGRESS.md` when you merge a phase or sub-slice.
+- Phases (and PRs within a phase) should be **behavior-preserving** unless the
+  roadmap explicitly says otherwise for that phase. Don't mix a refactor with a
+  new feature in the same PR.
+- When a phase is large (P4 has been: contract module, type-safe nav, mini-app
+  wiring, Fitbit extraction, physical module move), split it into a stack of small
+  PRs, each buildable and reviewable on its own. This has consistently worked better
+  than one big PR — do it by default, not just when asked.
+- Flag in the PR description anything that needs a **real on-device test** and can't
+  be verified by CI alone (AI provider calls, OAuth flows, navigation changes,
+  anything hitting a real external API). Don't merge those yourself — wait for
+  confirmation.
+- Don't add contract fields, abstractions, or dependencies for a phase that hasn't
+  arrived yet (e.g. don't wire `WorkManager`/permissions/notifications into
+  `:core:miniapp` until a phase actually needs them). Optional fields with sane
+  defaults can be added later without breaking anything — that's cheaper than
+  guessing the shape now.
+
+## Docs
+
+- `docs/super-app/*.md` are living specs, not a one-time planning artifact. If an
+  implementation deviates from what a doc says (and the deviation is real, not a
+  typo), update the doc in the same PR.
+- Prefer updating an existing doc over creating a new one. This repo already has a
+  `docs/migration/` folder from an earlier, abandoned React Native exploration —
+  don't repeat that pattern of parallel, drifting doc trees.
