@@ -1,10 +1,8 @@
 package com.example.petu.core.di
 
-import com.example.petu.data.repository_impl.FitbitAuthRepositoryImpl
 import com.example.petu.data.repository_impl.RoomMealLoggerImpl
 import com.example.petu.data.repository_impl.InternalStorageImagePersistorImpl
 import com.example.petu.data.repository_impl.RoomNutritionTargetRepositoryImpl
-import com.example.petu.domain.repository.FitbitAuthRepository
 import com.example.petu.domain.repository.ImagePersistor
 import com.example.petu.domain.repository.MealLogger
 import com.example.petu.domain.repository.NutritionTargetRepository
@@ -35,10 +33,4 @@ abstract class RepositoryModule {
     abstract fun bindNutritionTargetRepository(
         roomNutritionTargetRepositoryImpl: RoomNutritionTargetRepositoryImpl
     ): NutritionTargetRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindFitbitAuthRepository(
-        fitbitAuthRepositoryImpl: FitbitAuthRepositoryImpl
-    ): FitbitAuthRepository
 }

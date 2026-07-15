@@ -1,7 +1,5 @@
 package com.example.petu.ui.settings
 
-import android.content.Context
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -17,8 +15,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.example.petu.BuildConfig
-import androidx.core.net.toUri
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
@@ -35,7 +31,8 @@ fun SettingsScreen(
     onNavigateToExportImport: () -> Unit,
     miniAppSettingsEntries: List<SettingsEntry>,
     onNavigateToEntry: (Any) -> Unit,
-    themeViewModel: ThemeViewModel = hiltViewModel()
+    themeViewModel: ThemeViewModel = hiltViewModel(),
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val themeUiState by themeViewModel.state.collectAsState()
@@ -99,7 +96,7 @@ fun SettingsScreen(
                 PetuListRow(
                     title = "Connect to Fitbit",
                     subtitle = "Automatically log your meals to your Fitbit account",
-                    onClick = { launchFitbitAuth(context) },
+                    onClick = { settingsViewModel.connectFitbit(context) },
                     trailing = { RowChevron() },
                 )
                 PetuListDivider()
@@ -154,24 +151,4 @@ private fun ThemeSelectionDialog(
             }
         }
     )
-}
-
-private fun launchFitbitAuth(context: Context) {
-    val clientId = BuildConfig.FITBIT_CLIENT_ID
-    // The redirect URI must match exactly what you entered in the Fitbit app settings
-    val redirectUri = "petuapp://logincallback"
-    val scope = "nutrition profile" // Request permissions to log food and see profile
-
-    // Construct the full authorization URL
-    val authUrl = BuildConfig.FITBIT_OAUTH_2_0_AUTH_URI +
-            "?response_type=code" +
-            "&client_id=$clientId" +
-            "&scope=${scope.replace(" ", "%20")}" +
-            "&redirect_uri=$redirectUri" +
-            "&expires_in=604800"
-
-    // Use a Custom Tab to open the URL in a secure, in-app browser
-    val builder = CustomTabsIntent.Builder()
-    val customTabsIntent = builder.build()
-    customTabsIntent.launchUrl(context, authUrl.toUri())
 }
