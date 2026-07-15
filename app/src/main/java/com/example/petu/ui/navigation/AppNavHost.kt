@@ -11,6 +11,7 @@ import com.example.petu.ui.settings.AiProviderKeysScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.SettingsScreen
 import com.example.petu.feature.nutrition.ui.settings.ExportImportScreen
+import com.example.petu.feature.nutrition.ui.navigation.CaptureRoute
 
 @Composable
 fun AppNavHost() {
