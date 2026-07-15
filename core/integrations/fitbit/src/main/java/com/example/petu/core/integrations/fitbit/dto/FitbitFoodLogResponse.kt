@@ -1,4 +1,4 @@
-package com.example.petu.data.remote.fitbit_dto
+package com.example.petu.core.integrations.fitbit.dto
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable

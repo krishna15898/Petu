@@ -35,31 +35,6 @@ android {
             "OPENAI_API_KEY",
             "\"${localProperties.getProperty("OPENAI_API_KEY") ?: ""}\""
         )
-        buildConfigField(
-            "String",
-            "FITBIT_CLIENT_ID",
-            "\"${localProperties.getProperty("FITBIT_CLIENT_ID") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "FITBIT_CLIENT_SECRET",
-            "\"${localProperties.getProperty("FITBIT_CLIENT_SECRET") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "FITBIT_OAUTH_2_0_AUTH_URI",
-            "\"${localProperties.getProperty("FITBIT_OAUTH_2_0_AUTH_URI") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI",
-            "\"${localProperties.getProperty("FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "FITBIT_API_URL",
-            "\"${localProperties.getProperty("FITBIT_API_URL") ?: ""}\""
-        )
     }
 
     signingConfigs {
@@ -101,6 +76,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:ai"))
     implementation(project(":core:miniapp"))
+    implementation(project(":core:integrations:fitbit"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -131,6 +107,4 @@ dependencies {
 
 //    implementation("com.google.mediapipe:tasks-genai:0.10.24")
     implementation(libs.androidx.compose.material.icons.extended)
-
-    implementation(libs.androidx.browser)
 }

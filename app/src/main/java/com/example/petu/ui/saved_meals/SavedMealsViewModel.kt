@@ -5,8 +5,8 @@ import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.data.local.db.LoggedMealDao
 import com.example.petu.data.local.model.LoggedMeal
 import com.example.petu.data.local.model.SavedMeal
-import com.example.petu.domain.repository.FitbitAuthRepository
 import com.example.petu.domain.repository.MealLogger
+import com.example.petu.domain.service.FitbitLogService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -20,7 +20,7 @@ sealed interface SavedMealsEffect {
 @HiltViewModel
 class SavedMealsViewModel @Inject constructor(
     private val mealLogger: MealLogger,
-    private val fitbitAuthRepository: FitbitAuthRepository,
+    private val fitbitLogService: FitbitLogService,
     private val loggedMealDao: LoggedMealDao
 ) : PetuViewModel<SavedMealsUiState, SavedMealsEffect>(SavedMealsUiState()) {
 
@@ -38,8 +38,8 @@ class SavedMealsViewModel @Inject constructor(
                 timestamp = System.currentTimeMillis(),
                 imageFileName = savedMeal.imageUrl
             )
-            mealLogger.logMeal(loggedMeal)
-            fitbitAuthRepository.logFood(loggedMeal)
+            val insertedId = mealLogger.logMeal(loggedMeal)
+            fitbitLogService.logMealToFitbitIfConnected(loggedMeal.copy(id = insertedId))
             sendEffect(SavedMealsEffect.NavigateToLog)
         }
         return savedMeal.name

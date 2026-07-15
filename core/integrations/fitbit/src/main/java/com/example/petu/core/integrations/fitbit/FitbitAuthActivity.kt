@@ -1,4 +1,4 @@
-package com.example.petu.ui.fitbit
+package com.example.petu.core.integrations.fitbit
 
 import android.content.Intent
 import android.os.Bundle
@@ -6,7 +6,6 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
-import com.example.petu.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
@@ -22,7 +21,6 @@ class FitbitAuthActivity : ComponentActivity() {
         if (data != null && data.scheme == "petuapp") {
             val code = data.getQueryParameter("code")
             if (code != null) {
-                // Use a coroutine to handle the result of the token exchange
                 lifecycleScope.launch {
                     val result = viewModel.exchangeCodeForToken(code)
                     if (result.isSuccess) {
@@ -31,7 +29,6 @@ class FitbitAuthActivity : ComponentActivity() {
                         val errorMessage = result.exceptionOrNull()?.message ?: "An unknown error occurred."
                         Toast.makeText(applicationContext, "Fitbit connection failed: $errorMessage", Toast.LENGTH_LONG).show()
                     }
-                    // Navigate back to the main app screen regardless of success or failure
                     navigateToMainApp()
                 }
             } else {
@@ -40,18 +37,19 @@ class FitbitAuthActivity : ComponentActivity() {
                 navigateToMainApp()
             }
         } else {
-            // If the activity is started without the correct data, just finish.
             finish()
         }
     }
 
     private fun navigateToMainApp() {
-        // Create an intent to bring MainActivity to the front
-        val intent = Intent(this, MainActivity::class.java).apply {
+        // This module has no knowledge of :app's MainActivity, so resolve the host app's
+        // launcher activity by package name instead of a direct class reference.
+        val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
-        startActivity(intent)
-        // Finish this activity so it's removed from the back stack
+        if (intent != null) {
+            startActivity(intent)
+        }
         finish()
     }
 }
