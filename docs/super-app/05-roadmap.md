@@ -22,8 +22,26 @@ Ground rules:
 | P8 | Local LLM engine (`LocalLlmProvider` + `ModelManager`) | P3 |
 | P9 | `:feature:finance` (three slices) | P4, P8 |
 | P10 | Hardening: rename, migrations, PKCE, release config | P5 (backup round-trip) |
+| P11 | `:feature:period` — cycle tracking (see `04-feature-specs/period-tracker.md`) | P4 |
 
-P6/P7/P8 are parallelizable after P4; P9 needs P8.
+P6/P7/P8/P11 are parallelizable after P4; P9 needs P8.
+
+### Parallelization
+
+Every `:feature:*` phase (P6, P7, P9, P11) only ever depends on `:core:*` modules
+that already exist by P4 (P9's finance also needs P8's local-LLM engine) — never on
+each other (rule 1, `00-overview.md`). Once P4 and P5 are done, there's nothing
+structurally stopping P6/P7/P9/P11 from being built at the same time by separate
+agents/sessions instead of one after another: each one is its own Gradle module, its
+own PR stack, touches no shared file except one `include(...)` line in
+`settings.gradle.kts` and one `implementation(project(...))` line in
+`app/build.gradle.kts` to register it. Two real risks to manage if doing this: (1)
+those two one-line registrations landing as near-simultaneous PRs will conflict —
+whoever merges second just rebases past a two-line diff; (2) a shared `:core:*`
+module still under active change (e.g. `:core:backup` mid-P5.3) is not yet a stable
+foundation for a parallel feature phase to build on top of — confirm the `:core:*`
+dependencies a phase needs are actually finished (see `PROGRESS.md`) before handing
+it to a separate agent.
 
 ---
 
@@ -144,6 +162,16 @@ mitigation; fixtures grow with every resolution.
 
 **Exit:** installable release build under the final id with data migrated; CI covers
 every module.
+
+## P11 — `:feature:period`
+
+**Scope:** per `04-feature-specs/period-tracker.md`'s v1 slice (cycle logging,
+symptom tags, calendar view, dashboard card) — not the later fertility-window/
+irregular-cycle slices noted in that spec for whenever they're actually scoped.
+**Exit:** period tracking fully usable; its addition touched zero shell files (same
+proof as P6); backup contributor round-trips.
+**Note:** not yet firmly ordered relative to P6/P7/P9 — see "Parallelization" above.
+Whichever of P6/P7/P9/P11 is picked up first, this one has no hard blocker beyond P4.
 
 ---
 
