@@ -9,12 +9,12 @@ import androidx.navigation.NavHostController
  * The shell discovers mini-apps at runtime from the injected set - it has no
  * compile-time knowledge of which apps exist.
  *
- * `backupContributor`/`workers`/`requiredPermissions`/`notificationChannels` are
- * deliberately not part of this contract yet - their backing systems (:core:backup,
- * WorkManager registration, the shared permission UI, notification-channel setup)
- * don't exist yet either. They'll be added, with defaults, once those phases land -
- * every field here already defaults so that's an additive, non-breaking change for
- * existing MiniApp implementations.
+ * `workers`/`requiredPermissions`/`notificationChannels` are deliberately not part
+ * of this contract yet - their backing systems (WorkManager registration, the
+ * shared permission UI, notification-channel setup) don't exist yet either. They'll
+ * be added, with defaults, once those phases land - every field here already
+ * defaults so that's an additive, non-breaking change for existing MiniApp
+ * implementations.
  */
 interface MiniApp {
 
@@ -39,4 +39,8 @@ interface MiniApp {
     /** Entries appended to the shell's Settings hub, each with its own route. */
     val settingsEntries: List<SettingsEntry>
         get() = emptyList()
+
+    /** Participation in unified backup/export/import. See 02-data-and-backup.md. */
+    val backupContributor: BackupContributor?
+        get() = null
 }

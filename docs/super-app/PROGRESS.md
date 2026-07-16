@@ -3,7 +3,7 @@
 Living document — update this whenever a phase or PR lands. See `05-roadmap.md` for
 what each phase means and `00-overview.md` for the overall architecture.
 
-**Current phase:** P4 (shell + contract + carve out `:feature:nutrition`), in progress.
+**Current phase:** P5 (Backup v2), in progress.
 
 ## Completed
 
@@ -24,6 +24,9 @@ what each phase means and `00-overview.md` for the overall architecture.
 | P4.3 | `NutritionMiniApp` wired through the contract; dashboard/settings hub become registry-driven for nutrition (Finance/Todo/Notes stay as static shell placeholders — not real MiniApps yet) | #18 |
 | — | Docs: `PROGRESS.md` tracker + `AGENTS.md` conventions (this file and its root/docs siblings) | #19 |
 | P4.4 | Fitbit extraction into `:core:integrations:fitbit`: feature-agnostic API (`FitbitFoodLogEntry`), switched OAuth to Authorization Code + PKCE (dropped client secret), fixed `SavedMealsViewModel`'s bypass-and-lost-id bug, `lifecycleScope` for startup token refresh | #20 |
+| P4.5 | Physical module move: nutrition's domain/data/ui code relocated from `:app` into `:feature:nutrition` (`AutoBackupService`/`AppBackup`/`ExportImport*` moved along with it — see PR description for why); `:app` is now shell-only per `00-overview.md`'s module table | #22 |
+
+**P4 is done.** Confirmed on-device: Fitbit connect/log works post-PKCE-switch (#20's device-test flag cleared); the earlier "crash on Connect to Fitbit" report turned out to be an IDE/emulator debugger-attach hang, not a code bug.
 
 **Dropped/reverted along the way:**
 - Compose Preview screenshot-in-CI (part of #11's follow-up) — the `com.android.compose.screenshot` plugin (alpha) never produced output against pinned AGP; reverted, kept the preview-APK infra.
@@ -31,15 +34,12 @@ what each phase means and `00-overview.md` for the overall architecture.
 
 ## In progress
 
-- **P4.5 — Physical module move**: relocate nutrition's domain/data/ui code from `:app` into `:feature:nutrition`; `:app` becomes shell-only (per the "add mini-app #5" checklist in `00-overview.md`).
-
-## Needs on-device verification
-
-- **P4.4's PKCE switch (#20, merged)** — Fitbit OAuth moved from client-secret auth to Authorization Code + PKCE. CI can't exercise a live OAuth flow, so this needs a real Fitbit-connect test on device: confirm connect, log/edit/delete a meal, and app-restart token refresh all still work. May require re-registering the Fitbit developer-console app as a "Public" client.
+- **P5.1 — `:core:backup` contract + engine** (this PR): `BackupContributor`/`BackupWriteContext`/`BackupReadContext`/`LegacyV1BackupImporter` added to `:core:miniapp` (not `:core:backup` — see the note in `01-mini-app-contract.md`), plus `MiniApp.backupContributor`. New `:core:backup` module holds `BackupEngine` (zip export/import, legacy-v1 bare-JSON detection) and the envelope data model. Additive only — not yet wired into `:app` or implemented by nutrition.
 
 ## Remaining
 
-- **P5 — Backup v2**: `:core:backup` engine, zip envelope, `BackupContributor` contract, nutrition contributor (meals + saved meals + images + profile), legacy v1 import.
+- **P5.2 — Nutrition backup contributor**: implement `BackupContributor`/`LegacyV1BackupImporter` for nutrition (meals + saved meals + images + profile prefs), replacing `AppBackup`/`AutoBackupService`'s ad hoc JSON.
+- **P5.3 — Wire the engine into the shell**: new Settings > Backup & Restore UI backed by `BackupEngine`, shell's own `BackupContributor` (theme + AI settings), debounced `AutoBackupScheduler` (WorkManager) replacing today's fire-and-forget `triggerAutoBackup()` calls. Delete the old `AutoBackupService`/`ExportImportViewModel` ad hoc envelope code once this lands.
 - **P6 — `:feature:todo`**
 - **P7 — `:feature:notes`**
 - **P8 — Local LLM engine**: MediaPipe on-device inference, `ModelManager`, Settings > AI local-model UI.
