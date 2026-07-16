@@ -12,6 +12,15 @@ release signing) for the P10 hardening phase in `05-roadmap.md`, right before th
 actual Play Store release. Adding it earlier just slows down a project that's still
 finding its shape.
 
+## Keeping this file current
+
+When the user gives a standing instruction during a session — a preference about
+process, workflow, or how to handle a recurring situation, not a one-off request —
+add it to this file (or `docs/super-app/PROGRESS.md`/other docs if it fits better
+there) in the same PR, without waiting to be told "add this to AGENTS.md." The goal
+is that a recurring preference only needs to be said once. Keep additions as short
+and light as the rest of this file — see the "pre-launch side project" note above.
+
 ## The one build-verification oracle: CI
 
 There is no local Android SDK in most agent sandboxes here. **You cannot compile or
@@ -44,7 +53,14 @@ below.
 ## Working the roadmap
 
 - `docs/super-app/05-roadmap.md` is the phase plan; `PROGRESS.md` tracks what's
-  actually landed. Update `PROGRESS.md` when you merge a phase or sub-slice.
+  actually landed. Update `PROGRESS.md` in the **same PR** as the code it
+  describes, not as a separate follow-up docs-only PR — otherwise the tracker
+  drifts out of sync with what's actually merged, and it splits review across
+  two PRs for one logical change.
+- While a phase/sub-slice's PR is still open, keep pushing follow-up commits to
+  that same branch/PR instead of opening a new one for every increment. Open a
+  new PR when starting a genuinely new slice, or once the current one has
+  merged — not for every small addition within one still-open unit of work.
 - Phases (and PRs within a phase) should be **behavior-preserving** unless the
   roadmap explicitly says otherwise for that phase. Don't mix a refactor with a
   new feature in the same PR.

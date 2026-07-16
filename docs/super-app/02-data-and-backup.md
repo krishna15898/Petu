@@ -80,7 +80,9 @@ destructive replace-all. Export/import logic is split between
 
 ### v2 design: zip archive + per-app contributors
 
-The contract (in `:core:backup`, implemented by each feature):
+The contract (in `:core:miniapp`, not `:core:backup` — see the note in
+`01-mini-app-contract.md` for why; `:core:backup` holds only the engine that
+consumes it), implemented by each feature:
 
 ```kotlin
 interface BackupContributor {
@@ -96,6 +98,13 @@ interface BackupContributor {
 /** Lets contributors add binary files (meal images, receipts) to the archive. */
 interface BackupWriteContext { suspend fun putFile(relativePath: String, source: File) }
 interface BackupReadContext { suspend fun getFile(relativePath: String): File? }
+
+/** Optional: recognize + migrate this contributor's slice of a legacy v1 (bare JSON,
+ *  no formatVersion) backup file. The engine offers the raw root object to every
+ *  contributor that implements this until one returns true. */
+interface LegacyV1BackupImporter {
+    suspend fun tryImportLegacyV1(root: JsonObject, ctx: BackupReadContext): Boolean
+}
 ```
 
 Archive layout (`petu_backup_<date>.zip`):
