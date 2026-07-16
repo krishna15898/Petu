@@ -28,12 +28,19 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # One invocation instead of three separate ones: Gradle computes a single task
-      # graph and runs each shared task (compile, KSP, etc.) once instead of paying
-      # the configuration-phase cost three times. Same tasks, same checks, just not
-      # re-evaluated from scratch between them.
-      - name: Lint, unit tests, assemble debug APK
-        run: ./gradlew lintDebug testDebugUnitTest assembleDebug --stacktrace
+      # Verification that runs on every push (PR or main): lint + unit tests. One
+      # invocation instead of two separate ones so Gradle pays the configuration-
+      # phase cost once instead of twice.
+      - name: Lint and unit tests
+        run: ./gradlew lintDebug testDebugUnitTest --stacktrace
+
+      # Only assembled on main (i.e. after a PR merges) - nothing downloads or
+      # installs a PR-only debug build, so there's no need to pay the packaging
+      # cost (dex, resource merging, signing) on every PR push. Verification
+      # (above) still runs on every push either way.
+      - name: Assemble debug APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: ./gradlew assembleDebug --stacktrace
 
       - name: Publish installable APK to a GitHub Release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
