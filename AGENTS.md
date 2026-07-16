@@ -44,7 +44,10 @@ below.
 ## Working the roadmap
 
 - `docs/super-app/05-roadmap.md` is the phase plan; `PROGRESS.md` tracks what's
-  actually landed. Update `PROGRESS.md` when you merge a phase or sub-slice.
+  actually landed. Update `PROGRESS.md` in the **same PR** as the code it
+  describes, not as a separate follow-up docs-only PR — otherwise the tracker
+  drifts out of sync with what's actually merged, and it splits review across
+  two PRs for one logical change.
 - Phases (and PRs within a phase) should be **behavior-preserving** unless the
   roadmap explicitly says otherwise for that phase. Don't mix a refactor with a
   new feature in the same PR.
