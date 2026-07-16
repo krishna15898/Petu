@@ -60,4 +60,8 @@ class RoomMealLoggerImpl @Inject constructor(
     override suspend fun deleteSavedMeal(savedMeal: SavedMeal) {
         savedMealDao.deleteSavedMeal(savedMeal)
     }
+
+    override suspend fun replaceAllSavedMeals(savedMeals: List<SavedMeal>) {
+        savedMealDao.replaceAll(savedMeals)
+    }
 }
