@@ -18,4 +18,5 @@ interface MealLogger {
     fun getAllSavedMeals(): Flow<List<SavedMeal>>
     suspend fun getSavedMealById(id: Int): SavedMeal?
     suspend fun deleteSavedMeal(savedMeal: SavedMeal)
+    suspend fun replaceAllSavedMeals(savedMeals: List<SavedMeal>)
 }

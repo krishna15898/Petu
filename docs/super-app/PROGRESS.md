@@ -25,6 +25,9 @@ what each phase means and `00-overview.md` for the overall architecture.
 | — | Docs: `PROGRESS.md` tracker + `AGENTS.md` conventions (this file and its root/docs siblings) | #19 |
 | P4.4 | Fitbit extraction into `:core:integrations:fitbit`: feature-agnostic API (`FitbitFoodLogEntry`), switched OAuth to Authorization Code + PKCE (dropped client secret), fixed `SavedMealsViewModel`'s bypass-and-lost-id bug, `lifecycleScope` for startup token refresh | #20 |
 | P4.5 | Physical module move: nutrition's domain/data/ui code relocated from `:app` into `:feature:nutrition` (`AutoBackupService`/`AppBackup`/`ExportImport*` moved along with it — see PR description for why); `:app` is now shell-only per `00-overview.md`'s module table | #22 |
+| — | Docs: P4 wrap-up, `AGENTS.md` conventions (docs+code together, keep pushing to an open phase PR, proactively note standing preferences here) | #23 |
+| P5.1 | `:core:backup` contract + engine: `BackupContributor`/`BackupWriteContext`/`BackupReadContext`/`LegacyV1BackupImporter` added to `:core:miniapp` (see the note in `01-mini-app-contract.md` for why not `:core:backup`), plus `MiniApp.backupContributor`. New `:core:backup` module holds `BackupEngine` (zip export/import, legacy-v1 bare-JSON auto-detection, per-domain file-path scoping) | #23 |
+| P5.2 | `NutritionBackupContributor`: covers meals, saved meals (new — v1 never had these), meal images (new), and profile prefs (new); recognizes legacy v1 `AppBackup` JSON via `LegacyV1BackupImporter`. Added `MealLogger.replaceAllSavedMeals`/`SavedMealDao.replaceAll` (saved meals never had bulk-replace before). Wired as `NutritionMiniApp.backupContributor`. Still not called from anywhere — `BackupEngine` has no caller yet (that's P5.3) | (this PR) |
 
 **P4 is done.** Confirmed on-device: Fitbit connect/log works post-PKCE-switch (#20's device-test flag cleared); the earlier "crash on Connect to Fitbit" report turned out to be an IDE/emulator debugger-attach hang, not a code bug.
 
@@ -34,17 +37,16 @@ what each phase means and `00-overview.md` for the overall architecture.
 
 ## In progress
 
-- **P5.1 — `:core:backup` contract + engine** (this PR): `BackupContributor`/`BackupWriteContext`/`BackupReadContext`/`LegacyV1BackupImporter` added to `:core:miniapp` (not `:core:backup` — see the note in `01-mini-app-contract.md`), plus `MiniApp.backupContributor`. New `:core:backup` module holds `BackupEngine` (zip export/import, legacy-v1 bare-JSON detection) and the envelope data model. Additive only — not yet wired into `:app` or implemented by nutrition.
+- **P5.3 — Wire the engine into the shell**: new Settings > Backup & Restore UI backed by `BackupEngine`, shell's own `BackupContributor` (theme + AI settings, plus picking up legacy v1's `userModelSelection` field), debounced `AutoBackupScheduler` (WorkManager) replacing today's fire-and-forget `triggerAutoBackup()` calls. Delete the old `AutoBackupService`/`ExportImportViewModel` ad hoc envelope code once this lands.
 
 ## Remaining
 
-- **P5.2 — Nutrition backup contributor**: implement `BackupContributor`/`LegacyV1BackupImporter` for nutrition (meals + saved meals + images + profile prefs), replacing `AppBackup`/`AutoBackupService`'s ad hoc JSON.
-- **P5.3 — Wire the engine into the shell**: new Settings > Backup & Restore UI backed by `BackupEngine`, shell's own `BackupContributor` (theme + AI settings), debounced `AutoBackupScheduler` (WorkManager) replacing today's fire-and-forget `triggerAutoBackup()` calls. Delete the old `AutoBackupService`/`ExportImportViewModel` ad hoc envelope code once this lands.
 - **P6 — `:feature:todo`**
 - **P7 — `:feature:notes`**
 - **P8 — Local LLM engine**: MediaPipe on-device inference, `ModelManager`, Settings > AI local-model UI.
 - **P9 — `:feature:finance`**: ledger (9a), ingestion/categorization (9b), investments (9c).
 - **P10 — Hardening**: identity rename (`com.petu.*`), Room migrations (drop `fallbackToDestructiveMigration`), release build config (minify, signing), CI coverage across all modules. **This is where standard production rigor (strict lint, full test coverage, security review) actually gets applied — deliberately deferred until here; see `AGENTS.md`.**
+- **P11 — `:feature:period`** (cycle tracking, newly noted in the plan — see `04-feature-specs/period-tracker.md`): v1 is cycle/symptom logging only; fertility-window and irregular-cycle detection are later slices, not yet scoped. No hard blocker beyond P4 — a good candidate to parallelize alongside P6/P7/P9 (see "Parallelization" in `05-roadmap.md`).
 
 ## Release checklist (rough — refine when P10 starts)
 
