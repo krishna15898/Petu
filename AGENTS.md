@@ -24,9 +24,15 @@ and light as the rest of this file — see the "pre-launch side project" note ab
 ## The one build-verification oracle: CI
 
 There is no local Android SDK in most agent sandboxes here. **You cannot compile or
-run this app locally.** Push your branch and check GitHub Actions (`lint`,
-`testDebugUnitTest`, `assembleDebug`) — that's the only way to know if something
-actually compiles. Don't claim something builds without having seen a green CI run.
+run this app locally.** Push your branch and check GitHub Actions (`lintDebug`,
+`testDebugUnitTest`, `assembleDebug`, all run in one `./gradlew` invocation) — that's
+the only way to know if something actually compiles. Don't claim something builds
+without having seen a green CI run.
+
+Gradle parallel execution + build caching are on (`gradle.properties`) specifically
+because of the above: every check has to round-trip through CI, so CI wall-clock
+time is dev-loop time here. Keep that in mind before adding new modules/dependencies
+that would slow it down without real benefit.
 
 Because of this, keep changes to a size where a single CI failure is easy to diagnose.
 Prefer several small, independently-buildable PRs over one giant one — see "Slicing"
