@@ -78,7 +78,7 @@ class BackupEngine @Inject constructor(
         }
     }
 
-    private fun importV2(zipBytes: ByteArray, contributors: List<BackupContributor>): AppResult<Unit> {
+    private suspend fun importV2(zipBytes: ByteArray, contributors: List<BackupContributor>): AppResult<Unit> {
         val tempDir = File(context.cacheDir, "backup_import_${System.currentTimeMillis()}").apply { mkdirs() }
         return try {
             var envelopeJson: String? = null

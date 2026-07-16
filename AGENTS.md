@@ -12,6 +12,15 @@ release signing) for the P10 hardening phase in `05-roadmap.md`, right before th
 actual Play Store release. Adding it earlier just slows down a project that's still
 finding its shape.
 
+## Keeping this file current
+
+When the user gives a standing instruction during a session — a preference about
+process, workflow, or how to handle a recurring situation, not a one-off request —
+add it to this file (or `docs/super-app/PROGRESS.md`/other docs if it fits better
+there) in the same PR, without waiting to be told "add this to AGENTS.md." The goal
+is that a recurring preference only needs to be said once. Keep additions as short
+and light as the rest of this file — see the "pre-launch side project" note above.
+
 ## The one build-verification oracle: CI
 
 There is no local Android SDK in most agent sandboxes here. **You cannot compile or
