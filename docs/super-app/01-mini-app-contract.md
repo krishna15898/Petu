@@ -7,6 +7,16 @@ knowledge of which apps exist.
 
 Lives in `:core:miniapp`. Interfaces only; no feature code.
 
+> **Deviation from the original draft (P5):** `BackupContributor` / `BackupWriteContext`
+> / `BackupReadContext` / `LegacyV1BackupImporter` live here in `:core:miniapp`, not in
+> `:core:backup` as first written below. Reason: `MiniApp.backupContributor` needs the
+> `BackupContributor` type, and `:core:miniapp` is restricted to depending only on
+> `:core:common`/`:core:designsystem`/nav-compose (rule 4, `00-overview.md`) — it can
+> never depend on another `:core:*` module, including `:core:backup`. Putting the
+> contract types here (alongside `WorkerRegistration`/`PermissionSpec`, which were
+> already here) keeps that rule intact; `:core:backup` depends on `:core:miniapp` to
+> hold the concrete zip engine that *consumes* these types, not the reverse.
+
 ## The contract
 
 ```kotlin
