@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.example.petu.feature.nutrition.data.model.SavedMeal
 import kotlinx.coroutines.flow.Flow
 
@@ -12,6 +13,9 @@ import kotlinx.coroutines.flow.Flow
 interface SavedMealDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSavedMeal(savedMeal: SavedMeal)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(savedMeals: List<SavedMeal>)
 
     @Query("SELECT * FROM saved_meals ORDER BY name ASC")
     fun getAllSavedMeals(): Flow<List<SavedMeal>>
@@ -21,4 +25,14 @@ interface SavedMealDao {
 
     @Delete
     suspend fun deleteSavedMeal(savedMeal: SavedMeal)
+
+    @Query("DELETE FROM saved_meals")
+    suspend fun deleteAll()
+
+    /** Used by backup import - replaces the whole table atomically. */
+    @Transaction
+    suspend fun replaceAll(savedMeals: List<SavedMeal>) {
+        deleteAll()
+        insertAll(savedMeals)
+    }
 }

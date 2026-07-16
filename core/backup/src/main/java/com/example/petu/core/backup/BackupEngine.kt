@@ -38,9 +38,10 @@ class BackupEngine @Inject constructor(
         ZipOutputStream(destination).use { zip ->
             val writeContext = ZipBackupWriteContext(zip)
             val domains = contributors.associate { contributor ->
+                val scopedContext = ScopedBackupWriteContext(writeContext, contributor.domain)
                 contributor.domain to DomainBlock(
                     version = contributor.version,
-                    data = contributor.export(writeContext),
+                    data = contributor.export(scopedContext),
                 )
             }
             val envelope = BackupEnvelope(
@@ -103,7 +104,8 @@ class BackupEngine @Inject constructor(
             val readContext = FileBackupReadContext(tempDir)
             for (contributor in contributors) {
                 val block = envelope.domains[contributor.domain] ?: continue
-                contributor.import(block.data, block.version, readContext)
+                val scopedContext = ScopedBackupReadContext(readContext, contributor.domain)
+                contributor.import(block.data, block.version, scopedContext)
             }
             AppResult.Success(Unit)
         } finally {
@@ -143,6 +145,28 @@ class BackupEngine @Inject constructor(
             val file = File(root, "files/$relativePath")
             return if (file.exists()) file else null
         }
+    }
+
+    /**
+     * Prefixes every path with the owning contributor's domain (`files/<domain>/...`
+     * on write), so contributors write plain relative paths ("images/x.jpg") without
+     * each one having to remember to namespace itself, and can never collide with
+     * another domain's files.
+     */
+    private class ScopedBackupWriteContext(
+        private val delegate: BackupWriteContext,
+        private val domain: String,
+    ) : BackupWriteContext {
+        override suspend fun putFile(relativePath: String, source: File) {
+            delegate.putFile("$domain/$relativePath", source)
+        }
+    }
+
+    private class ScopedBackupReadContext(
+        private val delegate: BackupReadContext,
+        private val domain: String,
+    ) : BackupReadContext {
+        override suspend fun getFile(relativePath: String): File? = delegate.getFile("$domain/$relativePath")
     }
 
     /** Legacy v1 backups never carried files (no image support). */
