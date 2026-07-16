@@ -28,7 +28,7 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToModelSelection: () -> Unit,
     onNavigateToAiProviderKeys: () -> Unit,
-    onNavigateToExportImport: () -> Unit,
+    onNavigateToBackupRestore: () -> Unit,
     miniAppSettingsEntries: List<SettingsEntry>,
     onNavigateToEntry: (Any) -> Unit,
     themeViewModel: ThemeViewModel = hiltViewModel(),
@@ -103,7 +103,7 @@ fun SettingsScreen(
                 PetuListRow(
                     title = "Backup & Restore",
                     subtitle = "Save a backup or restore from a file",
-                    onClick = onNavigateToExportImport,
+                    onClick = onNavigateToBackupRestore,
                     trailing = { RowChevron() },
                 )
             }
