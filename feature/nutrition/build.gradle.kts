@@ -13,6 +13,7 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:ui"))
     implementation(project(":core:miniapp"))
+    implementation(project(":core:backup"))
     implementation(project(":core:ai"))
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
@@ -25,7 +26,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.documentfile)
 
     implementation(libs.androidx.compose.material.icons.extended)
 
