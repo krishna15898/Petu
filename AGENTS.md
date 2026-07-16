@@ -48,6 +48,10 @@ below.
   describes, not as a separate follow-up docs-only PR — otherwise the tracker
   drifts out of sync with what's actually merged, and it splits review across
   two PRs for one logical change.
+- While a phase/sub-slice's PR is still open, keep pushing follow-up commits to
+  that same branch/PR instead of opening a new one for every increment. Open a
+  new PR when starting a genuinely new slice, or once the current one has
+  merged — not for every small addition within one still-open unit of work.
 - Phases (and PRs within a phase) should be **behavior-preserving** unless the
   roadmap explicitly says otherwise for that phase. Don't mix a refactor with a
   new feature in the same PR.

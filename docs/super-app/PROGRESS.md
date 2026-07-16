@@ -3,7 +3,7 @@
 Living document — update this whenever a phase or PR lands. See `05-roadmap.md` for
 what each phase means and `00-overview.md` for the overall architecture.
 
-**Current phase:** P5 (Backup v2), not yet started.
+**Current phase:** P5 (Backup v2), in progress.
 
 ## Completed
 
@@ -32,9 +32,14 @@ what each phase means and `00-overview.md` for the overall architecture.
 - Compose Preview screenshot-in-CI (part of #11's follow-up) — the `com.android.compose.screenshot` plugin (alpha) never produced output against pinned AGP; reverted, kept the preview-APK infra.
 - React Native migration path (PRs #1–4, `docs/migration/`) — explored and shelved; this project is native Kotlin/Compose (locked decision #1 in `00-overview.md`).
 
+## In progress
+
+- **P5.1 — `:core:backup` contract + engine** (this PR): `BackupContributor`/`BackupWriteContext`/`BackupReadContext`/`LegacyV1BackupImporter` added to `:core:miniapp` (not `:core:backup` — see the note in `01-mini-app-contract.md`), plus `MiniApp.backupContributor`. New `:core:backup` module holds `BackupEngine` (zip export/import, legacy-v1 bare-JSON detection) and the envelope data model. Additive only — not yet wired into `:app` or implemented by nutrition.
+
 ## Remaining
 
-- **P5 — Backup v2**: `:core:backup` engine, zip envelope, `BackupContributor` contract, nutrition contributor (meals + saved meals + images + profile), legacy v1 import.
+- **P5.2 — Nutrition backup contributor**: implement `BackupContributor`/`LegacyV1BackupImporter` for nutrition (meals + saved meals + images + profile prefs), replacing `AppBackup`/`AutoBackupService`'s ad hoc JSON.
+- **P5.3 — Wire the engine into the shell**: new Settings > Backup & Restore UI backed by `BackupEngine`, shell's own `BackupContributor` (theme + AI settings), debounced `AutoBackupScheduler` (WorkManager) replacing today's fire-and-forget `triggerAutoBackup()` calls. Delete the old `AutoBackupService`/`ExportImportViewModel` ad hoc envelope code once this lands.
 - **P6 — `:feature:todo`**
 - **P7 — `:feature:notes`**
 - **P8 — Local LLM engine**: MediaPipe on-device inference, `ModelManager`, Settings > AI local-model UI.

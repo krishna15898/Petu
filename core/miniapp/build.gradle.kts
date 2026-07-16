@@ -2,6 +2,7 @@ plugins {
     id("petu.android.library")
     id("petu.compose")
     id("petu.hilt")
+    alias(libs.plugins.kotlinx.serialization)
 }
 
 android {
@@ -10,4 +11,5 @@ android {
 
 dependencies {
     api(libs.androidx.navigation.compose)
+    api(libs.kotlinx.serialization.json)
 }
