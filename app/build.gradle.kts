@@ -10,7 +10,6 @@ plugins {
     id("petu.android.application")
     id("petu.compose")
     id("petu.hilt")
-    id("petu.room")
     alias(libs.plugins.kotlinx.serialization)
 }
 
@@ -70,18 +69,15 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:ui"))
-    implementation(project(":core:network"))
     implementation(project(":core:datastore"))
-    implementation(project(":core:security"))
-    implementation(project(":core:database"))
     implementation(project(":core:ai"))
     implementation(project(":core:miniapp"))
     implementation(project(":core:integrations:fitbit"))
+    implementation(project(":feature:nutrition"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.documentfile)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
@@ -91,16 +87,6 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.test.manifest)
-
-    // CameraX
-    implementation(libs.androidx.camera.core)
-    implementation(libs.androidx.camera.camera2)
-    implementation(libs.androidx.camera.lifecycle)
-    implementation(libs.androidx.camera.view)
-
-    // Image loading / permissions
-    implementation(libs.coil.compose)
-    implementation(libs.accompanist.permissions)
 
     // Hilt Compose navigation integration (hilt-android/compiler come from petu.hilt)
     implementation(libs.androidx.hilt.navigation.compose)
