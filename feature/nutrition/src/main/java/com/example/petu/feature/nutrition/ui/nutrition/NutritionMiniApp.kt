@@ -11,9 +11,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import androidx.core.net.toUri
 import com.example.petu.core.designsystem.theme.AppTints
+import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.feature.nutrition.domain.service.NutritionBackupContributor
 import com.example.petu.feature.nutrition.ui.analysis.AnalysisScreen
 import com.example.petu.feature.nutrition.ui.analysis.AnalysisViewModel
 import com.example.petu.feature.nutrition.ui.analysis.DailyAnalysisScreen
@@ -31,7 +33,9 @@ import com.example.petu.feature.nutrition.ui.saved_meals.SavedMealsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionTargetsScreen
 import javax.inject.Inject
 
-class NutritionMiniApp @Inject constructor() : MiniApp {
+class NutritionMiniApp @Inject constructor(
+    private val nutritionBackupContributor: NutritionBackupContributor,
+) : MiniApp {
 
     override val manifest = MiniAppManifest(
         id = "nutrition",
@@ -60,6 +64,8 @@ class NutritionMiniApp @Inject constructor() : MiniApp {
             route = SavedMealsRoute,
         ),
     )
+
+    override val backupContributor: BackupContributor = nutritionBackupContributor
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<AnalysisRoute> { backStackEntry ->

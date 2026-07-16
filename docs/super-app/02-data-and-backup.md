@@ -8,6 +8,7 @@
 | Finance | `finance.db` | New. |
 | Todo | `todo.db` | New. |
 | Notes | `notes.db` | New (includes an FTS table). |
+| Period Tracker | `period.db` | New, not yet scheduled — see `04-feature-specs/period-tracker.md`. |
 
 Rationale: independent schema versions and migrations per app (no lockstep global
 version bump), clean per-app backup contributors, stronger isolation for financial
@@ -115,6 +116,11 @@ files/
   nutrition/images/<imageFileName>.jpg
   finance/...           (future: receipts)
 ```
+
+The `nutrition/`/`finance/` prefix is added automatically by `BackupEngine` (it wraps
+each contributor's `BackupWriteContext`/`BackupReadContext` in a domain-scoped
+decorator) - a contributor just calls `ctx.putFile("images/x.jpg", file)` with a
+plain relative path and can never collide with another domain's files.
 
 `backup.json` envelope:
 
