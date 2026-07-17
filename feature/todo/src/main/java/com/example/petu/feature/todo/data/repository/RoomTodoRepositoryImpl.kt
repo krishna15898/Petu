@@ -1,0 +1,48 @@
+package com.example.petu.feature.todo.data.repository
+
+import com.example.petu.feature.todo.data.db.TaskDao
+import com.example.petu.feature.todo.data.db.TaskListDao
+import com.example.petu.feature.todo.data.model.Task
+import com.example.petu.feature.todo.data.model.TaskList
+import com.example.petu.feature.todo.domain.repository.TodoRepository
+import kotlinx.coroutines.flow.Flow
+import java.time.Instant
+import javax.inject.Inject
+
+class RoomTodoRepositoryImpl @Inject constructor(
+    private val taskListDao: TaskListDao,
+    private val taskDao: TaskDao,
+) : TodoRepository {
+
+    override fun getActiveTaskLists(): Flow<List<TaskList>> = taskListDao.getAllActive()
+    override suspend fun getTaskListById(id: Long): TaskList? = taskListDao.getById(id)
+    override suspend fun upsertTaskList(taskList: TaskList): Long = taskListDao.upsert(taskList)
+    override suspend fun archiveTaskList(id: Long) = taskListDao.archive(id)
+
+    override fun getOpenTasksForList(listId: Long): Flow<List<Task>> = taskDao.getOpenForList(listId)
+    override fun getAllOpenTasks(): Flow<List<Task>> = taskDao.getAllOpen()
+    override suspend fun getTaskById(id: Long): Task? = taskDao.getById(id)
+
+    override suspend fun upsertTask(task: Task): Long =
+        taskDao.upsert(task.copy(updatedAt = Instant.now()))
+
+    override suspend fun deleteTask(id: Long) = taskDao.deleteById(id)
+
+    override suspend fun completeTask(id: Long) {
+        val task = taskDao.getById(id) ?: return
+        val now = Instant.now()
+        taskDao.upsert(task.copy(completedAt = now, updatedAt = now))
+
+        val recurrence = task.recurrence ?: return
+        val nextDueAt = recurrence.nextOccurrenceAfter(task.dueAt ?: now)
+        taskDao.upsert(
+            task.copy(
+                id = 0,
+                dueAt = nextDueAt,
+                completedAt = null,
+                createdAt = now,
+                updatedAt = now,
+            )
+        )
+    }
+}
