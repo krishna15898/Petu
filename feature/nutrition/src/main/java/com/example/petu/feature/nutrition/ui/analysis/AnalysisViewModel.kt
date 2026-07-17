@@ -164,8 +164,8 @@ class AnalysisViewModel @Inject constructor(
             val currentDataJson = Json.encodeToString(currentData)
             val result = llmService.execute(
                 task = NutritionTasks.editWithAi,
-                system = null,
-                parts = listOf(LlmPart.Text(NutritionPrompts.editWithAi(currentDataJson, prompt))),
+                system = NutritionPrompts.editWithAiSystem(),
+                parts = listOf(LlmPart.Text(NutritionPrompts.editWithAiUser(currentDataJson, prompt))),
             )
 
             when (result) {
