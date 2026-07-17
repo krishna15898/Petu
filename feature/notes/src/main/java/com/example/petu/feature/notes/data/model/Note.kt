@@ -2,8 +2,10 @@ package com.example.petu.feature.notes.data.model
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 import java.time.Instant
 
+@Serializable
 @Entity(tableName = "notes")
 data class Note(
     @PrimaryKey(autoGenerate = true)
@@ -12,7 +14,9 @@ data class Note(
     val body: String = "",         // markdown source of truth
     val isPinned: Boolean = false,
     val isArchived: Boolean = false,
+    @Serializable(with = InstantSerializer::class)
     val createdAt: Instant,
+    @Serializable(with = InstantSerializer::class)
     val updatedAt: Instant,
 )
 
