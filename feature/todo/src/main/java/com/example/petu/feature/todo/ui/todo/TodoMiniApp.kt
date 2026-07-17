@@ -21,9 +21,12 @@ import com.example.petu.core.miniapp.SpecialAccess
 import com.example.petu.core.miniapp.WorkerRegistration
 import com.example.petu.feature.todo.reminder.TodoNotifications
 import com.example.petu.feature.todo.reminder.TodoReminderSyncWorker
+import com.example.petu.feature.todo.ui.editor.TodoEditorScreen
+import com.example.petu.feature.todo.ui.editor.TodoEditorViewModel
 import com.example.petu.feature.todo.ui.home.TodoHomeScreen
 import com.example.petu.feature.todo.ui.list.TodoListScreen
 import com.example.petu.feature.todo.ui.list.TodoListViewModel
+import com.example.petu.feature.todo.ui.navigation.TodoEditorRoute
 import com.example.petu.feature.todo.ui.navigation.TodoHomeRoute
 import com.example.petu.feature.todo.ui.navigation.TodoListRoute
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +87,8 @@ class TodoMiniApp @Inject constructor() : MiniApp {
             TodoHomeScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToList = { listId -> navController.navigate(TodoListRoute(listId)) },
+                onNavigateToTask = { taskId -> navController.navigate(TodoEditorRoute(taskId)) },
+                onNavigateToNewTask = { navController.navigate(TodoEditorRoute()) },
             )
         }
 
@@ -92,6 +97,18 @@ class TodoMiniApp @Inject constructor() : MiniApp {
             val viewModel: TodoListViewModel = hiltViewModel()
             LaunchedEffect(route.listId) { viewModel.load(route.listId) }
             TodoListScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToTask = { taskId -> navController.navigate(TodoEditorRoute(taskId)) },
+                onNavigateToNewTask = { navController.navigate(TodoEditorRoute()) },
+                viewModel = viewModel,
+            )
+        }
+
+        composable<TodoEditorRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<TodoEditorRoute>()
+            val viewModel: TodoEditorViewModel = hiltViewModel()
+            LaunchedEffect(route.taskId) { viewModel.load(route.taskId) }
+            TodoEditorScreen(
                 onNavigateBack = { navController.popBackStack() },
                 viewModel = viewModel,
             )
