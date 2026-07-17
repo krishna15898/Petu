@@ -46,9 +46,11 @@ import java.util.Locale
 fun DashboardScreen(
     onNavigateToCapture: () -> Unit,
     onNavigateToNutrition: () -> Unit,
+    onNavigateToTodo: () -> Unit,
     onNavigateToApps: () -> Unit,
     onNavigateToSettings: () -> Unit,
     nutritionDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
+    todoDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -56,9 +58,11 @@ fun DashboardScreen(
         uiState = uiState,
         onNavigateToCapture = onNavigateToCapture,
         onNavigateToNutrition = onNavigateToNutrition,
+        onNavigateToTodo = onNavigateToTodo,
         onNavigateToApps = onNavigateToApps,
         onNavigateToSettings = onNavigateToSettings,
         nutritionDashboardCard = nutritionDashboardCard,
+        todoDashboardCard = todoDashboardCard,
     )
 }
 
@@ -68,9 +72,11 @@ fun DashboardContent(
     uiState: DashboardUiState,
     onNavigateToCapture: () -> Unit,
     onNavigateToNutrition: () -> Unit,
+    onNavigateToTodo: () -> Unit,
     onNavigateToApps: () -> Unit,
     onNavigateToSettings: () -> Unit,
     nutritionDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
+    todoDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
 ) {
     Scaffold(
         containerColor = PetuBentoBackground,
@@ -97,13 +103,13 @@ fun DashboardContent(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     nutritionDashboardCard(onNavigateToNutrition)
-                    TodoBentoCard()
+                    todoDashboardCard(onNavigateToTodo)
                 }
             }
 
             NotesBentoCard()
 
-            AppsRow(onNavigateToNutrition = onNavigateToNutrition)
+            AppsRow(onNavigateToNutrition = onNavigateToNutrition, onNavigateToTodo = onNavigateToTodo)
 
             Box(modifier = Modifier.weight(1f))
 
@@ -222,30 +228,6 @@ private fun FinanceSpendChart(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TodoBentoCard(modifier: Modifier = Modifier) {
-    PetuOutlineCard(modifier = modifier.fillMaxWidth()) {
-        BentoCardLabel(text = "Todo", dotColor = AppTints.Todo.accent)
-        Row(
-            modifier = Modifier.padding(top = 12.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(text = "3", fontFamily = InstrumentSerif, style = MaterialTheme.typography.headlineMedium)
-            Text(text = "due today", style = MaterialTheme.typography.labelSmall, color = PetuInkMuted)
-        }
-        Text(
-            text = "1 overdue",
-            style = MaterialTheme.typography.labelSmall,
-            color = AppTints.Todo.onContainer,
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .background(AppTints.Todo.container, RoundedCornerShape(100))
-                .padding(horizontal = 9.dp, vertical = 3.dp),
-        )
-    }
-}
-
-@Composable
 private fun NotesBentoCard(modifier: Modifier = Modifier) {
     PetuOutlineCard(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -283,7 +265,7 @@ private fun NotesBentoCard(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun AppsRow(onNavigateToNutrition: () -> Unit) {
+private fun AppsRow(onNavigateToNutrition: () -> Unit, onNavigateToTodo: () -> Unit) {
     Column {
         SectionLabel(text = "Apps", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -305,6 +287,7 @@ private fun AppsRow(onNavigateToNutrition: () -> Unit) {
                 glyph = "T",
                 containerColor = AppTints.Todo.container,
                 onContainerColor = AppTints.Todo.onContainer,
+                onClick = onNavigateToTodo,
             )
             AppIconTile(
                 label = "Notes",

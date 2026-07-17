@@ -18,6 +18,7 @@ fun AppNavHost() {
     val navController = rememberNavController()
     val registry = hiltViewModel<MiniAppRegistryHolder>().registry
     val nutritionApp = registry.byId("nutrition")
+    val todoApp = registry.byId("todo")
 
     NavHost(
         navController = navController,
@@ -41,15 +42,18 @@ fun AppNavHost() {
             DashboardScreen(
                 onNavigateToCapture = { navController.navigate(CaptureRoute) },
                 onNavigateToNutrition = { navController.navigate(requireNotNull(nutritionApp).manifest.entryRoute) },
+                onNavigateToTodo = { navController.navigate(requireNotNull(todoApp).manifest.entryRoute) },
                 onNavigateToApps = { navController.navigate(AppsRoute) },
                 onNavigateToSettings = { navController.navigate(SettingsRoute) },
                 nutritionDashboardCard = nutritionApp?.dashboardCard ?: {},
+                todoDashboardCard = todoApp?.dashboardCard ?: {},
             )
         }
 
         composable<AppsRoute> {
             AppsScreen(
                 onNavigateToNutrition = { navController.navigate(requireNotNull(nutritionApp).manifest.entryRoute) },
+                onNavigateToTodo = { navController.navigate(requireNotNull(todoApp).manifest.entryRoute) },
                 onNavigateToHome = {
                     navController.navigate(HomeRoute) {
                         popUpTo(HomeRoute::class) { inclusive = true }
