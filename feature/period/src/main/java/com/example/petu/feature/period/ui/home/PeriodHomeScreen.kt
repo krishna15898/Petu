@@ -27,6 +27,7 @@ import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.period.domain.model.CycleStats
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 @Composable
@@ -69,8 +70,12 @@ fun PeriodHomeScreen(
             MonthCalendar(
                 month = uiState.month,
                 periodDates = uiState.periodDatesInMonth,
-                predictedDate = uiState.stats.nextPeriodEstimate,
+                predictedPeriodDates = uiState.predictedPeriodDatesInMonth,
+                ovulationDates = uiState.ovulationDatesInMonth,
+                fertileWindowDates = uiState.fertileWindowDatesInMonth,
                 today = LocalDate.now(),
+                onPreviousMonth = viewModel::onPreviousMonth,
+                onNextMonth = viewModel::onNextMonth,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -108,9 +113,22 @@ private fun CycleSummary(stats: CycleStats, modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
+            if (stats.fertileWindowStart != null && stats.fertileWindowEnd != null) {
+                Text(
+                    text = fertileWindowLabel(stats.fertileWindowStart, stats.fertileWindowEnd),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PetuInkMuted,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
     }
 }
+
+private val FERTILE_WINDOW_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d")
+
+private fun fertileWindowLabel(start: LocalDate, end: LocalDate): String =
+    "Estimated fertile window: ${FERTILE_WINDOW_DATE_FORMAT.format(start)} – ${FERTILE_WINDOW_DATE_FORMAT.format(end)}"
 
 private fun nextPeriodLabel(estimate: LocalDate): String {
     val daysUntil = ChronoUnit.DAYS.between(LocalDate.now(), estimate)

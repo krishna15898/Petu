@@ -3,27 +3,42 @@ package com.example.petu.feature.period.ui.history
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.theme.PetuInkMuted
+import com.example.petu.feature.period.data.model.CycleEntry
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 @Composable
@@ -32,6 +47,23 @@ fun PeriodHistoryScreen(
     viewModel: PeriodHistoryViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
+    var editingEntry by remember { mutableStateOf<CycleEntry?>(null) }
+    var showNewEntryDialog by remember { mutableStateOf(false) }
+
+    if (showNewEntryDialog || editingEntry != null) {
+        CycleEditDialog(
+            existing = editingEntry,
+            onDismiss = {
+                showNewEntryDialog = false
+                editingEntry = null
+            },
+            onSave = { startDate, endDate ->
+                viewModel.onSaveCycle(editingEntry?.id, startDate, endDate)
+                showNewEntryDialog = false
+                editingEntry = null
+            },
+        )
+    }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(
@@ -44,6 +76,8 @@ fun PeriodHistoryScreen(
         ) {
             PetuTopBar(title = "Cycle history", onNavigateBack = onNavigateBack)
 
+            PetuPillButton(text = "Add past cycle", onClick = { showNewEntryDialog = true })
+
             if (uiState.entries.isEmpty()) {
                 Text(
                     text = "No cycles logged yet.",
@@ -53,21 +87,111 @@ fun PeriodHistoryScreen(
                 )
             } else {
                 PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                    uiState.entries.forEachIndexed { index, entry ->
+                    val sorted = uiState.entries.sortedByDescending { it.startDate }
+                    sorted.forEachIndexed { index, entry ->
                         val end = entry.endDate
                         PetuListRow(
                             title = "${entry.startDate} – ${end?.toString() ?: "ongoing"}",
                             subtitle = end?.let { "${ChronoUnit.DAYS.between(entry.startDate, it) + 1} days" },
+                            onClick = { editingEntry = entry },
                             trailing = {
                                 IconButton(onClick = { viewModel.onDelete(entry.id) }) {
                                     Icon(Icons.Filled.Delete, contentDescription = "Delete cycle", tint = MaterialTheme.colorScheme.error)
                                 }
                             },
                         )
-                        if (index != uiState.entries.lastIndex) PetuListDivider()
+                        if (index != sorted.lastIndex) PetuListDivider()
                     }
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CycleEditDialog(
+    existing: CycleEntry?,
+    onDismiss: () -> Unit,
+    onSave: (startDate: LocalDate, endDate: LocalDate?) -> Unit,
+) {
+    var startDate by remember { mutableStateOf(existing?.startDate ?: LocalDate.now()) }
+    var endDate by remember { mutableStateOf(existing?.endDate) }
+    var showStartPicker by remember { mutableStateOf(false) }
+    var showEndPicker by remember { mutableStateOf(false) }
+
+    if (showStartPicker) {
+        DatePickerField(
+            initialDate = startDate,
+            onDismiss = { showStartPicker = false },
+            onDateSelected = {
+                startDate = it
+                showStartPicker = false
+            },
+        )
+    }
+    if (showEndPicker) {
+        DatePickerField(
+            initialDate = endDate ?: startDate,
+            onDismiss = { showEndPicker = false },
+            onDateSelected = {
+                endDate = it
+                showEndPicker = false
+            },
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Add past cycle" else "Edit cycle") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Start date", style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
+                    PetuPillButton(text = startDate.toString(), onClick = { showStartPicker = true })
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("End date (optional)", style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PetuPillButton(text = endDate?.toString() ?: "Not set", onClick = { showEndPicker = true })
+                        if (endDate != null) {
+                            TextButton(onClick = { endDate = null }) { Text("Clear") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = endDate == null || !endDate!!.isBefore(startDate),
+                onClick = { onSave(startDate, endDate) },
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DatePickerField(
+    initialDate: LocalDate,
+    onDismiss: () -> Unit,
+    onDateSelected: (LocalDate) -> Unit,
+) {
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                datePickerState.selectedDateMillis?.let { millis ->
+                    onDateSelected(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
+                } ?: onDismiss()
+            }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    ) {
+        DatePicker(state = datePickerState)
     }
 }

@@ -2,6 +2,7 @@ package com.example.petu.feature.period.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,21 +29,48 @@ import java.util.Locale
 /**
  * A minimal hand-built month grid - no calendar library dependency exists in this
  * codebase, and one week-grid-of-circles doesn't warrant adding one (same call made
- * for :feature:notes' MarkdownText). v1: current month only, no swipe/multi-month.
+ * for :feature:notes' MarkdownText). Supports paging to any month (past or future) so
+ * logged history and calendar-projected period/ovulation days are both browsable.
  */
 @Composable
 fun MonthCalendar(
     month: YearMonth,
     periodDates: Set<LocalDate>,
-    predictedDate: LocalDate?,
+    predictedPeriodDates: Set<LocalDate>,
+    ovulationDates: Set<LocalDate>,
+    fertileWindowDates: Set<LocalDate>,
     today: LocalDate,
     modifier: Modifier = Modifier,
+    onPreviousMonth: (() -> Unit)? = null,
+    onNextMonth: (() -> Unit)? = null,
 ) {
     Column(modifier = modifier) {
-        Text(
-            text = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
-            style = MaterialTheme.typography.titleMedium,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onPreviousMonth != null) {
+                Text(
+                    text = "‹",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = PetuInkMuted,
+                    modifier = Modifier.padding(end = 12.dp).clickable(onClick = onPreviousMonth),
+                )
+            }
+            Text(
+                text = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (onNextMonth != null) {
+                Text(
+                    text = "›",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = PetuInkMuted,
+                    modifier = Modifier.padding(start = 12.dp).clickable(onClick = onNextMonth),
+                )
+            }
+        }
 
         Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)) {
             listOf("S", "M", "T", "W", "T", "F", "S").forEach { label ->
@@ -72,7 +100,9 @@ fun MonthCalendar(
                             CalendarDay(
                                 date = date,
                                 isPeriod = date in periodDates,
-                                isPredicted = date == predictedDate,
+                                isPredictedPeriod = date in predictedPeriodDates,
+                                isOvulation = date in ovulationDates,
+                                isFertileWindow = date in fertileWindowDates,
                                 isToday = date == today,
                             )
                         }
@@ -80,11 +110,42 @@ fun MonthCalendar(
                 }
             }
         }
+
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            LegendDot(color = AppTints.Period.accent, label = "Period")
+            LegendDot(color = AppTints.Period.container, label = "Predicted", modifier = Modifier.padding(start = 14.dp))
+            LegendDot(color = AppTints.Period.accent, label = "Ovulation", modifier = Modifier.padding(start = 14.dp), small = true)
+            LegendDot(
+                color = AppTints.Period.accent.copy(alpha = 0.25f),
+                label = "Fertile window",
+                modifier = Modifier.padding(start = 14.dp),
+            )
+        }
     }
 }
 
 @Composable
-private fun CalendarDay(date: LocalDate, isPeriod: Boolean, isPredicted: Boolean, isToday: Boolean) {
+private fun LegendDot(color: Color, label: String, modifier: Modifier = Modifier, small: Boolean = false) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(if (small) 6.dp else 9.dp).background(color, CircleShape))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = PetuInkMuted,
+            modifier = Modifier.padding(start = 5.dp),
+        )
+    }
+}
+
+@Composable
+private fun CalendarDay(
+    date: LocalDate,
+    isPeriod: Boolean,
+    isPredictedPeriod: Boolean,
+    isOvulation: Boolean,
+    isFertileWindow: Boolean,
+    isToday: Boolean,
+) {
     Box(
         modifier = Modifier
             .padding(vertical = 3.dp)
@@ -92,7 +153,8 @@ private fun CalendarDay(date: LocalDate, isPeriod: Boolean, isPredicted: Boolean
             .background(
                 color = when {
                     isPeriod -> AppTints.Period.accent
-                    isPredicted -> AppTints.Period.container
+                    isPredictedPeriod -> AppTints.Period.container
+                    isFertileWindow -> AppTints.Period.accent.copy(alpha = 0.25f)
                     else -> Color.Transparent
                 },
                 shape = CircleShape,
@@ -105,5 +167,14 @@ private fun CalendarDay(date: LocalDate, isPeriod: Boolean, isPredicted: Boolean
             style = MaterialTheme.typography.bodySmall,
             color = if (isPeriod) AppTints.Period.onContainer else PetuInk,
         )
+        if (isOvulation) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 1.dp)
+                    .size(5.dp)
+                    .background(AppTints.Period.accent, CircleShape),
+            )
+        }
     }
 }

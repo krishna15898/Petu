@@ -10,17 +10,44 @@ data class CycleStats(
     val averagePeriodLengthDays: Int? = null,
     val nextPeriodEstimate: LocalDate? = null,
     val isOnPeriod: Boolean = false,
+    /** Calendar-method estimate: LUTEAL_PHASE_DAYS before the next predicted period. */
+    val ovulationEstimate: LocalDate? = null,
+    val fertileWindowStart: LocalDate? = null,
+    val fertileWindowEnd: LocalDate? = null,
+)
+
+/** An ovulation day plus its surrounding fertile window, either projected forward from
+ * averages or reconstructed retrospectively from two real logged cycle starts. */
+data class OvulationWindow(
+    val ovulationDate: LocalDate,
+    val fertileWindowStart: LocalDate,
+    val fertileWindowEnd: LocalDate,
+)
+
+/** A single future period, calendar-projected from averaged cycle/period length. */
+data class CycleProjection(
+    val periodStart: LocalDate,
+    val periodEnd: LocalDate,
+    val ovulationWindow: OvulationWindow,
 )
 
 /**
  * Pure cycle-stats math, kept separate from the repository so it's directly testable
  * (mirrors Recurrence.nextOccurrenceAfter's separation in :feature:todo). v1 doesn't
  * do irregular-cycle detection - see 04-feature-specs/period-tracker.md's "Later slices".
+ *
+ * Ovulation/fertile-window estimates use the standard calendar method: ovulation is
+ * assumed to occur a fixed luteal-phase length before the next period, with a fertile
+ * window spanning the days sperm can survive before it plus the day after (egg viability).
  */
 object CycleCalculator {
 
     /** Used to estimate the next period when fewer than two cycles have been logged. */
     const val DEFAULT_CYCLE_LENGTH_DAYS = 28
+    const val DEFAULT_PERIOD_LENGTH_DAYS = 5
+    const val LUTEAL_PHASE_DAYS = 14L
+    const val FERTILE_WINDOW_DAYS_BEFORE_OVULATION = 5L
+    const val FERTILE_WINDOW_DAYS_AFTER_OVULATION = 1L
 
     fun computeStats(entries: List<CycleEntry>, today: LocalDate = LocalDate.now()): CycleStats {
         if (entries.isEmpty()) return CycleStats()
@@ -31,14 +58,62 @@ object CycleCalculator {
         val averageCycleLength = averageCycleLengthDays(sorted)
         val averagePeriodLength = averagePeriodLengthDays(sorted)
         val cycleLengthForEstimate = averageCycleLength ?: DEFAULT_CYCLE_LENGTH_DAYS
+        val nextPeriodEstimate = mostRecent.startDate.plusDays(cycleLengthForEstimate.toLong())
+        val ovulationWindow = ovulationWindowBeforePeriod(nextPeriodEstimate)
 
         return CycleStats(
             currentDayOfCycle = (ChronoUnit.DAYS.between(mostRecent.startDate, today).toInt() + 1)
                 .takeIf { !mostRecent.startDate.isAfter(today) },
             averageCycleLengthDays = averageCycleLength,
             averagePeriodLengthDays = averagePeriodLength,
-            nextPeriodEstimate = mostRecent.startDate.plusDays(cycleLengthForEstimate.toLong()),
+            nextPeriodEstimate = nextPeriodEstimate,
             isOnPeriod = mostRecent.endDate == null,
+            ovulationEstimate = ovulationWindow.ovulationDate,
+            fertileWindowStart = ovulationWindow.fertileWindowStart,
+            fertileWindowEnd = ovulationWindow.fertileWindowEnd,
+        )
+    }
+
+    /**
+     * Projects [cyclesAhead] future periods forward from the most recent logged start,
+     * chained using the averaged cycle/period length (or defaults with fewer than two
+     * logged cycles). The first projection's ovulation window covers the currently
+     * running cycle, matching [computeStats]'s ovulationEstimate.
+     */
+    fun projectFutureCycles(entries: List<CycleEntry>, cyclesAhead: Int = 6): List<CycleProjection> {
+        if (entries.isEmpty()) return emptyList()
+        val sorted = entries.sortedBy { it.startDate }
+        val mostRecent = sorted.last()
+        val cycleLength = (averageCycleLengthDays(sorted) ?: DEFAULT_CYCLE_LENGTH_DAYS).toLong()
+        val periodLength = (averagePeriodLengthDays(sorted) ?: DEFAULT_PERIOD_LENGTH_DAYS).toLong()
+
+        var periodStart = mostRecent.startDate.plusDays(cycleLength)
+        return (0 until cyclesAhead).map {
+            val projection = CycleProjection(
+                periodStart = periodStart,
+                periodEnd = periodStart.plusDays(periodLength - 1),
+                ovulationWindow = ovulationWindowBeforePeriod(periodStart),
+            )
+            periodStart = periodStart.plusDays(cycleLength)
+            projection
+        }
+    }
+
+    /** Ovulation windows for already-completed cycle gaps - reconstructed from two real
+     * logged starts, not a projection, since that cycle has already fully happened. */
+    fun retrospectiveOvulations(entries: List<CycleEntry>): List<OvulationWindow> =
+        entries.sortedBy { it.startDate }.zipWithNext { _, next -> ovulationWindowBeforePeriod(next.startDate) }
+
+    /** The calendar-method ovulation window (ovulation date + fertile window) ending
+     * LUTEAL_PHASE_DAYS before the given period start. Public so callers that need to
+     * recompute it after adjusting a predicted period date (e.g. a user override) don't
+     * have to duplicate the luteal-phase math. */
+    fun ovulationWindowBeforePeriod(periodStart: LocalDate): OvulationWindow {
+        val ovulation = periodStart.minusDays(LUTEAL_PHASE_DAYS)
+        return OvulationWindow(
+            ovulationDate = ovulation,
+            fertileWindowStart = ovulation.minusDays(FERTILE_WINDOW_DAYS_BEFORE_OVULATION),
+            fertileWindowEnd = ovulation.plusDays(FERTILE_WINDOW_DAYS_AFTER_OVULATION),
         )
     }
 
