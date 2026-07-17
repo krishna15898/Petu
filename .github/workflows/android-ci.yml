@@ -34,20 +34,20 @@ jobs:
       - name: Lint and unit tests
         run: ./gradlew lintDebug testDebugUnitTest --stacktrace
 
-      # Fitbit's client ID/OAuth URIs live in an untracked local.properties on a
-      # developer's machine (see local.properties.example) - CI has no such file,
-      # so without this the release APK below would ship with an empty
-      # FITBIT_CLIENT_ID and Fitbit login would fail for anyone who installs it.
-      # Secrets are only readable by workflows on this repo, and GitHub Actions
-      # automatically redacts any secret value that appears in logs.
+      # Fitbit's client ID and the AI provider keys live in an untracked
+      # local.properties on a developer's machine (see local.properties.example) -
+      # CI has no such file, so without this the release APK below would ship with
+      # empty values and Fitbit login / AI features would fail for anyone who
+      # installs it. Fitbit's OAuth URIs are public, stable endpoints and live in
+      # FitbitConfig.kt instead - only these three values are actually secret.
+      # GitHub Actions automatically redacts any secret value that appears in logs.
       - name: Write local.properties from secrets
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           cat <<EOF > local.properties
           FITBIT_CLIENT_ID=${{ secrets.FITBIT_CLIENT_ID }}
-          FITBIT_OAUTH_2_0_AUTH_URI=${{ secrets.FITBIT_OAUTH_2_0_AUTH_URI }}
-          FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI=${{ secrets.FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI }}
-          FITBIT_API_URL=${{ secrets.FITBIT_API_URL }}
+          GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY=${{ secrets.OPENAI_API_KEY }}
           EOF
 
       # Only assembled on main (i.e. after a PR merges) - nothing downloads or

@@ -42,7 +42,9 @@ fun ModelSelectionScreen(
             item {
                 ModelSection(
                     title = "Online models",
-                    models = ModelCatalog.models.filter { it.provider != ProviderId.LOCAL },
+                    // Claude/Anthropic support stays wired in :core:ai (LlmProvider binding,
+                    // routing) but is hidden from selection for now - see AiProviderModule.
+                    models = ModelCatalog.models.filter { it.provider != ProviderId.LOCAL && it.provider != ProviderId.ANTHROPIC },
                     selectedModelId = selectedModelId,
                     onModelSelected = viewModel::onModelSelected
                 )

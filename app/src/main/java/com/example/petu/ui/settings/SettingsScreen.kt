@@ -27,7 +27,6 @@ import com.example.petu.data.preferences.Theme
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToModelSelection: () -> Unit,
-    onNavigateToAiProviderKeys: () -> Unit,
     onNavigateToBackupRestore: () -> Unit,
     miniAppSettingsEntries: List<SettingsEntry>,
     onNavigateToEntry: (Any) -> Unit,
@@ -74,13 +73,6 @@ fun SettingsScreen(
                     title = "AI Model Settings",
                     subtitle = "Choose between online and local models",
                     onClick = onNavigateToModelSelection,
-                    trailing = { RowChevron() },
-                )
-                PetuListDivider()
-                PetuListRow(
-                    title = "AI Provider Keys",
-                    subtitle = "Add your Gemini, OpenAI, Anthropic, or other API keys",
-                    onClick = onNavigateToAiProviderKeys,
                     trailing = { RowChevron() },
                 )
                 miniAppSettingsEntries.forEach { entry ->
