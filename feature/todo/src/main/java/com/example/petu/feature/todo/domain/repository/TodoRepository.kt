@@ -26,4 +26,12 @@ interface TodoRepository {
 
     /** The single soonest-due (dueAt - reminderOffsetMin) open task with a reminder set, if any is still upcoming. */
     suspend fun findNextReminder(now: Instant = Instant.now()): UpcomingReminder?
+
+    /** Unfiltered snapshots (including archived lists / completed tasks) - used by backup export. */
+    suspend fun getAllTaskListsSnapshot(): List<TaskList>
+    suspend fun getAllTasksSnapshot(): List<Task>
+
+    /** Used by backup import to restore a full snapshot. */
+    suspend fun replaceAllTaskLists(taskLists: List<TaskList>)
+    suspend fun replaceAllTasks(tasks: List<Task>)
 }

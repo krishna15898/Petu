@@ -19,6 +19,7 @@ import com.example.petu.core.miniapp.PermissionSpec
 import com.example.petu.core.miniapp.SettingsEntry
 import com.example.petu.core.miniapp.SpecialAccess
 import com.example.petu.core.miniapp.WorkerRegistration
+import com.example.petu.feature.todo.domain.service.TodoBackupContributor
 import com.example.petu.feature.todo.reminder.TodoNotifications
 import com.example.petu.feature.todo.reminder.TodoReminderSyncWorker
 import com.example.petu.feature.todo.ui.editor.TodoEditorScreen
@@ -34,7 +35,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
-class TodoMiniApp @Inject constructor() : MiniApp {
+class TodoMiniApp @Inject constructor(
+    private val todoBackupContributor: TodoBackupContributor,
+) : MiniApp {
 
     override val manifest = MiniAppManifest(
         id = "todo",
@@ -51,8 +54,7 @@ class TodoMiniApp @Inject constructor() : MiniApp {
 
     override val settingsEntries: List<SettingsEntry> = emptyList()
 
-    // Todo's backup contributor lands in a later slice.
-    override val backupContributor: BackupContributor? = null
+    override val backupContributor: BackupContributor = todoBackupContributor
 
     override val workers: List<WorkerRegistration> = listOf(
         WorkerRegistration(

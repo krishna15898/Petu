@@ -57,4 +57,10 @@ class RoomTodoRepositoryImpl @Inject constructor(
                 if (reminderAt.isAfter(now)) UpcomingReminder(task.id, reminderAt) else null
             }
             .minByOrNull { it.at }
+
+    override suspend fun getAllTaskListsSnapshot(): List<TaskList> = taskListDao.getAll()
+    override suspend fun getAllTasksSnapshot(): List<Task> = taskDao.getAll()
+
+    override suspend fun replaceAllTaskLists(taskLists: List<TaskList>) = taskListDao.replaceAll(taskLists)
+    override suspend fun replaceAllTasks(tasks: List<Task>) = taskDao.replaceAll(tasks)
 }
