@@ -8,13 +8,14 @@ import com.example.petu.feature.period.domain.model.CycleCalculator
 import com.example.petu.feature.period.domain.model.CycleStats
 import com.example.petu.feature.period.domain.repository.PeriodRepository
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
 import javax.inject.Inject
 
 class RoomPeriodRepositoryImpl @Inject constructor(
     private val cycleEntryDao: CycleEntryDao,
     private val symptomLogDao: SymptomLogDao,
+    private val preferences: PeriodPreferences,
 ) : PeriodRepository {
 
     override fun getAllCycleEntries(): Flow<List<CycleEntry>> = cycleEntryDao.getAll()
@@ -28,7 +29,35 @@ class RoomPeriodRepositoryImpl @Inject constructor(
     override suspend fun deleteSymptomLog(id: Long) = symptomLogDao.deleteById(id)
 
     override fun getCycleStats(today: LocalDate): Flow<CycleStats> =
-        cycleEntryDao.getAll().map { CycleCalculator.computeStats(it, today) }
+        combine(
+            cycleEntryDao.getAll(),
+            preferences.averageCycleLengthOverrideDays,
+            preferences.averagePeriodLengthOverrideDays,
+        ) { entries, cycleOverride, periodOverride ->
+            val raw = CycleCalculator.computeStats(entries, today)
+            if (entries.isEmpty()) {
+                raw
+            } else {
+                val effectiveCycleLength = cycleOverride
+                    ?: raw.averageCycleLengthDays
+                    ?: CycleCalculator.DEFAULT_CYCLE_LENGTH_DAYS
+                val mostRecentStart = entries.maxOf { it.startDate }
+                raw.copy(
+                    averageCycleLengthDays = cycleOverride ?: raw.averageCycleLengthDays,
+                    averagePeriodLengthDays = periodOverride ?: raw.averagePeriodLengthDays,
+                    nextPeriodEstimate = mostRecentStart.plusDays(effectiveCycleLength.toLong()),
+                )
+            }
+        }
+
+    override val averageCycleLengthOverrideDays: Flow<Int?> = preferences.averageCycleLengthOverrideDays
+    override val averagePeriodLengthOverrideDays: Flow<Int?> = preferences.averagePeriodLengthOverrideDays
+
+    override suspend fun setAverageCycleLengthOverrideDays(days: Int?) =
+        preferences.setAverageCycleLengthOverrideDays(days)
+
+    override suspend fun setAveragePeriodLengthOverrideDays(days: Int?) =
+        preferences.setAveragePeriodLengthOverrideDays(days)
 
     override suspend fun getAllCycleEntriesSnapshot(): List<CycleEntry> = cycleEntryDao.getAllSnapshot()
     override suspend fun getAllSymptomLogsSnapshot(): List<SymptomLog> = symptomLogDao.getAllSnapshot()

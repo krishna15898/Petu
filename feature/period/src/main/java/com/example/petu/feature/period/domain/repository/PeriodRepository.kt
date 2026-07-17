@@ -17,8 +17,17 @@ interface PeriodRepository {
     suspend fun upsertSymptomLog(log: SymptomLog): Long
     suspend fun deleteSymptomLog(id: Long)
 
-    /** Recomputed reactively whenever cycle entries change - see CycleCalculator. */
+    /**
+     * Recomputed reactively whenever cycle entries OR the user's length overrides
+     * change - see CycleCalculator (raw math) and PeriodPreferences (overrides).
+     */
     fun getCycleStats(today: LocalDate = LocalDate.now()): Flow<CycleStats>
+
+    /** User overrides for the computed averages - see Period Settings. Null = use the computed value. */
+    val averageCycleLengthOverrideDays: Flow<Int?>
+    val averagePeriodLengthOverrideDays: Flow<Int?>
+    suspend fun setAverageCycleLengthOverrideDays(days: Int?)
+    suspend fun setAveragePeriodLengthOverrideDays(days: Int?)
 
     /** Unfiltered snapshots - used by backup export. */
     suspend fun getAllCycleEntriesSnapshot(): List<CycleEntry>
