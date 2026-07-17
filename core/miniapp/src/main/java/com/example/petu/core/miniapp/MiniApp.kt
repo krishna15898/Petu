@@ -8,13 +8,6 @@ import androidx.navigation.NavHostController
  * A feature module that registers itself with the shell via a Hilt multibinding.
  * The shell discovers mini-apps at runtime from the injected set - it has no
  * compile-time knowledge of which apps exist.
- *
- * `workers`/`requiredPermissions`/`notificationChannels` are deliberately not part
- * of this contract yet - their backing systems (WorkManager registration, the
- * shared permission UI, notification-channel setup) don't exist yet either. They'll
- * be added, with defaults, once those phases land - every field here already
- * defaults so that's an additive, non-breaking change for existing MiniApp
- * implementations.
  */
 interface MiniApp {
 
@@ -43,4 +36,16 @@ interface MiniApp {
     /** Participation in unified backup/export/import. See 02-data-and-backup.md. */
     val backupContributor: BackupContributor?
         get() = null
+
+    /** Periodic/background work this app needs scheduled at startup. */
+    val workers: List<WorkerRegistration>
+        get() = emptyList()
+
+    /** Runtime permissions and special accesses this app uses, with rationale. */
+    val requiredPermissions: List<PermissionSpec>
+        get() = emptyList()
+
+    /** Notification channels to register (one namespace per app: "<id>.<channel>"). */
+    val notificationChannels: List<ChannelSpec>
+        get() = emptyList()
 }
