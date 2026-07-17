@@ -24,6 +24,20 @@
             </intent-filter>
         </activity>
 
+        <!-- WorkManager's default auto-init runs before Hilt's DI graph is ready,
+             so it's disabled here; App.workManagerConfiguration initializes it
+             on-demand with the Hilt-aware worker factory instead. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
     </application>
 
 </manifest>

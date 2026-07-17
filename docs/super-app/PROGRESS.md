@@ -3,7 +3,7 @@
 Living document — update this whenever a phase or PR lands. See `05-roadmap.md` for
 what each phase means and `00-overview.md` for the overall architecture.
 
-**Current phase:** P5 (Backup v2), in progress.
+**Current phase:** P5 (Backup v2) — code complete (P5.1–P5.3), pending on-device verification.
 
 ## Completed
 
@@ -28,7 +28,8 @@ what each phase means and `00-overview.md` for the overall architecture.
 | — | Docs: P4 wrap-up, `AGENTS.md` conventions (docs+code together, keep pushing to an open phase PR, proactively note standing preferences here) | #23 |
 | P5.1 | `:core:backup` contract + engine: `BackupContributor`/`BackupWriteContext`/`BackupReadContext`/`LegacyV1BackupImporter` added to `:core:miniapp` (see the note in `01-mini-app-contract.md` for why not `:core:backup`), plus `MiniApp.backupContributor`. New `:core:backup` module holds `BackupEngine` (zip export/import, legacy-v1 bare-JSON auto-detection, per-domain file-path scoping) | #23 |
 | P5.2 | `NutritionBackupContributor`: covers meals, saved meals (new — v1 never had these), meal images (new), and profile prefs (new); recognizes legacy v1 `AppBackup` JSON via `LegacyV1BackupImporter`. Added `MealLogger.replaceAllSavedMeals`/`SavedMealDao.replaceAll` (saved meals never had bulk-replace before). Wired as `NutritionMiniApp.backupContributor`. Still not called from anywhere — `BackupEngine` has no caller yet (that's P5.3) | #24 |
-| — | CI speedup: `lintDebug`+`testDebugUnitTest` combined into one `./gradlew` invocation that runs on every push; `assembleDebug` (+ the GitHub Release publish) now only runs on push to `main`, not on every PR push — nothing installs a PR-only debug build, so no reason to pay the packaging cost until merge; `org.gradle.parallel`/`org.gradle.caching` turned on (previously off/commented out). The "Lint" step alone was 4m26s of a ~5m50s total run — see PR for the before/after | (this PR) |
+| — | CI speedup: `lintDebug`+`testDebugUnitTest` combined into one `./gradlew` invocation that runs on every push; `assembleDebug` (+ the GitHub Release publish) now only runs on push to `main`, not on every PR push — nothing installs a PR-only debug build, so no reason to pay the packaging cost until merge; `org.gradle.parallel`/`org.gradle.caching` turned on (previously off/commented out). The "Lint" step alone was 4m26s of a ~5m50s total run — see PR for the before/after | #25 |
+| P5.3 | Wired `BackupEngine` into the shell: Settings > Backup & Restore screen (zip export/import, `.zip`/SAF document picker), `ShellBackupContributor` (theme + AI-model settings, picks up legacy v1's `userModelSelection`), `BackupContributorRegistry` (Hilt multibinding gathering every MiniApp's contributor plus the shell's own), WorkManager-backed `AutoBackupScheduler`/`AutoBackupWorker` replacing the old fire-and-forget `triggerAutoBackup()` calls, `AutoBackupPreferences` (`:core:backup`-owned, same physical DataStore keys as before — "don't move bytes, move access"). Deleted the old ad hoc `AutoBackupService`/`AppBackup`/`ExportImportScreen`/`ExportImportViewModel`, and the now-dead `selectedModelId`/auto-backup fields on nutrition's `UserPreferencesRepository`. **Not yet confirmed on-device** — see "In progress" below. | #26 |
 
 **P4 is done.** Confirmed on-device: Fitbit connect/log works post-PKCE-switch (#20's device-test flag cleared); the earlier "crash on Connect to Fitbit" report turned out to be an IDE/emulator debugger-attach hang, not a code bug.
 
@@ -38,7 +39,7 @@ what each phase means and `00-overview.md` for the overall architecture.
 
 ## In progress
 
-- **P5.3 — Wire the engine into the shell**: new Settings > Backup & Restore UI backed by `BackupEngine`, shell's own `BackupContributor` (theme + AI settings, plus picking up legacy v1's `userModelSelection` field), debounced `AutoBackupScheduler` (WorkManager) replacing today's fire-and-forget `triggerAutoBackup()` calls. Delete the old `AutoBackupService`/`ExportImportViewModel` ad hoc envelope code once this lands.
+- **P5 on-device verification**: P5.1–P5.3 are code-complete and CI-green, but the entire Backup v2 path is new and none of it can be verified by CI alone. Needs a real-device pass before the phase is considered done: WorkManager auto-backup actually fires and writes to the chosen SAF folder, the folder picker/override toggle behave correctly, and a manual export → wipe → import round-trip restores equivalent state (nutrition data, saved meals + images, theme, AI settings). Once confirmed, fold the result into this file the same way P4's device-test confirmation was recorded above.
 
 ## Remaining
 
