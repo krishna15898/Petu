@@ -4,8 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.feature.nutrition.data.model.NutritionTarget
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
-// Import the backup service
-import com.example.petu.feature.nutrition.domain.service.AutoBackupService
+import com.example.petu.core.backup.AutoBackupScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,8 +16,7 @@ import javax.inject.Inject
 @HiltViewModel
 class NutritionTargetsViewModel @Inject constructor(
     private val repository: NutritionTargetRepository,
-    // Inject the service
-    private val autoBackupService: AutoBackupService
+    private val autoBackupScheduler: AutoBackupScheduler
 ) : ViewModel() {
 
     val targets: StateFlow<Map<String, String>> = repository.getAllTargets()
@@ -43,8 +41,7 @@ class NutritionTargetsViewModel @Inject constructor(
             }
             if (targetsToSave.isNotEmpty()) {
                 repository.saveTargets(targetsToSave)
-                // Trigger the backup after saving the new targets
-                autoBackupService.triggerAutoBackup()
+                autoBackupScheduler.requestBackup()
             }
         }
     }

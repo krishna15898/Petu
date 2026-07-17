@@ -1,4 +1,4 @@
-package com.example.petu.feature.nutrition.ui.settings
+package com.example.petu.ui.settings
 
 import android.app.Activity
 import android.content.Intent
@@ -17,29 +17,25 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.PetuInk
-import com.example.petu.feature.nutrition.domain.repository.UserPreferences
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
-fun ExportImportScreen(
+fun BackupRestoreScreen(
     onNavigateBack: () -> Unit,
-    viewModel: ExportImportViewModel = hiltViewModel()
+    viewModel: BackupRestoreViewModel = hiltViewModel()
 ) {
-    val prefs by viewModel.userPreferences.collectAsState(
-        initial = UserPreferences("", false, true, null)
-    )
+    val autoBackupState by viewModel.autoBackupState.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    // States for confirmation dialogs
     var showAutoBackupDialog by remember { mutableStateOf(false) }
     var showOverrideDialog by remember { mutableStateOf(false) }
+    var showImportConfirmDialog by remember { mutableStateOf(false) }
 
-    // This launcher prompts the user to select a backup directory
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -48,13 +44,13 @@ fun ExportImportScreen(
 
     LaunchedEffect(uiState) {
         when (val state = uiState) {
-            is ExportImportUiState.Success -> {
+            is BackupRestoreUiState.Success -> {
                 scope.launch {
                     snackbarHostState.showSnackbar(state.message)
                     viewModel.resetState()
                 }
             }
-            is ExportImportUiState.Error -> {
+            is BackupRestoreUiState.Error -> {
                 scope.launch {
                     snackbarHostState.showSnackbar(state.message, withDismissAction = true)
                     viewModel.resetState()
@@ -68,9 +64,7 @@ fun ExportImportScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            result.data?.data?.let { uri ->
-                viewModel.exportData(uri)
-            }
+            result.data?.data?.let { uri -> viewModel.exportData(uri) }
         }
     }
 
@@ -78,13 +72,9 @@ fun ExportImportScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            result.data?.data?.let { uri ->
-                viewModel.importData(uri)
-            }
+            result.data?.data?.let { uri -> viewModel.importData(uri) }
         }
     }
-
-    var showImportConfirmDialog by remember { mutableStateOf(false) }
 
     if (showAutoBackupDialog) {
         ConfirmationDialog(
@@ -130,24 +120,21 @@ fun ExportImportScreen(
             PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
                 SettingRow(
                     text = "Enable automatic backups",
-                    checked = prefs.isAutoBackupEnabled,
+                    checked = autoBackupState.isEnabled,
                     onCheckedChange = { isChecked ->
                         if (isChecked) {
-                            // When the user turns the toggle ON, immediately prompt them to pick a folder.
                             folderPickerLauncher.launch(null)
                             viewModel.onAutoBackupToggled(true)
                         } else {
-                            // If they turn it OFF, show the warning dialog.
                             showAutoBackupDialog = true
                         }
                     }
                 )
 
-                // Show the override toggle only if auto-backup is enabled
-                if (prefs.isAutoBackupEnabled) {
+                if (autoBackupState.isEnabled) {
                     SettingRow(
                         text = "Override existing backup file",
-                        checked = prefs.shouldOverrideBackup,
+                        checked = autoBackupState.shouldOverride,
                         onCheckedChange = { isChecked ->
                             if (isChecked) {
                                 viewModel.onOverrideToggled(true)
@@ -159,16 +146,16 @@ fun ExportImportScreen(
                 }
             }
 
-            if (prefs.isAutoBackupEnabled) {
+            if (autoBackupState.isEnabled) {
                 Spacer(Modifier.height(12.dp))
 
                 PetuOutlinedPillButton(
-                    text = if (prefs.backupFolderUri == null) "Select backup folder" else "Change backup folder",
+                    text = if (autoBackupState.folderUri == null) "Select backup folder" else "Change backup folder",
                     onClick = { folderPickerLauncher.launch(null) },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                if (prefs.backupFolderUri == null) {
+                if (autoBackupState.folderUri == null) {
                     Text(
                         "No folder selected. Auto-backups are currently disabled.",
                         color = MaterialTheme.colorScheme.error,
@@ -182,7 +169,7 @@ fun ExportImportScreen(
 
             SectionLabel(text = "Manual actions", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
 
-            if (uiState is ExportImportUiState.InProgress) {
+            if (uiState is BackupRestoreUiState.InProgress) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
@@ -193,10 +180,10 @@ fun ExportImportScreen(
                     text = "Export data",
                     onClick = {
                         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                        val fileName = "petu_backup_${sdf.format(Date())}.json"
+                        val fileName = "petu_backup_${sdf.format(Date())}.zip"
                         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "application/json"
+                            type = "application/zip"
                             putExtra(Intent.EXTRA_TITLE, fileName)
                         }
                         exportLauncher.launch(intent)
@@ -216,7 +203,6 @@ fun ExportImportScreen(
             AlertDialog(
                 onDismissRequest = { showImportConfirmDialog = false },
                 title = { Text("Confirm Import") },
-                // Reverted dialog text to warn about overwriting
                 text = { Text("This will overwrite all existing app data. This action cannot be undone. Are you sure you want to continue?") },
                 confirmButton = {
                     Button(

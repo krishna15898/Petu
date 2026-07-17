@@ -7,4 +7,4 @@ import kotlinx.serialization.Serializable
 @Serializable object SettingsRoute
 @Serializable object ModelSelectionRoute
 @Serializable object AiProviderKeysRoute
-@Serializable object ExportImportRoute
+@Serializable object BackupRestoreRoute

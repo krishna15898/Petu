@@ -11,6 +11,13 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:miniapp"))
+    implementation(project(":core:datastore"))
 
     api(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.documentfile)
+
+    // AutoBackupScheduler/AutoBackupWorker
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
 }

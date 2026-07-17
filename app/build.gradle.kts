@@ -72,6 +72,7 @@ dependencies {
     implementation(project(":core:datastore"))
     implementation(project(":core:ai"))
     implementation(project(":core:miniapp"))
+    implementation(project(":core:backup"))
     implementation(project(":core:integrations:fitbit"))
     implementation(project(":feature:nutrition"))
 
@@ -90,6 +91,10 @@ dependencies {
 
     // Hilt Compose navigation integration (hilt-android/compiler come from petu.hilt)
     implementation(libs.androidx.hilt.navigation.compose)
+
+    // WorkManager (HiltWorkerFactory wiring for :core:backup's AutoBackupWorker)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
 
 //    implementation("com.google.mediapipe:tasks-genai:0.10.24")
     implementation(libs.androidx.compose.material.icons.extended)

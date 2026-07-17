@@ -17,7 +17,7 @@ import com.example.petu.feature.nutrition.data.model.SavedMeal
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
-import com.example.petu.feature.nutrition.domain.service.AutoBackupService
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.feature.nutrition.domain.service.FitbitLogService
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
@@ -41,7 +41,7 @@ class AnalysisViewModel @Inject constructor(
     private val llmService: LlmService,
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor,
-    private val autoBackupService: AutoBackupService,
+    private val autoBackupScheduler: AutoBackupScheduler,
     private val fitbitLogService: FitbitLogService,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
@@ -189,7 +189,7 @@ class AnalysisViewModel @Inject constructor(
 
             // Now, log this meal (with its ID) to Fitbit
             fitbitLogService.logMealToFitbitIfConnected(savedMeal)
-            autoBackupService.triggerAutoBackup()
+            autoBackupScheduler.requestBackup()
 
             // Navigate only after all operations are complete
             _navigationEvent.send(Unit)
@@ -203,7 +203,7 @@ class AnalysisViewModel @Inject constructor(
 
             // Now, log this meal to Fitbit
             fitbitLogService.logMealToFitbitIfConnected(meal)
-            autoBackupService.triggerAutoBackup()
+            autoBackupScheduler.requestBackup()
 
             // Navigate only after all operations are complete
             _navigationEvent.send(Unit)
@@ -270,7 +270,7 @@ class AnalysisViewModel @Inject constructor(
                 }
 
                 mealLogger.deleteMealById(mealIdToDelete)
-                autoBackupService.triggerAutoBackup()
+                autoBackupScheduler.requestBackup()
                 _navigateBackEvent.send(Unit)
             }
         }
