@@ -103,7 +103,7 @@ private fun LazyListScope.taskSection(
     onToggleComplete: (Long) -> Unit,
 ) {
     if (tasks.isEmpty()) return
-    item { SectionLabel(text = label, modifier = Modifier.padding(horizontal = 4.dp, bottom = 4.dp)) }
+    item { SectionLabel(text = label, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) }
     item {
         PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
             tasks.forEachIndexed { index, task ->
