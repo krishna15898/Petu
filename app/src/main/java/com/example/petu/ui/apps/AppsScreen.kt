@@ -24,6 +24,7 @@ import com.example.petu.core.designsystem.theme.InstrumentSerif
 fun AppsScreen(
     onNavigateToNutrition: () -> Unit,
     onNavigateToTodo: () -> Unit,
+    onNavigateToNotes: () -> Unit,
     onNavigateToHome: () -> Unit,
     onNavigateToSettings: () -> Unit,
 ) {
@@ -68,6 +69,7 @@ fun AppsScreen(
                     glyph = "No",
                     containerColor = AppTints.Notes.container,
                     onContainerColor = AppTints.Notes.onContainer,
+                    onClick = onNavigateToNotes,
                 )
                 AddAppTile()
             }

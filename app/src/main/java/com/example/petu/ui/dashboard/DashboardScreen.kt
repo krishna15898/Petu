@@ -24,9 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.AddAppTile
 import com.example.petu.core.designsystem.components.AppIconTile
@@ -47,10 +45,12 @@ fun DashboardScreen(
     onNavigateToCapture: () -> Unit,
     onNavigateToNutrition: () -> Unit,
     onNavigateToTodo: () -> Unit,
+    onNavigateToNotes: () -> Unit,
     onNavigateToApps: () -> Unit,
     onNavigateToSettings: () -> Unit,
     nutritionDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
     todoDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
+    notesDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -59,10 +59,12 @@ fun DashboardScreen(
         onNavigateToCapture = onNavigateToCapture,
         onNavigateToNutrition = onNavigateToNutrition,
         onNavigateToTodo = onNavigateToTodo,
+        onNavigateToNotes = onNavigateToNotes,
         onNavigateToApps = onNavigateToApps,
         onNavigateToSettings = onNavigateToSettings,
         nutritionDashboardCard = nutritionDashboardCard,
         todoDashboardCard = todoDashboardCard,
+        notesDashboardCard = notesDashboardCard,
     )
 }
 
@@ -73,10 +75,12 @@ fun DashboardContent(
     onNavigateToCapture: () -> Unit,
     onNavigateToNutrition: () -> Unit,
     onNavigateToTodo: () -> Unit,
+    onNavigateToNotes: () -> Unit,
     onNavigateToApps: () -> Unit,
     onNavigateToSettings: () -> Unit,
     nutritionDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
     todoDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
+    notesDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
 ) {
     Scaffold(
         containerColor = PetuBentoBackground,
@@ -107,9 +111,13 @@ fun DashboardContent(
                 }
             }
 
-            NotesBentoCard()
+            notesDashboardCard(onNavigateToNotes)
 
-            AppsRow(onNavigateToNutrition = onNavigateToNutrition, onNavigateToTodo = onNavigateToTodo)
+            AppsRow(
+                onNavigateToNutrition = onNavigateToNutrition,
+                onNavigateToTodo = onNavigateToTodo,
+                onNavigateToNotes = onNavigateToNotes,
+            )
 
             Box(modifier = Modifier.weight(1f))
 
@@ -228,44 +236,7 @@ private fun FinanceSpendChart(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NotesBentoCard(modifier: Modifier = Modifier) {
-    PetuOutlineCard(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(AppTints.Notes.container, RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = "A", fontFamily = InstrumentSerif, color = AppTints.Notes.onContainer, fontSize = 17.sp)
-            }
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(text = "Apartment checklist", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "Pinned",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AppTints.Notes.onContainer,
-                        modifier = Modifier
-                            .background(AppTints.Notes.container, RoundedCornerShape(100))
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
-                }
-                Text(
-                    text = "Water filter service, balcony plants, fix door latch…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PetuInkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppsRow(onNavigateToNutrition: () -> Unit, onNavigateToTodo: () -> Unit) {
+private fun AppsRow(onNavigateToNutrition: () -> Unit, onNavigateToTodo: () -> Unit, onNavigateToNotes: () -> Unit) {
     Column {
         SectionLabel(text = "Apps", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -294,6 +265,7 @@ private fun AppsRow(onNavigateToNutrition: () -> Unit, onNavigateToTodo: () -> U
                 glyph = "No",
                 containerColor = AppTints.Notes.container,
                 onContainerColor = AppTints.Notes.onContainer,
+                onClick = onNavigateToNotes,
             )
             AddAppTile()
         }
