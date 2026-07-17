@@ -2,7 +2,9 @@ package com.example.petu.feature.todo.domain.repository
 
 import com.example.petu.feature.todo.data.model.Task
 import com.example.petu.feature.todo.data.model.TaskList
+import com.example.petu.feature.todo.domain.reminder.UpcomingReminder
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 
 interface TodoRepository {
     fun getActiveTaskLists(): Flow<List<TaskList>>
@@ -21,4 +23,7 @@ interface TodoRepository {
      * complete - see docs/super-app/04-feature-specs/todo.md, no infinite-series table).
      */
     suspend fun completeTask(id: Long)
+
+    /** The single soonest-due (dueAt - reminderOffsetMin) open task with a reminder set, if any is still upcoming. */
+    suspend fun findNextReminder(now: Instant = Instant.now()): UpcomingReminder?
 }
