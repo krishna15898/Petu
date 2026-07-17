@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import com.example.petu.core.designsystem.theme.AppTints
@@ -21,7 +22,12 @@ import com.example.petu.core.miniapp.WorkerRegistration
 import com.example.petu.feature.todo.reminder.TodoNotifications
 import com.example.petu.feature.todo.reminder.TodoReminderSyncWorker
 import com.example.petu.feature.todo.ui.home.TodoHomeScreen
+import com.example.petu.feature.todo.ui.list.TodoListScreen
+import com.example.petu.feature.todo.ui.list.TodoListViewModel
 import com.example.petu.feature.todo.ui.navigation.TodoHomeRoute
+import com.example.petu.feature.todo.ui.navigation.TodoListRoute
+import androidx.compose.runtime.LaunchedEffect
+import androidx.hilt.navigation.compose.hiltViewModel
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
@@ -42,7 +48,7 @@ class TodoMiniApp @Inject constructor() : MiniApp {
 
     override val settingsEntries: List<SettingsEntry> = emptyList()
 
-    // Todo's backup contributor lands in a later slice (P6.6/P6.7).
+    // Todo's backup contributor lands in a later slice.
     override val backupContributor: BackupContributor? = null
 
     override val workers: List<WorkerRegistration> = listOf(
@@ -77,6 +83,17 @@ class TodoMiniApp @Inject constructor() : MiniApp {
         composable<TodoHomeRoute> {
             TodoHomeScreen(
                 onNavigateBack = { navController.popBackStack() },
+                onNavigateToList = { listId -> navController.navigate(TodoListRoute(listId)) },
+            )
+        }
+
+        composable<TodoListRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<TodoListRoute>()
+            val viewModel: TodoListViewModel = hiltViewModel()
+            LaunchedEffect(route.listId) { viewModel.load(route.listId) }
+            TodoListScreen(
+                onNavigateBack = { navController.popBackStack() },
+                viewModel = viewModel,
             )
         }
     }
