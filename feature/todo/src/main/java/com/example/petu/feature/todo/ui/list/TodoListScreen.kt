@@ -19,12 +19,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 
 @Composable
 fun TodoListScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToTask: (Long) -> Unit,
+    onNavigateToNewTask: () -> Unit,
     viewModel: TodoListViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -38,7 +41,11 @@ fun TodoListScreen(
                 .padding(top = 14.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            PetuTopBar(title = uiState.listName.ifEmpty { "List" }, onNavigateBack = onNavigateBack)
+            PetuTopBar(
+                title = uiState.listName.ifEmpty { "List" },
+                onNavigateBack = onNavigateBack,
+                actions = { PetuOutlinedPillButton(text = "New task", onClick = onNavigateToNewTask) },
+            )
 
             if (uiState.tasks.isEmpty()) {
                 Text(
@@ -56,6 +63,7 @@ fun TodoListScreen(
                         PetuListRow(
                             title = task.title,
                             subtitle = task.notes,
+                            onClick = { onNavigateToTask(task.id) },
                             trailing = {
                                 Checkbox(checked = false, onCheckedChange = { viewModel.onToggleComplete(task.id) })
                             },
