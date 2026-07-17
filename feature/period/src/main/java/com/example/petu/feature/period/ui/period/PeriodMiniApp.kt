@@ -11,6 +11,7 @@ import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.feature.period.domain.service.PeriodBackupContributor
 import com.example.petu.feature.period.ui.history.PeriodHistoryScreen
 import com.example.petu.feature.period.ui.home.PeriodHomeScreen
 import com.example.petu.feature.period.ui.navigation.PeriodHistoryRoute
@@ -21,7 +22,9 @@ import com.example.petu.feature.period.ui.settings.PeriodSettingsScreen
 import com.example.petu.feature.period.ui.symptom.SymptomLogScreen
 import javax.inject.Inject
 
-class PeriodMiniApp @Inject constructor() : MiniApp {
+class PeriodMiniApp @Inject constructor(
+    private val periodBackupContributor: PeriodBackupContributor,
+) : MiniApp {
 
     override val manifest = MiniAppManifest(
         id = "period",
@@ -38,8 +41,7 @@ class PeriodMiniApp @Inject constructor() : MiniApp {
 
     override val settingsEntries: List<SettingsEntry> = emptyList()
 
-    // Period's backup contributor lands in a later slice.
-    override val backupContributor: BackupContributor? = null
+    override val backupContributor: BackupContributor = periodBackupContributor
 
     // No permissions, no workers, no notification channels in v1 - per 04-feature-specs/period-tracker.md.
 
