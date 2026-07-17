@@ -1,0 +1,5 @@
+package com.example.petu.feature.period.ui.navigation
+
+import kotlinx.serialization.Serializable
+
+@Serializable object PeriodHomeRoute

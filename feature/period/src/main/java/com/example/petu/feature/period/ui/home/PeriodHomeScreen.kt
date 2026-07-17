@@ -1,0 +1,99 @@
+package com.example.petu.feature.period.ui.home
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.petu.core.designsystem.components.PetuPillButton
+import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.theme.InstrumentSerif
+import com.example.petu.core.designsystem.theme.PetuInkMuted
+import com.example.petu.feature.period.domain.model.CycleStats
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+@Composable
+fun PeriodHomeScreen(
+    onNavigateBack: () -> Unit,
+    viewModel: PeriodHomeViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.state.collectAsState()
+
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 18.dp)
+                .padding(top = 14.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            PetuTopBar(title = "Period", onNavigateBack = onNavigateBack)
+
+            CycleSummary(stats = uiState.stats)
+
+            MonthCalendar(
+                month = uiState.month,
+                periodDates = uiState.periodDatesInMonth,
+                predictedDate = uiState.stats.nextPeriodEstimate,
+                today = LocalDate.now(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (uiState.stats.isOnPeriod) {
+                    PetuPillButton(text = "End period today", onClick = viewModel::onLogPeriodEnd)
+                } else {
+                    PetuPillButton(text = "Log period start", onClick = viewModel::onLogPeriodStart)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CycleSummary(stats: CycleStats, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        if (stats.currentDayOfCycle == null) {
+            Text(
+                text = "No cycles logged yet. Log your period start to begin tracking.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = PetuInkMuted,
+            )
+        } else {
+            Text(
+                text = "Day ${stats.currentDayOfCycle} of cycle",
+                fontFamily = InstrumentSerif,
+                style = MaterialTheme.typography.headlineMedium,
+            )
+            stats.nextPeriodEstimate?.let { estimate ->
+                Text(
+                    text = nextPeriodLabel(estimate),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PetuInkMuted,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun nextPeriodLabel(estimate: LocalDate): String {
+    val daysUntil = ChronoUnit.DAYS.between(LocalDate.now(), estimate)
+    return when {
+        daysUntil > 0 -> "Period expected in $daysUntil day${if (daysUntil == 1L) "" else "s"}"
+        daysUntil == 0L -> "Period expected today"
+        else -> "Period expected ${-daysUntil} day${if (daysUntil == -1L) "" else "s"} ago"
+    }
+}

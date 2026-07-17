@@ -46,11 +46,13 @@ fun DashboardScreen(
     onNavigateToNutrition: () -> Unit,
     onNavigateToTodo: () -> Unit,
     onNavigateToNotes: () -> Unit,
+    onNavigateToPeriod: () -> Unit,
     onNavigateToApps: () -> Unit,
     onNavigateToSettings: () -> Unit,
     nutritionDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
     todoDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
     notesDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
+    periodDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -60,11 +62,13 @@ fun DashboardScreen(
         onNavigateToNutrition = onNavigateToNutrition,
         onNavigateToTodo = onNavigateToTodo,
         onNavigateToNotes = onNavigateToNotes,
+        onNavigateToPeriod = onNavigateToPeriod,
         onNavigateToApps = onNavigateToApps,
         onNavigateToSettings = onNavigateToSettings,
         nutritionDashboardCard = nutritionDashboardCard,
         todoDashboardCard = todoDashboardCard,
         notesDashboardCard = notesDashboardCard,
+        periodDashboardCard = periodDashboardCard,
     )
 }
 
@@ -76,11 +80,13 @@ fun DashboardContent(
     onNavigateToNutrition: () -> Unit,
     onNavigateToTodo: () -> Unit,
     onNavigateToNotes: () -> Unit,
+    onNavigateToPeriod: () -> Unit,
     onNavigateToApps: () -> Unit,
     onNavigateToSettings: () -> Unit,
     nutritionDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
     todoDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
     notesDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
+    periodDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
 ) {
     Scaffold(
         containerColor = PetuBentoBackground,
@@ -113,10 +119,13 @@ fun DashboardContent(
 
             notesDashboardCard(onNavigateToNotes)
 
+            periodDashboardCard(onNavigateToPeriod)
+
             AppsRow(
                 onNavigateToNutrition = onNavigateToNutrition,
                 onNavigateToTodo = onNavigateToTodo,
                 onNavigateToNotes = onNavigateToNotes,
+                onNavigateToPeriod = onNavigateToPeriod,
             )
 
             Box(modifier = Modifier.weight(1f))
@@ -236,7 +245,12 @@ private fun FinanceSpendChart(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun AppsRow(onNavigateToNutrition: () -> Unit, onNavigateToTodo: () -> Unit, onNavigateToNotes: () -> Unit) {
+private fun AppsRow(
+    onNavigateToNutrition: () -> Unit,
+    onNavigateToTodo: () -> Unit,
+    onNavigateToNotes: () -> Unit,
+    onNavigateToPeriod: () -> Unit,
+) {
     Column {
         SectionLabel(text = "Apps", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -266,6 +280,13 @@ private fun AppsRow(onNavigateToNutrition: () -> Unit, onNavigateToTodo: () -> U
                 containerColor = AppTints.Notes.container,
                 onContainerColor = AppTints.Notes.onContainer,
                 onClick = onNavigateToNotes,
+            )
+            AppIconTile(
+                label = "Period",
+                glyph = "P",
+                containerColor = AppTints.Period.container,
+                onContainerColor = AppTints.Period.onContainer,
+                onClick = onNavigateToPeriod,
             )
             AddAppTile()
         }
