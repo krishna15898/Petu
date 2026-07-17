@@ -20,6 +20,7 @@ fun AppNavHost() {
     val nutritionApp = registry.byId("nutrition")
     val todoApp = registry.byId("todo")
     val notesApp = registry.byId("notes")
+    val periodApp = registry.byId("period")
 
     NavHost(
         navController = navController,
@@ -45,11 +46,13 @@ fun AppNavHost() {
                 onNavigateToNutrition = { navController.navigate(requireNotNull(nutritionApp).manifest.entryRoute) },
                 onNavigateToTodo = { navController.navigate(requireNotNull(todoApp).manifest.entryRoute) },
                 onNavigateToNotes = { navController.navigate(requireNotNull(notesApp).manifest.entryRoute) },
+                onNavigateToPeriod = { navController.navigate(requireNotNull(periodApp).manifest.entryRoute) },
                 onNavigateToApps = { navController.navigate(AppsRoute) },
                 onNavigateToSettings = { navController.navigate(SettingsRoute) },
                 nutritionDashboardCard = nutritionApp?.dashboardCard ?: {},
                 todoDashboardCard = todoApp?.dashboardCard ?: {},
                 notesDashboardCard = notesApp?.dashboardCard ?: {},
+                periodDashboardCard = periodApp?.dashboardCard ?: {},
             )
         }
 
@@ -58,6 +61,7 @@ fun AppNavHost() {
                 onNavigateToNutrition = { navController.navigate(requireNotNull(nutritionApp).manifest.entryRoute) },
                 onNavigateToTodo = { navController.navigate(requireNotNull(todoApp).manifest.entryRoute) },
                 onNavigateToNotes = { navController.navigate(requireNotNull(notesApp).manifest.entryRoute) },
+                onNavigateToPeriod = { navController.navigate(requireNotNull(periodApp).manifest.entryRoute) },
                 onNavigateToHome = {
                     navController.navigate(HomeRoute) {
                         popUpTo(HomeRoute::class) { inclusive = true }

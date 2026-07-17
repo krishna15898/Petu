@@ -1,6 +1,7 @@
 plugins {
     id("petu.android.feature")
     id("petu.room")
+    alias(libs.plugins.kotlinx.serialization)
 }
 
 android {
@@ -8,9 +9,16 @@ android {
 }
 
 dependencies {
-    // :core:common/:core:designsystem/:core:ui/:core:miniapp aren't used yet - this
-    // slice is data-layer only (Room db + repository). They'll come back in P11.2
-    // when there's a MiniApp implementation and screens to add them for (mirrors
-    // P6.2/P7.1's exact reasoning).
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:ui"))
+    implementation(project(":core:miniapp"))
     implementation(project(":core:database"))
+
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.material.icons.extended)
 }
