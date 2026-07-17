@@ -1,7 +1,6 @@
 package com.example.petu.ui.apps
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,8 +14,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.example.petu.core.designsystem.components.AddAppTile
 import com.example.petu.core.designsystem.components.AppIconTile
-import com.example.petu.core.designsystem.components.PetuBottomNavBar
-import com.example.petu.core.designsystem.components.PetuNavTab
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.designsystem.theme.InstrumentSerif
 
@@ -26,8 +23,7 @@ fun AppsScreen(
     onNavigateToTodo: () -> Unit,
     onNavigateToNotes: () -> Unit,
     onNavigateToPeriod: () -> Unit,
-    onNavigateToHome: () -> Unit,
-    onNavigateToSettings: () -> Unit,
+    onNavigateToFinance: () -> Unit,
 ) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(
@@ -57,6 +53,7 @@ fun AppsScreen(
                     glyph = "F",
                     containerColor = AppTints.Finance.container,
                     onContainerColor = AppTints.Finance.onContainer,
+                    onClick = onNavigateToFinance,
                 )
                 AppIconTile(
                     label = "Todo",
@@ -81,19 +78,6 @@ fun AppsScreen(
                 )
                 AddAppTile()
             }
-
-            Box(modifier = Modifier.weight(1f))
-
-            PetuBottomNavBar(
-                selected = PetuNavTab.Apps,
-                onSelect = { tab ->
-                    when (tab) {
-                        PetuNavTab.Home -> onNavigateToHome()
-                        PetuNavTab.Apps -> Unit
-                        PetuNavTab.Settings -> onNavigateToSettings()
-                    }
-                },
-            )
         }
     }
 }

@@ -1,0 +1,69 @@
+package com.example.petu.feature.finance.ui.finance
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.runtime.Composable
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
+import com.example.petu.core.designsystem.theme.AppTints
+import com.example.petu.core.miniapp.BackupContributor
+import com.example.petu.core.miniapp.MiniApp
+import com.example.petu.core.miniapp.MiniAppManifest
+import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.feature.finance.domain.service.FinanceBackupContributor
+import com.example.petu.feature.finance.ui.editor.FinanceTxnEditorScreen
+import com.example.petu.feature.finance.ui.home.FinanceHomeScreen
+import com.example.petu.feature.finance.ui.list.FinanceTransactionsScreen
+import com.example.petu.feature.finance.ui.navigation.FinanceHomeRoute
+import com.example.petu.feature.finance.ui.navigation.FinanceTransactionsRoute
+import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+import javax.inject.Inject
+
+class FinanceMiniApp @Inject constructor(
+    private val financeBackupContributor: FinanceBackupContributor,
+) : MiniApp {
+
+    override val manifest = MiniAppManifest(
+        id = "finance",
+        displayName = "Finance",
+        icon = Icons.Filled.AccountBalanceWallet,
+        accentColor = AppTints.Finance.accent,
+        entryRoute = FinanceHomeRoute,
+        order = 4,
+    )
+
+    override val dashboardCard: (@Composable (onOpenApp: () -> Unit) -> Unit) = { onOpenApp ->
+        FinanceDashboardCard(onOpenApp = onOpenApp)
+    }
+
+    override val settingsEntries: List<SettingsEntry> = emptyList()
+
+    override val backupContributor: BackupContributor = financeBackupContributor
+
+    override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
+        composable<FinanceHomeRoute> {
+            FinanceHomeScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToTransactions = { navController.navigate(FinanceTransactionsRoute) },
+                onNavigateToEditor = { navController.navigate(FinanceTxnEditorRoute()) },
+            )
+        }
+
+        composable<FinanceTransactionsRoute> {
+            FinanceTransactionsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToEditor = { txnId -> navController.navigate(FinanceTxnEditorRoute(txnId)) },
+            )
+        }
+
+        composable<FinanceTxnEditorRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<FinanceTxnEditorRoute>()
+            FinanceTxnEditorScreen(
+                txnId = route.txnId,
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+    }
+}

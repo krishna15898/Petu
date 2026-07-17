@@ -9,8 +9,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
-import com.example.petu.core.ai.keys.ApiKeyStore
-import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.designsystem.theme.PetuTheme
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
 import com.example.petu.data.preferences.Theme
@@ -25,8 +23,6 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var fitbitAuthRepository: FitbitAuthRepository
-    @Inject
-    lateinit var apiKeyStore: ApiKeyStore
     private val themeViewModel: ThemeViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,10 +33,6 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             fitbitAuthRepository.refreshTokenOnAppStart()
         }
-
-        // Debug-build seed only - once a user sets a key via Settings > AI, KeyVault wins.
-        apiKeyStore.seedIfEmpty(ProviderId.GEMINI, BuildConfig.GEMINI_API_KEY)
-        apiKeyStore.seedIfEmpty(ProviderId.OPENAI, BuildConfig.OPENAI_API_KEY)
 
         setContent {
             val themeUiState by themeViewModel.state.collectAsState()

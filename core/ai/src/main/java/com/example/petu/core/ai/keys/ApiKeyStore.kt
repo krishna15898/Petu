@@ -25,12 +25,4 @@ class ApiKeyStore @Inject constructor(
     fun setOpenAiCompatBaseUrl(baseUrl: String) {
         prefs.edit().putString(KEY_OPENAI_COMPAT_BASE_URL, baseUrl).apply()
     }
-
-    /** Seeds an empty vault entry from a debug-build BuildConfig fallback, without overwriting a user-set key. */
-    fun seedIfEmpty(provider: ProviderId, debugSeed: String) {
-        if (debugSeed.isBlank()) return
-        if (prefs.getString(provider.name, null).isNullOrBlank()) {
-            setKey(provider, debugSeed)
-        }
-    }
 }
