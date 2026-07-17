@@ -6,6 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -26,6 +31,8 @@ import java.time.temporal.ChronoUnit
 @Composable
 fun PeriodHomeScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToHistory: () -> Unit,
+    onNavigateToSymptomLog: () -> Unit,
     viewModel: PeriodHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -39,7 +46,18 @@ fun PeriodHomeScreen(
                 .padding(top = 14.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            PetuTopBar(title = "Period", onNavigateBack = onNavigateBack)
+            PetuTopBar(
+                title = "Period",
+                onNavigateBack = onNavigateBack,
+                actions = {
+                    IconButton(onClick = onNavigateToSymptomLog) {
+                        Icon(Icons.Filled.EditNote, contentDescription = "Log symptoms")
+                    }
+                    IconButton(onClick = onNavigateToHistory) {
+                        Icon(Icons.Filled.History, contentDescription = "Cycle history")
+                    }
+                },
+            )
 
             CycleSummary(stats = uiState.stats)
 
