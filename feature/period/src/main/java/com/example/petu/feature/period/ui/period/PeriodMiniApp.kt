@@ -11,8 +11,12 @@ import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.feature.period.ui.history.PeriodHistoryScreen
 import com.example.petu.feature.period.ui.home.PeriodHomeScreen
+import com.example.petu.feature.period.ui.navigation.PeriodHistoryRoute
 import com.example.petu.feature.period.ui.navigation.PeriodHomeRoute
+import com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
+import com.example.petu.feature.period.ui.symptom.SymptomLogScreen
 import javax.inject.Inject
 
 class PeriodMiniApp @Inject constructor() : MiniApp {
@@ -40,6 +44,20 @@ class PeriodMiniApp @Inject constructor() : MiniApp {
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<PeriodHomeRoute> {
             PeriodHomeScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToHistory = { navController.navigate(PeriodHistoryRoute) },
+                onNavigateToSymptomLog = { navController.navigate(PeriodSymptomLogRoute) },
+            )
+        }
+
+        composable<PeriodHistoryRoute> {
+            PeriodHistoryScreen(
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<PeriodSymptomLogRoute> {
+            SymptomLogScreen(
                 onNavigateBack = { navController.popBackStack() },
             )
         }
