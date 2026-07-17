@@ -1,3 +1,15 @@
+import java.util.Properties
+
+// AI provider keys are baked into the build at compile time (see local.properties.example
+// and .github/workflows/android-ci.yml) - the app has no "bring your own key" UI, so this
+// is the only source. Not read from the environment directly so a plain
+// `./gradlew assembleDebug` on a developer machine still works from local.properties alone.
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.inputStream().use { localProperties.load(it) }
+}
+
 plugins {
     id("petu.android.application")
     id("petu.compose")
@@ -14,6 +26,17 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField(
+            "String",
+            "GEMINI_API_KEY",
+            "\"${localProperties.getProperty("GEMINI_API_KEY") ?: ""}\""
+        )
+        buildConfigField(
+            "String",
+            "OPENAI_API_KEY",
+            "\"${localProperties.getProperty("OPENAI_API_KEY") ?: ""}\""
+        )
     }
 
     signingConfigs {
