@@ -21,6 +21,14 @@ there) in the same PR, without waiting to be told "add this to AGENTS.md." The g
 is that a recurring preference only needs to be said once. Keep additions as short
 and light as the rest of this file — see the "pre-launch side project" note above.
 
+Separately — and just as automatically — log any concrete improvement to *how* the
+app gets built (CI/build time, dev-loop workflow, tooling changes) in
+`docs/super-app/LEARNINGS.md`, in the same PR as the change, without being asked.
+Include the measured before/after impact when there is one — real numbers from an
+actual CI run beat an estimate. This is a different kind of doc than the rule
+above: `LEARNINGS.md` is a changelog of process/performance improvements, not
+standing rules to follow (those still go here, in `AGENTS.md`).
+
 ## The one build-verification oracle: CI
 
 There is no local Android SDK in most agent sandboxes here. **You cannot compile or
@@ -78,6 +86,12 @@ below.
   be verified by CI alone (AI provider calls, OAuth flows, navigation changes,
   anything hitting a real external API). Don't merge those yourself — wait for
   confirmation.
+  - Exception: when the user explicitly asks for an autonomous merge-and-continue run
+    ("merge on CI regardless", "run the roadmap unattended"), that's a deliberate,
+    one-time override for that run — merge on CI-green without waiting, and keep
+    moving to the next phase without pausing between them. It does not change the
+    default above. Outside of an explicitly-requested autonomous run, still flag and
+    wait, even if a previous run merged without one.
 - Don't add contract fields, abstractions, or dependencies for a phase that hasn't
   arrived yet (e.g. don't wire `WorkManager`/permissions/notifications into
   `:core:miniapp` until a phase actually needs them). Optional fields with sane
