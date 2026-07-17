@@ -24,6 +24,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
@@ -33,6 +34,7 @@ import com.example.petu.feature.todo.data.model.Task
 @Composable
 fun TodoHomeScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToList: (Long) -> Unit,
     viewModel: TodoHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -58,6 +60,10 @@ fun TodoHomeScreen(
                         )
                     }
                 }
+            }
+
+            uiState.selectedListId?.let { listId ->
+                PetuOutlinedPillButton(text = "View full list", onClick = { onNavigateToList(listId) })
             }
 
             Row(
