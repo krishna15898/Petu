@@ -15,7 +15,9 @@ import com.example.petu.feature.period.ui.history.PeriodHistoryScreen
 import com.example.petu.feature.period.ui.home.PeriodHomeScreen
 import com.example.petu.feature.period.ui.navigation.PeriodHistoryRoute
 import com.example.petu.feature.period.ui.navigation.PeriodHomeRoute
+import com.example.petu.feature.period.ui.navigation.PeriodSettingsRoute
 import com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
+import com.example.petu.feature.period.ui.settings.PeriodSettingsScreen
 import com.example.petu.feature.period.ui.symptom.SymptomLogScreen
 import javax.inject.Inject
 
@@ -47,6 +49,7 @@ class PeriodMiniApp @Inject constructor() : MiniApp {
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToHistory = { navController.navigate(PeriodHistoryRoute) },
                 onNavigateToSymptomLog = { navController.navigate(PeriodSymptomLogRoute) },
+                onNavigateToSettings = { navController.navigate(PeriodSettingsRoute) },
             )
         }
 
@@ -58,6 +61,12 @@ class PeriodMiniApp @Inject constructor() : MiniApp {
 
         composable<PeriodSymptomLogRoute> {
             SymptomLogScreen(
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<PeriodSettingsRoute> {
+            PeriodSettingsScreen(
                 onNavigateBack = { navController.popBackStack() },
             )
         }

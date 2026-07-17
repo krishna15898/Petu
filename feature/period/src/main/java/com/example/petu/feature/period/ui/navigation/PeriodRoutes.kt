@@ -7,3 +7,5 @@ import kotlinx.serialization.Serializable
 @Serializable object PeriodHistoryRoute
 
 @Serializable object PeriodSymptomLogRoute
+
+@Serializable object PeriodSettingsRoute
