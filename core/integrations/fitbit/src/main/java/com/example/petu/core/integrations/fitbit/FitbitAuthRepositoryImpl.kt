@@ -27,7 +27,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 
     override suspend fun exchangeCodeForToken(authCode: String, codeVerifier: String): Result<Unit> {
         return try {
-            val response: FitbitTokenResponse = httpClient.post(BuildConfig.FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI) {
+            val response: FitbitTokenResponse = httpClient.post(FitbitConfig.OAUTH_ACCESS_REFRESH_TOKEN_URI) {
                 contentType(ContentType.Application.FormUrlEncoded)
                 setBody(FormDataContent(Parameters.build {
                     append("client_id", BuildConfig.FITBIT_CLIENT_ID)
@@ -69,7 +69,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(entry.timestampMillis))
 
             withTokenRefresh { accessToken ->
-                val response: FitbitFoodLogResponse = httpClient.post("${BuildConfig.FITBIT_API_URL}/1/user/-/foods/log.json") {
+                val response: FitbitFoodLogResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log.json") {
                     header("Authorization", "Bearer $accessToken")
                     contentType(ContentType.Application.FormUrlEncoded)
                     setBody(FormDataContent(Parameters.build {
@@ -107,7 +107,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         return try {
             withTokenRefresh { accessToken ->
                 val response: HttpResponse =
-                    httpClient.delete("${BuildConfig.FITBIT_API_URL}/1/user/-/foods/log/${foodLogId}.json") {
+                    httpClient.delete("${FitbitConfig.API_URL}/1/user/-/foods/log/${foodLogId}.json") {
                         header("Authorization", "Bearer $accessToken")
                     }
 
@@ -130,7 +130,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 
         return try {
             withTokenRefresh { accessToken ->
-                val response: HttpResponse = httpClient.post("${BuildConfig.FITBIT_API_URL}/1/user/-/foods/log/$foodLogId.json") {
+                val response: HttpResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log/$foodLogId.json") {
                     header("Authorization", "Bearer $accessToken")
                     contentType(ContentType.Application.FormUrlEncoded)
                     setBody(FormDataContent(Parameters.build {
@@ -183,7 +183,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             ?: return Result.failure(Exception("No refresh token available. Please reconnect Fitbit."))
 
         return try {
-            val response: FitbitTokenResponse = httpClient.post(BuildConfig.FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI) {
+            val response: FitbitTokenResponse = httpClient.post(FitbitConfig.OAUTH_ACCESS_REFRESH_TOKEN_URI) {
                 contentType(ContentType.Application.FormUrlEncoded)
                 setBody(FormDataContent(Parameters.build {
                     append("client_id", BuildConfig.FITBIT_CLIENT_ID)

@@ -7,7 +7,8 @@
 #   - OAuth 2.0 Application Type: Client
 #   - Redirect URL: petuapp://logincallback
 # Fitbit's OAuth2 flow is Authorization Code + PKCE for a public client, so
-# there is no client secret to configure - only the client ID below.
+# there is no client secret to configure - only the client ID below. The
+# OAuth/API endpoint URLs are public and hardcoded in FitbitConfig.kt.
 #
 # --- AI providers ---
 # The app ships with these baked in at build time (no per-user key entry).
@@ -19,8 +20,5 @@
 # sdk.dir=/path/to/Android/sdk
 
 FITBIT_CLIENT_ID=
-FITBIT_OAUTH_2_0_AUTH_URI=https://www.fitbit.com/oauth2/authorize
-FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI=https://api.fitbit.com/oauth2/token
-FITBIT_API_URL=https://api.fitbit.com
 GEMINI_API_KEY=
 OPENAI_API_KEY=

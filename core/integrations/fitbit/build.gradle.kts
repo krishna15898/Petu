@@ -16,25 +16,12 @@ android {
     namespace = "com.example.petu.core.integrations.fitbit"
 
     defaultConfig {
+        // The only actually-secret Fitbit value - the OAuth/API endpoints are public,
+        // stable URLs and live in FitbitConfig.kt instead.
         buildConfigField(
             "String",
             "FITBIT_CLIENT_ID",
             "\"${localProperties.getProperty("FITBIT_CLIENT_ID") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "FITBIT_OAUTH_2_0_AUTH_URI",
-            "\"${localProperties.getProperty("FITBIT_OAUTH_2_0_AUTH_URI") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI",
-            "\"${localProperties.getProperty("FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "FITBIT_API_URL",
-            "\"${localProperties.getProperty("FITBIT_API_URL") ?: ""}\""
         )
     }
 
