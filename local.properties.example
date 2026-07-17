@@ -1,0 +1,19 @@
+# Copy this file to local.properties (already gitignored - never commit real
+# values) and fill in FITBIT_CLIENT_ID below. Needed for local Android
+# Studio / `./gradlew assembleDebug` builds so "Connect to Fitbit" works.
+#
+# Register an app at https://dev.fitbit.com/apps/new to get a client ID:
+#   - OAuth 2.0 Application Type: Client
+#   - Redirect URL: petuapp://logincallback
+#
+# Fitbit's OAuth2 flow is Authorization Code + PKCE for a public client, so
+# there is no client secret to configure - only the four values below.
+#
+# sdk.dir is normally written automatically by Android Studio on first sync;
+# set it explicitly if you're building from the command line.
+# sdk.dir=/path/to/Android/sdk
+
+FITBIT_CLIENT_ID=
+FITBIT_OAUTH_2_0_AUTH_URI=https://www.fitbit.com/oauth2/authorize
+FITBIT_OAUTH_2_0_ACCESS_REFRESH_TOKEN_URI=https://api.fitbit.com/oauth2/token
+FITBIT_API_URL=https://api.fitbit.com

@@ -1,0 +1,47 @@
+package com.example.petu.feature.finance.domain.service
+
+import com.example.petu.core.miniapp.BackupContributor
+import com.example.petu.core.miniapp.BackupReadContext
+import com.example.petu.core.miniapp.BackupWriteContext
+import com.example.petu.feature.finance.data.model.Account
+import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Serializable
+internal data class FinanceBackupPayload(
+    val accounts: List<Account>,
+    val txns: List<Txn>,
+)
+
+/** Finance's participation in `:core:backup` (see docs/super-app/02-data-and-backup.md). */
+@Singleton
+class FinanceBackupContributor @Inject constructor(
+    private val repository: FinanceRepository,
+) : BackupContributor {
+
+    override val domain: String = "finance"
+    override val version: Int = 1
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override suspend fun export(ctx: BackupWriteContext): JsonElement {
+        val payload = FinanceBackupPayload(
+            accounts = repository.getAllAccountsSnapshot(),
+            txns = repository.getAllTxnsSnapshot(),
+        )
+        return json.encodeToJsonElement(payload)
+    }
+
+    override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
+        val decoded = json.decodeFromJsonElement<FinanceBackupPayload>(payload)
+        repository.replaceAllAccounts(decoded.accounts)
+        repository.replaceAllTxns(decoded.txns)
+    }
+}

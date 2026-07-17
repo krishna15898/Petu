@@ -1,7 +1,10 @@
 package com.example.petu.core.integrations.fitbit
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -16,6 +19,15 @@ class FitbitConnectLauncher @Inject constructor(
     private val encryptedPrefs: SharedPreferences,
 ) {
     fun launch(context: Context) {
+        if (BuildConfig.FITBIT_CLIENT_ID.isBlank() || BuildConfig.FITBIT_OAUTH_2_0_AUTH_URI.isBlank()) {
+            Toast.makeText(
+                context,
+                "Fitbit isn't configured for this build. Ask the developer to set FITBIT_CLIENT_ID.",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+
         val codeVerifier = PkceGenerator.generateCodeVerifier()
         val codeChallenge = PkceGenerator.deriveCodeChallenge(codeVerifier)
         encryptedPrefs.edit { putString(CODE_VERIFIER_KEY, codeVerifier) }
@@ -29,8 +41,25 @@ class FitbitConnectLauncher @Inject constructor(
             "&code_challenge=$codeChallenge" +
             "&code_challenge_method=S256" +
             "&expires_in=604800"
+        val uri = authUrl.toUri()
 
-        CustomTabsIntent.Builder().build().launchUrl(context, authUrl.toUri())
+        try {
+            CustomTabsIntent.Builder().build().launchUrl(context, uri)
+        } catch (e: ActivityNotFoundException) {
+            try {
+                val viewIntent = Intent(Intent.ACTION_VIEW, uri)
+                if (context !is android.app.Activity) {
+                    viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(viewIntent)
+            } catch (e2: ActivityNotFoundException) {
+                Toast.makeText(
+                    context,
+                    "No browser found to connect Fitbit. Please install a browser and try again.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
     }
 
     companion object {
