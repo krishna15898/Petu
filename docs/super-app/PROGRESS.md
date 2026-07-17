@@ -3,7 +3,14 @@
 Living document — update this whenever a phase or PR lands. See `05-roadmap.md` for
 what each phase means and `00-overview.md` for the overall architecture.
 
-**Current phase:** P5 (Backup v2) — code complete (P5.1–P5.3), pending on-device verification.
+**Current phase:** P6 (`:feature:todo`), in progress. P5 (Backup v2) is code-complete
+(P5.1–P5.3) but still pending on-device verification (see "In progress" below).
+
+**Autonomous run in progress** (user-authorized): merging on CI-green without the
+on-device-test gate, and moving phase-to-phase without pausing for confirmation, per
+the exception noted in `AGENTS.md`'s "Working the roadmap" section. Anything that
+would normally block on a human on-device pass is still called out here and in each
+PR description — it's just not blocking the merge during this run.
 
 ## Completed
 
@@ -30,7 +37,8 @@ what each phase means and `00-overview.md` for the overall architecture.
 | P5.2 | `NutritionBackupContributor`: covers meals, saved meals (new — v1 never had these), meal images (new), and profile prefs (new); recognizes legacy v1 `AppBackup` JSON via `LegacyV1BackupImporter`. Added `MealLogger.replaceAllSavedMeals`/`SavedMealDao.replaceAll` (saved meals never had bulk-replace before). Wired as `NutritionMiniApp.backupContributor`. Still not called from anywhere — `BackupEngine` has no caller yet (that's P5.3) | #24 |
 | — | CI speedup: `lintDebug`+`testDebugUnitTest` combined into one `./gradlew` invocation that runs on every push; `assembleDebug` (+ the GitHub Release publish) now only runs on push to `main`, not on every PR push — nothing installs a PR-only debug build, so no reason to pay the packaging cost until merge; `org.gradle.parallel`/`org.gradle.caching` turned on (previously off/commented out). The "Lint" step alone was 4m26s of a ~5m50s total run — see PR for the before/after | #25 |
 | P5.3 | Wired `BackupEngine` into the shell: Settings > Backup & Restore screen (zip export/import, `.zip`/SAF document picker), `ShellBackupContributor` (theme + AI-model settings, picks up legacy v1's `userModelSelection`), `BackupContributorRegistry` (Hilt multibinding gathering every MiniApp's contributor plus the shell's own), WorkManager-backed `AutoBackupScheduler`/`AutoBackupWorker` replacing the old fire-and-forget `triggerAutoBackup()` calls, `AutoBackupPreferences` (`:core:backup`-owned, same physical DataStore keys as before — "don't move bytes, move access"). Deleted the old ad hoc `AutoBackupService`/`AppBackup`/`ExportImportScreen`/`ExportImportViewModel`, and the now-dead `selectedModelId`/auto-backup fields on nutrition's `UserPreferencesRepository`. **Not yet confirmed on-device** (merged without a device pass — see "In progress" below). | #26 |
-| — | Docs: `LEARNINGS.md` (SDLC/workflow-improvement changelog, distinct from this tracker and `AGENTS.md`), plus an `AGENTS.md` instruction to keep it updated automatically going forward | (this PR) |
+| — | Docs: `LEARNINGS.md` (SDLC/workflow-improvement changelog, distinct from this tracker and `AGENTS.md`), plus an `AGENTS.md` instruction to keep it updated automatically going forward | #27 |
+| P6.1 | `:core:miniapp` contract additions: `WorkerRegistration`/`PermissionSpec`/`SpecialAccess`/`ChannelSpec` + `MiniApp.workers`/`requiredPermissions`/`notificationChannels` — additive, unused by app (mirrors P4.1/P5.1's pattern; the doc in `01-mini-app-contract.md` already specified this shape, no deviation) | (this PR) |
 
 **P4 is done.** Confirmed on-device: Fitbit connect/log works post-PKCE-switch (#20's device-test flag cleared); the earlier "crash on Connect to Fitbit" report turned out to be an IDE/emulator debugger-attach hang, not a code bug.
 
@@ -41,10 +49,10 @@ what each phase means and `00-overview.md` for the overall architecture.
 ## In progress
 
 - **P5 on-device verification**: P5.1–P5.3 are code-complete and CI-green, but the entire Backup v2 path is new and none of it can be verified by CI alone. Needs a real-device pass before the phase is considered done: WorkManager auto-backup actually fires and writes to the chosen SAF folder, the folder picker/override toggle behave correctly, and a manual export → wipe → import round-trip restores equivalent state (nutrition data, saved meals + images, theme, AI settings). Once confirmed, fold the result into this file the same way P4's device-test confirmation was recorded above.
+- **P6 — `:feature:todo`**: per `04-feature-specs/todo.md`. Sliced as: 6.1 contract additions (this PR), 6.2 Room db + repository, 6.3 reminders (WorkManager/AlarmManager + notification channel + shell startup wiring), 6.4 UI + navigation + dashboard card, 6.5 backup contributor. Reminder/notification behavior will need the same on-device flag as P5 once it lands.
 
 ## Remaining
 
-- **P6 — `:feature:todo`**
 - **P7 — `:feature:notes`**
 - **P8 — Local LLM engine**: MediaPipe on-device inference, `ModelManager`, Settings > AI local-model UI.
 - **P9 — `:feature:finance`**: ledger (9a), ingestion/categorization (9b), investments (9c).

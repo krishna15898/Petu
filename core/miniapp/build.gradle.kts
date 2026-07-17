@@ -12,4 +12,5 @@ android {
 dependencies {
     api(libs.androidx.navigation.compose)
     api(libs.kotlinx.serialization.json)
+    api(libs.androidx.work.runtime.ktx)
 }
