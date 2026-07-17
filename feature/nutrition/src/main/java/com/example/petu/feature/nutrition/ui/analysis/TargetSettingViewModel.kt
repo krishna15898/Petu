@@ -107,7 +107,7 @@ class TargetSettingViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, error = null) }
             val state = _uiState.value
 
-            val prompt = NutritionPrompts.computeTargets(
+            val prompt = NutritionPrompts.computeTargetsUser(
                 weight = state.weight,
                 height = state.height,
                 age = state.age,
@@ -117,7 +117,7 @@ class TargetSettingViewModel @Inject constructor(
             )
             val result = llmService.execute(
                 task = NutritionTasks.computeTargets,
-                system = null,
+                system = NutritionPrompts.computeTargetsSystem(),
                 parts = listOf(LlmPart.Text(prompt)),
             )
 

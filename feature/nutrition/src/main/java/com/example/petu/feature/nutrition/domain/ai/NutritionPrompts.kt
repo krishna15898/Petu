@@ -31,11 +31,9 @@ object NutritionPrompts {
         - If you cannot determine a value for a specific nutrient, set its "amount" to 0.
     """.trimIndent()
 
-    fun editWithAi(currentDataJson: String, instruction: String): String = """
-        You are an expert nutrition assistant. A user has provided the following nutritional data for a meal:
-        $currentDataJson
-
-        The user wants to modify this data based on the following instruction: "$instruction"
+    fun editWithAiSystem(): String = """
+        You are an expert nutrition assistant. The user will provide the current nutritional data
+        for a meal as a JSON object, followed by an instruction describing how to change it.
 
         Follow these steps to generate the updated nutritional information:
         1.  **Analyze the Request:** Carefully read the user's instruction to understand the desired change. This could be adjusting a quantity (e.g., "I had two of these," "I didn't eat the rice"), substituting an item (e.g., "it was a crepe, not a pancake"), or adding a missing item.
@@ -50,23 +48,15 @@ object NutritionPrompts {
         Example - Final JSON Output: {"foodName": "2.5 Pancakes", "nutrients": [{"name": "Calories", "amount": 500, "unit": "kcal"}, ...]}
     """.trimIndent()
 
-    fun computeTargets(
-        weight: String,
-        height: String,
-        age: String,
-        gender: String,
-        activityLevel: String,
-        goal: String,
-    ): String = """
-        You are an expert nutritionist. A user has provided the following personal details:
-        - Age: $age years
-        - Gender: $gender
-        - Height: $height cm
-        - Weight: $weight kg
-        - Activity Level: $activityLevel
-        - Goal: $goal
+    fun editWithAiUser(currentDataJson: String, instruction: String): String = """
+        Current nutritional data: $currentDataJson
 
-        Based on this information, calculate the recommended daily nutritional targets for the user.
+        Instruction: "$instruction"
+    """.trimIndent()
+
+    fun computeTargetsSystem(): String = """
+        You are an expert nutritionist. Based on the user's personal details, calculate the
+        recommended daily nutritional targets for them.
 
         Respond ONLY with a single JSON object with one key, "targets", whose value is a JSON array of
         objects. Each object must have three keys: "name", "amount", and "unit".
@@ -76,5 +66,21 @@ object NutritionPrompts {
 
         Example of the final JSON output:
         {"targets":[{"name":"Calories","amount":2500.0,"unit":"kcal"},{"name":"Protein","amount":150.5,"unit":"g"}]}
+    """.trimIndent()
+
+    fun computeTargetsUser(
+        weight: String,
+        height: String,
+        age: String,
+        gender: String,
+        activityLevel: String,
+        goal: String,
+    ): String = """
+        - Age: $age years
+        - Gender: $gender
+        - Height: $height cm
+        - Weight: $weight kg
+        - Activity Level: $activityLevel
+        - Goal: $goal
     """.trimIndent()
 }
