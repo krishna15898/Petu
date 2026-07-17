@@ -1,0 +1,47 @@
+package com.example.petu.feature.period.ui.period
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.runtime.Composable
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.composable
+import com.example.petu.core.designsystem.theme.AppTints
+import com.example.petu.core.miniapp.BackupContributor
+import com.example.petu.core.miniapp.MiniApp
+import com.example.petu.core.miniapp.MiniAppManifest
+import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.feature.period.ui.home.PeriodHomeScreen
+import com.example.petu.feature.period.ui.navigation.PeriodHomeRoute
+import javax.inject.Inject
+
+class PeriodMiniApp @Inject constructor() : MiniApp {
+
+    override val manifest = MiniAppManifest(
+        id = "period",
+        displayName = "Period",
+        icon = Icons.Filled.CalendarMonth,
+        accentColor = AppTints.Period.accent,
+        entryRoute = PeriodHomeRoute,
+        order = 3,
+    )
+
+    override val dashboardCard: (@Composable (onOpenApp: () -> Unit) -> Unit) = { onOpenApp ->
+        PeriodDashboardCard(onOpenApp = onOpenApp)
+    }
+
+    override val settingsEntries: List<SettingsEntry> = emptyList()
+
+    // Period's backup contributor lands in a later slice.
+    override val backupContributor: BackupContributor? = null
+
+    // No permissions, no workers, no notification channels in v1 - per 04-feature-specs/period-tracker.md.
+
+    override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
+        composable<PeriodHomeRoute> {
+            PeriodHomeScreen(
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+    }
+}

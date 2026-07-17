@@ -39,6 +39,11 @@ val NotesContainer = Color(0xFFEDE3D2)
 val NotesOnContainer = Color(0xFF6E624B)
 val NotesMuted = PetuInkMuted
 
+// Period (pastel rose)
+val PeriodContainer = Color(0xFFF6DCE3)
+val PeriodOnContainer = Color(0xFF8A4A5C)
+val PeriodAccent = Color(0xFFE39FB3)
+
 // Legacy Material dark scheme accents (kept for the dark theme variant)
 val AppIconPurplePrimary = Color(0xffac49ff)
 val AppIconPurpleSecondary = Color(0xFF9241d5)

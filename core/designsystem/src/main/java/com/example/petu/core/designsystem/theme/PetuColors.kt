@@ -10,4 +10,5 @@ object AppTints {
     val Finance = AppTint(FinanceContainer, FinanceOnContainer, FinanceAccent)
     val Todo = AppTint(TodoContainer, TodoOnContainer, TodoAccent)
     val Notes = AppTint(NotesContainer, NotesOnContainer, NotesMuted)
+    val Period = AppTint(PeriodContainer, PeriodOnContainer, PeriodAccent)
 }

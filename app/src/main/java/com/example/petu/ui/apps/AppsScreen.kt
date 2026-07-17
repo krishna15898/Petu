@@ -25,6 +25,7 @@ fun AppsScreen(
     onNavigateToNutrition: () -> Unit,
     onNavigateToTodo: () -> Unit,
     onNavigateToNotes: () -> Unit,
+    onNavigateToPeriod: () -> Unit,
     onNavigateToHome: () -> Unit,
     onNavigateToSettings: () -> Unit,
 ) {
@@ -70,6 +71,13 @@ fun AppsScreen(
                     containerColor = AppTints.Notes.container,
                     onContainerColor = AppTints.Notes.onContainer,
                     onClick = onNavigateToNotes,
+                )
+                AppIconTile(
+                    label = "Period",
+                    glyph = "P",
+                    containerColor = AppTints.Period.container,
+                    onContainerColor = AppTints.Period.onContainer,
+                    onClick = onNavigateToPeriod,
                 )
                 AddAppTile()
             }

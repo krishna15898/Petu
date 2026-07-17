@@ -77,6 +77,7 @@ dependencies {
     implementation(project(":feature:nutrition"))
     implementation(project(":feature:todo"))
     implementation(project(":feature:notes"))
+    implementation(project(":feature:period"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
