@@ -35,6 +35,8 @@ import com.example.petu.feature.todo.data.model.Task
 fun TodoHomeScreen(
     onNavigateBack: () -> Unit,
     onNavigateToList: (Long) -> Unit,
+    onNavigateToTask: (Long) -> Unit,
+    onNavigateToNewTask: () -> Unit,
     viewModel: TodoHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -48,7 +50,11 @@ fun TodoHomeScreen(
                 .padding(top = 14.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            PetuTopBar(title = "Todo", onNavigateBack = onNavigateBack)
+            PetuTopBar(
+                title = "Todo",
+                onNavigateBack = onNavigateBack,
+                actions = { PetuOutlinedPillButton(text = "New task", onClick = onNavigateToNewTask) },
+            )
 
             if (uiState.taskLists.size > 1) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -94,9 +100,9 @@ fun TodoHomeScreen(
                     contentPadding = PaddingValues(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    taskSection(label = "Overdue", tasks = uiState.overdue, onToggleComplete = viewModel::onToggleComplete)
-                    taskSection(label = "Today", tasks = uiState.dueToday, onToggleComplete = viewModel::onToggleComplete)
-                    taskSection(label = "No date", tasks = uiState.noDate, onToggleComplete = viewModel::onToggleComplete)
+                    taskSection(label = "Overdue", tasks = uiState.overdue, onToggleComplete = viewModel::onToggleComplete, onTaskClick = onNavigateToTask)
+                    taskSection(label = "Today", tasks = uiState.dueToday, onToggleComplete = viewModel::onToggleComplete, onTaskClick = onNavigateToTask)
+                    taskSection(label = "No date", tasks = uiState.noDate, onToggleComplete = viewModel::onToggleComplete, onTaskClick = onNavigateToTask)
                 }
             }
         }
@@ -107,6 +113,7 @@ private fun LazyListScope.taskSection(
     label: String,
     tasks: List<Task>,
     onToggleComplete: (Long) -> Unit,
+    onTaskClick: (Long) -> Unit,
 ) {
     if (tasks.isEmpty()) return
     item { SectionLabel(text = label, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) }
@@ -116,6 +123,7 @@ private fun LazyListScope.taskSection(
                 PetuListRow(
                     title = task.title,
                     subtitle = task.notes,
+                    onClick = { onTaskClick(task.id) },
                     trailing = {
                         Checkbox(checked = false, onCheckedChange = { onToggleComplete(task.id) })
                     },
