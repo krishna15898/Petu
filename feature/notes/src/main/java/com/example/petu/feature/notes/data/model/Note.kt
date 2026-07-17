@@ -15,3 +15,9 @@ data class Note(
     val createdAt: Instant,
     val updatedAt: Instant,
 )
+
+/** First non-blank body line - used wherever a blank title needs a fallback (list rows, dashboard card). */
+fun Note.firstBodyLine(): String? = body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
+
+/** [title], or [firstBodyLine] if title is blank. */
+fun Note.displayTitle(): String = title.ifBlank { firstBodyLine() ?: "Untitled" }
