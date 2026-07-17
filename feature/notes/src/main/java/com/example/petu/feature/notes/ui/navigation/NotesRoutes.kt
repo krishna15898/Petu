@@ -6,3 +6,5 @@ import kotlinx.serialization.Serializable
 
 /** null noteId = create a new note. */
 @Serializable data class NoteEditorRoute(val noteId: Long? = null)
+
+@Serializable object NotesArchiveRoute
