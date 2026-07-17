@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ fun PeriodHomeScreen(
     onNavigateBack: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToSymptomLog: () -> Unit,
+    onNavigateToSettings: () -> Unit,
     viewModel: PeriodHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -55,6 +57,9 @@ fun PeriodHomeScreen(
                     }
                     IconButton(onClick = onNavigateToHistory) {
                         Icon(Icons.Filled.History, contentDescription = "Cycle history")
+                    }
+                    IconButton(onClick = onNavigateToSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Period settings")
                     }
                 },
             )
