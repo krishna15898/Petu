@@ -9,10 +9,15 @@ android {
 }
 
 dependencies {
-    // :core:common/:core:designsystem/:core:miniapp aren't used yet - this slice is
-    // data-layer only (Room db + repository). They'll come back in P6.3/P6.4 when
-    // there's a MiniApp implementation and screens to add them for.
+    // :core:common/:core:designsystem/:core:miniapp still aren't used - reminders
+    // don't need them either. They'll come in P6.5 (UI + TodoMiniApp registration).
     implementation(project(":core:database"))
 
     implementation(libs.kotlinx.serialization.json)
+
+    // Reminder scheduling: WorkManager fallback + Hilt-aware workers, notifications
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
+    implementation(libs.androidx.core.ktx)
 }

@@ -21,6 +21,10 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun getById(id: Long): Task?
 
+    /** One-shot (not a Flow) - used by the reminder-sync worker, not by UI observation. */
+    @Query("SELECT * FROM tasks WHERE completedAt IS NULL AND dueAt IS NOT NULL AND reminderOffsetMin IS NOT NULL ORDER BY dueAt ASC")
+    suspend fun getOpenWithReminders(): List<Task>
+
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
