@@ -23,6 +23,7 @@ import com.example.petu.core.designsystem.theme.InstrumentSerif
 @Composable
 fun AppsScreen(
     onNavigateToNutrition: () -> Unit,
+    onNavigateToTodo: () -> Unit,
     onNavigateToHome: () -> Unit,
     onNavigateToSettings: () -> Unit,
 ) {
@@ -60,6 +61,7 @@ fun AppsScreen(
                     glyph = "T",
                     containerColor = AppTints.Todo.container,
                     onContainerColor = AppTints.Todo.onContainer,
+                    onClick = onNavigateToTodo,
                 )
                 AppIconTile(
                     label = "Notes",
