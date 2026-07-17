@@ -19,7 +19,7 @@ class FitbitConnectLauncher @Inject constructor(
     private val encryptedPrefs: SharedPreferences,
 ) {
     fun launch(context: Context) {
-        if (BuildConfig.FITBIT_CLIENT_ID.isBlank() || BuildConfig.FITBIT_OAUTH_2_0_AUTH_URI.isBlank()) {
+        if (BuildConfig.FITBIT_CLIENT_ID.isBlank()) {
             Toast.makeText(
                 context,
                 "Fitbit isn't configured for this build. Ask the developer to set FITBIT_CLIENT_ID.",
@@ -33,7 +33,7 @@ class FitbitConnectLauncher @Inject constructor(
         encryptedPrefs.edit { putString(CODE_VERIFIER_KEY, codeVerifier) }
 
         val scope = "nutrition profile"
-        val authUrl = BuildConfig.FITBIT_OAUTH_2_0_AUTH_URI +
+        val authUrl = FitbitConfig.OAUTH_AUTH_URI +
             "?response_type=code" +
             "&client_id=${BuildConfig.FITBIT_CLIENT_ID}" +
             "&scope=${scope.replace(" ", "%20")}" +

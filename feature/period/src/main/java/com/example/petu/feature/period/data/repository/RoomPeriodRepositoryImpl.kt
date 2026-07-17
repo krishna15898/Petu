@@ -42,10 +42,15 @@ class RoomPeriodRepositoryImpl @Inject constructor(
                     ?: raw.averageCycleLengthDays
                     ?: CycleCalculator.DEFAULT_CYCLE_LENGTH_DAYS
                 val mostRecentStart = entries.maxOf { it.startDate }
+                val nextPeriodEstimate = mostRecentStart.plusDays(effectiveCycleLength.toLong())
+                val ovulationWindow = CycleCalculator.ovulationWindowBeforePeriod(nextPeriodEstimate)
                 raw.copy(
                     averageCycleLengthDays = cycleOverride ?: raw.averageCycleLengthDays,
                     averagePeriodLengthDays = periodOverride ?: raw.averagePeriodLengthDays,
-                    nextPeriodEstimate = mostRecentStart.plusDays(effectiveCycleLength.toLong()),
+                    nextPeriodEstimate = nextPeriodEstimate,
+                    ovulationEstimate = ovulationWindow.ovulationDate,
+                    fertileWindowStart = ovulationWindow.fertileWindowStart,
+                    fertileWindowEnd = ovulationWindow.fertileWindowEnd,
                 )
             }
         }

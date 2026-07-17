@@ -1,11 +1,11 @@
 package com.example.petu.ui.navigation
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
@@ -17,24 +17,10 @@ import com.example.petu.core.designsystem.components.PetuBottomNavBar
 import com.example.petu.core.designsystem.components.PetuNavTab
 import com.example.petu.ui.apps.AppsScreen
 import com.example.petu.ui.dashboard.DashboardScreen
-import com.example.petu.ui.settings.AiProviderKeysScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.SettingsScreen
 import com.example.petu.ui.settings.BackupRestoreScreen
 import com.example.petu.feature.nutrition.ui.navigation.CaptureRoute
-
-/** Routes that keep the Home/Apps/Settings tab strip visible: the three shell screens plus
- * every mini-app's own entry/home screen. Deeper screens (editors, forms, capture flows) hide
- * it so they get full-screen focus with just their own back chevron. */
-private fun topLevelRouteNames(registry: com.example.petu.core.miniapp.MiniAppRegistry): Set<String> =
-    buildSet {
-        add(requireNotNull(HomeRoute::class.qualifiedName))
-        add(requireNotNull(AppsRoute::class.qualifiedName))
-        add(requireNotNull(SettingsRoute::class.qualifiedName))
-        registry.apps.forEach { app ->
-            app.manifest.entryRoute::class.qualifiedName?.let(::add)
-        }
-    }
 
 @Composable
 fun AppNavHost() {
@@ -46,9 +32,7 @@ fun AppNavHost() {
     val periodApp = registry.byId("period")
     val financeApp = registry.byId("finance")
 
-    val topLevelRoutes = remember(registry) { topLevelRouteNames(registry) }
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
-    val showBottomNav = currentRoute in topLevelRoutes
     val selectedTab = when (currentRoute) {
         HomeRoute::class.qualifiedName -> PetuNavTab.Home
         AppsRoute::class.qualifiedName -> PetuNavTab.Apps
@@ -59,26 +43,27 @@ fun AppNavHost() {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (showBottomNav) {
-                PetuBottomNavBar(
-                    selected = selectedTab ?: PetuNavTab.Apps,
-                    onSelect = { tab ->
-                        val target = when (tab) {
-                            PetuNavTab.Home -> HomeRoute
-                            PetuNavTab.Apps -> AppsRoute
-                            PetuNavTab.Settings -> SettingsRoute
-                        }
-                        navController.navigate(target) {
-                            popUpTo(HomeRoute) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    modifier = Modifier
-                        .padding(horizontal = 18.dp)
-                        .padding(bottom = 16.dp),
-                )
-            }
+            PetuBottomNavBar(
+                selected = selectedTab ?: PetuNavTab.Apps,
+                onSelect = { tab ->
+                    val target = when (tab) {
+                        PetuNavTab.Home -> HomeRoute
+                        PetuNavTab.Apps -> AppsRoute
+                        PetuNavTab.Settings -> SettingsRoute
+                    }
+                    navController.navigate(target) {
+                        popUpTo(HomeRoute) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                // navigationBarsPadding() first so the pill clears the phone's system
+                // nav bar (gesture strip or back/home/apps buttons) on every device,
+                // then its own visual margin inside that already-safe area.
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+            )
         },
     ) { shellPadding ->
         NavHost(
@@ -134,14 +119,6 @@ fun AppNavHost() {
                 )
             }
 
-            composable<AiProviderKeysRoute> {
-                AiProviderKeysScreen(
-                    onNavigateBack = {
-                        navController.popBackStack()
-                    }
-                )
-            }
-
             composable<SettingsRoute> {
                 SettingsScreen(
                     onNavigateBack = {
@@ -149,9 +126,6 @@ fun AppNavHost() {
                     },
                     onNavigateToModelSelection = {
                         navController.navigate(ModelSelectionRoute)
-                    },
-                    onNavigateToAiProviderKeys = {
-                        navController.navigate(AiProviderKeysRoute)
                     },
                     onNavigateToBackupRestore = {
                         navController.navigate(BackupRestoreRoute)
