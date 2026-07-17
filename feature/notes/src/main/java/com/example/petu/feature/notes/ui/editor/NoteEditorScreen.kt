@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,7 +82,10 @@ fun NoteEditorScreen(
                             Icon(Icons.Filled.Share, contentDescription = "Share")
                         }
                         IconButton(onClick = viewModel::onArchiveToggled) {
-                            Icon(Icons.Filled.Archive, contentDescription = "Archive")
+                            Icon(
+                                imageVector = if (uiState.isArchived) Icons.Filled.Unarchive else Icons.Filled.Archive,
+                                contentDescription = if (uiState.isArchived) "Unarchive" else "Archive",
+                            )
                         }
                         IconButton(onClick = viewModel::onDeleteClicked) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete note", tint = MaterialTheme.colorScheme.error)

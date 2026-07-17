@@ -14,10 +14,12 @@ import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.feature.notes.ui.archive.NotesArchiveScreen
 import com.example.petu.feature.notes.ui.editor.NoteEditorScreen
 import com.example.petu.feature.notes.ui.editor.NoteEditorViewModel
 import com.example.petu.feature.notes.ui.home.NotesHomeScreen
 import com.example.petu.feature.notes.ui.navigation.NoteEditorRoute
+import com.example.petu.feature.notes.ui.navigation.NotesArchiveRoute
 import com.example.petu.feature.notes.ui.navigation.NotesHomeRoute
 import javax.inject.Inject
 
@@ -49,6 +51,7 @@ class NotesMiniApp @Inject constructor() : MiniApp {
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToNote = { noteId -> navController.navigate(NoteEditorRoute(noteId)) },
                 onNavigateToNewNote = { navController.navigate(NoteEditorRoute()) },
+                onNavigateToArchive = { navController.navigate(NotesArchiveRoute) },
             )
         }
 
@@ -59,6 +62,13 @@ class NotesMiniApp @Inject constructor() : MiniApp {
             NoteEditorScreen(
                 onNavigateBack = { navController.popBackStack() },
                 viewModel = viewModel,
+            )
+        }
+
+        composable<NotesArchiveRoute> {
+            NotesArchiveScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToNote = { noteId -> navController.navigate(NoteEditorRoute(noteId)) },
             )
         }
     }
