@@ -1,6 +1,5 @@
 package com.example.petu.ui.dashboard
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -22,21 +20,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.AddAppTile
 import com.example.petu.core.designsystem.components.AppIconTile
-import com.example.petu.core.designsystem.components.PetuBottomNavBar
-import com.example.petu.core.designsystem.components.PetuNavTab
-import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.designsystem.theme.InstrumentSerif
-import com.example.petu.core.designsystem.theme.PetuBarTrack
 import com.example.petu.core.designsystem.theme.PetuBentoBackground
-import com.example.petu.core.designsystem.theme.PetuInkMuted
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -47,12 +39,12 @@ fun DashboardScreen(
     onNavigateToTodo: () -> Unit,
     onNavigateToNotes: () -> Unit,
     onNavigateToPeriod: () -> Unit,
-    onNavigateToApps: () -> Unit,
-    onNavigateToSettings: () -> Unit,
+    onNavigateToFinance: () -> Unit,
     nutritionDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
     todoDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
     notesDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
     periodDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
+    financeDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -63,12 +55,12 @@ fun DashboardScreen(
         onNavigateToTodo = onNavigateToTodo,
         onNavigateToNotes = onNavigateToNotes,
         onNavigateToPeriod = onNavigateToPeriod,
-        onNavigateToApps = onNavigateToApps,
-        onNavigateToSettings = onNavigateToSettings,
+        onNavigateToFinance = onNavigateToFinance,
         nutritionDashboardCard = nutritionDashboardCard,
         todoDashboardCard = todoDashboardCard,
         notesDashboardCard = notesDashboardCard,
         periodDashboardCard = periodDashboardCard,
+        financeDashboardCard = financeDashboardCard,
     )
 }
 
@@ -81,12 +73,12 @@ fun DashboardContent(
     onNavigateToTodo: () -> Unit,
     onNavigateToNotes: () -> Unit,
     onNavigateToPeriod: () -> Unit,
-    onNavigateToApps: () -> Unit,
-    onNavigateToSettings: () -> Unit,
+    onNavigateToFinance: () -> Unit,
     nutritionDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
     todoDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
     notesDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
     periodDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
+    financeDashboardCard: @Composable (onOpenApp: () -> Unit) -> Unit = {},
 ) {
     Scaffold(
         containerColor = PetuBentoBackground,
@@ -94,6 +86,7 @@ fun DashboardContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(horizontal = 18.dp)
                 .padding(top = 14.dp, bottom = 16.dp),
@@ -107,7 +100,9 @@ fun DashboardContent(
                     .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                FinanceBentoCard(modifier = Modifier.weight(1f).fillMaxHeight())
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    financeDashboardCard(onNavigateToFinance)
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -126,19 +121,7 @@ fun DashboardContent(
                 onNavigateToTodo = onNavigateToTodo,
                 onNavigateToNotes = onNavigateToNotes,
                 onNavigateToPeriod = onNavigateToPeriod,
-            )
-
-            Box(modifier = Modifier.weight(1f))
-
-            PetuBottomNavBar(
-                selected = PetuNavTab.Home,
-                onSelect = { tab ->
-                    when (tab) {
-                        PetuNavTab.Home -> Unit
-                        PetuNavTab.Apps -> onNavigateToApps()
-                        PetuNavTab.Settings -> onNavigateToSettings()
-                    }
-                },
+                onNavigateToFinance = onNavigateToFinance,
             )
         }
     }
@@ -166,90 +149,13 @@ private fun DashboardHeader(dateLabel: String) {
     }
 }
 
-/** Small colored dot used ahead of a bento card's category label. */
-@Composable
-private fun CategoryDot(color: Color, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.size(9.dp).background(color, CircleShape))
-}
-
-@Composable
-private fun BentoCardLabel(text: String, dotColor: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        CategoryDot(color = dotColor)
-        SectionLabel(text = text)
-    }
-}
-
-@Composable
-private fun FinanceBentoCard(modifier: Modifier = Modifier) {
-    PetuOutlineCard(modifier = modifier) {
-        BentoCardLabel(text = "Finance", dotColor = AppTints.Finance.accent)
-
-        Text(
-            text = "Net worth",
-            style = MaterialTheme.typography.labelSmall,
-            color = PetuInkMuted,
-            modifier = Modifier.padding(top = 14.dp),
-        )
-        Text(
-            text = "₹4.28L",
-            fontFamily = InstrumentSerif,
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Text(
-            text = "+₹8,120 this month",
-            style = MaterialTheme.typography.labelSmall,
-            color = AppTints.Finance.onContainer,
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .background(AppTints.Finance.container, RoundedCornerShape(100))
-                .padding(horizontal = 9.dp, vertical = 3.dp),
-        )
-
-        Text(
-            text = "July spend",
-            style = MaterialTheme.typography.labelSmall,
-            color = PetuInkMuted,
-            modifier = Modifier.padding(top = 16.dp),
-        )
-        Text(
-            text = "₹18,240",
-            fontFamily = InstrumentSerif,
-            style = MaterialTheme.typography.headlineSmall,
-        )
-
-        Box(modifier = Modifier.weight(1f))
-
-        FinanceSpendChart(modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-    }
-}
-
-@Composable
-private fun FinanceSpendChart(modifier: Modifier = Modifier) {
-    val barHeights = listOf(12.dp, 22.dp, 16.dp, 26.dp, 34.dp)
-    val barColors = listOf(PetuBarTrack, PetuBarTrack, PetuBarTrack, AppTints.Finance.container, AppTints.Finance.accent)
-    Row(
-        modifier = modifier.height(34.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        barHeights.zip(barColors).forEach { (barHeight, color) ->
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(barHeight)
-                    .background(color, RoundedCornerShape(3.dp)),
-            )
-        }
-    }
-}
-
 @Composable
 private fun AppsRow(
     onNavigateToNutrition: () -> Unit,
     onNavigateToTodo: () -> Unit,
     onNavigateToNotes: () -> Unit,
     onNavigateToPeriod: () -> Unit,
+    onNavigateToFinance: () -> Unit,
 ) {
     Column {
         SectionLabel(text = "Apps", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
@@ -266,6 +172,7 @@ private fun AppsRow(
                 glyph = "F",
                 containerColor = AppTints.Finance.container,
                 onContainerColor = AppTints.Finance.onContainer,
+                onClick = onNavigateToFinance,
             )
             AppIconTile(
                 label = "Todo",

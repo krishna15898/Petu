@@ -1,11 +1,3 @@
-import java.util.Properties
-
-val localProperties = Properties()
-val localPropertiesFile = rootProject.file("local.properties")
-if (localPropertiesFile.exists()) {
-    localPropertiesFile.inputStream().use { localProperties.load(it) }
-}
-
 plugins {
     id("petu.android.application")
     id("petu.compose")
@@ -22,18 +14,6 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // Expose the API key as a BuildConfig field
-        buildConfigField(
-            "String",
-            "GEMINI_API_KEY",
-            "\"${localProperties.getProperty("GEMINI_API_KEY") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "OPENAI_API_KEY",
-            "\"${localProperties.getProperty("OPENAI_API_KEY") ?: ""}\""
-        )
     }
 
     signingConfigs {
@@ -78,6 +58,7 @@ dependencies {
     implementation(project(":feature:todo"))
     implementation(project(":feature:notes"))
     implementation(project(":feature:period"))
+    implementation(project(":feature:finance"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
