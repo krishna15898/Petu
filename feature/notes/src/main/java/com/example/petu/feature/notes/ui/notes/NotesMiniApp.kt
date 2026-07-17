@@ -14,6 +14,7 @@ import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.feature.notes.domain.service.NotesBackupContributor
 import com.example.petu.feature.notes.ui.archive.NotesArchiveScreen
 import com.example.petu.feature.notes.ui.editor.NoteEditorScreen
 import com.example.petu.feature.notes.ui.editor.NoteEditorViewModel
@@ -23,7 +24,9 @@ import com.example.petu.feature.notes.ui.navigation.NotesArchiveRoute
 import com.example.petu.feature.notes.ui.navigation.NotesHomeRoute
 import javax.inject.Inject
 
-class NotesMiniApp @Inject constructor() : MiniApp {
+class NotesMiniApp @Inject constructor(
+    private val notesBackupContributor: NotesBackupContributor,
+) : MiniApp {
 
     override val manifest = MiniAppManifest(
         id = "notes",
@@ -40,8 +43,7 @@ class NotesMiniApp @Inject constructor() : MiniApp {
 
     override val settingsEntries: List<SettingsEntry> = emptyList()
 
-    // Notes' backup contributor lands in a later slice.
-    override val backupContributor: BackupContributor? = null
+    override val backupContributor: BackupContributor = notesBackupContributor
 
     // No permissions, no workers, no notification channels - per 04-feature-specs/notes.md.
 
