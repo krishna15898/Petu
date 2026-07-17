@@ -75,6 +75,7 @@ dependencies {
     implementation(project(":core:backup"))
     implementation(project(":core:integrations:fitbit"))
     implementation(project(":feature:nutrition"))
+    implementation(project(":feature:todo"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
