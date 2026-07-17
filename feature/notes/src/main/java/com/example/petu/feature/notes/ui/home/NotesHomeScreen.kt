@@ -10,8 +10,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -37,6 +39,7 @@ fun NotesHomeScreen(
     onNavigateBack: () -> Unit,
     onNavigateToNote: (Long) -> Unit,
     onNavigateToNewNote: () -> Unit,
+    onNavigateToArchive: () -> Unit,
     viewModel: NotesHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -57,7 +60,15 @@ fun NotesHomeScreen(
                 .padding(top = 14.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            PetuTopBar(title = "Notes", onNavigateBack = onNavigateBack)
+            PetuTopBar(
+                title = "Notes",
+                onNavigateBack = onNavigateBack,
+                actions = {
+                    IconButton(onClick = onNavigateToArchive) {
+                        Icon(Icons.Filled.Archive, contentDescription = "Archive")
+                    }
+                },
+            )
 
             OutlinedTextField(
                 value = uiState.searchQuery,
