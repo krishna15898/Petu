@@ -1,0 +1,56 @@
+# SDLC / Workflow Learnings
+
+A running log of improvements made to *how* this project gets built — CI/build
+performance, dev-loop workflow, tooling — as opposed to `PROGRESS.md` (what
+mini-app/phase work has landed) or `AGENTS.md` (standing rules to follow going
+forward). Keep entries short: what changed, why, and the measured impact if
+there is one. Newest entries at the top.
+
+## CI: parallel execution + build cache + combined gradlew invocation (#25)
+
+**What:** Combined `lintDebug` + `testDebugUnitTest` (+ `assembleDebug` on
+main-only pushes) into one `./gradlew` invocation instead of three separate
+ones; turned on `org.gradle.parallel` and `org.gradle.caching` in
+`gradle.properties` (both previously off/commented out); gated
+`assembleDebug` (and the GitHub Release publish it feeds) to push-to-main
+only, since nothing installs a PR-only debug build.
+
+**Why:** CI is the only build oracle for this project — there's no local
+Android SDK in the agent sandbox, so every check has to round-trip through
+GitHub Actions. CI wall-clock time directly *is* dev-loop time here.
+
+**Impact (measured from actual run data, not estimated):**
+- Baseline PR run (#24, [run 29524062706](https://github.com/krishna15898/Petu/actions/runs/29524062706/job/87707911564)):
+  **5m55s total**, Lint step alone 4m26s (76% of the run) — three separate
+  sequential `./gradlew` invocations, no parallel, no cache.
+- After #25 ([run 29525388039](https://github.com/krishna15898/Petu/actions/runs/29525388039/job/87716914812)):
+  **4m30s total** for a normal PR push (lint+test combined; assemble now
+  skipped entirely) — **~24% faster**, with no check dropped or scoped down
+  (same lint severity, same test suite).
+- The saving splits into two independent effects: an intermediate commit that
+  still ran all three tasks combined (parallel+cache, no gating yet) took
+  5m06s vs the 5m55s baseline — about **44s from parallel+cache+single-
+  invocation alone**, same work. Gating `assembleDebug` off PR pushes then
+  saved a further **~36s** on top of that.
+- Caveat: the build cache was cold for both post-change data points (it was
+  turned on in the very commit that produced the first one), so steady-state
+  savings on later PRs that only touch 1–2 modules should be larger than
+  this once the cache has more history behind it.
+
+## Rebase onto latest `main` before pushing/opening a PR
+
+**What happened:** Started P5.3 on a branch cut right after PR #24 merged.
+By the time P5.3's work was ready to push, PR #25 (the CI speedup above) had
+merged in the meantime — the branch was 3 commits behind `main` without
+anyone noticing until `git log`/`git rev-list --left-right --count
+HEAD...origin/main` was actually checked. Both branches had touched
+`PROGRESS.md`, which produced a real (small, easily resolved) merge conflict
+on rebase.
+
+**Lesson:** Before pushing a branch that's been open for more than a trivial
+amount of time — especially one that touches a living doc like
+`PROGRESS.md`, which every PR tends to touch — fetch and check the branch's
+standing relative to `origin/main` first (`git rev-list --left-right --count
+HEAD...origin/main`), and rebase if it's behind. Catches doc-merge conflicts
+and stale-base issues before they show up as a confusing PR diff or, worse,
+get silently resolved wrong.
