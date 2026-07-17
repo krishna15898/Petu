@@ -20,6 +20,14 @@ class ApiKeyStore @Inject constructor(
         prefs.edit().putString(provider.name, key).apply()
     }
 
+    /** Keys are baked into the build (see local.properties.example / android-ci.yml) rather
+     * than entered by the user, so on every app start the vault is refreshed to match the
+     * current build's key - unlike a user-set value, there's no reason to preserve a stale
+     * one across an app update that ships a rotated key. */
+    fun seedFromBuild(provider: ProviderId, buildKey: String) {
+        if (buildKey.isNotBlank()) setKey(provider, buildKey)
+    }
+
     fun getOpenAiCompatBaseUrl(): String? = prefs.getString(KEY_OPENAI_COMPAT_BASE_URL, null)?.takeIf { it.isNotBlank() }
 
     fun setOpenAiCompatBaseUrl(baseUrl: String) {
