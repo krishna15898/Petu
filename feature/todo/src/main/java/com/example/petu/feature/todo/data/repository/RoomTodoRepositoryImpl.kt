@@ -4,9 +4,11 @@ import com.example.petu.feature.todo.data.db.TaskDao
 import com.example.petu.feature.todo.data.db.TaskListDao
 import com.example.petu.feature.todo.data.model.Task
 import com.example.petu.feature.todo.data.model.TaskList
+import com.example.petu.feature.todo.domain.reminder.UpcomingReminder
 import com.example.petu.feature.todo.domain.repository.TodoRepository
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
 class RoomTodoRepositoryImpl @Inject constructor(
@@ -45,4 +47,14 @@ class RoomTodoRepositoryImpl @Inject constructor(
             )
         )
     }
+
+    override suspend fun findNextReminder(now: Instant): UpcomingReminder? =
+        taskDao.getOpenWithReminders()
+            .mapNotNull { task ->
+                val dueAt = task.dueAt ?: return@mapNotNull null
+                val offset = task.reminderOffsetMin ?: return@mapNotNull null
+                val reminderAt = dueAt.minus(offset.toLong(), ChronoUnit.MINUTES)
+                if (reminderAt.isAfter(now)) UpcomingReminder(task.id, reminderAt) else null
+            }
+            .minByOrNull { it.at }
 }
