@@ -171,8 +171,13 @@ mitigation; fixtures grow with every resolution.
   shipped yet — it's unexercised on a real device until CI is deliberately pointed
   at `assembleRelease`, which needs its own on-device confidence pass first);
   baseline profile nice-to-have.
-- CI additions: per-module unit tests, contract tests, backup round-trip, lint on
-  all modules.
+- CI additions: per-module unit tests (**started** — `CycleCalculatorTest`/
+  `RecurrenceTest`, `:feature:period`/`:feature:todo`), contract tests (**done** —
+  `MiniAppRegistry`'s own invariants; testing the real Hilt-provided app set needs
+  an instrumented test, out of scope for JVM-only CI), backup round-trip (**done**
+  — `BackupEngineRoundTripTest`, `:core:backup`), lint on all modules (already
+  runs — `lintDebug` at the root aggregates every module's lint task, not just
+  `:app`'s).
 
 **Exit:** installable release build under the final id with data migrated; CI covers
 every module.

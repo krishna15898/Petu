@@ -32,6 +32,7 @@ browser = "1.8.0"
 securityCrypto = "1.0.0"
 datastorePreferences = "1.1.1"
 workManager = "2.10.0"
+mockitoKotlin = "5.4.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -60,6 +61,10 @@ androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = 
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 tasks-vision-llm = { module = "com.google.mediapipe:tasks-vision-llm", version.ref = "tasksVisionLlm" }
+
+# Test-only: JVM-unit-testable android.content.Context mocking for :core:backup's
+# BackupEngine round-trip test (see 05-roadmap.md's verification strategy).
+mockito-kotlin = { group = "org.mockito.kotlin", name = "mockito-kotlin", version.ref = "mockitoKotlin" }
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 
 # Navigation
