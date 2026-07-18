@@ -50,6 +50,24 @@ jobs:
           OPENAI_API_KEY=${{ secrets.OPENAI_API_KEY }}
           EOF
 
+      # The step above always "succeeds" even when a secret resolves to an empty
+      # string (e.g. it was added as an Environment or Codespaces secret instead
+      # of a repository Actions secret, or the name doesn't match exactly) - so a
+      # misconfigured secret silently ships a build where Fitbit/Gemini/OpenAI
+      # just don't work. Fail loudly instead so that's caught here, not on a
+      # phone after install.
+      - name: Verify required secrets were actually injected
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          missing=""
+          [ -z "${{ secrets.FITBIT_CLIENT_ID }}" ] && missing="$missing FITBIT_CLIENT_ID"
+          [ -z "${{ secrets.GEMINI_API_KEY }}" ] && missing="$missing GEMINI_API_KEY"
+          [ -z "${{ secrets.OPENAI_API_KEY }}" ] && missing="$missing OPENAI_API_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing/empty repository secrets:$missing — add them under this repo's Settings > Secrets and variables > Actions (repository secrets), not an Environment or Codespaces secret store."
+            exit 1
+          fi
+
       # Only assembled on main (i.e. after a PR merges) - nothing downloads or
       # installs a PR-only debug build, so there's no need to pay the packaging
       # cost (dex, resource merging, signing) on every PR push. Verification

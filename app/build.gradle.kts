@@ -88,7 +88,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
-    testImplementation(libs.junit)
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -99,10 +98,10 @@ dependencies {
     // Hilt Compose navigation integration (hilt-android/compiler come from petu.hilt)
     implementation(libs.androidx.hilt.navigation.compose)
 
-    // WorkManager (HiltWorkerFactory wiring for :core:backup's AutoBackupWorker)
+    // WorkManager (HiltWorkerFactory wiring for :core:backup's AutoBackupWorker and
+    // :core:ai's future ModelManager download worker - see P8 in PROGRESS.md)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.hilt.work)
 
-//    implementation("com.google.mediapipe:tasks-genai:0.10.24")
     implementation(libs.androidx.compose.material.icons.extended)
 }
