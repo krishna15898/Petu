@@ -6,6 +6,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
@@ -15,6 +18,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuBottomNavBar
 import com.example.petu.core.designsystem.components.PetuNavTab
+import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.ui.apps.AppsScreen
 import com.example.petu.ui.dashboard.DashboardScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
@@ -32,29 +36,58 @@ fun AppNavHost() {
     val periodApp = registry.byId("period")
     val financeApp = registry.byId("finance")
 
+    // The mini-app most recently opened, so the center tab can take you back to it
+    // (and wherever you were inside it) instead of always showing the app picker.
+    var activeMiniAppId by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeMiniApp = activeMiniAppId?.let(registry::byId)
+
+    fun openMiniApp(app: MiniApp?) {
+        app ?: return
+        activeMiniAppId = app.manifest.id
+        navController.navigate(app.manifest.entryRoute)
+    }
+
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     val selectedTab = when (currentRoute) {
         HomeRoute::class.qualifiedName -> PetuNavTab.Home
-        AppsRoute::class.qualifiedName -> PetuNavTab.Apps
         SettingsRoute::class.qualifiedName -> PetuNavTab.Settings
-        else -> null
+        // AppsRoute and every mini-app screen fall here - both live under the
+        // center tab.
+        else -> PetuNavTab.Apps
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             PetuBottomNavBar(
-                selected = selectedTab ?: PetuNavTab.Apps,
+                selected = selectedTab,
+                appsLabel = activeMiniApp?.manifest?.displayName ?: PetuNavTab.Apps.label,
                 onSelect = { tab ->
-                    val target = when (tab) {
-                        PetuNavTab.Home -> HomeRoute
-                        PetuNavTab.Apps -> AppsRoute
-                        PetuNavTab.Settings -> SettingsRoute
-                    }
-                    navController.navigate(target) {
-                        popUpTo(HomeRoute) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
+                    when (tab) {
+                        PetuNavTab.Home -> {
+                            // Deliberately no saveState/restoreState here: Home must
+                            // always land on a fresh Dashboard, not a possibly-stale
+                            // restored instance from a previous visit.
+                            navController.navigate(HomeRoute) {
+                                popUpTo(HomeRoute) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                        PetuNavTab.Apps -> {
+                            val target = activeMiniApp?.manifest?.entryRoute ?: AppsRoute
+                            navController.navigate(target) {
+                                popUpTo(HomeRoute) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                        PetuNavTab.Settings -> {
+                            navController.navigate(SettingsRoute) {
+                                popUpTo(HomeRoute) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
                     }
                 },
                 // navigationBarsPadding() first so the pill clears the phone's system
@@ -88,11 +121,11 @@ fun AppNavHost() {
             composable<HomeRoute> {
                 DashboardScreen(
                     onNavigateToCapture = { navController.navigate(CaptureRoute) },
-                    onNavigateToNutrition = { navController.navigate(requireNotNull(nutritionApp).manifest.entryRoute) },
-                    onNavigateToTodo = { navController.navigate(requireNotNull(todoApp).manifest.entryRoute) },
-                    onNavigateToNotes = { navController.navigate(requireNotNull(notesApp).manifest.entryRoute) },
-                    onNavigateToPeriod = { navController.navigate(requireNotNull(periodApp).manifest.entryRoute) },
-                    onNavigateToFinance = { navController.navigate(requireNotNull(financeApp).manifest.entryRoute) },
+                    onNavigateToNutrition = { openMiniApp(nutritionApp) },
+                    onNavigateToTodo = { openMiniApp(todoApp) },
+                    onNavigateToNotes = { openMiniApp(notesApp) },
+                    onNavigateToPeriod = { openMiniApp(periodApp) },
+                    onNavigateToFinance = { openMiniApp(financeApp) },
                     nutritionDashboardCard = nutritionApp?.dashboardCard ?: {},
                     todoDashboardCard = todoApp?.dashboardCard ?: {},
                     notesDashboardCard = notesApp?.dashboardCard ?: {},
@@ -103,11 +136,11 @@ fun AppNavHost() {
 
             composable<AppsRoute> {
                 AppsScreen(
-                    onNavigateToNutrition = { navController.navigate(requireNotNull(nutritionApp).manifest.entryRoute) },
-                    onNavigateToTodo = { navController.navigate(requireNotNull(todoApp).manifest.entryRoute) },
-                    onNavigateToNotes = { navController.navigate(requireNotNull(notesApp).manifest.entryRoute) },
-                    onNavigateToPeriod = { navController.navigate(requireNotNull(periodApp).manifest.entryRoute) },
-                    onNavigateToFinance = { navController.navigate(requireNotNull(financeApp).manifest.entryRoute) },
+                    onNavigateToNutrition = { openMiniApp(nutritionApp) },
+                    onNavigateToTodo = { openMiniApp(todoApp) },
+                    onNavigateToNotes = { openMiniApp(notesApp) },
+                    onNavigateToPeriod = { openMiniApp(periodApp) },
+                    onNavigateToFinance = { openMiniApp(financeApp) },
                 )
             }
 
