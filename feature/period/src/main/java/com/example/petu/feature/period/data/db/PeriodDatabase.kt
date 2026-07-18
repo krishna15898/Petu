@@ -6,7 +6,7 @@ import androidx.room.TypeConverters
 import com.example.petu.feature.period.data.model.CycleEntry
 import com.example.petu.feature.period.data.model.SymptomLog
 
-@Database(entities = [CycleEntry::class, SymptomLog::class], version = 1, exportSchema = false)
+@Database(entities = [CycleEntry::class, SymptomLog::class], version = 1, exportSchema = true)
 @TypeConverters(PeriodConverters::class)
 abstract class PeriodDatabase : RoomDatabase() {
     abstract fun cycleEntryDao(): CycleEntryDao

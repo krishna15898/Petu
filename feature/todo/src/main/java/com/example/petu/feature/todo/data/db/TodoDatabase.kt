@@ -6,7 +6,7 @@ import androidx.room.TypeConverters
 import com.example.petu.feature.todo.data.model.Task
 import com.example.petu.feature.todo.data.model.TaskList
 
-@Database(entities = [TaskList::class, Task::class], version = 1, exportSchema = false)
+@Database(entities = [TaskList::class, Task::class], version = 1, exportSchema = true)
 @TypeConverters(TodoConverters::class)
 abstract class TodoDatabase : RoomDatabase() {
     abstract fun taskListDao(): TaskListDao
