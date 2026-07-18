@@ -153,8 +153,14 @@ mitigation; fixtures grow with every resolution.
   applicationId unified (final id confirmed with the owner first). Data path for the
   owner's device: v2 zip export → install renamed build → import. Only after P5's
   round-trip test has proven itself.
-- Room: `exportSchema = true` everywhere, migration tests, drop
-  `fallbackToDestructiveMigration()`.
+- Room: `exportSchema = true` everywhere (**done** — wired centrally in
+  `petu.room`'s KSP `room.schemaLocation` arg, schema JSON committed under each
+  module's `schemas/`), migration tests, drop `fallbackToDestructiveMigration()`
+  (**not yet** — nutrition's DB entered this repo's history already at version 5
+  with no schema-diff trail, so there's no evidence yet of whether real installed
+  devices are on a matching schema; removing the flag blind would trade today's
+  silent-data-loss risk for a hard launch crash, not obviously an improvement —
+  needs verifying against a real device before it comes off).
 - Release config: minify + resource shrinking + signing config; baseline profile
   nice-to-have.
 - CI additions: per-module unit tests, contract tests, backup round-trip, lint on

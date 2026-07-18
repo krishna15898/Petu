@@ -6,7 +6,7 @@ import androidx.room.TypeConverters
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Txn
 
-@Database(entities = [Account::class, Txn::class], version = 1, exportSchema = false)
+@Database(entities = [Account::class, Txn::class], version = 1, exportSchema = true)
 @TypeConverters(FinanceConverters::class)
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
