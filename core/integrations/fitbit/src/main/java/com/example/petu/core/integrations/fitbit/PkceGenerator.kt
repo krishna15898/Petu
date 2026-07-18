@@ -1,8 +1,8 @@
 package com.example.petu.core.integrations.fitbit
 
-import android.util.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Base64
 
 /**
  * RFC 7636 PKCE code_verifier/code_challenge generation for the Fitbit OAuth flow.
@@ -25,6 +25,10 @@ internal object PkceGenerator {
         return base64UrlEncode(digest)
     }
 
+    // Byte-for-byte equivalent to android.util.Base64.encodeToString(bytes, URL_SAFE
+    // or NO_WRAP or NO_PADDING) - both are RFC 4648 URL-safe base64 without padding -
+    // but android.util.Base64 throws on the JVM unit-test classpath (unmocked
+    // android.jar stub), so this uses the JDK's own encoder instead.
     private fun base64UrlEncode(bytes: ByteArray): String =
-        Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 }
