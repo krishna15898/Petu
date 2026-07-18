@@ -28,6 +28,9 @@ fun PetuBottomNavBar(
     selected: PetuNavTab,
     onSelect: (PetuNavTab) -> Unit,
     modifier: Modifier = Modifier,
+    // The center tab shows the currently open mini-app's name once one has been
+    // opened (it re-enters that app rather than the picker) - see AppNavHost.
+    appsLabel: String = PetuNavTab.Apps.label,
 ) {
     Row(
         modifier = modifier
@@ -40,7 +43,7 @@ fun PetuBottomNavBar(
         PetuNavTab.entries.forEach { tab ->
             val isSelected = tab == selected
             Text(
-                text = tab.label,
+                text = if (tab == PetuNavTab.Apps) appsLabel else tab.label,
                 modifier = Modifier
                     .weight(1f)
                     .clickable { onSelect(tab) }
