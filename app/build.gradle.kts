@@ -55,7 +55,14 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Reuses the debug keystore above (see its comment) rather than a
+            // separate release identity - this app is sideloaded directly, not
+            // published to Play, so there's no distinct release-signing identity
+            // to manage yet, and reusing the key keeps install/update continuity
+            // if a release build is ever distributed.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
