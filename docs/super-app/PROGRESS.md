@@ -3,17 +3,40 @@
 Living document — update this whenever a phase or PR lands. See `05-roadmap.md` for
 what each phase means and `00-overview.md` for the overall architecture.
 
-**Current phase:** none — P9a (`:feature:finance` ledger slice) and P11.6 (period
-backfill + ovulation) landed (#46, #47), a bundle of app-experience fixes landed
-across #46/#47/#50 (see Completed table), and baseline unit test coverage landed
-(#50). P8 was attempted next per user direction and hit a real toolchain blocker
-(see "Skipped/paused" below). Picked up the unblocked, no-judgment-call pieces of
-P10 instead: Room's `exportSchema = true` everywhere (#49) and release build config
-— minify/shrink-resources/signing (this PR) — while P8 and P10's identity-rename
-stay paused pending user input. P7 (`:feature:notes`) is code-complete (P7.1–P7.4).
-P6 (`:feature:todo`) is code-complete (P6.1–P6.8). P5 (Backup v2) is also
-code-complete (P5.1–P5.3). All of P5/P6/P7/P11 are still pending on-device
-verification (see "In progress" below).
+**Current phase:** none, and the autonomous loop has reached a natural pause point
+(see below). P9a (`:feature:finance` ledger slice) and P11.6 (period backfill +
+ovulation) landed (#46, #47); a bundle of app-experience fixes landed across
+#46/#47/#50; baseline unit test coverage landed (#50) and was then extended to
+every module with meaningfully-testable pure logic (#52, #53, #54). P8 was
+attempted per user direction and hit a real toolchain blocker (see "Skipped/paused"
+below). Picked up every unblocked, no-judgment-call piece of P10 in the meantime:
+Room's `exportSchema = true` everywhere (#49), release build config —
+minify/shrink-resources/signing (#51) — and the CI-additions items from the
+verification strategy: `MiniAppRegistry` contract tests, `BackupEngine` round-trip
+test, and per-module unit tests across `:feature:period`/`:feature:todo`/
+`:feature:notes`/`:feature:finance`/`:core:integrations:fitbit`/`:core:ai` (#52,
+#53, #54). P7 (`:feature:notes`) is code-complete (P7.1–P7.4). P6 (`:feature:todo`)
+is code-complete (P6.1–P6.8). P5 (Backup v2) is also code-complete (P5.1–P5.3). All
+of P5/P6/P7/P11 are still pending on-device verification (see "In progress" below).
+
+**Why the loop paused here:** every remaining roadmap item is blocked on something
+this session genuinely can't supply, not on judgment calls it's declining to make:
+- **P8's toolchain migration** (Kotlin 2.0→2.3+/KSP/Gradle 8→9, see "Skipped/paused")
+  turns out to be blocked twice over: even setting aside the risk-sizing reasoning
+  already recorded, this sandbox's network policy returns HTTP 403 for
+  `services.gradle.org`'s distribution downloads (confirmed directly - a plain
+  `curl -L` for `gradle-9.0.0-bin.zip` and `gradle-8.13-bin.zip` both 403), so a
+  Gradle 9 upgrade can't even be attempted here, let alone verified with a real
+  build the way every other change in this run was. P9b/P9c inherit this block.
+- **P10's identity rename** (`com.petu.*`) needs the owner to confirm the final
+  package id first (explicitly deferred pending user input since the plan was
+  drafted).
+- **P10's `fallbackToDestructiveMigration` removal** needs real-device evidence of
+  nutrition's installed schema version, which no sandbox can produce.
+- **On-device verification** for P5/P6/P7/P9a/P11/P11.6 and the app-experience
+  fixes bundle (nav bar, Fitbit crash fallback, Home/center-tab rewrite, CI secrets
+  check) has been owed throughout this run (see "In progress" below) - this
+  sandbox has no device or emulator to close it out.
 
 **Skipped/paused:**
 - **P8 (Local LLM engine)**: paused at the user's explicit request before any code
@@ -127,7 +150,7 @@ PR description — it's just not blocking the merge during this run.
 
 - **P8 — Local LLM engine** (paused — see "Skipped/paused" above): resolved the runtime question (LiteRT-LM) and the model-hosting question (ungated Qwen2.5-1.5B-Instruct substitute for gated Gemma), but blocked on a Kotlin 2.0→2.3+ / KSP / likely-Gradle-8→9 toolchain migration that needs to happen as its own separate, verified change first — see "Skipped/paused" for the full finding. `ModelManager`/`LocalLlmProvider`/Settings-UI code was designed but not written (nothing to build on top of a toolchain that can't yet compile the dependency).
 - **P9 — `:feature:finance`**: ledger (9a) **done** (#46). Ingestion/categorization (9b) and investments (9c) still blocked on P8.
-- **P10 — Hardening**: identity rename (`com.petu.*`), Room migrations (drop `fallbackToDestructiveMigration`), release build config (minify, signing), CI coverage across all modules. **This is where standard production rigor (strict lint, full test coverage, security review) actually gets applied — deliberately deferred until here; see `AGENTS.md`.**
+- **P10 — Hardening**: `exportSchema = true` **done**, release build config (minify/shrink/signing) **done**, CI coverage (contract tests, backup round-trip, per-module unit tests) **done**. Left: identity rename (`com.petu.*` — blocked on the owner's package-id decision) and dropping `fallbackToDestructiveMigration` (blocked on real-device schema evidence for nutrition). **This is where standard production rigor (strict lint, full test coverage, security review) actually gets applied — deliberately deferred until here; see `AGENTS.md`.**
 
 ## Release checklist (rough — refine when P10 starts)
 
