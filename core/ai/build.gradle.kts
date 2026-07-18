@@ -15,4 +15,7 @@ dependencies {
     implementation(project(":core:security"))
 
     api(libs.kotlinx.serialization.json)
+
+    testImplementation(libs.mockito.kotlin)
+    testImplementation(libs.kotlinx.coroutines.core)
 }
