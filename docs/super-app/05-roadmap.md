@@ -174,12 +174,16 @@ mitigation; fixtures grow with every resolution.
 - CI additions: per-module unit tests (**more added** — `CycleCalculatorTest`/
   `RecurrenceTest` (`:feature:period`/`:feature:todo`), `PkceGeneratorTest`
   (`:core:integrations:fitbit`, RFC 7636 known-answer test), `NoteTest`
-  (`:feature:notes`), `CurrencyFormatTest` (`:feature:finance`); `:core:ai` still
-  has none), contract tests (**done** — `MiniAppRegistry`'s own invariants;
-  testing the real Hilt-provided app set needs an instrumented test, out of scope
-  for JVM-only CI), backup round-trip (**done** — `BackupEngineRoundTripTest`,
-  `:core:backup`), lint on all modules (already runs — `lintDebug` at the root
-  aggregates every module's lint task, not just `:app`'s).
+  (`:feature:notes`), `CurrencyFormatTest` (`:feature:finance`), `LlmRouterTest`
+  (`:core:ai`, the router/privacy-gate table tests this section itself calls
+  out) — every module with meaningfully-testable pure logic now has a suite;
+  what's left (providers, DTOs, DAOs) is thinner/more coupled to Ktor or Room
+  and lower-value to unit test in isolation), contract tests (**done** —
+  `MiniAppRegistry`'s own invariants; testing the real Hilt-provided app set
+  needs an instrumented test, out of scope for JVM-only CI), backup round-trip
+  (**done** — `BackupEngineRoundTripTest`, `:core:backup`), lint on all modules
+  (already runs — `lintDebug` at the root aggregates every module's lint task,
+  not just `:app`'s).
 
 **Exit:** installable release build under the final id with data migrated; CI covers
 every module.
