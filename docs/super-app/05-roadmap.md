@@ -161,8 +161,16 @@ mitigation; fixtures grow with every resolution.
   devices are on a matching schema; removing the flag blind would trade today's
   silent-data-loss risk for a hard launch crash, not obviously an improvement —
   needs verifying against a real device before it comes off).
-- Release config: minify + resource shrinking + signing config; baseline profile
-  nice-to-have.
+- Release config: minify + resource shrinking + signing config (**done** — release
+  build type now runs R8 with resource shrinking, signed with the same committed
+  debug keystore used for the debug build type since this app is sideloaded
+  directly, not Play-published, so there's no separate release identity to manage
+  yet; verified `:app:assembleRelease` succeeds, two `-dontwarn` rules needed for
+  Tink/slf4j's optional-dependency references — see `proguard-rules.pro`. CI still
+  only builds/publishes the debug variant, so this doesn't change what gets
+  shipped yet — it's unexercised on a real device until CI is deliberately pointed
+  at `assembleRelease`, which needs its own on-device confidence pass first);
+  baseline profile nice-to-have.
 - CI additions: per-module unit tests, contract tests, backup round-trip, lint on
   all modules.
 

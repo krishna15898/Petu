@@ -19,3 +19,13 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Google Tink (used transitively by androidx.security.crypto's
+# EncryptedSharedPreferences, see :core:security) references an annotation-only
+# dependency that's compileOnly and never present at runtime.
+-dontwarn com.google.errorprone.annotations.Immutable
+
+# slf4j's LoggerFactory looks up this binder reflectively and falls back to a
+# no-op logger when it's absent (its normal behavior off Android) - it's not
+# actually missing anything.
+-dontwarn org.slf4j.impl.StaticLoggerBinder
