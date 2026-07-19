@@ -76,34 +76,6 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: ./gradlew assembleDebug --stacktrace
 
-      # Confirms what actually got baked into *this* build's BuildConfig, since the
-      # "Verify required secrets" step above only checks the secrets.* context, not
-      # the compiled output - the two can diverge if generateDebugBuildConfig reuses
-      # a stale Gradle build-cache entry from before a key was set/rotated. Prints
-      # only string length and the last 4 characters, never the full key.
-      - name: Print last 4 chars of keys baked into this build (debug)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          extract_field() {
-            local field="$1" file="$2"
-            [ -f "$file" ] && grep -oP "(?<=String ${field} = \")[^\"]*" "$file" | head -1
-          }
-          report_field() {
-            local label="$1" val="$2"
-            if [ -z "$val" ]; then
-              echo "$label: EMPTY — BuildConfig has no value baked in"
-            else
-              echo "$label: length=${#val} last4=...${val: -4}"
-            fi
-          }
-
-          app_bc=$(find app/build/generated -path '*/buildConfig/debug/*BuildConfig.java' 2>/dev/null | head -1)
-          fitbit_bc=$(find core/integrations/fitbit/build/generated -path '*/buildConfig/debug/*BuildConfig.java' 2>/dev/null | head -1)
-
-          report_field "GEMINI_API_KEY  " "$(extract_field GEMINI_API_KEY "$app_bc")"
-          report_field "OPENAI_API_KEY  " "$(extract_field OPENAI_API_KEY "$app_bc")"
-          report_field "FITBIT_CLIENT_ID" "$(extract_field FITBIT_CLIENT_ID "$fitbit_bc")"
-
       - name: Publish installable APK to a GitHub Release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
