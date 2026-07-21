@@ -6,8 +6,7 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- Same reasoning as data_extraction_rules.xml (API 31+) - kept in sync for API < 31. -->
+    <exclude domain="sharedpref" path="fitbit_secure_prefs.xml"/>
+    <exclude domain="sharedpref" path="ai_provider_keys.xml"/>
 </full-backup-content>
