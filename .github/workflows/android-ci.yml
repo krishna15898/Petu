@@ -72,9 +72,51 @@ jobs:
       # installs a PR-only debug build, so there's no need to pay the packaging
       # cost (dex, resource merging, signing) on every PR push. Verification
       # (above) still runs on every push either way.
+      #
+      # --no-build-cache: generateDebugBuildConfig (which embeds the three secrets
+      # above) is keyed on their literal values, so a cache entry from a run before
+      # a secret existed/rotated can still be replayed here on a byte-for-byte
+      # input match - this has silently shipped builds with stale BuildConfig
+      # values before. This is the one Gradle invocation that produces what
+      # actually reaches a phone, so paying for a full rebuild here buys a
+      # guarantee that's worth more than the extra build time.
       - name: Assemble debug APK
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: ./gradlew assembleDebug --stacktrace
+        run: ./gradlew assembleDebug --no-build-cache --stacktrace
+
+      # Confirms what actually landed in *this* build's BuildConfig, since none of
+      # the steps above (secrets context, exit-code, build success) prove that -
+      # see the comment on --no-build-cache above for why that gap is real. A
+      # blank value here fails the job instead of just being logged, for the same
+      # "catch it here, not on a phone after install" reason as the secrets-context
+      # check earlier. Prints only string length and the last 4 characters, never
+      # the full key.
+      - name: Verify keys actually baked into this build's BuildConfig
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          extract_field() {
+            local field="$1" file="$2"
+            [ -f "$file" ] && grep -oP "(?<=String ${field} = \")[^\"]*" "$file" | head -1
+          }
+          report_field() {
+            local label="$1" val="$2"
+            if [ -z "$val" ]; then
+              echo "::error::$label: EMPTY — BuildConfig has no value baked in"
+              missing=1
+            else
+              echo "$label: length=${#val} last4=...${val: -4}"
+            fi
+          }
+
+          app_bc=$(find app/build/generated -path '*/buildConfig/debug/*BuildConfig.java' 2>/dev/null | head -1)
+          fitbit_bc=$(find core/integrations/fitbit/build/generated -path '*/buildConfig/debug/*BuildConfig.java' 2>/dev/null | head -1)
+
+          missing=0
+          report_field "GEMINI_API_KEY  " "$(extract_field GEMINI_API_KEY "$app_bc")"
+          report_field "OPENAI_API_KEY  " "$(extract_field OPENAI_API_KEY "$app_bc")"
+          report_field "FITBIT_CLIENT_ID" "$(extract_field FITBIT_CLIENT_ID "$fitbit_bc")"
+          [ "$missing" -eq 1 ] && exit 1
+          exit 0
 
       - name: Publish installable APK to a GitHub Release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
