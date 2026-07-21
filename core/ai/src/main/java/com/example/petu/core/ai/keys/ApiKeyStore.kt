@@ -1,10 +1,12 @@
 package com.example.petu.core.ai.keys
 
+import android.util.Log
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.security.KeyVault
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private const val TAG = "ApiKeyStore"
 private const val NAMESPACE = "ai_provider_keys"
 private const val KEY_OPENAI_COMPAT_BASE_URL = "openai_compat_base_url"
 
@@ -23,9 +25,16 @@ class ApiKeyStore @Inject constructor(
     /** Keys are baked into the build (see local.properties.example / android-ci.yml) rather
      * than entered by the user, so on every app start the vault is refreshed to match the
      * current build's key - unlike a user-set value, there's no reason to preserve a stale
-     * one across an app update that ships a rotated key. */
+     * one across an app update that ships a rotated key. Runs during app startup, so a
+     * device-specific failure reaching the encrypted store (e.g. a Keystore issue) is
+     * swallowed here rather than crashing the whole app - AI features just stay unavailable. */
     fun seedFromBuild(provider: ProviderId, buildKey: String) {
-        if (buildKey.isNotBlank()) setKey(provider, buildKey)
+        if (buildKey.isBlank()) return
+        try {
+            setKey(provider, buildKey)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to seed $provider key into the encrypted key store", e)
+        }
     }
 
     fun getOpenAiCompatBaseUrl(): String? = prefs.getString(KEY_OPENAI_COMPAT_BASE_URL, null)?.takeIf { it.isNotBlank() }
