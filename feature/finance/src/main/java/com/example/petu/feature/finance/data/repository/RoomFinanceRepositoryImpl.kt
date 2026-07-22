@@ -1,9 +1,15 @@
 package com.example.petu.feature.finance.data.repository
 
 import com.example.petu.feature.finance.data.db.AccountDao
+import com.example.petu.feature.finance.data.db.CategoryRuleDao
 import com.example.petu.feature.finance.data.db.CategoryTotal
+import com.example.petu.feature.finance.data.db.RawMessageDao
 import com.example.petu.feature.finance.data.db.TxnDao
 import com.example.petu.feature.finance.data.model.Account
+import com.example.petu.feature.finance.data.model.CategoryRule
+import com.example.petu.feature.finance.data.model.Direction
+import com.example.petu.feature.finance.data.model.RawMessageRecord
+import com.example.petu.feature.finance.data.model.RawMessageStatus
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +19,8 @@ import javax.inject.Inject
 class RoomFinanceRepositoryImpl @Inject constructor(
     private val accountDao: AccountDao,
     private val txnDao: TxnDao,
+    private val rawMessageDao: RawMessageDao,
+    private val categoryRuleDao: CategoryRuleDao,
 ) : FinanceRepository {
 
     override fun getActiveAccounts(): Flow<List<Account>> = accountDao.getActive()
@@ -27,9 +35,32 @@ class RoomFinanceRepositoryImpl @Inject constructor(
     override suspend fun upsertTxn(txn: Txn): Long = txnDao.upsert(txn)
     override suspend fun deleteTxn(id: Long) = txnDao.deleteById(id)
 
+    override suspend fun findNearbyTxn(
+        direction: Direction,
+        amountMinor: Long,
+        accountId: Long?,
+        start: Instant,
+        end: Instant,
+    ): Txn? = txnDao.findNearby(direction, amountMinor, accountId, start, end)
+
+    override suspend fun getCategoryRule(merchantNormalized: String): CategoryRule? =
+        categoryRuleDao.get(merchantNormalized)
+    override suspend fun upsertCategoryRule(rule: CategoryRule) = categoryRuleDao.upsert(rule)
+    override fun getAllCategoryRules(): Flow<List<CategoryRule>> = categoryRuleDao.getAll()
+
+    override suspend fun insertRawMessageIfNew(record: RawMessageRecord): Long? =
+        rawMessageDao.insert(record).takeIf { it != -1L }
+    override suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?) =
+        rawMessageDao.updateResult(id, status, resultingTxnId)
+    override fun getPendingReviewMessages(): Flow<List<RawMessageRecord>> = rawMessageDao.getPendingReview()
+
     override suspend fun getAllAccountsSnapshot(): List<Account> = accountDao.getAllSnapshot()
     override suspend fun getAllTxnsSnapshot(): List<Txn> = txnDao.getAllSnapshot()
+    override suspend fun getAllRawMessagesSnapshot(): List<RawMessageRecord> = rawMessageDao.getAllSnapshot()
+    override suspend fun getAllCategoryRulesSnapshot(): List<CategoryRule> = categoryRuleDao.getAllSnapshot()
 
     override suspend fun replaceAllAccounts(accounts: List<Account>) = accountDao.replaceAll(accounts)
     override suspend fun replaceAllTxns(txns: List<Txn>) = txnDao.replaceAll(txns)
+    override suspend fun replaceAllRawMessages(records: List<RawMessageRecord>) = rawMessageDao.replaceAll(records)
+    override suspend fun replaceAllCategoryRules(rules: List<CategoryRule>) = categoryRuleDao.replaceAll(rules)
 }
