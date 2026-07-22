@@ -4,6 +4,8 @@ import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.BackupReadContext
 import com.example.petu.core.miniapp.BackupWriteContext
 import com.example.petu.feature.finance.data.model.Account
+import com.example.petu.feature.finance.data.model.CategoryRule
+import com.example.petu.feature.finance.data.model.RawMessageRecord
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import kotlinx.serialization.Serializable
@@ -18,6 +20,9 @@ import javax.inject.Singleton
 internal data class FinanceBackupPayload(
     val accounts: List<Account>,
     val txns: List<Txn>,
+    /** Absent in v1 payloads - defaults keep those backups importable. Bodies never leave the device (see finance.md). */
+    val rawMessages: List<RawMessageRecord> = emptyList(),
+    val categoryRules: List<CategoryRule> = emptyList(),
 )
 
 /** Finance's participation in `:core:backup` (see docs/super-app/02-data-and-backup.md). */
@@ -27,7 +32,7 @@ class FinanceBackupContributor @Inject constructor(
 ) : BackupContributor {
 
     override val domain: String = "finance"
-    override val version: Int = 1
+    override val version: Int = 2
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -35,6 +40,8 @@ class FinanceBackupContributor @Inject constructor(
         val payload = FinanceBackupPayload(
             accounts = repository.getAllAccountsSnapshot(),
             txns = repository.getAllTxnsSnapshot(),
+            rawMessages = repository.getAllRawMessagesSnapshot(),
+            categoryRules = repository.getAllCategoryRulesSnapshot(),
         )
         return json.encodeToJsonElement(payload)
     }
@@ -43,5 +50,7 @@ class FinanceBackupContributor @Inject constructor(
         val decoded = json.decodeFromJsonElement<FinanceBackupPayload>(payload)
         repository.replaceAllAccounts(decoded.accounts)
         repository.replaceAllTxns(decoded.txns)
+        repository.replaceAllRawMessages(decoded.rawMessages)
+        repository.replaceAllCategoryRules(decoded.categoryRules)
     }
 }
