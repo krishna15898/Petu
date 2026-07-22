@@ -1,0 +1,227 @@
+package com.example.petu.feature.finance.domain.ingestion
+
+import com.example.petu.feature.finance.data.db.CategoryTotal
+import com.example.petu.feature.finance.data.model.Account
+import com.example.petu.feature.finance.data.model.AccountType
+import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.data.model.CategoryRule
+import com.example.petu.feature.finance.data.model.CategorySource
+import com.example.petu.feature.finance.data.model.Direction
+import com.example.petu.feature.finance.data.model.RawMessageRecord
+import com.example.petu.feature.finance.data.model.RawMessageStatus
+import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.TxnSource
+import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+
+/** A minimal in-memory [FinanceRepository] fake - just enough surface for [IngestPipeline]. */
+private class FakeFinanceRepository : FinanceRepository {
+    val accounts = mutableListOf<Account>()
+    val txns = mutableListOf<Txn>()
+    val rawMessages = mutableListOf<RawMessageRecord>()
+    val categoryRules = mutableListOf<CategoryRule>()
+    private var nextTxnId = 1L
+    private var nextRawMessageId = 1L
+
+    override fun getActiveAccounts(): Flow<List<Account>> = flowOf(accounts.filter { !it.isArchived })
+    override suspend fun upsertAccount(account: Account): Long {
+        accounts.removeAll { it.id == account.id }
+        accounts.add(account)
+        return account.id
+    }
+    override suspend fun archiveAccount(id: Long) {
+        val index = accounts.indexOfFirst { it.id == id }
+        if (index >= 0) accounts[index] = accounts[index].copy(isArchived = true)
+    }
+    override suspend fun findAccountByTail(tail: String): Account? =
+        accounts.firstOrNull { it.accountTail == tail && !it.isArchived }
+
+    override fun getAllTxns(): Flow<List<Txn>> = flowOf(txns)
+    override fun getTxnsForRange(start: Instant, end: Instant): Flow<List<Txn>> = flowOf(emptyList())
+    override fun getCategoryTotalsForRange(start: Instant, end: Instant): Flow<List<CategoryTotal>> = flowOf(emptyList())
+    override suspend fun getTxnById(id: Long): Txn? = txns.firstOrNull { it.id == id }
+    override suspend fun upsertTxn(txn: Txn): Long {
+        val id = if (txn.id != 0L) txn.id else nextTxnId++
+        val stored = txn.copy(id = id)
+        txns.removeAll { it.id == id }
+        txns.add(stored)
+        return id
+    }
+    override suspend fun deleteTxn(id: Long) { txns.removeAll { it.id == id } }
+
+    override suspend fun findNearbyTxn(
+        direction: Direction,
+        amountMinor: Long,
+        accountId: Long?,
+        start: Instant,
+        end: Instant,
+    ): Txn? = txns.firstOrNull {
+        it.direction == direction && it.amountMinor == amountMinor &&
+            (accountId == null || it.accountId == accountId) &&
+            !it.occurredAt.isBefore(start) && !it.occurredAt.isAfter(end)
+    }
+
+    override suspend fun getCategoryRule(merchantNormalized: String): CategoryRule? =
+        categoryRules.firstOrNull { it.merchantNormalized == merchantNormalized }
+    override suspend fun upsertCategoryRule(rule: CategoryRule) {
+        categoryRules.removeAll { it.merchantNormalized == rule.merchantNormalized }
+        categoryRules.add(rule)
+    }
+    override fun getAllCategoryRules(): Flow<List<CategoryRule>> = flowOf(categoryRules)
+
+    override suspend fun insertRawMessageIfNew(record: RawMessageRecord): Long? {
+        if (rawMessages.any { it.contentHash == record.contentHash }) return null
+        val id = nextRawMessageId++
+        rawMessages.add(record.copy(id = id))
+        return id
+    }
+    override suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?) {
+        val index = rawMessages.indexOfFirst { it.id == id }
+        if (index >= 0) rawMessages[index] = rawMessages[index].copy(status = status, resultingTxnId = resultingTxnId)
+    }
+    override fun getPendingReviewMessages(): Flow<List<RawMessageRecord>> =
+        flowOf(rawMessages.filter { it.status == RawMessageStatus.PENDING_REVIEW })
+
+    override suspend fun getAllAccountsSnapshot(): List<Account> = accounts.toList()
+    override suspend fun getAllTxnsSnapshot(): List<Txn> = txns.toList()
+    override suspend fun getAllRawMessagesSnapshot(): List<RawMessageRecord> = rawMessages.toList()
+    override suspend fun getAllCategoryRulesSnapshot(): List<CategoryRule> = categoryRules.toList()
+
+    override suspend fun replaceAllAccounts(accounts: List<Account>) { this.accounts.apply { clear(); addAll(accounts) } }
+    override suspend fun replaceAllTxns(txns: List<Txn>) { this.txns.apply { clear(); addAll(txns) } }
+    override suspend fun replaceAllRawMessages(records: List<RawMessageRecord>) { this.rawMessages.apply { clear(); addAll(records) } }
+    override suspend fun replaceAllCategoryRules(rules: List<CategoryRule>) { this.categoryRules.apply { clear(); addAll(rules) } }
+}
+
+class IngestPipelineTest {
+
+    private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
+        RawMessage(sourceId = TransactionSourceIds.SMS_INBOX, sender = sender, body = body, postedAt = postedAt)
+
+    @Test
+    fun `an irrelevant message is dropped without touching storage`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val outcome = IngestPipeline(repo).process(sms("445566 is your OTP. Do not share it with anyone."))
+
+        assertEquals(IngestOutcome.NotRelevant, outcome)
+        assertTrue(repo.rawMessages.isEmpty())
+        assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test
+    fun `a parseable message with an unseen merchant creates a transaction categorized via the contains fallback`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        repo.categoryRules.add(CategoryRule("SWIGGY", Category.FOOD_DELIVERY, CategorySource.RULE))
+
+        val outcome = IngestPipeline(repo).process(
+            sms("Rs.500.00 debited from A/c XX1234 on 22-Jul-26 to swiggy@ybl. Ref No 123456789012 -HDFC Bank"),
+        )
+
+        assertTrue(outcome is IngestOutcome.Created)
+        assertEquals(1, repo.txns.size)
+        val txn = repo.txns.single()
+        assertEquals(50_000L, txn.amountMinor)
+        assertEquals(Direction.DEBIT, txn.direction)
+        // "swiggy@ybl" normalizes to "SWIGGY YBL", not exactly "SWIGGY" - the contains
+        // fallback is what makes this categorize correctly, not an exact dictionary hit.
+        assertEquals(Category.FOOD_DELIVERY, txn.category)
+        assertEquals(CategorySource.RULE, txn.categorySource)
+        assertEquals(TxnSource.SMS, txn.source)
+    }
+
+    @Test
+    fun `an exact normalized-merchant match uses the dictionary directly`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        repo.categoryRules.add(CategoryRule("UBER", Category.CABS_TRANSPORT, CategorySource.RULE))
+
+        IngestPipeline(repo).process(sms("Rs.150.00 debited from A/c XX9999 to UBER. Ref No 111222333"))
+
+        assertEquals(Category.CABS_TRANSPORT, repo.txns.single().category)
+    }
+
+    @Test
+    fun `an unrecognized merchant defaults to OTHER rather than blocking the transaction`() = runBlocking {
+        val repo = FakeFinanceRepository()
+
+        val outcome = IngestPipeline(repo).process(sms("Rs.75.00 debited from A/c XX1234 to RANDOMSHOP123. Ref No 555"))
+
+        assertTrue(outcome is IngestOutcome.Created)
+        assertEquals(Category.OTHER, repo.txns.single().category)
+    }
+
+    @Test
+    fun `a relevant but unparseable message goes to the review queue instead of being silently dropped`() = runBlocking {
+        val repo = FakeFinanceRepository()
+
+        val outcome = IngestPipeline(repo).process(
+            sms("Your account was debited successfully. Please check your statement for details."),
+        )
+
+        assertEquals(IngestOutcome.PendingReview, outcome)
+        assertTrue(repo.txns.isEmpty())
+        assertEquals(1, repo.rawMessages.size)
+        assertEquals(RawMessageStatus.PENDING_REVIEW, repo.rawMessages.single().status)
+    }
+
+    @Test
+    fun `rescanning the exact same message is a no-op duplicate`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val message = sms("Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 111")
+        val pipeline = IngestPipeline(repo)
+
+        pipeline.process(message)
+        val secondOutcome = pipeline.process(message)
+
+        assertEquals(IngestOutcome.Duplicate, secondOutcome)
+        assertEquals(1, repo.txns.size)
+    }
+
+    @Test
+    fun `a notification and an SMS describing the same real transaction collapse into one txn`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val pipeline = IngestPipeline(repo)
+        val t0 = Instant.parse("2026-07-22T10:00:00Z")
+
+        val smsOutcome = pipeline.process(
+            sms("Rs.500.00 debited from A/c XX1234 on 22-Jul-26 to swiggy@ybl. Ref No 111", postedAt = t0),
+        )
+        val notificationOutcome = pipeline.process(
+            RawMessage(
+                sourceId = TransactionSourceIds.NOTIFICATION,
+                sender = "com.example.bank",
+                body = "You have spent Rs 500.00 at SWIGGY on 22-Jul-26",
+                postedAt = t0.plusSeconds(60),
+            ),
+        )
+
+        assertTrue(smsOutcome is IngestOutcome.Created)
+        assertTrue(notificationOutcome is IngestOutcome.MatchedExisting)
+        assertEquals(1, repo.txns.size)
+    }
+
+    @Test
+    fun `a parsed account tail resolves to the matching existing account`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        repo.accounts.add(Account(id = 7, name = "HDFC Savings", type = AccountType.BANK, accountTail = "1234"))
+
+        IngestPipeline(repo).process(sms("Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 222"))
+
+        assertEquals(7L, repo.txns.single().accountId)
+    }
+
+    @Test
+    fun `no matching account leaves the txn unassigned rather than guessing`() = runBlocking {
+        val repo = FakeFinanceRepository()
+
+        IngestPipeline(repo).process(sms("Rs.500.00 debited from A/c XX9999 to swiggy@ybl. Ref No 333"))
+
+        assertNull(repo.txns.single().accountId)
+    }
+}

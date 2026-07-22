@@ -14,6 +14,7 @@ interface FinanceRepository {
     fun getActiveAccounts(): Flow<List<Account>>
     suspend fun upsertAccount(account: Account): Long
     suspend fun archiveAccount(id: Long)
+    suspend fun findAccountByTail(tail: String): Account?
 
     fun getAllTxns(): Flow<List<Txn>>
     fun getTxnsForRange(start: Instant, end: Instant): Flow<List<Txn>>
