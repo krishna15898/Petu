@@ -4,11 +4,15 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- allowBackup=false: this app has its own explicit, user-controlled backup/restore
+    (Settings > Backup, core:backup module) - Android's system-level Auto Backup silently
+    restoring old SharedPreferences/DataStore files on reinstall has twice caused real bugs
+    here (an undecryptable Keystore-encrypted prefs file crashing app startup, and a stale
+    "selected AI model" preference silently overriding the fresh-install default) despite
+    the underlying data being current. -->
     <application
         android:name=".App"
-        android:allowBackup="true"
-        android:dataExtractionRules="@xml/data_extraction_rules"
-        android:fullBackupContent="@xml/backup_rules"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
