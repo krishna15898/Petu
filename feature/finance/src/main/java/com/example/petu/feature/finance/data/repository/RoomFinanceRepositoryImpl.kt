@@ -26,6 +26,7 @@ class RoomFinanceRepositoryImpl @Inject constructor(
     override fun getActiveAccounts(): Flow<List<Account>> = accountDao.getActive()
     override suspend fun upsertAccount(account: Account): Long = accountDao.upsert(account)
     override suspend fun archiveAccount(id: Long) = accountDao.archive(id)
+    override suspend fun findAccountByTail(tail: String): Account? = accountDao.findByTail(tail)
 
     override fun getAllTxns(): Flow<List<Txn>> = txnDao.getAll()
     override fun getTxnsForRange(start: Instant, end: Instant): Flow<List<Txn>> = txnDao.getForRange(start, end)
