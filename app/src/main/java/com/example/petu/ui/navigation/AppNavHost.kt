@@ -21,6 +21,7 @@ import com.example.petu.core.designsystem.components.PetuNavTab
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.ui.apps.AppsScreen
 import com.example.petu.ui.dashboard.DashboardScreen
+import com.example.petu.ui.settings.AiProviderKeysScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.SettingsScreen
 import com.example.petu.ui.settings.BackupRestoreScreen
@@ -152,6 +153,14 @@ fun AppNavHost() {
                 )
             }
 
+            composable<AiProviderKeysRoute> {
+                AiProviderKeysScreen(
+                    onNavigateBack = {
+                        navController.popBackStack()
+                    }
+                )
+            }
+
             composable<SettingsRoute> {
                 SettingsScreen(
                     onNavigateBack = {
@@ -159,6 +168,9 @@ fun AppNavHost() {
                     },
                     onNavigateToModelSelection = {
                         navController.navigate(ModelSelectionRoute)
+                    },
+                    onNavigateToAiProviderKeys = {
+                        navController.navigate(AiProviderKeysRoute)
                     },
                     onNavigateToBackupRestore = {
                         navController.navigate(BackupRestoreRoute)
