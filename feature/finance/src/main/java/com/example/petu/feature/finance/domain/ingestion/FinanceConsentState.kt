@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private object Keys {
+private object ConsentKeys {
     val CAPTURE_CONSENT_GIVEN = booleanPreferencesKey("capture_consent_given")
 }
 
@@ -25,9 +25,9 @@ class FinanceConsentState @Inject constructor(
 ) {
     private val store = dataStoreFactory.forFeature("finance")
 
-    val consentGiven: Flow<Boolean> = store.data.map { it[Keys.CAPTURE_CONSENT_GIVEN] ?: false }
+    val consentGiven: Flow<Boolean> = store.data.map { it[ConsentKeys.CAPTURE_CONSENT_GIVEN] ?: false }
 
     suspend fun setConsentGiven(given: Boolean) {
-        store.edit { it[Keys.CAPTURE_CONSENT_GIVEN] = given }
+        store.edit { it[ConsentKeys.CAPTURE_CONSENT_GIVEN] = given }
     }
 }
