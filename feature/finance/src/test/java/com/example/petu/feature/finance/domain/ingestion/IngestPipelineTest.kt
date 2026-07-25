@@ -11,6 +11,7 @@ import com.example.petu.feature.finance.data.model.RawMessageRecord
 import com.example.petu.feature.finance.data.model.RawMessageStatus
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
+import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -100,15 +101,29 @@ private class FakeFinanceRepository : FinanceRepository {
     override suspend fun replaceAllCategoryRules(rules: List<CategoryRule>) { this.categoryRules.apply { clear(); addAll(rules) } }
 }
 
+/** Never calls a real LLM - just returns whatever [result] is configured, and counts calls. */
+private class FakeFinanceCategorizer(private val result: Category? = null) : FinanceCategorizer {
+    var callCount = 0
+        private set
+
+    override suspend fun categorize(merchantRaw: String): Category? {
+        callCount++
+        return result
+    }
+}
+
 class IngestPipelineTest {
 
+    private fun pipeline(repo: FinanceRepository, categorizer: FinanceCategorizer = FakeFinanceCategorizer()) =
+        IngestPipeline(repo, categorizer)
+
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
-        RawMessage(sourceId = TransactionSourceIds.SMS_INBOX, sender = sender, body = body, postedAt = postedAt)
+        RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
 
     @Test
     fun `an irrelevant message is dropped without touching storage`() = runBlocking {
         val repo = FakeFinanceRepository()
-        val outcome = IngestPipeline(repo).process(sms("445566 is your OTP. Do not share it with anyone."))
+        val outcome = pipeline(repo).process(sms("445566 is your OTP. Do not share it with anyone."))
 
         assertEquals(IngestOutcome.NotRelevant, outcome)
         assertTrue(repo.rawMessages.isEmpty())
@@ -120,7 +135,7 @@ class IngestPipelineTest {
         val repo = FakeFinanceRepository()
         repo.categoryRules.add(CategoryRule("SWIGGY", Category.FOOD_DELIVERY, CategorySource.RULE))
 
-        val outcome = IngestPipeline(repo).process(
+        val outcome = pipeline(repo).process(
             sms("Rs.500.00 debited from A/c XX1234 on 22-Jul-26 to swiggy@ybl. Ref No 123456789012 -HDFC Bank"),
         )
 
@@ -133,7 +148,7 @@ class IngestPipelineTest {
         // fallback is what makes this categorize correctly, not an exact dictionary hit.
         assertEquals(Category.FOOD_DELIVERY, txn.category)
         assertEquals(CategorySource.RULE, txn.categorySource)
-        assertEquals(TxnSource.SMS, txn.source)
+        assertEquals(TxnSource.NOTIFICATION, txn.source)
     }
 
     @Test
@@ -141,26 +156,69 @@ class IngestPipelineTest {
         val repo = FakeFinanceRepository()
         repo.categoryRules.add(CategoryRule("UBER", Category.CABS_TRANSPORT, CategorySource.RULE))
 
-        IngestPipeline(repo).process(sms("Rs.150.00 debited from A/c XX9999 to UBER. Ref No 111222333"))
+        pipeline(repo).process(sms("Rs.150.00 debited from A/c XX9999 to UBER. Ref No 111222333"))
 
         assertEquals(Category.CABS_TRANSPORT, repo.txns.single().category)
     }
 
     @Test
-    fun `an unrecognized merchant defaults to OTHER rather than blocking the transaction`() = runBlocking {
+    fun `an unrecognized merchant is sent to the LLM, tried before defaulting to OTHER`() = runBlocking {
         val repo = FakeFinanceRepository()
+        val categorizer = FakeFinanceCategorizer(result = null) // simulates the LLM also finding nothing useful
 
-        val outcome = IngestPipeline(repo).process(sms("Rs.75.00 debited from A/c XX1234 to RANDOMSHOP123. Ref No 555"))
+        val outcome = pipeline(repo, categorizer).process(sms("Rs.75.00 debited from A/c XX1234 to RANDOMSHOP123. Ref No 555"))
 
         assertTrue(outcome is IngestOutcome.Created)
         assertEquals(Category.OTHER, repo.txns.single().category)
+        assertEquals(1, categorizer.callCount)
+    }
+
+    @Test
+    fun `an unrecognized merchant categorized by the LLM gets that category and caches a new rule`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val categorizer = FakeFinanceCategorizer(result = Category.SUBSCRIPTIONS)
+
+        val outcome = pipeline(repo, categorizer).process(sms("Rs.199.00 debited from A/c XX1234 to NEWSTREAMINGCO. Ref No 666"))
+
+        assertTrue(outcome is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(Category.SUBSCRIPTIONS, txn.category)
+        assertEquals(CategorySource.LLM, txn.categorySource)
+        val rule = repo.categoryRules.single()
+        assertEquals(Category.SUBSCRIPTIONS, rule.category)
+        assertEquals(CategorySource.LLM, rule.source)
+    }
+
+    @Test
+    fun `a second transaction from a newly-learned merchant uses the cached rule instead of calling the LLM again`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val categorizer = FakeFinanceCategorizer(result = Category.SUBSCRIPTIONS)
+        val ingest = pipeline(repo, categorizer)
+
+        ingest.process(sms("Rs.199.00 debited from A/c XX1234 to NEWSTREAMINGCO. Ref No 777"))
+        ingest.process(sms("Rs.199.00 debited from A/c XX1234 to NEWSTREAMINGCO. Ref No 888"))
+
+        assertEquals(1, categorizer.callCount)
+        assertEquals(2, repo.txns.size)
+        assertTrue(repo.txns.all { it.category == Category.SUBSCRIPTIONS && it.categorySource == CategorySource.LLM })
+    }
+
+    @Test
+    fun `a merchant already covered by a rule never reaches the LLM`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        repo.categoryRules.add(CategoryRule("UBER", Category.CABS_TRANSPORT, CategorySource.RULE))
+        val categorizer = FakeFinanceCategorizer(result = Category.OTHER)
+
+        pipeline(repo, categorizer).process(sms("Rs.150.00 debited from A/c XX9999 to UBER. Ref No 999"))
+
+        assertEquals(0, categorizer.callCount)
     }
 
     @Test
     fun `a relevant but unparseable message goes to the review queue instead of being silently dropped`() = runBlocking {
         val repo = FakeFinanceRepository()
 
-        val outcome = IngestPipeline(repo).process(
+        val outcome = pipeline(repo).process(
             sms("Your account was debited successfully. Please check your statement for details."),
         )
 
@@ -174,35 +232,38 @@ class IngestPipelineTest {
     fun `rescanning the exact same message is a no-op duplicate`() = runBlocking {
         val repo = FakeFinanceRepository()
         val message = sms("Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 111")
-        val pipeline = IngestPipeline(repo)
+        val ingest = pipeline(repo)
 
-        pipeline.process(message)
-        val secondOutcome = pipeline.process(message)
+        ingest.process(message)
+        val secondOutcome = ingest.process(message)
 
         assertEquals(IngestOutcome.Duplicate, secondOutcome)
         assertEquals(1, repo.txns.size)
     }
 
     @Test
-    fun `a notification and an SMS describing the same real transaction collapse into one txn`() = runBlocking {
+    fun `two differently-worded notifications describing the same real transaction collapse into one txn`() = runBlocking {
+        // e.g. the bank's own SMS-shaped notification and a UPI app's differently-worded
+        // one for the same real transaction - both captured via the same notification
+        // listener, from different sender packages.
         val repo = FakeFinanceRepository()
-        val pipeline = IngestPipeline(repo)
+        val ingest = pipeline(repo)
         val t0 = Instant.parse("2026-07-22T10:00:00Z")
 
-        val smsOutcome = pipeline.process(
+        val firstOutcome = ingest.process(
             sms("Rs.500.00 debited from A/c XX1234 on 22-Jul-26 to swiggy@ybl. Ref No 111", postedAt = t0),
         )
-        val notificationOutcome = pipeline.process(
+        val secondOutcome = ingest.process(
             RawMessage(
-                sourceId = TransactionSourceIds.NOTIFICATION,
+                sourceId = "notification",
                 sender = "com.example.bank",
                 body = "You have spent Rs 500.00 at SWIGGY on 22-Jul-26",
                 postedAt = t0.plusSeconds(60),
             ),
         )
 
-        assertTrue(smsOutcome is IngestOutcome.Created)
-        assertTrue(notificationOutcome is IngestOutcome.MatchedExisting)
+        assertTrue(firstOutcome is IngestOutcome.Created)
+        assertTrue(secondOutcome is IngestOutcome.MatchedExisting)
         assertEquals(1, repo.txns.size)
     }
 
@@ -211,7 +272,7 @@ class IngestPipelineTest {
         val repo = FakeFinanceRepository()
         repo.accounts.add(Account(id = 7, name = "HDFC Savings", type = AccountType.BANK, accountTail = "1234"))
 
-        IngestPipeline(repo).process(sms("Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 222"))
+        pipeline(repo).process(sms("Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 222"))
 
         assertEquals(7L, repo.txns.single().accountId)
     }
@@ -220,7 +281,7 @@ class IngestPipelineTest {
     fun `no matching account leaves the txn unassigned rather than guessing`() = runBlocking {
         val repo = FakeFinanceRepository()
 
-        IngestPipeline(repo).process(sms("Rs.500.00 debited from A/c XX9999 to swiggy@ybl. Ref No 333"))
+        pipeline(repo).process(sms("Rs.500.00 debited from A/c XX9999 to swiggy@ybl. Ref No 333"))
 
         assertNull(repo.txns.single().accountId)
     }
