@@ -1,5 +1,6 @@
 package com.example.petu.feature.finance.ui.finance
 
+import android.Manifest
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.runtime.Composable
@@ -11,7 +12,9 @@ import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
+import com.example.petu.core.miniapp.PermissionSpec
 import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.core.miniapp.SpecialAccess
 import com.example.petu.feature.finance.domain.service.FinanceBackupContributor
 import com.example.petu.feature.finance.ui.editor.FinanceTxnEditorScreen
 import com.example.petu.feature.finance.ui.home.FinanceHomeScreen
@@ -41,6 +44,18 @@ class FinanceMiniApp @Inject constructor(
     override val settingsEntries: List<SettingsEntry> = emptyList()
 
     override val backupContributor: BackupContributor = financeBackupContributor
+
+    override val requiredPermissions: List<PermissionSpec> = listOf(
+        PermissionSpec(
+            permission = Manifest.permission.POST_NOTIFICATIONS,
+            rationale = "So Finance can let you know when a captured transaction needs review.",
+        ),
+        PermissionSpec(
+            permission = null,
+            specialAccess = SpecialAccess.NOTIFICATION_LISTENER,
+            rationale = "So Finance can automatically capture transactions from your bank/UPI app and SMS notifications.",
+        ),
+    )
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<FinanceHomeRoute> {
