@@ -41,21 +41,33 @@ class OpenAiProvider @Inject constructor(
         )
 
         return try {
-            val createResponse: OpenAiCreateResponse = httpClient.post(BASE_URL) {
+            val createHttpResponse = httpClient.post(BASE_URL) {
                 header("Authorization", "Bearer $apiKey")
                 contentType(ContentType.Application.Json)
                 setBody(body)
-            }.body()
+            }
+            val createResponse: OpenAiCreateResponse = createHttpResponse.body()
 
+            // The HTTP client doesn't throw on non-2xx responses (see AiNetworkModule), and
+            // OpenAiCreateResponse's fields are all nullable, so an error body (bad key, no
+            // quota, invalid model, malformed request, ...) would otherwise silently
+            // deserialize as id=null and get reported as the generic "no response id" below,
+            // hiding the actual reason.
+            createResponse.error?.let {
+                return AppResult.Failure(
+                    AppError.Api(createHttpResponse.status.value, it.message ?: it.code ?: it.type ?: "OpenAI request failed"),
+                )
+            }
             val responseId = createResponse.id
-                ?: return AppResult.Failure(AppError.Api(0, "OpenAI create call returned no response id"))
+                ?: return AppResult.Failure(AppError.Api(createHttpResponse.status.value, "OpenAI create call returned no response id"))
 
-            val getResponse: OpenAiGetResponse = httpClient.get("$BASE_URL/$responseId") {
+            val getHttpResponse = httpClient.get("$BASE_URL/$responseId") {
                 header("Authorization", "Bearer $apiKey")
-            }.body()
+            }
+            val getResponse: OpenAiGetResponse = getHttpResponse.body()
 
             if (getResponse.error != null) {
-                return AppResult.Failure(AppError.Api(0, getResponse.error.message))
+                return AppResult.Failure(AppError.Api(getHttpResponse.status.value, getResponse.error.message))
             }
             val text = getResponse.output
                 ?.filterIsInstance<OpenAiOutputMessage>()
@@ -68,7 +80,7 @@ class OpenAiProvider @Inject constructor(
             if (text != null) {
                 AppResult.Success(LlmResponse(text = text, usage = null))
             } else {
-                AppResult.Failure(AppError.Api(0, "No content in OpenAI response"))
+                AppResult.Failure(AppError.Api(getHttpResponse.status.value, "No content in OpenAI response"))
             }
         } catch (e: Exception) {
             AppResult.Failure(AppError.Network(e))
