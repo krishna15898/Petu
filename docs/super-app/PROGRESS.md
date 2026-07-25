@@ -19,15 +19,22 @@ test, and per-module unit tests across `:feature:period`/`:feature:todo`/
 is code-complete (P6.1–P6.8). P5 (Backup v2) is also code-complete (P5.1–P5.3). All
 of P5/P6/P7/P11 are still pending on-device verification (see "In progress" below).
 
-**Why the loop paused here:** every remaining roadmap item is blocked on something
-this session genuinely can't supply, not on judgment calls it's declining to make:
-- **P8's toolchain migration** (Kotlin 2.0→2.3+/KSP/Gradle 8→9, see "Skipped/paused")
-  turns out to be blocked twice over: even setting aside the risk-sizing reasoning
-  already recorded, this sandbox's network policy returns HTTP 403 for
-  `services.gradle.org`'s distribution downloads (confirmed directly - a plain
-  `curl -L` for `gradle-9.0.0-bin.zip` and `gradle-8.13-bin.zip` both 403), so a
-  Gradle 9 upgrade can't even be attempted here, let alone verified with a real
-  build the way every other change in this run was. P9b/P9c inherit this block.
+**P8 (Local LLM engine) is code-complete as of this run** (#63 + the PR right after
+it — see the two `P8` rows in Completed below): the HTTP 403 a previous run hit
+fetching Gradle 9's distribution turned out to be transient (a plain `curl -L` for
+`gradle-9.6.1-bin.zip` returned 200 when retried), so the full Gradle 8→9/AGP
+8→9/Kotlin 2.0→2.3.10/KSP/Hilt/Room toolchain bump landed, then `litertlm-android`,
+`ModelManager`, a real `LocalLlmProvider`, and the Settings UI to drive downloads
+all followed in the same run. Both CI-confirmed green for compilation
+(`lintDebug`+`testDebugUnitTest` against the real Android SDK, not just this
+sandbox's SDK-less config-phase check) - actual on-device inference (the roadmap's
+airplane-mode smoke test) is still unverified, no sandbox here can download a
+~1.5GB model or run one. Enum-label/JSON-repair output strategies remain open
+follow-ups (see the `P8` Completed row and `03-shared-infra.md`'s Layer 2).
+
+**Why the loop paused here (historical - P8 is now unblocked and code-complete,
+see above):** every remaining roadmap item is blocked on something this session
+genuinely can't supply, not on judgment calls it's declining to make:
 - **P10's identity rename** (`com.petu.*`) needs the owner to confirm the final
   package id first (explicitly deferred pending user input since the plan was
   drafted).
@@ -53,20 +60,29 @@ this session genuinely can't supply, not on judgment calls it's declining to mak
     let anyone extract and reuse it, so that path was rejected. Found a working
     ungated substitute instead: `litert-community/Qwen2.5-1.5B-Instruct`
     (`Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm`, ~1.5 GB, real
-    SHA-256 verified via HTTP HEAD's `x-linked-etag`). ADR-004 needs updating for both
-    the runtime and the model swap once P8 resumes.
-  - **Toolchain**: every published `litertlm-android` version (checked 0.9.0 through
-    the current 0.14.0) is compiled with Kotlin metadata this project's pinned
-    `kotlin = "2.0.0"` can't read. Bumping to a compatible Kotlin (~2.3.10) cascades:
-    KSP must move to its version-2.3.x line too, and `build-logic`'s own `kotlin-dsl`
-    compilation then fails reading the newer KSP Gradle plugin's metadata — Gradle
-    8.13/8.14's embedded kotlin-dsl compiler appears to need Gradle 9.x before it can
-    consume Kotlin 2.3.x-line plugins (the script language version doesn't move past
-    1.8 anywhere in the Gradle 8.x line). So unblocking P8 really means a Gradle 8→9 +
-    Kotlin 2.0→2.3+ + KSP toolchain migration first — bigger and riskier than "add a
-    dependency," and exactly what `05-roadmap.md`'s P0 note means by "pin what's in
-    the catalog today... upgrade later, separately." Nothing was left half-applied:
-    the version-catalog experiment was fully reverted, working tree is clean.
+    SHA-256 verified via HTTP HEAD's `x-linked-etag`). ADR-004 is updated for both
+    the runtime and the model swap (done, same PR as the real `LocalLlmProvider` -
+    see Completed below), including a filename rename dropping "mediapipe".
+  - **Toolchain (resolved in #63)**: every published `litertlm-android` version
+    (checked 0.9.0 through 0.14.0, still current) is compiled with Kotlin metadata
+    this project's old `kotlin = "2.0.0"` couldn't read, which cascaded into needing
+    a Gradle 8→9 + AGP 8→9 + Kotlin 2.0→2.3+ + KSP toolchain migration first. A prior
+    run reverted this after `services.gradle.org` 403'd fetching the Gradle 9
+    distribution from its sandbox; retried in #63 and the 403 turned out to be
+    transient (200 on retry), so the full bump landed: Gradle 9.6.1, AGP 9.3.0,
+    Kotlin 2.3.10, KSP 2.3.10 (KSP dropped its version-plus-suffix scheme as of
+    2.3.0 — the KSP version now matches Kotlin's directly), Hilt 2.60.1 (2.51.1 has
+    a documented KSP2/Kotlin-2.3 incompatibility), Room 2.8.4. AGP 9 also turns on
+    built-in Kotlin and a new non-generic DSL by default, both incompatible with the
+    `org.jetbrains.kotlin.android` plugin every `petu.*` convention plugin applies —
+    `gradle.properties` now sets `android.builtInKotlin=false`/`android.newDsl=false`
+    to opt out rather than take on the built-in-Kotlin migration as a separate,
+    unrelated side quest (AGP 10.0 removes this opt-out — revisit then).
+    `AndroidCommon.kt` needed one real fix: `CommonExtension` lost its generic type
+    parameters in AGP 9's DSL. CI-confirmed green (`lintDebug`+`testDebugUnitTest`,
+    real compilation against the real Android SDK). `litertlm-android` itself,
+    `ModelManager`, and a real `LocalLlmProvider` are still not written — that's the
+    next slice.
   - Since P9b/P9c (`:feature:finance` ingestion/categorization + investments) depend
     on P8, they're paused too — P9a (ledger) did not, and already shipped (see below).
 
@@ -129,6 +145,8 @@ PR description — it's just not blocking the merge during this run.
 | P10 (partial) | CI additions from `05-roadmap.md`'s verification strategy: (1) `MiniAppRegistry` contract tests (`core/miniapp/src/test/.../MiniAppRegistryTest.kt`) — added blank-`id`/blank-`displayName` construction guards alongside the existing duplicate-id check, and tests for all three plus order-based sorting and `byId` lookup, using synthetic `MiniApp`s (the real Hilt-provided set is only visible from `:app`, which needs every feature module wired through DI — that's instrumented-test territory, not JVM-unit-testable, so out of scope here). (2) `BackupEngine` export→import round-trip test (`core/backup/src/test/.../BackupEngineRoundTripTest.kt`) — a fake `BackupContributor` round-trips a JSON field and a file through a real zip archive in memory; `BackupEngine`'s only Android-framework dependency is `Context.cacheDir` (used to stage an import's unzipped files), so mocking just that with `mockito-kotlin` (new test-only dependency, `:core:backup` only) keeps this a fast JVM test instead of needing Robolectric or an emulator | #52 |
 | — | More per-module unit test coverage: `PkceGeneratorTest` (`:core:integrations:fitbit`) — includes RFC 7636 Appendix B's worked example as a known-answer test for the S256 code-challenge derivation; required swapping `PkceGenerator`'s `android.util.Base64` for `java.util.Base64`'s URL encoder first (byte-for-byte equivalent output, RFC 4648 URL-safe-no-pad both ways, but `android.util.Base64` throws on the JVM unit-test classpath — no Robolectric in this project), so this is now genuinely testable and has one fewer Android-framework dependency. `NoteTest` (`:feature:notes`) covers `displayTitle()`/`firstBodyLine()`'s fallback chain. `CurrencyFormatTest` (`:feature:finance`) covers `formatMinorAsRupees` — deliberately does *not* assert the exact digit-grouping pattern past 1 lakh, since that depends on which ICU/CLDR locale data the runtime bundles and differs between this desktop-JDK test and Android's own ICU implementation (flagged as an on-device verification gap, not something a JVM unit test can settle). `:core:ai` still has no test suite — good next target | #53 |
 | — | `LlmRouterTest` (`:core:ai`): table tests for `LlmRouter.resolve`'s routing + privacy-gate decision logic — the exact "router/privacy-gate table tests" `05-roadmap.md`'s verification strategy names. Covers: non-sensitive tasks skip the privacy gate entirely; sensitive `DEFAULT` tasks fall back to local when online is disallowed; sensitive `ONLINE_ONLY` tasks fail closed (`BlockedByPrivacyPolicy`) rather than silently downgrading; `LOCAL_ONLY` bypasses the gate since its candidate is already local; a per-task override takes precedence over routing but still passes back through the privacy gate if sensitive; `onlineFallback()` never returns a `LOCAL` provider. `AiSettings` is DataStore-backed (real `Context` underneath) so it's mocked with `mockito-kotlin` (now also added to `:core:ai`, same pattern as `:core:backup`) rather than constructed for real — the router's own decision table is what's under test. This closes out the module unit-test sweep from the last two PRs: every module with meaningfully-testable pure logic (`:feature:period`, `:feature:todo`, `:feature:notes`, `:feature:finance`, `:core:integrations:fitbit`, `:core:miniapp`, `:core:backup`, `:core:ai`) now has a suite | #54 |
+| P8 (toolchain) | Toolchain migration unblocking P8's local-LLM engine: Gradle 8.13→9.6.1, AGP 8.12.3→9.3.0, Kotlin 2.0.0→2.3.10, KSP→2.3.10, Hilt 2.51.1→2.60.1, Room 2.6.1→2.8.4 — `litertlm-android`'s AARs need Kotlin ≥2.3 metadata this project's old toolchain couldn't read (see "Skipped/paused" for the full chain of why). `gradle.properties` gained `android.builtInKotlin=false`/`android.newDsl=false` to keep the existing `kotlin-android`-plugin setup instead of AGP 9's new defaults; `AndroidCommon.kt` updated for `CommonExtension` losing its generic type parameters in AGP 9's DSL. CI-confirmed green (real compilation against the real SDK, not just this sandbox's config-phase-only check). No local-LLM code (dependency, `ModelManager`, real `LocalLlmProvider`) yet — purely the prerequisite, kept as its own PR so a failure would be easy to isolate | #63 |
+| P8 | `LocalLlmProvider` real implementation (LiteRT-LM `Engine`/`Conversation`, lazily created and cached per loaded model, own single-thread dispatcher per ADR-004's risk mitigation) + `ModelManager` (`:core:ai`, WorkManager-backed download to `filesDir/models/<id>.litertlm`, `NetworkType.UNMETERED`-gated, SHA-256-verified via a new `ChecksumVerifier` with a known-answer unit test, `Flow<ModelDownloadState>` derived from `WorkInfo`) + `ModelDownloadWorker` (`@HiltWorker`, Ktor `onDownload` progress callback streamed to disk via `toInputStream()` to avoid buffering the ~1.5GB body). `ModelCatalog` swapped the placeholder Gemma entries for the real `litert-community/Qwen2.5-1.5B-Instruct` model (downloadUrl + SHA-256 pinned from an HTTP HEAD's `x-linked-etag`, per the prior session's investigation). `ModelSelectionScreen`'s existing "Local models (offline)" section gained per-model download/cancel/delete affordances and a progress subtitle instead of just a (previously non-functional) radio button — no new screen needed. ADR-004 and `03-shared-infra.md`'s Layer 2 section updated for the LiteRT-LM/Qwen2.5 swap (were still describing the original MediaPipe/Gemma decision); ADR-004 renamed to drop "mediapipe" from its filename. **Still open, deliberately not built here**: enum-label decoding and a JSON-repair retry (`03-shared-infra.md` flags both) — local structured output today is prompt-only, best-effort. **Unverified**: no sandbox here can download a 1.5GB model or run real on-device inference, so this is CI-verified for compilation only (`lintDebug`/`testDebugUnitTest`) — an actual airplane-mode smoke test (P8's roadmap exit criterion) needs a real device | (this PR) |
 
 **P4 is done.** Confirmed on-device: Fitbit connect/log works post-PKCE-switch (#20's device-test flag cleared); the earlier "crash on Connect to Fitbit" report turned out to be an IDE/emulator debugger-attach hang, not a code bug.
 
@@ -148,7 +166,7 @@ PR description — it's just not blocking the merge during this run.
 
 ## Remaining
 
-- **P8 — Local LLM engine** (paused — see "Skipped/paused" above): resolved the runtime question (LiteRT-LM) and the model-hosting question (ungated Qwen2.5-1.5B-Instruct substitute for gated Gemma), but blocked on a Kotlin 2.0→2.3+ / KSP / likely-Gradle-8→9 toolchain migration that needs to happen as its own separate, verified change first — see "Skipped/paused" for the full finding. `ModelManager`/`LocalLlmProvider`/Settings-UI code was designed but not written (nothing to build on top of a toolchain that can't yet compile the dependency).
+- **P8 — Local LLM engine**: code-complete for the roadmap's core scope (toolchain #63; dependency/`ModelManager`/`LocalLlmProvider`/Settings UI this PR — see Completed above). Not yet done: enum-label + JSON-repair output strategies (`03-shared-infra.md` Layer 2), and the airplane-mode on-device smoke test the roadmap's exit criterion names — no sandbox here can download the ~1.5GB model or run real inference to confirm it actually works, only that it compiles.
 - **P9 — `:feature:finance`**: ledger (9a) **done** (#46). Ingestion/categorization (9b) and investments (9c) still blocked on P8.
 - **P10 — Hardening**: `exportSchema = true` **done**, release build config (minify/shrink/signing) **done**, CI coverage (contract tests, backup round-trip, per-module unit tests) **done**. Left: identity rename (`com.petu.*` — blocked on the owner's package-id decision) and dropping `fallbackToDestructiveMigration` (blocked on real-device schema evidence for nutrition). **This is where standard production rigor (strict lint, full test coverage, security review) actually gets applied — deliberately deferred until here; see `AGENTS.md`.**
 

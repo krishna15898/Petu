@@ -59,33 +59,37 @@ Providers (all thin Ktor adapters over one shared `HttpClient` from `:core:netwo
 
 ### Layer 2 — Local inference (`LocalLlmProvider` + `ModelManager`)
 
-Runtime: **MediaPipe LLM Inference** (`com.google.mediapipe:tasks-genai`) — ADR-004.
-It was the codebase's original intent, runs `.task`/`.litertlm` bundles on-device
-(CPU/GPU), and has first-party small models suited to categorization:
+Runtime: **LiteRT-LM Android** (`com.google.ai.edge.litertlm:litertlm-android`) —
+ADR-004, updated 2026-07-25. MediaPipe LLM Inference (`tasks-genai`) was the
+codebase's original pick, but Google's docs now mark it maintenance-only with
+LiteRT-LM as the recommended successor, and the swap happened before any
+`tasks-genai` code shipped.
 
-| Catalog entry | Model | Size (int4) | Role |
+| Catalog entry | Model | Size (q8) | Role |
 |---|---|---|---|
-| `local-gemma3-1b` | Gemma 3 1B | ~0.5 GB | Default local model: classification/extraction (finance) |
-| `local-gemma2-2b` | Gemma 2 2B | ~1.3 GB | Higher-quality local option (replaces the placeholder `local-gemma-2b`) |
+| `local-qwen2.5-1.5b` | Qwen2.5 1.5B Instruct | ~1.5 GB | Default (only) local model. `litert-community`'s Gemma builds are Hugging-Face-gated (login + license acceptance), which can't work for a public CI-built APK's baked-in download URL — this is the smallest ungated substitute found instead. |
 
 `ModelManager` (in `:core:ai`) owns the local-model lifecycle:
 
-- download to `filesDir/models/<id>.task` via WorkManager (resumable, wifi-only
-  constraint, progress notification), SHA-256 verify, delete;
-- exposes `Flow<LocalModelState>` (`NotDownloaded / Downloading(pct) / Ready / Failed`)
-  consumed by the Settings > AI screen (which replaces the placeholder rows in
-  today's `ModelSelectionScreen`);
-- lazily creates and caches one `LlmInference` engine per loaded model; inference
-  runs on a dedicated dispatcher.
+- download to `filesDir/models/<id>.litertlm` via WorkManager (unique work,
+  `NetworkType.UNMETERED` constraint, progress via `WorkInfo`), SHA-256 verify
+  before the file is considered usable, delete;
+- exposes `Flow<ModelDownloadState>` (`NotDownloaded / Downloading(pct) / Downloaded
+  / Failed`), consumed by the "Local models (offline)" section of
+  `ModelSelectionScreen`;
+- `LocalLlmProvider` lazily creates and caches one LiteRT-LM `Engine`/`Conversation`
+  per loaded model (reload cost is real at this file size); inference runs on a
+  dedicated single-thread dispatcher, per ADR-004's stated risk mitigation.
 
-Local structured output: small models have no native JSON mode, so the provider
-uses (a) **enumerated-label decoding for classification tasks** — the prompt lists
-the allowed labels and the response is matched against them, which is far more
-reliable at 1–2B scale than JSON — and (b) for extraction tasks, schema-in-prompt +
-fence-strip + `kotlinx.serialization` parse with **one automatic repair retry**
-(re-prompt with the parse error). Persistent failure returns
-`AppError.Llm.UnparseableOutput` so callers (finance) can fall through to their
-review queue.
+Local structured output: the LiteRT-LM Kotlin API has no native JSON-mode/
+response-schema request field the way Gemini/OpenAI's HTTP APIs do, so
+`LocalLlmProvider` asks for JSON via the system instruction (schema-in-prompt)
+instead. **Still open, not yet built**: enumerated-label decoding for
+classification tasks (matching the response against a fixed label list instead of
+parsing JSON — far more reliable at this model size) and an automatic JSON-repair
+retry (re-prompt with the parse error) before `LlmService.decode()` gives up with
+`AppError.Llm.UnparseableOutput`. Both are named in `05-roadmap.md`'s P8 exit
+criteria as follow-up work, not part of the first `LocalLlmProvider` slice.
 
 ### Layer 3 — Tasks and the structured execution API
 
