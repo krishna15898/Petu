@@ -41,7 +41,7 @@ data class OpenAiResponseFormat(
 )
 
 @Serializable
-data class OpenAiCreateResponse(val id: String? = null)
+data class OpenAiCreateResponse(val id: String? = null, val error: OpenAiError? = null)
 
 @Serializable
 data class OpenAiGetResponse(
@@ -51,7 +51,11 @@ data class OpenAiGetResponse(
 )
 
 @Serializable
-data class OpenAiError(val message: String? = null)
+data class OpenAiError(
+    val message: String? = null,
+    val type: String? = null,
+    val code: String? = null,
+)
 
 @Serializable
 sealed interface OpenAiOutputPart
