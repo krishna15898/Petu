@@ -75,17 +75,30 @@ class FinanceMiniApp @Inject constructor(
         emptyList()
     }
 
-    override val requiredPermissions: List<PermissionSpec> = listOf(
-        PermissionSpec(
-            permission = Manifest.permission.POST_NOTIFICATIONS,
-            rationale = "So Spends can let you know when a captured transaction needs review.",
-        ),
-        PermissionSpec(
-            permission = null,
-            specialAccess = SpecialAccess.NOTIFICATION_LISTENER,
-            rationale = "So Spends can automatically capture transactions from your bank/UPI app and SMS notifications.",
-        ),
-    )
+    override val requiredPermissions: List<PermissionSpec> = buildList {
+        add(
+            PermissionSpec(
+                permission = Manifest.permission.POST_NOTIFICATIONS,
+                rationale = "So Spends can let you know when a captured transaction needs review.",
+            ),
+        )
+        add(
+            PermissionSpec(
+                permission = null,
+                specialAccess = SpecialAccess.NOTIFICATION_LISTENER,
+                rationale = "So Spends can automatically capture transactions from your bank/UPI app and SMS notifications.",
+            ),
+        )
+        // Only declared (and only in the manifest) in the petuFull flavor - see TransactionSourceModule.
+        if (transactionSources.isNotEmpty()) {
+            add(
+                PermissionSpec(
+                    permission = Manifest.permission.READ_SMS,
+                    rationale = "So Spends can scan your SMS inbox for transactions, including your full history.",
+                ),
+            )
+        }
+    }
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<FinanceHomeRoute> {
