@@ -9,6 +9,7 @@ import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
@@ -68,7 +69,12 @@ class LocalLlmProvider @Inject constructor(
                     ConversationConfig(systemInstruction = systemInstruction?.let { Contents.of(it) }),
                 )
                 val text = try {
-                    conversation.sendMessage(prompt).text
+                    // Message has no .text convenience property in this build (checked
+                    // by decompiling the real 0.14.0 AAR, not just the docs, after that
+                    // assumption broke CI) - text parts live in message.contents.contents
+                    // (Message.contents: Contents, Contents.contents: List<Content>).
+                    val responseParts = conversation.sendMessage(prompt).contents.contents
+                    responseParts.filterIsInstance<Content.Text>().joinToString(separator = "") { it.text }
                 } finally {
                     conversation.close()
                 }
