@@ -49,8 +49,8 @@ fun AppsScreen(
                     onClick = onNavigateToNutrition,
                 )
                 AppIconTile(
-                    label = "Finance",
-                    glyph = "F",
+                    label = "Spends",
+                    glyph = "S",
                     containerColor = AppTints.Finance.container,
                     onContainerColor = AppTints.Finance.onContainer,
                     onClick = onNavigateToFinance,

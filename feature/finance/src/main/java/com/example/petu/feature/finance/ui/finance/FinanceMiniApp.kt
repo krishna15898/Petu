@@ -41,7 +41,7 @@ class FinanceMiniApp @Inject constructor(
 
     override val manifest = MiniAppManifest(
         id = "finance",
-        displayName = "Finance",
+        displayName = "Spends",
         icon = Icons.Filled.AccountBalanceWallet,
         accentColor = AppTints.Finance.accent,
         entryRoute = FinanceHomeRoute,
@@ -78,12 +78,12 @@ class FinanceMiniApp @Inject constructor(
     override val requiredPermissions: List<PermissionSpec> = listOf(
         PermissionSpec(
             permission = Manifest.permission.POST_NOTIFICATIONS,
-            rationale = "So Finance can let you know when a captured transaction needs review.",
+            rationale = "So Spends can let you know when a captured transaction needs review.",
         ),
         PermissionSpec(
             permission = null,
             specialAccess = SpecialAccess.NOTIFICATION_LISTENER,
-            rationale = "So Finance can automatically capture transactions from your bank/UPI app and SMS notifications.",
+            rationale = "So Spends can automatically capture transactions from your bank/UPI app and SMS notifications.",
         ),
     )
 
