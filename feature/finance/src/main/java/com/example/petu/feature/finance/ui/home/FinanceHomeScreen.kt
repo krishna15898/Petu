@@ -15,8 +15,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -54,6 +59,8 @@ fun FinanceHomeScreen(
     onNavigateBack: () -> Unit,
     onNavigateToTransactions: () -> Unit,
     onNavigateToEditor: () -> Unit,
+    onNavigateToReviewQueue: () -> Unit,
+    onNavigateToSources: () -> Unit,
     viewModel: FinanceHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -89,7 +96,18 @@ fun FinanceHomeScreen(
                 .padding(top = 14.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            PetuTopBar(title = "Finance", onNavigateBack = onNavigateBack)
+            PetuTopBar(
+                title = "Spends",
+                onNavigateBack = onNavigateBack,
+                actions = {
+                    IconButton(onClick = onNavigateToReviewQueue) {
+                        Icon(Icons.Filled.Inbox, contentDescription = "Review queue")
+                    }
+                    IconButton(onClick = onNavigateToSources) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Sources")
+                    }
+                },
+            )
 
             PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
                 SectionLabel(text = "Net worth")
@@ -102,9 +120,26 @@ fun FinanceHomeScreen(
             }
 
             PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
-                SectionLabel(text = "This month's spend")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    SectionLabel(text = if (uiState.period == Period.WEEK) "This week's spend" else "This month's spend")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = uiState.period == Period.WEEK,
+                            onClick = { viewModel.onPeriodSelected(Period.WEEK) },
+                            label = { Text("Week") },
+                        )
+                        FilterChip(
+                            selected = uiState.period == Period.MONTH,
+                            onClick = { viewModel.onPeriodSelected(Period.MONTH) },
+                            label = { Text("Month") },
+                        )
+                    }
+                }
                 Text(
-                    text = formatMinorAsRupees(uiState.monthSpendMinor),
+                    text = formatMinorAsRupees(uiState.periodSpendMinor),
                     fontFamily = InstrumentSerif,
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.padding(top = 4.dp),
@@ -187,9 +222,11 @@ private val TXN_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM
 @Composable
 private fun TxnRow(txn: Txn) {
     val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
+    val dateAndSource = "${txn.category.label} · ${TXN_DATE_FORMAT.format(txn.occurredAt.atZone(ZoneId.systemDefault()))}" +
+        (txn.source.badgeLabel?.let { " · $it" } ?: "")
     PetuListRow(
         title = txn.merchant,
-        subtitle = "${txn.category.label} · ${TXN_DATE_FORMAT.format(txn.occurredAt.atZone(ZoneId.systemDefault()))}",
+        subtitle = dateAndSource,
         trailing = {
             Text(
                 text = signedAmount,

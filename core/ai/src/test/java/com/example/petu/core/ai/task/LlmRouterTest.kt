@@ -52,6 +52,16 @@ class LlmRouterTest {
     }
 
     @Test
+    fun `non-sensitive DEFAULT task honors a LOCAL global default instead of silently substituting an online model`() = runBlocking {
+        // Regression test: onlineDefault()'s LOCAL-provider filter used to be applied to
+        // DEFAULT-routed tasks too, so picking the local model as the global default had
+        // no effect - every DEFAULT task silently ran against Gemini instead.
+        val result = router(defaultModelId = localModelId).resolve(task(sensitiveData = false))
+
+        assertEquals(AppResult.Success(ModelCatalog.find(localModelId)), result)
+    }
+
+    @Test
     fun `sensitive DEFAULT task resolves online when the privacy setting allows it`() = runBlocking {
         val result = router(financeOnlineLlmAllowed = true).resolve(task(sensitiveData = true))
 
@@ -106,6 +116,13 @@ class LlmRouterTest {
         val fallback = router().onlineFallback()
 
         assertEquals(onlineDefaultId, fallback?.id)
+        assertTrue(fallback?.provider != ProviderId.LOCAL)
+    }
+
+    @Test
+    fun `onlineFallback still excludes LOCAL even when the global default is the local model`() = runBlocking {
+        val fallback = router(defaultModelId = localModelId).onlineFallback()
+
         assertTrue(fallback?.provider != ProviderId.LOCAL)
     }
 }

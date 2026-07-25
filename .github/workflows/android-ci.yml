@@ -31,6 +31,13 @@ jobs:
       # Verification that runs on every push (PR or main): lint + unit tests. One
       # invocation instead of two separate ones so Gradle pays the configuration-
       # phase cost once instead of twice.
+      #
+      # :app and :feature:finance now have play/petuFull flavors (see
+      # docs/super-app/adr/ADR-005-transaction-ingestion.md); relies on AGP's
+      # standard variant-aggregation behavior (a flavored module's plain
+      # lintDebug/testDebugUnitTest task depends on both its per-flavor variants)
+      # rather than enumerating flavor-specific task names for just these two
+      # modules out of ~15.
       - name: Lint and unit tests
         run: ./gradlew lintDebug testDebugUnitTest --stacktrace
 
@@ -73,6 +80,12 @@ jobs:
       # cost (dex, resource merging, signing) on every PR push. Verification
       # (above) still runs on every push either way.
       #
+      # :app now builds two flavors (play, petuFull - see
+      # docs/super-app/adr/ADR-005-transaction-ingestion.md): assemblePlayDebug/
+      # assemblePetuFullDebug is explicit about building both rather than relying
+      # on assembleDebug's flavor-aggregating behavior, so this step's intent
+      # doesn't silently depend on AGP variant-aggregation semantics.
+      #
       # --no-build-cache: generateDebugBuildConfig (which embeds the three secrets
       # above) is keyed on their literal values, so a cache entry from a run before
       # a secret existed/rotated can still be replayed here on a byte-for-byte
@@ -80,9 +93,9 @@ jobs:
       # values before. This is the one Gradle invocation that produces what
       # actually reaches a phone, so paying for a full rebuild here buys a
       # guarantee that's worth more than the extra build time.
-      - name: Assemble debug APK
+      - name: Assemble debug APKs (play + petuFull)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: ./gradlew assembleDebug --no-build-cache --stacktrace
+        run: ./gradlew :app:assemblePlayDebug :app:assemblePetuFullDebug --no-build-cache --stacktrace
 
       # Confirms what actually landed in *this* build's BuildConfig, since none of
       # the steps above (secrets context, exit-code, build success) prove that -
@@ -91,6 +104,14 @@ jobs:
       # "catch it here, not on a phone after install" reason as the secrets-context
       # check earlier. Prints only string length and the last 4 characters, never
       # the full key.
+      #
+      # :app's BuildConfig now lives under a per-flavor variant folder (e.g.
+      # .../buildConfig/playDebug/... , .../buildConfig/petuFullDebug/...) instead
+      # of a flavor-less .../buildConfig/debug/... - rather than hardcode that exact
+      # folder-naming convention (unverifiable without a real AGP build), this finds
+      # every debug-variant BuildConfig.java under :app and checks each one, and
+      # fails loudly if it doesn't find both flavors' worth - a wrong assumption
+      # about AGP's naming should break this check, not silently pass zero checks.
       - name: Verify keys actually baked into this build's BuildConfig
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
@@ -108,17 +129,27 @@ jobs:
             fi
           }
 
-          app_bc=$(find app/build/generated -path '*/buildConfig/debug/*BuildConfig.java' 2>/dev/null | head -1)
-          fitbit_bc=$(find core/integrations/fitbit/build/generated -path '*/buildConfig/debug/*BuildConfig.java' 2>/dev/null | head -1)
-
           missing=0
-          report_field "GEMINI_API_KEY  " "$(extract_field GEMINI_API_KEY "$app_bc")"
-          report_field "OPENAI_API_KEY  " "$(extract_field OPENAI_API_KEY "$app_bc")"
+
+          mapfile -t app_bcs < <(find app/build/generated -iname 'BuildConfig.java' -ipath '*debug*' 2>/dev/null)
+          echo "Found ${#app_bcs[@]} :app debug-variant BuildConfig.java file(s): ${app_bcs[*]}"
+          if [ "${#app_bcs[@]}" -lt 2 ]; then
+            echo "::error::Expected 2 :app debug-variant BuildConfig.java files (play + petuFull), found ${#app_bcs[@]} - either a flavor failed to assemble, or this step's path assumption about AGP's variant folder naming is wrong and needs updating."
+            missing=1
+          fi
+          for app_bc in "${app_bcs[@]}"; do
+            variant=$(basename "$(dirname "$app_bc")")
+            report_field "GEMINI_API_KEY  ($variant)" "$(extract_field GEMINI_API_KEY "$app_bc")"
+            report_field "OPENAI_API_KEY  ($variant)" "$(extract_field OPENAI_API_KEY "$app_bc")"
+          done
+
+          fitbit_bc=$(find core/integrations/fitbit/build/generated -path '*/buildConfig/debug/*BuildConfig.java' 2>/dev/null | head -1)
           report_field "FITBIT_CLIENT_ID" "$(extract_field FITBIT_CLIENT_ID "$fitbit_bc")"
+
           [ "$missing" -eq 1 ] && exit 1
           exit 0
 
-      - name: Publish installable APK to a GitHub Release
+      - name: Publish installable APKs to a GitHub Release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
@@ -126,25 +157,36 @@ jobs:
           name: "Debug build #${{ github.run_number }} (${{ github.sha }})"
           body: |
             Auto-built from ${{ github.sha }} after merge to main.
-            Download `app-debug.apk` below, open it on your phone, and allow
+            Two APKs below: `app-petuFull-debug.apk` is the full-featured sideload
+            build (includes SMS-inbox transaction scanning); `app-play-debug.apk`
+            is the Play-compliant build (notification-listener transaction capture
+            only, no READ_SMS - see docs/super-app/adr/ADR-005-transaction-ingestion.md).
+            Download whichever you want, open it on your phone, and allow
             "install unknown apps" for your browser/file manager if prompted.
-          files: app/build/outputs/apk/debug/*.apk
+          files: app/build/outputs/apk/**/debug/*.apk
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Wildcarded rather than a single "lint-results-debug.html" - :app now
+      # produces one report per flavor (lint-results-playDebug.html,
+      # lint-results-petuFullDebug.html), and this still matches a flavor-less
+      # module's plain lint-results-debug.html too.
       - name: Upload lint report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lint-report
-          path: app/build/reports/lint-results-debug.html
+          path: app/build/reports/lint-results-*.html
           if-no-files-found: ignore
 
+      # Same reasoning as the lint report above - :app now produces
+      # testPlayDebugUnitTest/ and testPetuFullDebugUnitTest/ report dirs instead
+      # of a single testDebugUnitTest/.
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-results
-          path: app/build/reports/tests/testDebugUnitTest
+          path: app/build/reports/tests/test*UnitTest
           if-no-files-found: ignore
