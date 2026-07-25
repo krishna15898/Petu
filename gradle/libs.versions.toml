@@ -12,7 +12,7 @@ room = "2.8.4"
 ksp = "2.3.10"
 kotlinxSerialization = "1.6.3"
 kotlinxCoroutines = "1.8.1"
-tasksVisionLlm = "0.10.13"
+litertlm = "0.14.0"
 documentfile = "1.1.0"
 
 # Android SDK levels (single source of truth for convention plugins)
@@ -60,7 +60,11 @@ androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = 
 # Kotlinx Serialization
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
-tasks-vision-llm = { module = "com.google.mediapipe:tasks-vision-llm", version.ref = "tasksVisionLlm" }
+
+# LiteRT-LM: on-device LLM inference (P8). Superseded MediaPipe's tasks-genai per
+# ADR-004's update - Google's own docs point there now, tasks-genai is
+# maintenance-only.
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 
 # Test-only: JVM-unit-testable android.content.Context mocking for :core:backup's
 # BackupEngine round-trip test (see 05-roadmap.md's verification strategy).

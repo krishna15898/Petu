@@ -16,6 +16,12 @@ dependencies {
 
     api(libs.kotlinx.serialization.json)
 
+    // LocalLlmProvider (LiteRT-LM inference) + ModelManager (WorkManager download)
+    implementation(libs.litertlm.android)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
+
     testImplementation(libs.mockito.kotlin)
     testImplementation(libs.kotlinx.coroutines.core)
 }
