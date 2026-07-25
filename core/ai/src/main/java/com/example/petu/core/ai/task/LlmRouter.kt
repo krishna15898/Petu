@@ -39,8 +39,17 @@ class LlmRouter @Inject constructor(
         }
     }
 
-    /** Online model to retry with when a LOCAL_FIRST task's local attempt fails - never LOCAL. */
-    suspend fun onlineFallback(): ModelInfo? = onlineDefault()
+    /**
+     * Online model to retry with when a LOCAL_FIRST task's local attempt fails - never
+     * LOCAL. Still respects the privacy gate: a sensitive task can't escape onto an
+     * online provider just because local failed, unless the privacy toggle allows it -
+     * mirrors the same check [resolve] applies to its own candidate.
+     */
+    suspend fun onlineFallback(task: LlmTask<*>): ModelInfo? {
+        val candidate = onlineDefault() ?: return null
+        if (!task.sensitiveData) return candidate
+        return candidate.takeIf { aiSettings.financeOnlineLlmAllowed.first() }
+    }
 
     private fun localModel(): ModelInfo? = ModelCatalog.models.firstOrNull { it.provider == ProviderId.LOCAL }
 
