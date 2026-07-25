@@ -25,7 +25,9 @@ inline fun <reified T : RoomDatabase> Context.buildPetuDatabase(
     name: String,
     vararg migrations: Migration,
     fallbackToDestructiveMigration: Boolean = false,
+    callback: RoomDatabase.Callback? = null,
 ): T = Room.databaseBuilder(this, T::class.java, name)
     .addMigrations(*migrations)
     .apply { if (fallbackToDestructiveMigration) fallbackToDestructiveMigration() }
+    .apply { if (callback != null) addCallback(callback) }
     .build()

@@ -1,0 +1,31 @@
+package com.example.petu.feature.finance.data.model
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
+import java.time.Instant
+
+/**
+ * A captured notification/SMS body, kept for audit/reparse. [body] never leaves the
+ * device - backups are user-held files (see docs/super-app/04-feature-specs/finance.md).
+ * [contentHash] (sha256 of sender + normalized body + day bucket) gives free dedup on
+ * rescans via a unique index.
+ */
+@Serializable
+@Entity(
+    tableName = "raw_message_records",
+    indices = [Index("contentHash", unique = true), Index("status")],
+)
+data class RawMessageRecord(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val sourceId: String,
+    val sender: String,
+    val body: String,
+    @Serializable(with = InstantSerializer::class)
+    val postedAt: Instant,
+    val contentHash: String,
+    val resultingTxnId: Long? = null,
+    val status: RawMessageStatus = RawMessageStatus.PENDING_REVIEW,
+)

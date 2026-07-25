@@ -3,7 +3,10 @@ package com.example.petu.feature.finance.di
 import android.content.Context
 import com.example.petu.core.database.buildPetuDatabase
 import com.example.petu.feature.finance.data.db.AccountDao
+import com.example.petu.feature.finance.data.db.CategoryRuleDao
 import com.example.petu.feature.finance.data.db.FinanceDatabase
+import com.example.petu.feature.finance.data.db.MIGRATION_1_2
+import com.example.petu.feature.finance.data.db.RawMessageDao
 import com.example.petu.feature.finance.data.db.TxnDao
 import dagger.Module
 import dagger.Provides
@@ -19,7 +22,11 @@ object FinanceDatabaseModule {
     @Provides
     @Singleton
     fun provideFinanceDatabase(@ApplicationContext context: Context): FinanceDatabase =
-        context.buildPetuDatabase(name = "finance_database")
+        context.buildPetuDatabase(
+            "finance_database",
+            MIGRATION_1_2,
+            callback = FinanceDatabase.onCreateCallback,
+        )
 
     @Provides
     @Singleton
@@ -28,4 +35,12 @@ object FinanceDatabaseModule {
     @Provides
     @Singleton
     fun provideTxnDao(db: FinanceDatabase): TxnDao = db.txnDao()
+
+    @Provides
+    @Singleton
+    fun provideRawMessageDao(db: FinanceDatabase): RawMessageDao = db.rawMessageDao()
+
+    @Provides
+    @Singleton
+    fun provideCategoryRuleDao(db: FinanceDatabase): CategoryRuleDao = db.categoryRuleDao()
 }

@@ -14,4 +14,6 @@ data class Account(
     /** User-maintained running balance, in minor units (paise). Drives the net-worth tile. */
     val balanceMinor: Long = 0,
     val isArchived: Boolean = false,
+    /** Last 3-4 digits as shown in bank SMS/notifications (e.g. "1234"), for matching a parsed message to this account. */
+    val accountTail: String? = null,
 )
