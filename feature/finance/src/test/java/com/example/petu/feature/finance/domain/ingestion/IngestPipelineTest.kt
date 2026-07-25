@@ -195,8 +195,16 @@ class IngestPipelineTest {
         val categorizer = FakeFinanceCategorizer(result = Category.SUBSCRIPTIONS)
         val ingest = pipeline(repo, categorizer)
 
+        // A month apart, like a recurring subscription charge - well outside the fuzzy
+        // dedupe window, so this must land as two distinct txns rather than being
+        // collapsed the way "two differently-worded notifications..." below deliberately is.
         ingest.process(sms("Rs.199.00 debited from A/c XX1234 to NEWSTREAMINGCO. Ref No 777"))
-        ingest.process(sms("Rs.199.00 debited from A/c XX1234 to NEWSTREAMINGCO. Ref No 888"))
+        ingest.process(
+            sms(
+                "Rs.199.00 debited from A/c XX1234 to NEWSTREAMINGCO. Ref No 888",
+                postedAt = Instant.parse("2026-08-22T10:00:00Z"),
+            ),
+        )
 
         assertEquals(1, categorizer.callCount)
         assertEquals(2, repo.txns.size)
