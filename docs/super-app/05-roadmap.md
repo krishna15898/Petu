@@ -138,9 +138,9 @@ low; inference behind its own dispatcher with a watchdog timeout.
 
 - **P9a — Ledger:** `finance.db` entities, manual entry, accounts, transactions
   list + edit, dashboard card, month/category summaries. No ingestion yet.
-- **P9b — Ingestion + parsing + categorization:** notification listener source,
-  SMS source behind the `petuFull` flavor, template bank + fixtures, LLM extraction
-  + categorization tasks (local-first, privacy gate), review queue, rules editor.
+- **P9b — Ingestion + parsing + categorization:** notification listener source
+  (the only source - see ADR-009), template bank + fixtures, LLM extraction +
+  categorization tasks (local-first, privacy gate), review queue, rules editor.
 - **P9c — Investments:** instruments, snapshots, FD accrual worker, parsed-balance
   snapshots, net-worth chart.
 

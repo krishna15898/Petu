@@ -180,42 +180,50 @@ PR description — it's just not blocking the merge during this run.
   - P9a (`:feature:finance`, #46) and P11.6 (period backfill/ovulation, #47), plus the app-experience fixes bundle (#46, #47, #50): the persistent bottom-nav shell and Fitbit-crash fallback specifically need a real-device pass — both were reported broken on-device (nav bar clipped behind the system bar; Fitbit connect crashing) by CI-green-but-unverified merges, so a repeat of the same failure mode here is the specific risk to check for, not just "does it build." #50's Home-tab/center-tab nav rewrite and the new CI secrets check are also unverified on-device yet — they were written to fix two more device-reported bugs (Home not reliably landing on Dashboard; Gemini key missing at runtime) but this sandbox has no device/emulator to confirm the fix against the original repro.
   Once confirmed, fold the result into this file the same way P4's device-test confirmation was recorded above.
 
-- **P9b, on-device pass owed for everything #66 merged** (see the P9b Completed row above): `NotificationListenerService` capturing a real bank/UPI notification, `SmsInboxSource` backfilling real SMS history under `READ_SMS`, the periodic worker firing, the consent dialog's copy/flow actually making sense on a real screen, the `play` flavor's merged manifest containing no `READ_SMS`, and a backup export → wipe → import round-trip covering the new entities.
+- **P9b, on-device pass owed for everything #66 merged** (see the P9b Completed row above): `NotificationListenerService` capturing a real bank/UPI notification, the consent dialog's copy/flow actually making sense on a real screen, and a backup export → wipe → import round-trip covering the new entities. (The `SmsInboxSource`/`READ_SMS`/`play`-manifest items previously listed here are moot - see ADR-009 below, that capability no longer exists on any build.)
 
-- **`finance.categorize` (the LLM categorization step), on `claude/finance-sms-transactions-mcy7b5`, not yet merged**: fixed the `core/ai` privacy-gate bug (`LlmRouter.onlineFallback` above), then wired up the LLM fallback tier `finance.md`'s §3 always called for - merchant-rule dictionary first (exact, then contains), and only for a genuinely unseen merchant, one `finance.categorize` call (`LOCAL_FIRST`, `sensitiveData=true`), result cached as a new `CategoryRule(source=LLM)` so it's a one-time cost per merchant. Uses JSON-schema mode, not the enum-label mode `finance.md` describes (`LlmService` has no enum-label decoding path yet - still an open follow-up, see the P8 row above). `Txn.categorySource` now actually reflects `RULE` vs `LLM` instead of always being hardcoded to `RULE`. Covered by new `IngestPipelineTest` cases (LLM only called for an unseen merchant, result cached so a repeat merchant doesn't re-call it, null result still falls back to `OTHER`). **Not yet on-device-verified**: this is the first real `LlmService` call from `:feature:finance`, so needs confirming an actual local/online model call succeeds and produces a sensible category, on top of everything else P9b still owes above.
+- **On `claude/finance-sms-transactions-mcy7b5` (PR #67, CI-green, not yet merged)** - three changes bundled together:
+  1. Fixed the `core/ai` privacy-gate bug (`LlmRouter.onlineFallback` above), then wired up `finance.categorize` - the LLM fallback tier `finance.md`'s §3 always called for. Merchant-rule dictionary first (exact, then contains), and only for a genuinely unseen merchant, one `finance.categorize` call (`LOCAL_FIRST`, `sensitiveData=true`), result cached as a new `CategoryRule(source=LLM)` so it's a one-time cost per merchant. Uses JSON-schema mode, not the enum-label mode `finance.md` describes (`LlmService` has no enum-label decoding path yet - still an open follow-up, see the P8 row above). `Txn.categorySource` now actually reflects `RULE` vs `LLM` instead of always being hardcoded to `RULE`. Covered by new `IngestPipelineTest`/`LlmRouterTest` cases.
+  2. Added the missing settings toggle for `financeOnlineLlmAllowed` (Sources → "AI categorization") - without it, `finance.categorize`'s `LOCAL_FIRST` routing could never actually reach an online model in practice; it would just fail closed to `OTHER` if the local model wasn't downloaded, since the privacy toggle it needs had no UI anywhere to turn it on.
+  3. **ADR-009: removed the `petuFull` flavor and `SmsInboxSource` entirely** - Petu is Play-only now, permanently, not a Play-default-with-sideload-alternative (prompted by Google Play Protect blocking the sideloaded APK on-device with an "increases risk of identity theft or financial fraud" warning, independent of Play Store review, plus the ongoing cost of maintaining two APKs). Removed: the `petu.distribution.flavors` convention plugin and flavor dimension, `SmsInboxSourceImpl`/its Hilt module/its manifest, `TransactionSource`/`TransactionSourceIds`/the `Set<TransactionSource>` multibinding (no implementation left to abstract over), `FinanceIngestWorker`/`FinanceIngestState` (nothing left to periodically backfill), the SMS-scan UI/consent copy, and CI's dual-flavor build/verify/release steps. `RawMessage`/`IngestPipeline` needed no structural change - they were already source-agnostic. See ADR-009 for the full consequences (no historical backfill on any build now, no catch-up if the listener is killed - live capture itself is unaffected).
+
+  **Not yet on-device-verified**: `finance.categorize` is the first real `LlmService` call from `:feature:finance` (needs confirming an actual local/online model call succeeds and produces a sensible category), and the flavor removal itself needs a real install to confirm the single build still works end to end.
 
 ## Remaining
 
 - **P8 — Local LLM engine**: code-complete for the roadmap's core scope (toolchain #63; dependency/`ModelManager`/`LocalLlmProvider`/Settings UI this PR — see Completed above). Not yet done: enum-label + JSON-repair output strategies (`03-shared-infra.md` Layer 2), and the airplane-mode on-device smoke test the roadmap's exit criterion names — no sandbox here can download the ~1.5GB model or run real inference to confirm it actually works, only that it compiles.
 - **P9 — `:feature:finance`**: ledger (9a) **done** (#46). Ingestion/categorization
-  (9b)'s deterministic core — notification-listener + SMS-inbox capture, regex
-  template-bank parsing, merchant-rule categorization with a contains-fallback,
-  exact+fuzzy dedupe, review queue, the `play`/`petuFull` Gradle flavor split,
-  consent flow, and week/month rollup UI — is **done, merged to `main` (#66)**, but
-  **not yet on-device-verified** (see "In progress" above). `finance.categorize`
-  (the LLM categorization fallback) is now also wired up, on
-  `claude/finance-sms-transactions-mcy7b5`, not yet merged - see "In progress" above.
+  (9b)'s deterministic core — notification-listener capture (the only source; see
+  ADR-009), regex template-bank parsing, merchant-rule categorization with a
+  contains-fallback, exact+fuzzy dedupe, review queue, consent flow, and week/month
+  rollup UI — is **done, merged to `main` (#66)**, but **not yet on-device-verified**
+  (see "In progress" above). `finance.categorize` (the LLM categorization fallback)
+  is now also wired up, and the `petuFull`/`SmsInboxSource` flavor split #66 shipped
+  has been **removed again** (ADR-009, Play-only permanently) - both on
+  `claude/finance-sms-transactions-mcy7b5`, not yet merged, see "In progress" above.
   `LlmExtractor` (LLM-based amount/merchant extraction, the other LLM-dependent piece
   `finance.md`/ADR-005 describe) remains unbuilt - the deterministic template parser
   is still the only extraction path. Investments (9c) remains entirely unbuilt - no
   longer blocked on P8, just not yet scheduled.
 
-  Four deliberate deviations from `04-feature-specs/finance.md`/ADR-005, not (yet)
-  reflected in those docs: the regex template bank is compiled-in Kotlin
+  Five deliberate deviations from `04-feature-specs/finance.md`/ADR-005/ADR-009, not
+  (yet) reflected in those docs: the regex template bank is compiled-in Kotlin
   (`BankSmsTemplates`), not a DB-backed `MessageTemplate` table — the spec's
   "generalize a template from a review-queue resolution" UI is real regex-generation
   complexity that hasn't been designed yet; `ReviewItem` is folded into
   `RawMessageRecord.status` rather than a separate table; the Sources/Review-queue
   screens are reached via Finance home's top-bar icons (mirroring `PeriodMiniApp`),
-  not `MiniApp.settingsEntries`, which still has no shell-side consumer; and the
-  mini-app displays as **"Spends"** (user request) while every code identifier
-  (module `:feature:finance`, package, class names, the `finance_database` Room DB
-  name, `FinanceBackupContributor`'s `"finance"` backup-domain key, `MiniAppManifest.id`,
-  the `forFeature("finance")` DataStore name) deliberately stays `finance` - those are
-  persisted identifiers that would silently orphan on-disk data or break restoring an
-  already-exported backup if renamed, for no user-facing benefit, mirroring why this
-  repo already tolerates the app-wide `com.example.petu`/`nutritrack` mismatch (see
-  P10 below) rather than renaming opportunistically.
+  not `MiniApp.settingsEntries`, which still has no shell-side consumer;
+  `finance.categorize` uses JSON-schema mode, not the enum-label mode `finance.md`
+  describes; and the mini-app displays as **"Spends"** (user request) while every
+  code identifier (module `:feature:finance`, package, class names, the
+  `finance_database` Room DB name, `FinanceBackupContributor`'s `"finance"`
+  backup-domain key, `MiniAppManifest.id`, the `forFeature("finance")` DataStore
+  name) deliberately stays `finance` - those are persisted identifiers that would
+  silently orphan on-disk data or break restoring an already-exported backup if
+  renamed, for no user-facing benefit, mirroring why this repo already tolerates the
+  app-wide `com.example.petu`/`nutritrack` mismatch (see P10 below) rather than
+  renaming opportunistically.
 - **P10 — Hardening**: `exportSchema = true` **done**, release build config (minify/shrink/signing) **done**, CI coverage (contract tests, backup round-trip, per-module unit tests) **done**. Left: identity rename (`com.petu.*` — blocked on the owner's package-id decision) and dropping `fallbackToDestructiveMigration` (blocked on real-device schema evidence for nutrition). **This is where standard production rigor (strict lint, full test coverage, security review) actually gets applied — deliberately deferred until here; see `AGENTS.md`.**
 
 ## Release checklist (rough — refine when P10 starts)
