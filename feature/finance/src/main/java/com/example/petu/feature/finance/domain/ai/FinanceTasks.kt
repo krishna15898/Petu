@@ -1,0 +1,44 @@
+package com.example.petu.feature.finance.domain.ai
+
+import com.example.petu.core.ai.task.LlmTask
+import com.example.petu.core.ai.task.RoutingPolicy
+import com.example.petu.feature.finance.data.model.Category
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+
+@Serializable
+data class CategorizeResponse(val category: String)
+
+/**
+ * JSON-schema mode, not the enum-label mode `04-feature-specs/finance.md` originally
+ * envisioned - `LlmService` has no enum-label decoding path (`PROGRESS.md`'s P8 entry
+ * flags it as a still-open follow-up), so this reuses the same schema+serializer
+ * decode path every other `LlmTask` in the app already relies on rather than building
+ * that decoding infra as a side effect of one categorization call.
+ */
+private fun categorizeSchema(): JsonObject = buildJsonObject {
+    put("type", "object")
+    putJsonObject("properties") {
+        putJsonObject("category") {
+            put("type", "string")
+            putJsonArray("enum") { Category.entries.forEach { add(it.name) } }
+        }
+    }
+    putJsonArray("required") { add("category") }
+}
+
+object FinanceTasks {
+    /**
+     * Categorizes one unseen merchant - called once per merchant, not per transaction
+     * (see `IngestPipeline.categorize`, which caches the result as a new `CategoryRule`).
+     * Local-first and sensitive: transaction/merchant text is exactly the kind of data
+     * `financeOnlineLlmAllowed` exists to gate.
+     */
+    val categorize = LlmTask(
+        id = "finance.categorize",
+        routing = RoutingPolicy.LOCAL_FIRST,
+        sensitiveData = true,
+        serializer = CategorizeResponse.serializer(),
+        jsonSchema = categorizeSchema(),
+    )
+}
