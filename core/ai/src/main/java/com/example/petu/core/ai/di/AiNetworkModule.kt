@@ -26,6 +26,13 @@ object AiNetworkModule {
         json = Json {
             ignoreUnknownKeys = true
             prettyPrint = true
+            // OpenAI/Anthropic/OpenAI-compat request DTOs (OpenAiResponseFormat.type,
+            // AnthropicImageSource.type/mediaType, ChatJsonSchema.name, etc.) use default
+            // values for fields their APIs require on every request, not fields that are
+            // genuinely optional - kotlinx.serialization's encodeDefaults=false default
+            // would silently drop them, producing e.g. OpenAI's 400
+            // "Missing required parameter: 'text.format.type'".
+            encodeDefaults = true
         },
     )
 
