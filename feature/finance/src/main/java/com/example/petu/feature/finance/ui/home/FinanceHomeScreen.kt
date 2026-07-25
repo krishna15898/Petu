@@ -97,7 +97,7 @@ fun FinanceHomeScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             PetuTopBar(
-                title = "Finance",
+                title = "Spends",
                 onNavigateBack = onNavigateBack,
                 actions = {
                     IconButton(onClick = onNavigateToReviewQueue) {
