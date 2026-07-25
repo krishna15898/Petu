@@ -1,18 +1,113 @@
 package com.example.petu.core.ai.provider.local
 
+import android.content.Context
+import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.provider.LlmProvider
 import com.example.petu.core.ai.provider.LlmRequest
 import com.example.petu.core.ai.provider.LlmResponse
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import java.util.concurrent.Executors
 import javax.inject.Inject
+import javax.inject.Singleton
 
-/** Stub until P8 (MediaPipe LLM Inference + ModelManager). Always reports the model as unavailable. */
-class LocalLlmProvider @Inject constructor() : LlmProvider {
+/**
+ * Wraps LiteRT-LM (ADR-004) behind the same [LlmProvider] SPI online providers use.
+ * Engine init is slow (the LiteRT-LM docs say up to ~10s) and CPU-heavy, so it's
+ * created lazily on first use and kept alive for the process lifetime rather than
+ * per-request - reloading a ~1.5GB model on every call would make local inference
+ * unusable. Runs behind its own single-thread dispatcher per ADR-004's stated risk
+ * mitigation, so a slow/stuck local generation can't starve other coroutines.
+ */
+@Singleton
+class LocalLlmProvider @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val modelManager: ModelManager,
+) : LlmProvider {
 
     override val id: ProviderId = ProviderId.LOCAL
 
-    override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> =
-        AppResult.Failure(AppError.Llm.LocalModelUnavailable)
+    private val inferenceDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val engineMutex = Mutex()
+    private var engine: Engine? = null
+    private var loadedModelId: String? = null
+
+    override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> {
+        val modelFile = modelManager.localModelFile(request.model.id)
+            ?: return AppResult.Failure(AppError.Llm.LocalModelUnavailable)
+
+        val prompt = request.parts.filterIsInstance<LlmPart.Text>().joinToString(separator = "\n") { it.text }
+        if (prompt.isBlank()) {
+            // Vision isn't supported locally yet (ModelInfo.supportsVision is false for
+            // every local catalog entry) - LlmRouter never routes an image-bearing task
+            // here, so this is a defensive guard, not an expected path.
+            return AppResult.Failure(AppError.Unexpected(IllegalStateException("Local provider received no text content")))
+        }
+
+        return try {
+            withContext(inferenceDispatcher) {
+                val engine = engineFor(request.model.id, modelFile.path)
+                val systemInstruction = buildSystemInstruction(request.system, request.jsonSchema)
+
+                // Conversation is AutoCloseable, not java.io.Closeable, so the stdlib's
+                // Closeable-bound `use {}` doesn't apply here - close manually instead.
+                val conversation = engine.createConversation(
+                    ConversationConfig(systemInstruction = systemInstruction?.let { Contents.of(it) }),
+                )
+                val text = try {
+                    // Message has no .text convenience property in this build (checked
+                    // by decompiling the real 0.14.0 AAR, not just the docs, after that
+                    // assumption broke CI) - text parts live in message.contents.contents
+                    // (Message.contents: Contents, Contents.contents: List<Content>).
+                    val responseParts = conversation.sendMessage(prompt).contents.contents
+                    responseParts.filterIsInstance<Content.Text>().joinToString(separator = "") { it.text }
+                } finally {
+                    conversation.close()
+                }
+
+                AppResult.Success(LlmResponse(text = text, usage = null))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppResult.Failure(AppError.Unexpected(e))
+        }
+    }
+
+    // Local models don't get native structured-output support the way Gemini/OpenAI's
+    // APIs do (no response-schema request field in the LiteRT-LM Kotlin API) - the
+    // best-effort fallback ADR-004 describes is asking for it in the prompt instead.
+    // A JSON-repair retry is a documented follow-up, not built here yet.
+    private fun buildSystemInstruction(system: String?, jsonSchema: JsonObject?): String? {
+        val schemaInstruction = jsonSchema?.let { "Respond with JSON only, matching this schema:\n$it" }
+        return listOfNotNull(system, schemaInstruction).takeIf { it.isNotEmpty() }?.joinToString(separator = "\n\n")
+    }
+
+    private suspend fun engineFor(modelId: String, modelPath: String): Engine = engineMutex.withLock {
+        val current = engine
+        if (current != null && loadedModelId == modelId) return current
+
+        current?.close()
+        val newEngine = Engine(
+            EngineConfig(modelPath = modelPath, backend = Backend.CPU(), cacheDir = context.cacheDir.path),
+        )
+        newEngine.initialize()
+        engine = newEngine
+        loadedModelId = modelId
+        newEngine
+    }
 }

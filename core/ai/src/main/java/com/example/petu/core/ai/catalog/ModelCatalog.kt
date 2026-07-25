@@ -12,19 +12,21 @@ object ModelCatalog {
         ModelInfo("claude-opus-4-8", ProviderId.ANTHROPIC, "Claude Opus 4.8", supportsVision = true),
         ModelInfo("claude-sonnet-5", ProviderId.ANTHROPIC, "Claude Sonnet 5", supportsVision = true),
         ModelInfo("claude-haiku-4-5", ProviderId.ANTHROPIC, "Claude Haiku 4.5", supportsVision = true),
+        // ADR-004's original picks (Gemma 3 1B/Gemma 2 2B) are gated on Hugging Face
+        // (login + license acceptance), so no anonymous downloadUrl works for a
+        // public CI-built APK - this is the ungated substitute found instead.
+        // sha256/sizeMb verified via an HTTP HEAD's x-linked-etag/x-linked-size.
         ModelInfo(
-            id = "local-gemma3-1b",
+            id = "local-qwen2.5-1.5b",
             provider = ProviderId.LOCAL,
-            displayName = "Gemma 3 1B",
+            displayName = "Qwen2.5 1.5B (offline)",
             supportsVision = false,
-            local = LocalModelSpec(downloadUrl = null, sizeMb = 500),
-        ),
-        ModelInfo(
-            id = "local-gemma2-2b",
-            provider = ProviderId.LOCAL,
-            displayName = "Gemma 2 2B",
-            supportsVision = false,
-            local = LocalModelSpec(downloadUrl = null, sizeMb = 1300),
+            local = LocalModelSpec(
+                downloadUrl = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/" +
+                    "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm",
+                sizeMb = 1524,
+                sha256 = "faa60663b333290c1496c499828b21d3e3254a788cacd8cce917ce0f761a2dc9",
+            ),
         ),
     )
 
