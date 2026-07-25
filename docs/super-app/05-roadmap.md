@@ -122,10 +122,13 @@ including images); v1 JSON backups import correctly.
 
 ## P8 — Local LLM engine
 
-**Scope:** MediaPipe `tasks-genai` dependency (uncommenting history's intent);
-`LocalLlmProvider` real implementation; `ModelManager` (WorkManager download,
-SHA-256 verify, delete, state flow); Settings > AI local-model management UI;
-enum-label + JSON-repair output strategies.
+**Scope:** local-inference runtime dependency (uncommenting history's intent —
+landed as `litertlm-android`/LiteRT-LM, not MediaPipe `tasks-genai`; see
+ADR-004's 2026-07-25 update for why); `LocalLlmProvider` real implementation
+(done); `ModelManager` (WorkManager download, SHA-256 verify, delete, state flow
+— done); Settings > AI local-model management UI (done, folded into the existing
+`ModelSelectionScreen`); enum-label + JSON-repair output strategies (still open —
+see `03-shared-infra.md`'s Layer 2).
 **Exit:** a downloaded Gemma model answers `nutrition.analyze_text` and a synthetic
 categorization task fully offline (airplane-mode smoke test).
 **Risk:** device memory/perf variance — the catalog's 1B default keeps the floor

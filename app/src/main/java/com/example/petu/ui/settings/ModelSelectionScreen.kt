@@ -14,11 +14,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.catalog.ModelInfo
 import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.ai.provider.local.ModelDownloadState
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.PetuInk
+import com.example.petu.core.designsystem.theme.PetuInkMuted
 
 @Composable
 fun ModelSelectionScreen(
@@ -53,12 +55,23 @@ fun ModelSelectionScreen(
             item { Spacer(modifier = Modifier.height(20.dp)) }
 
             item {
-                ModelSection(
-                    title = "Local models (offline)",
-                    models = ModelCatalog.models.filter { it.provider == ProviderId.LOCAL },
-                    selectedModelId = selectedModelId,
-                    onModelSelected = viewModel::onModelSelected
-                )
+                SectionLabel(text = "Local models (offline)", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+                PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                    val localModels = ModelCatalog.models.filter { it.provider == ProviderId.LOCAL }
+                    localModels.forEachIndexed { index, model ->
+                        val downloadState by viewModel.modelManager.downloadState(model.id).collectAsState(initial = ModelDownloadState.NotDownloaded)
+                        LocalModelRow(
+                            modelInfo = model,
+                            isSelected = model.id == selectedModelId,
+                            downloadState = downloadState,
+                            onSelect = { viewModel.onModelSelected(model.id) },
+                            onDownload = { viewModel.downloadLocalModel(model.id) },
+                            onCancelDownload = { viewModel.cancelLocalModelDownload(model.id) },
+                            onDelete = { viewModel.deleteLocalModel(model.id) },
+                        )
+                        if (index != localModels.lastIndex) PetuListDivider()
+                    }
+                }
             }
         }
     }
@@ -102,5 +115,50 @@ private fun ModelRow(
         RadioButton(selected = isSelected, onClick = onClick)
         Spacer(modifier = Modifier.width(12.dp))
         Text(text = modelInfo.displayName, style = MaterialTheme.typography.bodyLarge, color = PetuInk)
+    }
+}
+
+/**
+ * A local model can only be selected once it's downloaded - selecting it earlier
+ * would just fail every request with LocalModelUnavailable (AiSettings/LlmRouter
+ * don't block the selection itself, so the row-level affordance is what actually
+ * prevents that footgun).
+ */
+@Composable
+private fun LocalModelRow(
+    modelInfo: ModelInfo,
+    isSelected: Boolean,
+    downloadState: ModelDownloadState,
+    onSelect: () -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = isSelected, onClick = onSelect, enabled = downloadState == ModelDownloadState.Downloaded)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = modelInfo.displayName, style = MaterialTheme.typography.bodyLarge, color = PetuInk)
+            val sizeMb = modelInfo.local?.sizeMb
+            val subtitle = when (downloadState) {
+                is ModelDownloadState.NotDownloaded -> if (sizeMb != null) "Not downloaded - $sizeMb MB, Wi-Fi only" else "Not downloaded"
+                is ModelDownloadState.Downloading -> "Downloading... ${downloadState.progressPercent}%"
+                is ModelDownloadState.Downloaded -> "Downloaded"
+                is ModelDownloadState.Failed -> "Download failed: ${downloadState.message}"
+            }
+            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        when (downloadState) {
+            is ModelDownloadState.NotDownloaded, is ModelDownloadState.Failed ->
+                TextButton(onClick = onDownload) { Text("Download") }
+            is ModelDownloadState.Downloading ->
+                TextButton(onClick = onCancelDownload) { Text("Cancel") }
+            is ModelDownloadState.Downloaded ->
+                TextButton(onClick = onDelete) { Text("Delete") }
+        }
     }
 }
