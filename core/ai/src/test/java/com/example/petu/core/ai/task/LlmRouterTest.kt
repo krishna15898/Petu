@@ -113,7 +113,7 @@ class LlmRouterTest {
 
     @Test
     fun `onlineFallback never returns a LOCAL provider`() = runBlocking {
-        val fallback = router().onlineFallback()
+        val fallback = router().onlineFallback(task(routing = RoutingPolicy.LOCAL_FIRST, sensitiveData = false))
 
         assertEquals(onlineDefaultId, fallback?.id)
         assertTrue(fallback?.provider != ProviderId.LOCAL)
@@ -121,8 +121,37 @@ class LlmRouterTest {
 
     @Test
     fun `onlineFallback still excludes LOCAL even when the global default is the local model`() = runBlocking {
-        val fallback = router(defaultModelId = localModelId).onlineFallback()
+        val fallback = router(defaultModelId = localModelId)
+            .onlineFallback(task(routing = RoutingPolicy.LOCAL_FIRST, sensitiveData = false))
 
         assertTrue(fallback?.provider != ProviderId.LOCAL)
+    }
+
+    @Test
+    fun `onlineFallback for a non-sensitive task ignores the privacy setting`() = runBlocking {
+        val fallback = router(financeOnlineLlmAllowed = false)
+            .onlineFallback(task(routing = RoutingPolicy.LOCAL_FIRST, sensitiveData = false))
+
+        assertEquals(onlineDefaultId, fallback?.id)
+    }
+
+    @Test
+    fun `onlineFallback for a sensitive task is blocked when privacy disallows online, not silently allowed`() = runBlocking {
+        // Regression test: LlmService's fallback-after-local-failure path used to call
+        // this with no privacy check at all, so a LOCAL_FIRST+sensitive task whose local
+        // attempt failed would silently escape onto an online provider regardless of the
+        // privacy toggle.
+        val fallback = router(financeOnlineLlmAllowed = false)
+            .onlineFallback(task(routing = RoutingPolicy.LOCAL_FIRST, sensitiveData = true))
+
+        assertEquals(null, fallback)
+    }
+
+    @Test
+    fun `onlineFallback for a sensitive task is allowed when the privacy setting permits it`() = runBlocking {
+        val fallback = router(financeOnlineLlmAllowed = true)
+            .onlineFallback(task(routing = RoutingPolicy.LOCAL_FIRST, sensitiveData = true))
+
+        assertEquals(onlineDefaultId, fallback?.id)
     }
 }

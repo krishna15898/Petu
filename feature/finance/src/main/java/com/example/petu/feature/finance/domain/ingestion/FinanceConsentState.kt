@@ -13,11 +13,10 @@ private object ConsentKeys {
 }
 
 /**
- * Tracks whether the user has explicitly agreed to automatic transaction capture
- * (notification access and, on petuFull, SMS inbox scanning) - shown once by
- * [com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen] before either
- * mechanism is enabled for the first time. Same DataStore file as
- * [FinanceIngestState] ("finance") - additive key, not a new store.
+ * Tracks whether the user has explicitly agreed to automatic transaction capture via
+ * notification access - shown once by
+ * [com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen] before it's
+ * enabled for the first time.
  */
 @Singleton
 class FinanceConsentState @Inject constructor(

@@ -5,56 +5,53 @@ infrastructure-heavy mini-app: it introduces the notification-listener ingestion
 path, the deterministic-then-LLM parsing pipeline, and is the primary customer of
 the local LLM (decisions #3 and #4).
 
-> **Implementation status** (see `PROGRESS.md`'s P9 entry for the full picture): the
-> deterministic half of this spec — ingestion (§1, both sources), the parsing
-> pipeline through the template parser (§2, minus `LlmExtractor`), rule-based
-> categorization (§3, minus the local-LLM step), the consent flow, and the screens
-> in §5 — is written on `claude/finance-sms-transactions-mcy7b5`, not yet merged.
-> The LLM-dependent pieces (`LlmExtractor`, local-LLM categorization) are
-> deliberately not built - P8 itself landed (#65) but a found `core/ai` privacy-gate
-> bug (see `PROGRESS.md`) is still open, and this feature deliberately doesn't call
-> `LlmService` until it's fixed. Four implementation details diverged from what's
-> written below: the §2 template bank is compiled-in Kotlin, not a DB-backed
-> `MessageTemplate` table; `ReviewItem` (§4) is folded into `RawMessageRecord.status`
-> rather than a separate table; the §5 Sources/Review-queue screens are reached via
-> Finance home's top-bar icons, not `MiniApp.settingsEntries` (which has no
-> shell-side consumer yet); and the mini-app displays as **"Spends"** while every
-> code identifier (module, package, classes, DB name, backup domain, MiniApp id)
-> stays `finance` - a deliberate display-only rename, see `PROGRESS.md`. Investments
-> (§4's `Instrument`/`ValuationSnapshot`, not described further here) remain
-> entirely unbuilt.
+> **Implementation status** (see `PROGRESS.md`'s P9 entry for the full picture):
+> ingestion (§1, notification listener only - see ADR-009), the parsing pipeline
+> through the template parser (§2, minus `LlmExtractor`), the consent flow, and the
+> screens in §5 are merged to `main` (#66). **Categorization (§3) is now fully
+> wired**, including the local-LLM step (`finance.categorize`, PR #67) - the
+> `core/ai` privacy-gate bug that blocked it is fixed (`LlmRouter.onlineFallback`
+> now respects `financeOnlineLlmAllowed`; see `PROGRESS.md`). `LlmExtractor`
+> (extracting amount/merchant/etc. via LLM, as opposed to categorizing an
+> already-parsed transaction) remains unbuilt - the deterministic template parser
+> is still the only extraction path. **`SmsInboxSource`/`READ_SMS`/the `petuFull`
+> flavor described in earlier revisions of this doc were removed (ADR-009)** -
+> Petu is Play-only, permanently, not a Play-default-with-sideload-alternative.
+> Five implementation details diverge from what's written below: the §2 template
+> bank is compiled-in Kotlin, not a DB-backed `MessageTemplate` table; `ReviewItem`
+> (§4) is folded into `RawMessageRecord.status` rather than a separate table; the
+> §5 Sources/Review-queue screens are reached via Finance home's top-bar icons, not
+> `MiniApp.settingsEntries` (which has no shell-side consumer yet);
+> `finance.categorize` uses JSON-schema mode, not the enum-label mode described in
+> §3 (`LlmService` has no enum-label decoding path yet); and the mini-app displays
+> as **"Spends"** while every code identifier (module, package, classes, DB name,
+> backup domain, MiniApp id) stays `finance` - a deliberate display-only rename,
+> see `PROGRESS.md`. Investments (§4's `Instrument`/`ValuationSnapshot`, not
+> described further here) remain entirely unbuilt.
 
-## 1. Ingestion (ADR-005)
+## 1. Ingestion (ADR-005, superseded in part by ADR-009)
 
-All capture goes through one interface so sources are swappable per build/policy:
+Petu is Play-only (ADR-009) - `NotificationListenerService` is the sole capture
+mechanism, permanently, not a Play-specific default with a sideload alternative:
 
 ```kotlin
-interface TransactionSource {
-    val id: String
-    /** Live events while the app process can observe them. */
-    fun events(): Flow<RawMessage>
-    /** Catch-up scan (WorkManager-scheduled + manual "scan now"). */
-    suspend fun backfill(since: Instant): List<RawMessage>
-}
-
 data class RawMessage(
     val sourceId: String,
-    val sender: String,       // notification package + title, or SMS address
+    val sender: String,       // notification package
     val body: String,
     val postedAt: Instant,
 )
 ```
 
-| Source | Availability | Mechanism |
-|---|---|---|
-| `NotificationListenerSource` | **all builds (primary)** | A `NotificationListenerService` capturing posted notifications from an allowlisted set of packages: bank apps, UPI apps, and the default SMS app (reading the SMS app's *notifications* captures transaction SMS content without `READ_SMS` — the Play-compliant path). User grants Notification Access via a guided settings redirect (`PermissionSpec.specialAccess`). Backfill is impossible for notifications ⇒ history starts at enable time. |
-| `SmsInboxSource` | **sideload flavor only** (`petuFull`) | `ContentResolver` over `content://sms/inbox` with `READ_SMS`: full historical backfill + periodic incremental scan (WorkManager, since-last-timestamp). No `RECEIVE_SMS` receiver needed — the periodic scan plus the notification listener cover live capture. |
-| `ManualEntrySource` | all builds | In-app form; also the output of the review queue. |
+| Source | Mechanism |
+|---|---|
+| `NotificationListenerServiceImpl` | Captures posted notifications from an allowlisted set of packages: bank apps, UPI apps, and the default SMS app (reading the SMS app's *notifications* captures transaction SMS content without `READ_SMS`). User grants Notification Access via a guided settings redirect (`PermissionSpec.specialAccess`), gated by an in-app consent dialog first. Backfill is impossible for notifications ⇒ history starts at enable time, permanently - see ADR-009's Consequences for why this is now an accepted, permanent product characteristic rather than a flavor-specific limitation. |
+| Manual entry | In-app form; also the output of the review queue. |
 
-Build flavors: `play` (notification listener only) and `petuFull` (both). The flavor
-only toggles which `TransactionSource`s are bound into the Hilt set — no other code
-differs. Because the Play flavor can't backfill, the sideload flavor is the practical
-choice for the owner's own device until/unless Play distribution actually happens.
+`SmsInboxSource`/`READ_SMS`/the `petuFull` build flavor existed briefly (ADR-005)
+and were removed (ADR-009) - two APKs to maintain plus Google Play Protect blocking
+the sideloaded build on-device (independent of Play Store review) cost more than
+the historical-backfill capability delivered.
 
 ## 2. Parsing pipeline (deterministic first, LLM fallback)
 
@@ -180,10 +177,10 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 
 ## 6. MiniApp wiring
 
-- `workers`: `finance.ingest-scan` (periodic 6h backfill of enabled sources),
-  `finance.fd-accrual` (daily FD valuation refresh).
+- `workers`: `finance.fd-accrual` (daily FD valuation refresh) - no ingest-scan
+  worker; notification capture is push-driven, nothing to periodically poll.
 - `requiredPermissions`: `POST_NOTIFICATIONS`; special access
-  `NOTIFICATION_LISTENER`; `READ_SMS` in the `petuFull` flavor only.
+  `NOTIFICATION_LISTENER`.
 - `backupContributor`: domain `finance` v1 — all entities incl. template bank and
   rules; raw message bodies included (they never leave the device; backups are
   user-held files).
