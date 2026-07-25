@@ -7,3 +7,7 @@ import kotlinx.serialization.Serializable
 @Serializable object FinanceTransactionsRoute
 
 @Serializable data class FinanceTxnEditorRoute(val txnId: Long? = null)
+
+@Serializable object FinanceReviewQueueRoute
+
+@Serializable object FinanceSourcesRoute
