@@ -37,7 +37,7 @@ fun FinanceDashboardCard(
     val summary by viewModel.summary.collectAsState()
 
     PetuOutlineCard(modifier = modifier.fillMaxWidth().fillMaxHeight().clickable(onClick = onOpenApp)) {
-        SectionLabel(text = "Finance", color = AppTints.Finance.onContainer)
+        SectionLabel(text = "Spends", color = AppTints.Finance.onContainer)
 
         Text(
             text = "Net worth",
