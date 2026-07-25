@@ -5,6 +5,21 @@ infrastructure-heavy mini-app: it introduces the notification-listener ingestion
 path, the deterministic-then-LLM parsing pipeline, and is the primary customer of
 the local LLM (decisions #3 and #4).
 
+> **Implementation status** (see `PROGRESS.md`'s P9 entry for the full picture): the
+> deterministic half of this spec — ingestion (§1, both sources), the parsing
+> pipeline through the template parser (§2, minus `LlmExtractor`), rule-based
+> categorization (§3, minus the local-LLM step), and the screens in §5 — is written
+> on `claude/finance-sms-transactions-mcy7b5`, not yet merged. The LLM-dependent
+> pieces (`LlmExtractor`, local-LLM categorization) are deliberately not built - they
+> depend on P8 (unimplemented) and a found `core/ai` privacy-gate bug (see
+> `PROGRESS.md`). Three implementation details diverged from what's written below:
+> the §2 template bank is compiled-in Kotlin, not a DB-backed `MessageTemplate` table;
+> `ReviewItem` (§4) is folded into `RawMessageRecord.status` rather than a separate
+> table; and the §5 Sources/Review-queue screens are reached via Finance home's
+> top-bar icons, not `MiniApp.settingsEntries` (which has no shell-side consumer
+> yet). Investments (§4's `Instrument`/`ValuationSnapshot`, not described further
+> here) remain entirely unbuilt.
+
 ## 1. Ingestion (ADR-005)
 
 All capture goes through one interface so sources are swappable per build/policy:
