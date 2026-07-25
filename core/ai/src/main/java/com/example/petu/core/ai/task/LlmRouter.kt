@@ -20,7 +20,8 @@ class LlmRouter @Inject constructor(
         val candidate = overrideId?.let { ModelCatalog.find(it) }
             ?: when (task.routing) {
                 RoutingPolicy.LOCAL_ONLY, RoutingPolicy.LOCAL_FIRST -> localModel() ?: onlineDefault()
-                RoutingPolicy.DEFAULT, RoutingPolicy.ONLINE_ONLY -> onlineDefault()
+                RoutingPolicy.DEFAULT -> plainDefault()
+                RoutingPolicy.ONLINE_ONLY -> onlineDefault()
             }
             ?: ModelCatalog.default
 
@@ -43,9 +44,10 @@ class LlmRouter @Inject constructor(
 
     private fun localModel(): ModelInfo? = ModelCatalog.models.firstOrNull { it.provider == ProviderId.LOCAL }
 
-    private suspend fun onlineDefault(): ModelInfo? {
-        val id = aiSettings.defaultModelId.first()
-        return ModelCatalog.find(id)?.takeIf { it.provider != ProviderId.LOCAL }
+    /** The user's plain global default, whatever provider it is - unrestricted, unlike [onlineDefault]. */
+    private suspend fun plainDefault(): ModelInfo? = ModelCatalog.find(aiSettings.defaultModelId.first())
+
+    private suspend fun onlineDefault(): ModelInfo? =
+        plainDefault()?.takeIf { it.provider != ProviderId.LOCAL }
             ?: ModelCatalog.models.firstOrNull { it.provider != ProviderId.LOCAL }
-    }
 }
