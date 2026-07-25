@@ -10,7 +10,7 @@ import javax.inject.Inject
  * Categorizes an unseen merchant via the LLM. A narrow seam over [LlmService] (rather
  * than [IngestPipeline][com.example.petu.feature.finance.domain.ingestion.IngestPipeline]
  * depending on it directly) so pipeline tests can fake this without touching `:core:ai`
- * at all - mirrors why `TransactionSource` exists as its own interface.
+ * at all.
  */
 interface FinanceCategorizer {
     /** Returns null on any failure (no key, privacy-blocked, unparseable, ...) - callers fall back to [Category.OTHER], never fail the ingest over this. */

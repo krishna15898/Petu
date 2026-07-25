@@ -118,7 +118,7 @@ class IngestPipelineTest {
         IngestPipeline(repo, categorizer)
 
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
-        RawMessage(sourceId = TransactionSourceIds.SMS_INBOX, sender = sender, body = body, postedAt = postedAt)
+        RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
 
     @Test
     fun `an irrelevant message is dropped without touching storage`() = runBlocking {
@@ -148,7 +148,7 @@ class IngestPipelineTest {
         // fallback is what makes this categorize correctly, not an exact dictionary hit.
         assertEquals(Category.FOOD_DELIVERY, txn.category)
         assertEquals(CategorySource.RULE, txn.categorySource)
-        assertEquals(TxnSource.SMS, txn.source)
+        assertEquals(TxnSource.NOTIFICATION, txn.source)
     }
 
     @Test
@@ -242,25 +242,28 @@ class IngestPipelineTest {
     }
 
     @Test
-    fun `a notification and an SMS describing the same real transaction collapse into one txn`() = runBlocking {
+    fun `two differently-worded notifications describing the same real transaction collapse into one txn`() = runBlocking {
+        // e.g. the bank's own SMS-shaped notification and a UPI app's differently-worded
+        // one for the same real transaction - both captured via the same notification
+        // listener, from different sender packages.
         val repo = FakeFinanceRepository()
         val ingest = pipeline(repo)
         val t0 = Instant.parse("2026-07-22T10:00:00Z")
 
-        val smsOutcome = ingest.process(
+        val firstOutcome = ingest.process(
             sms("Rs.500.00 debited from A/c XX1234 on 22-Jul-26 to swiggy@ybl. Ref No 111", postedAt = t0),
         )
-        val notificationOutcome = ingest.process(
+        val secondOutcome = ingest.process(
             RawMessage(
-                sourceId = TransactionSourceIds.NOTIFICATION,
+                sourceId = "notification",
                 sender = "com.example.bank",
                 body = "You have spent Rs 500.00 at SWIGGY on 22-Jul-26",
                 postedAt = t0.plusSeconds(60),
             ),
         )
 
-        assertTrue(smsOutcome is IngestOutcome.Created)
-        assertTrue(notificationOutcome is IngestOutcome.MatchedExisting)
+        assertTrue(firstOutcome is IngestOutcome.Created)
+        assertTrue(secondOutcome is IngestOutcome.MatchedExisting)
         assertEquals(1, repo.txns.size)
     }
 
