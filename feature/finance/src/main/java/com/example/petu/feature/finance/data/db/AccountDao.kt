@@ -19,6 +19,10 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE isArchived = 0 ORDER BY id ASC")
     fun getActive(): Flow<List<Account>>
 
+    /** Matches a parsed SMS/notification's account reference (e.g. "1234") to an existing account. */
+    @Query("SELECT * FROM accounts WHERE accountTail = :tail AND isArchived = 0 LIMIT 1")
+    suspend fun findByTail(tail: String): Account?
+
     @Query("UPDATE accounts SET isArchived = 1 WHERE id = :id")
     suspend fun archive(id: Long)
 
