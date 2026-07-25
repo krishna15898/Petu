@@ -8,15 +8,12 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 /**
- * Shared SDK-level pinning for every Android module. Only property-chain
- * assignments here (never `defaultConfig { }` / `buildFeatures { }` block
- * syntax) because CommonExtension's type parameters are star-projected on
- * this shared signature, and Kotlin forbids calling the block-configure
- * overloads (which take the projected type as a lambda receiver) on a
- * star-projected type.
+ * Shared SDK-level pinning for every Android module. AGP 9's DSL interfaces are no
+ * longer generic (CommonExtension dropped its type parameters), so this no longer
+ * needs the star-projection workaround pre-AGP-9 required.
  */
 internal fun Project.configureAndroidCommon(
-    commonExtension: CommonExtension<*, *, *, *, *, *>,
+    commonExtension: CommonExtension,
 ) {
     commonExtension.compileSdk = libs.intVersion("compileSdk")
     commonExtension.defaultConfig.minSdk = libs.intVersion("minSdk")
