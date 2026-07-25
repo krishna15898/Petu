@@ -62,9 +62,16 @@ class LocalLlmProvider @Inject constructor(
                 val engine = engineFor(request.model.id, modelFile.path)
                 val systemInstruction = buildSystemInstruction(request.system, request.jsonSchema)
 
-                val text = engine.createConversation(
+                // Conversation is AutoCloseable, not java.io.Closeable, so the stdlib's
+                // Closeable-bound `use {}` doesn't apply here - close manually instead.
+                val conversation = engine.createConversation(
                     ConversationConfig(systemInstruction = systemInstruction?.let { Contents.of(it) }),
-                ).use { conversation -> conversation.sendMessage(prompt).text }
+                )
+                val text = try {
+                    conversation.sendMessage(prompt).text
+                } finally {
+                    conversation.close()
+                }
 
                 AppResult.Success(LlmResponse(text = text, usage = null))
             }
