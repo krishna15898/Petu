@@ -35,7 +35,7 @@ class LlmService @Inject constructor(
             result.error == AppError.Llm.LocalModelUnavailable
         if (!fallbackEligible) return result
 
-        val onlineModel = router.onlineFallback() ?: return result
+        val onlineModel = router.onlineFallback(task) ?: return result
         return callProvider(onlineModel, task, system, parts)
     }
 
