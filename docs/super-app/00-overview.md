@@ -27,7 +27,7 @@ blueprint for the refactor on branch `claude/super-app-refactor-arch-gp34ek`.
 | 1 | Platform | **Native Kotlin/Compose.** The React Native study under `docs/migration/` is archived as reference only. |
 | 2 | Databases | **One Room database per mini-app** (`petu_database` stays as nutrition's DB to preserve existing data). |
 | 3 | Finance + AI | **Local-first.** Spend categorization runs on an on-device LLM by default; an off-by-default settings toggle permits online fallback for financial text. |
-| 4 | Distribution | **Play Store eventually.** Transaction ingestion is designed around a `NotificationListenerService` (Play-compliant); direct SMS-inbox reading lives behind the same interface, enabled only in a sideload build flavor. |
+| 4 | Distribution | **Play Store, one build.** Transaction ingestion runs entirely on `NotificationListenerService` (Play-compliant); the sideload-only `READ_SMS`/`SmsInboxSource` flavor was tried (ADR-005) and removed (ADR-009) - two APKs plus Google Play Protect blocking the sideloaded one on-device cost more than the historical-backfill capability delivered. |
 | 5 | Shell UX | **Dashboard home + app grid.** One summary card per mini-app plus a grid of apps; both are fed by the mini-app contract, so the shell never changes when apps are added. |
 | 6 | App identity | **Full rename** (namespace *and* applicationId — currently mismatched `com.example.petu` / `com.example.nutritrack`) to a `com.petu.*` tree, executed in the hardening phase *after* backup v2 exists so data round-trips the one-time reinstall. Final applicationId to be confirmed before that PR. |
 | 7 | Fitbit | **Shared integration module** (`:core:integrations:fitbit`), abstracted like the AI module so a future fitness mini-app can reuse it. |
