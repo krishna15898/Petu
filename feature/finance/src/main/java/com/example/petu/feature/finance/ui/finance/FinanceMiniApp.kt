@@ -25,8 +25,12 @@ import com.example.petu.feature.finance.ui.editor.FinanceTxnEditorScreen
 import com.example.petu.feature.finance.ui.home.FinanceHomeScreen
 import com.example.petu.feature.finance.ui.list.FinanceTransactionsScreen
 import com.example.petu.feature.finance.ui.navigation.FinanceHomeRoute
+import com.example.petu.feature.finance.ui.navigation.FinanceReviewQueueRoute
+import com.example.petu.feature.finance.ui.navigation.FinanceSourcesRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTransactionsRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+import com.example.petu.feature.finance.ui.review.ReviewQueueScreen
+import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
@@ -89,6 +93,8 @@ class FinanceMiniApp @Inject constructor(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToTransactions = { navController.navigate(FinanceTransactionsRoute) },
                 onNavigateToEditor = { navController.navigate(FinanceTxnEditorRoute()) },
+                onNavigateToReviewQueue = { navController.navigate(FinanceReviewQueueRoute) },
+                onNavigateToSources = { navController.navigate(FinanceSourcesRoute) },
             )
         }
 
@@ -103,6 +109,19 @@ class FinanceMiniApp @Inject constructor(
             val route = backStackEntry.toRoute<FinanceTxnEditorRoute>()
             FinanceTxnEditorScreen(
                 txnId = route.txnId,
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<FinanceReviewQueueRoute> {
+            ReviewQueueScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToNewTxn = { navController.navigate(FinanceTxnEditorRoute()) },
+            )
+        }
+
+        composable<FinanceSourcesRoute> {
+            FinanceSourcesScreen(
                 onNavigateBack = { navController.popBackStack() },
             )
         }
