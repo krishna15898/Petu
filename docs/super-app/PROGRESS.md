@@ -86,20 +86,20 @@ genuinely can't supply, not on judgment calls it's declining to make:
   - P9c (investments) depends on P8 and stays paused. P9b (ingestion/categorization)
     turned out to be only *partly* blocked on P8, the same way P9a wasn't blocked at
     all: the deterministic parsing/categorization core (regex template bank +
-    merchant-rule dictionary) doesn't touch `:core:ai`, so it's been built on
+    merchant-rule dictionary) doesn't touch `:core:ai`, so it landed on `main` via #66
+    without waiting on P8 or the bug below. `finance.categorize` (the LLM
+    categorization fallback for an unseen merchant) is now also wired up, on
     `claude/finance-sms-transactions-mcy7b5` (see the P9 entry in "Remaining" below) —
-    only the LLM-assisted extraction/categorization fallback the spec also describes
-    stays blocked on a separately-found `core/ai` bug (see below), not on P8 itself
-    any more now that #65 landed a real `LocalLlmProvider`.
-  - **Found while scoping P9b's LLM step, not yet fixed**: `LlmService.execute()`'s
+    `LlmExtractor` (LLM-based amount/merchant extraction, as opposed to categorizing
+    an already-parsed transaction) remains the only unbuilt LLM-dependent piece.
+  - **Found while scoping P9b's LLM step, fixed**: `LlmService.execute()`'s
     fallback-on-`LocalModelUnavailable` path (for a `LOCAL_FIRST`+`sensitiveData`
-    task) calls `LlmRouter.onlineFallback()`, which has no `financeOnlineLlmAllowed`
-    check at all — so as soon as any such task is actually wired up (nothing calls
-    one today), a local-inference failure would silently reach a cloud provider by
-    default regardless of the privacy toggle. Small, contained fix (route the
-    fallback candidate through the same gate `resolve()` already applies), but real —
-    worth doing before P9b's LLM step or any other sensitive `LOCAL_FIRST` task lands
-    anywhere.
+    task) called `LlmRouter.onlineFallback()`, which had no `financeOnlineLlmAllowed`
+    check at all — so a local-inference failure would have silently reached a cloud
+    provider by default regardless of the privacy toggle, for any such task. Fixed by
+    routing the fallback candidate through the same sensitivity/privacy check
+    `resolve()` already applies to its own candidate (`onlineFallback` now takes the
+    task); `finance.categorize` is the first task to actually exercise this path.
 
 **Autonomous run in progress** (user-authorized): merging on CI-green without the
 on-device-test gate, and moving phase-to-phase without pausing for confirmation, per
@@ -162,6 +162,7 @@ PR description — it's just not blocking the merge during this run.
 | — | `LlmRouterTest` (`:core:ai`): table tests for `LlmRouter.resolve`'s routing + privacy-gate decision logic — the exact "router/privacy-gate table tests" `05-roadmap.md`'s verification strategy names. Covers: non-sensitive tasks skip the privacy gate entirely; sensitive `DEFAULT` tasks fall back to local when online is disallowed; sensitive `ONLINE_ONLY` tasks fail closed (`BlockedByPrivacyPolicy`) rather than silently downgrading; `LOCAL_ONLY` bypasses the gate since its candidate is already local; a per-task override takes precedence over routing but still passes back through the privacy gate if sensitive; `onlineFallback()` never returns a `LOCAL` provider. `AiSettings` is DataStore-backed (real `Context` underneath) so it's mocked with `mockito-kotlin` (now also added to `:core:ai`, same pattern as `:core:backup`) rather than constructed for real — the router's own decision table is what's under test. This closes out the module unit-test sweep from the last two PRs: every module with meaningfully-testable pure logic (`:feature:period`, `:feature:todo`, `:feature:notes`, `:feature:finance`, `:core:integrations:fitbit`, `:core:miniapp`, `:core:backup`, `:core:ai`) now has a suite | #54 |
 | P8 (toolchain) | Toolchain migration unblocking P8's local-LLM engine: Gradle 8.13→9.6.1, AGP 8.12.3→9.3.0, Kotlin 2.0.0→2.3.10, KSP→2.3.10, Hilt 2.51.1→2.60.1, Room 2.6.1→2.8.4 — `litertlm-android`'s AARs need Kotlin ≥2.3 metadata this project's old toolchain couldn't read (see "Skipped/paused" for the full chain of why). `gradle.properties` gained `android.builtInKotlin=false`/`android.newDsl=false` to keep the existing `kotlin-android`-plugin setup instead of AGP 9's new defaults; `AndroidCommon.kt` updated for `CommonExtension` losing its generic type parameters in AGP 9's DSL. CI-confirmed green (real compilation against the real SDK, not just this sandbox's config-phase-only check). No local-LLM code (dependency, `ModelManager`, real `LocalLlmProvider`) yet — purely the prerequisite, kept as its own PR so a failure would be easy to isolate | #63 |
 | P8 | `LocalLlmProvider` real implementation (LiteRT-LM `Engine`/`Conversation`, lazily created and cached per loaded model, own single-thread dispatcher per ADR-004's risk mitigation) + `ModelManager` (`:core:ai`, WorkManager-backed download to `filesDir/models/<id>.litertlm`, `NetworkType.UNMETERED`-gated, SHA-256-verified via a new `ChecksumVerifier` with a known-answer unit test, `Flow<ModelDownloadState>` derived from `WorkInfo`) + `ModelDownloadWorker` (`@HiltWorker`, Ktor `onDownload` progress callback streamed to disk via `toInputStream()` to avoid buffering the ~1.5GB body). `ModelCatalog` swapped the placeholder Gemma entries for the real `litert-community/Qwen2.5-1.5B-Instruct` model (downloadUrl + SHA-256 pinned from an HTTP HEAD's `x-linked-etag`, per the prior session's investigation). `ModelSelectionScreen`'s existing "Local models (offline)" section gained per-model download/cancel/delete affordances and a progress subtitle instead of just a (previously non-functional) radio button — no new screen needed. ADR-004 and `03-shared-infra.md`'s Layer 2 section updated for the LiteRT-LM/Qwen2.5 swap (were still describing the original MediaPipe/Gemma decision); ADR-004 renamed to drop "mediapipe" from its filename. **Still open, deliberately not built here**: enum-label decoding and a JSON-repair retry (`03-shared-infra.md` flags both) — local structured output today is prompt-only, best-effort. **Unverified**: no sandbox here can download a 1.5GB model or run real on-device inference, so this is CI-verified for compilation only (`lintDebug`/`testDebugUnitTest`) — an actual airplane-mode smoke test (P8's roadmap exit criterion) needs a real device | #65 |
+| P9b | `:feature:finance` SMS/notification transaction ingestion, the deterministic core (ADR-005): `NotificationListenerSource` (all builds) + `SmsInboxSource` (`petuFull` only, `READ_SMS`, full EPOCH-based history backfill) behind a new `play`/`petuFull` Gradle distribution-flavor split; relevance filter → regex template-bank parser → exact+fuzzy dedupe → merchant-rule categorization (contains-fallback) → create-or-match `Txn` / review queue; week/month rollup UI, review queue, Sources settings screen. Follow-up round (real device testing + a screenshot bug report): mini-app renamed to display as **"Spends"** (display-only); a one-time consent dialog now gates first-time notification/SMS capture; SMS scan (petuFull) actually requests `READ_SMS` at runtime (nothing did before) and immediately triggers a scan once granted instead of waiting up to 6h; `FinanceIngestWorker` survives a single source/message failing. Two unrelated `core/ai` bugs found and fixed while diagnosing a live nutrition report: `LlmRouter.resolve()` silently discarding a `LOCAL` global default for `RoutingPolicy.DEFAULT` tasks (all of nutrition's), and `AiNetworkModule`'s Json config never setting `encodeDefaults` so OpenAI/Anthropic/OpenAI-compat requests silently dropped default-valued-but-required fields (`type`/`name`/`strict`) — reproduced live as OpenAI's "Missing required parameter: 'text.format.type'" 400. **Not yet on-device-verified** (see "In progress" below) | #66 |
 
 **P4 is done.** Confirmed on-device: Fitbit connect/log works post-PKCE-switch (#20's device-test flag cleared); the earlier "crash on Connect to Fitbit" report turned out to be an IDE/emulator debugger-attach hang, not a code bug.
 
@@ -179,23 +180,25 @@ PR description — it's just not blocking the merge during this run.
   - P9a (`:feature:finance`, #46) and P11.6 (period backfill/ovulation, #47), plus the app-experience fixes bundle (#46, #47, #50): the persistent bottom-nav shell and Fitbit-crash fallback specifically need a real-device pass — both were reported broken on-device (nav bar clipped behind the system bar; Fitbit connect crashing) by CI-green-but-unverified merges, so a repeat of the same failure mode here is the specific risk to check for, not just "does it build." #50's Home-tab/center-tab nav rewrite and the new CI secrets check are also unverified on-device yet — they were written to fix two more device-reported bugs (Home not reliably landing on Dashboard; Gemini key missing at runtime) but this sandbox has no device/emulator to confirm the fix against the original repro.
   Once confirmed, fold the result into this file the same way P4's device-test confirmation was recorded above.
 
-- **P9b's deterministic ingestion core, on `claude/finance-sms-transactions-mcy7b5` (PR #66, CI-green, not yet merged)**: the original six commits (schema, parsing pipeline, Gradle flavors, `NotificationListenerSource`, `SmsInboxSource`+worker, UI) plus a follow-up round responding to real device testing and a screenshot bug report: the mini-app now displays as **"Spends"** (display-only, see the P9 "Remaining" entry); a one-time consent dialog now gates first-time notification/SMS capture, and SMS scan (petuFull) actually requests `READ_SMS` at runtime and immediately kicks off a scan once granted (previously nothing in the codebase ever requested that permission at all, so `SmsInboxSource` couldn't have worked on a real device); `FinanceIngestWorker` now survives a single source or message failing instead of aborting the whole batch. Two unrelated `core/ai` bugs were also found and fixed on this branch while diagnosing a live nutrition report ("local model selected but still hitting Gemini/OpenAI"): `LlmRouter.resolve()` was silently discarding a `LOCAL` global default for any `RoutingPolicy.DEFAULT` task (all of nutrition's) and substituting the online catalog default instead; separately, `AiNetworkModule`'s Json config never set `encodeDefaults`, so OpenAI/Anthropic/OpenAI-compat request DTOs were silently dropping default-valued-but-API-required fields (`type`/`name`/`strict`), producing OpenAI's "Missing required parameter: 'text.format.type'" 400. Both are fixed and covered by new `LlmRouterTest`/`OpenAiDtoSerializationTest` cases. CI passed on the original six commits (`BUILD SUCCESSFUL`, full Android SDK compilation) - the follow-up commits haven't had a fresh CI run yet at the time of writing. Still needs a real device pass: `NotificationListenerService` capturing a real bank/UPI notification, `SmsInboxSource` backfilling real SMS history under `READ_SMS`, the periodic worker firing, the `play` flavor's merged manifest containing no `READ_SMS`, and a backup export → wipe → import round-trip covering the new entities.
+- **P9b, on-device pass owed for everything #66 merged** (see the P9b Completed row above): `NotificationListenerService` capturing a real bank/UPI notification, `SmsInboxSource` backfilling real SMS history under `READ_SMS`, the periodic worker firing, the consent dialog's copy/flow actually making sense on a real screen, the `play` flavor's merged manifest containing no `READ_SMS`, and a backup export → wipe → import round-trip covering the new entities.
+
+- **`finance.categorize` (the LLM categorization step), on `claude/finance-sms-transactions-mcy7b5`, not yet merged**: fixed the `core/ai` privacy-gate bug (`LlmRouter.onlineFallback` above), then wired up the LLM fallback tier `finance.md`'s §3 always called for - merchant-rule dictionary first (exact, then contains), and only for a genuinely unseen merchant, one `finance.categorize` call (`LOCAL_FIRST`, `sensitiveData=true`), result cached as a new `CategoryRule(source=LLM)` so it's a one-time cost per merchant. Uses JSON-schema mode, not the enum-label mode `finance.md` describes (`LlmService` has no enum-label decoding path yet - still an open follow-up, see the P8 row above). `Txn.categorySource` now actually reflects `RULE` vs `LLM` instead of always being hardcoded to `RULE`. Covered by new `IngestPipelineTest` cases (LLM only called for an unseen merchant, result cached so a repeat merchant doesn't re-call it, null result still falls back to `OTHER`). **Not yet on-device-verified**: this is the first real `LlmService` call from `:feature:finance`, so needs confirming an actual local/online model call succeeds and produces a sensible category, on top of everything else P9b still owes above.
 
 ## Remaining
 
 - **P8 — Local LLM engine**: code-complete for the roadmap's core scope (toolchain #63; dependency/`ModelManager`/`LocalLlmProvider`/Settings UI this PR — see Completed above). Not yet done: enum-label + JSON-repair output strategies (`03-shared-infra.md` Layer 2), and the airplane-mode on-device smoke test the roadmap's exit criterion names — no sandbox here can download the ~1.5GB model or run real inference to confirm it actually works, only that it compiles.
 - **P9 — `:feature:finance`**: ledger (9a) **done** (#46). Ingestion/categorization
-  (9b)'s deterministic core — notification-listener + SMS-inbox capture
-  (`TransactionSource`/`RawMessage`), regex template-bank parsing, merchant-rule
-  categorization with a contains-fallback, exact+fuzzy dedupe, review queue, a new
-  `play`/`petuFull` Gradle distribution-flavor split, consent flow, and week/month
-  rollup UI — is on `claude/finance-sms-transactions-mcy7b5` (PR #66),
-  **not yet merged or on-device-verified** (see "In progress" below). LLM-assisted
-  extraction/categorization (the rest of 9b, per `finance.md`/ADR-005) stays blocked
-  on the `core/ai` privacy-gate bug noted above (not on P8 any more, now that #65
-  landed a real `LocalLlmProvider`) — deliberately not built against that gap.
-  Investments (9c) remains entirely unbuilt — no longer blocked on P8, just not yet
-  scheduled.
+  (9b)'s deterministic core — notification-listener + SMS-inbox capture, regex
+  template-bank parsing, merchant-rule categorization with a contains-fallback,
+  exact+fuzzy dedupe, review queue, the `play`/`petuFull` Gradle flavor split,
+  consent flow, and week/month rollup UI — is **done, merged to `main` (#66)**, but
+  **not yet on-device-verified** (see "In progress" above). `finance.categorize`
+  (the LLM categorization fallback) is now also wired up, on
+  `claude/finance-sms-transactions-mcy7b5`, not yet merged - see "In progress" above.
+  `LlmExtractor` (LLM-based amount/merchant extraction, the other LLM-dependent piece
+  `finance.md`/ADR-005 describe) remains unbuilt - the deterministic template parser
+  is still the only extraction path. Investments (9c) remains entirely unbuilt - no
+  longer blocked on P8, just not yet scheduled.
 
   Four deliberate deviations from `04-feature-specs/finance.md`/ADR-005, not (yet)
   reflected in those docs: the regex template bank is compiled-in Kotlin
