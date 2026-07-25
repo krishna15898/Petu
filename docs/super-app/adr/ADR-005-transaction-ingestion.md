@@ -39,9 +39,19 @@ Live capture uses the listener; scheduled scans reconcile; cross-source dedupe
 ## Consequences
 
 - The Play build's history starts when the user enables notification access; the
-  sideload build backfills years of SMS. For the owner's device, `petuFull` is the
-  practical flavor.
+  sideload build backfills years of SMS (the first-ever scan passes `since =
+  Instant.EPOCH`, so it already reads the entire inbox in one pass - no separate
+  "import history" step needed). For the owner's device, `petuFull` is the
+  practical flavor. This backfill gap for Play users is permanent and by design
+  (Play's `READ_SMS` ban), not something a future code change can close - a manual
+  bank-statement/CSV import would be the only way to backfill history on that
+  flavor, and isn't built (see `finance.md`'s extensibility note on future sources).
 - Notification listener access is a sensitive special access needing a guided
-  opt-in flow and a Play data-safety declaration when the time comes.
+  opt-in flow and a Play data-safety declaration when the time comes. **The opt-in
+  flow is now built**: `FinanceSourcesScreen` shows a one-time consent dialog before
+  either mechanism is first enabled, and SMS scan (petuFull) actually requests
+  `READ_SMS` at runtime and immediately kicks off a scan once granted, rather than
+  waiting for the 6h periodic worker. The Play data-safety *store listing*
+  declaration itself is still a release-checklist item, not code.
 - Notification text formats differ slightly from SMS bodies; the template bank keys
   patterns per source+sender, and the review queue absorbs the long tail.
