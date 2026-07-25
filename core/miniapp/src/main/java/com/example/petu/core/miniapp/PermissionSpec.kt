@@ -4,6 +4,13 @@ package com.example.petu.core.miniapp
 enum class SpecialAccess {
     /** Exact alarm scheduling (`AlarmManager.setExactAndAllowWhileIdle`) on API 31+. */
     SCHEDULE_EXACT_ALARM,
+
+    /**
+     * Notification access (`NotificationListenerService`), granted via a system
+     * settings screen rather than an in-app dialog - see
+     * docs/super-app/adr/ADR-005-transaction-ingestion.md.
+     */
+    NOTIFICATION_LISTENER,
 }
 
 /**

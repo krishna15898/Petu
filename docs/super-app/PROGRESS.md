@@ -83,8 +83,23 @@ genuinely can't supply, not on judgment calls it's declining to make:
     real compilation against the real Android SDK). `litertlm-android` itself,
     `ModelManager`, and a real `LocalLlmProvider` are still not written — that's the
     next slice.
-  - Since P9b/P9c (`:feature:finance` ingestion/categorization + investments) depend
-    on P8, they're paused too — P9a (ledger) did not, and already shipped (see below).
+  - P9c (investments) depends on P8 and stays paused. P9b (ingestion/categorization)
+    turned out to be only *partly* blocked on P8, the same way P9a wasn't blocked at
+    all: the deterministic parsing/categorization core (regex template bank +
+    merchant-rule dictionary) doesn't touch `:core:ai`, so it's been built on
+    `claude/finance-sms-transactions-mcy7b5` (see the P9 entry in "Remaining" below) —
+    only the LLM-assisted extraction/categorization fallback the spec also describes
+    stays blocked on a separately-found `core/ai` bug (see below), not on P8 itself
+    any more now that #65 landed a real `LocalLlmProvider`.
+  - **Found while scoping P9b's LLM step, not yet fixed**: `LlmService.execute()`'s
+    fallback-on-`LocalModelUnavailable` path (for a `LOCAL_FIRST`+`sensitiveData`
+    task) calls `LlmRouter.onlineFallback()`, which has no `financeOnlineLlmAllowed`
+    check at all — so as soon as any such task is actually wired up (nothing calls
+    one today), a local-inference failure would silently reach a cloud provider by
+    default regardless of the privacy toggle. Small, contained fix (route the
+    fallback candidate through the same gate `resolve()` already applies), but real —
+    worth doing before P9b's LLM step or any other sensitive `LOCAL_FIRST` task lands
+    anywhere.
 
 **Autonomous run in progress** (user-authorized): merging on CI-green without the
 on-device-test gate, and moving phase-to-phase without pausing for confirmation, per
@@ -164,10 +179,33 @@ PR description — it's just not blocking the merge during this run.
   - P9a (`:feature:finance`, #46) and P11.6 (period backfill/ovulation, #47), plus the app-experience fixes bundle (#46, #47, #50): the persistent bottom-nav shell and Fitbit-crash fallback specifically need a real-device pass — both were reported broken on-device (nav bar clipped behind the system bar; Fitbit connect crashing) by CI-green-but-unverified merges, so a repeat of the same failure mode here is the specific risk to check for, not just "does it build." #50's Home-tab/center-tab nav rewrite and the new CI secrets check are also unverified on-device yet — they were written to fix two more device-reported bugs (Home not reliably landing on Dashboard; Gemini key missing at runtime) but this sandbox has no device/emulator to confirm the fix against the original repro.
   Once confirmed, fold the result into this file the same way P4's device-test confirmation was recorded above.
 
+- **P9b's deterministic ingestion core, on `claude/finance-sms-transactions-mcy7b5` (six commits, not merged to `main`, no PR opened)**: unlike the phases above, this hasn't reached `main` yet at all, so it has neither a CI run nor a device pass. What's confirmed: a real local `./gradlew :feature:finance:testDebugUnitTest` run (not just CI) passed everything in the schema+parsing-pipeline commits (`RelevanceFilter`/`TemplateParser`/`MerchantNormalizer`/`IngestPipeline`/dedupe fixture tests). Everything after that — the `play`/`petuFull` Gradle flavor split actually assembling both variants, `NotificationListenerService` capturing a real bank/UPI notification once notification access is granted, `SmsInboxSource` backfilling real SMS history under `READ_SMS`, the periodic ingest worker firing, the new Compose screens (week/month toggle, review queue, Sources), and a backup export → wipe → import round-trip covering the new entities — was written by hand-tracing logic carefully (no Android SDK or working Gradle distribution in that sandbox) and needs a real pass before merging.
+
 ## Remaining
 
 - **P8 — Local LLM engine**: code-complete for the roadmap's core scope (toolchain #63; dependency/`ModelManager`/`LocalLlmProvider`/Settings UI this PR — see Completed above). Not yet done: enum-label + JSON-repair output strategies (`03-shared-infra.md` Layer 2), and the airplane-mode on-device smoke test the roadmap's exit criterion names — no sandbox here can download the ~1.5GB model or run real inference to confirm it actually works, only that it compiles.
-- **P9 — `:feature:finance`**: ledger (9a) **done** (#46). Ingestion/categorization (9b) and investments (9c) still blocked on P8.
+- **P9 — `:feature:finance`**: ledger (9a) **done** (#46). Ingestion/categorization
+  (9b)'s deterministic core — notification-listener + SMS-inbox capture
+  (`TransactionSource`/`RawMessage`), regex template-bank parsing, merchant-rule
+  categorization with a contains-fallback, exact+fuzzy dedupe, review queue, a new
+  `play`/`petuFull` Gradle distribution-flavor split, and week/month rollup UI — is
+  written on `claude/finance-sms-transactions-mcy7b5` (six commits: schema, parsing
+  pipeline, Gradle flavors, `NotificationListenerSource`, `SmsInboxSource`+worker,
+  UI), **not yet merged or on-device-verified** (see "In progress" below). LLM-assisted
+  extraction/categorization (the rest of 9b, per `finance.md`/ADR-005) stays blocked
+  on the `core/ai` privacy-gate bug noted above (not on P8 any more, now that #65
+  landed a real `LocalLlmProvider`) — deliberately not built against that gap.
+  Investments (9c) remains entirely unbuilt — no longer blocked on P8, just not yet
+  scheduled.
+
+  Three deliberate deviations from `04-feature-specs/finance.md`/ADR-005, not (yet)
+  reflected in those docs: the regex template bank is compiled-in Kotlin
+  (`BankSmsTemplates`), not a DB-backed `MessageTemplate` table — the spec's
+  "generalize a template from a review-queue resolution" UI is real regex-generation
+  complexity that hasn't been designed yet; `ReviewItem` is folded into
+  `RawMessageRecord.status` rather than a separate table; and the Sources/Review-queue
+  screens are reached via Finance home's top-bar icons (mirroring `PeriodMiniApp`),
+  not `MiniApp.settingsEntries`, which still has no shell-side consumer.
 - **P10 — Hardening**: `exportSchema = true` **done**, release build config (minify/shrink/signing) **done**, CI coverage (contract tests, backup round-trip, per-module unit tests) **done**. Left: identity rename (`com.petu.*` — blocked on the owner's package-id decision) and dropping `fallbackToDestructiveMigration` (blocked on real-device schema evidence for nutrition). **This is where standard production rigor (strict lint, full test coverage, security review) actually gets applied — deliberately deferred until here; see `AGENTS.md`.**
 
 ## Release checklist (rough — refine when P10 starts)

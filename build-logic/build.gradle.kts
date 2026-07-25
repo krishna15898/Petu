@@ -42,5 +42,9 @@ gradlePlugin {
             id = "petu.room"
             implementationClass = "petu.buildlogic.PetuRoomConventionPlugin"
         }
+        register("distributionFlavors") {
+            id = "petu.distribution.flavors"
+            implementationClass = "petu.buildlogic.PetuDistributionFlavorsConventionPlugin"
+        }
     }
 }

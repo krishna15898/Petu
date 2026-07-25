@@ -30,6 +30,7 @@ import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.label
+import com.example.petu.feature.finance.ui.home.badgeLabel
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -103,9 +104,11 @@ private val TXN_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM
 @Composable
 private fun TransactionRow(txn: Txn, onClick: () -> Unit) {
     val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
+    val dateAndSource = "${txn.category.label} · ${TXN_DATE_FORMAT.format(txn.occurredAt.atZone(ZoneId.systemDefault()))}" +
+        (txn.source.badgeLabel?.let { " · $it" } ?: "")
     PetuListRow(
         title = txn.merchant,
-        subtitle = "${txn.category.label} · ${TXN_DATE_FORMAT.format(txn.occurredAt.atZone(ZoneId.systemDefault()))}",
+        subtitle = dateAndSource,
         onClick = onClick,
         trailing = {
             Text(
