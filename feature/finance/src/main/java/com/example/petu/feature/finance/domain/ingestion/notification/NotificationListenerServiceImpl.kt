@@ -6,7 +6,6 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.example.petu.feature.finance.domain.ingestion.IngestPipeline
 import com.example.petu.feature.finance.domain.ingestion.RawMessage
-import com.example.petu.feature.finance.domain.ingestion.TransactionSourceIds
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +47,7 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
         if (body.isBlank()) return
 
         val message = RawMessage(
-            sourceId = TransactionSourceIds.NOTIFICATION,
+            sourceId = "notification",
             sender = packageName,
             body = body,
             postedAt = Instant.ofEpochMilli(sbn.postTime),

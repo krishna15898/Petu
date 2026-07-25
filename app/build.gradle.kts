@@ -12,7 +12,6 @@ if (localPropertiesFile.exists()) {
 
 plugins {
     id("petu.android.application")
-    id("petu.distribution.flavors")
     id("petu.compose")
     id("petu.hilt")
     alias(libs.plugins.kotlinx.serialization)

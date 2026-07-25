@@ -89,7 +89,6 @@ class IngestPipeline @Inject constructor(
 
         val merchantNormalized = MerchantNormalizer.normalize(parsed.merchantRaw)
         val categorization = categorize(parsed.merchantRaw, merchantNormalized)
-        val source = if (message.sourceId == TransactionSourceIds.SMS_INBOX) TxnSource.SMS else TxnSource.NOTIFICATION
 
         val txnId = repository.upsertTxn(
             Txn(
@@ -101,7 +100,7 @@ class IngestPipeline @Inject constructor(
                 category = categorization.category,
                 categorySource = categorization.source,
                 occurredAt = message.postedAt,
-                source = source,
+                source = TxnSource.NOTIFICATION,
                 rawMessageHash = hash,
             ),
         )

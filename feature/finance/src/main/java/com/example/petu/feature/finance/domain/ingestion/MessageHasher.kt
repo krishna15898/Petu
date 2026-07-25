@@ -4,9 +4,9 @@ import java.security.MessageDigest
 import java.time.temporal.ChronoUnit
 
 /**
- * sha256(sender + normalized body + day bucket) - the ADR-005 dedupe anchor. Two scans
- * of the same real message (e.g. a WorkManager rescan re-reading the same SMS) hash
- * identically and get rejected by [com.example.petu.feature.finance.data.db.RawMessageDao]'s
+ * sha256(sender + normalized body + day bucket) - the ADR-005 dedupe anchor. Two captures
+ * of the same real message (e.g. a notification redelivered after the listener rebinds)
+ * hash identically and get rejected by [com.example.petu.feature.finance.data.db.RawMessageDao]'s
  * unique index; two different real transactions essentially never collide.
  */
 object MessageHasher {
