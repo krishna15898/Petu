@@ -23,6 +23,7 @@ data class PeriodHomeUiState(
     val ovulationDatesInMonth: Set<LocalDate> = emptySet(),
     val fertileWindowDatesInMonth: Set<LocalDate> = emptySet(),
     val stats: CycleStats = CycleStats(),
+    val openCycle: CycleEntry? = null,
 )
 
 @HiltViewModel
@@ -55,18 +56,11 @@ class PeriodHomeViewModel @Inject constructor(
         }
     }
 
-    fun onLogPeriodStart() {
+    /** Registers a new period, or saves edits to the currently-open one - the single
+     * "Log period" entry point covers both, mirroring [PeriodHistoryViewModel.onSaveCycle]. */
+    fun onLogPeriod(id: Long?, startDate: LocalDate, endDate: LocalDate?) {
         viewModelScope.launch {
-            repository.upsertCycleEntry(CycleEntry(startDate = LocalDate.now()))
-        }
-    }
-
-    fun onLogPeriodEnd() {
-        viewModelScope.launch {
-            val mostRecent = repository.getAllCycleEntries().first().maxByOrNull { it.startDate } ?: return@launch
-            if (mostRecent.endDate == null) {
-                repository.upsertCycleEntry(mostRecent.copy(endDate = LocalDate.now()))
-            }
+            repository.upsertCycleEntry(CycleEntry(id = id ?: 0, startDate = startDate, endDate = endDate))
         }
     }
 
@@ -88,6 +82,7 @@ class PeriodHomeViewModel @Inject constructor(
             ovulationDatesInMonth = ovulationDatesForMonth(projections, retrospective, monthStart, monthEnd),
             fertileWindowDatesInMonth = fertileWindowDatesForMonth(projections, retrospective, monthStart, monthEnd),
             stats = stats,
+            openCycle = entries.filter { it.endDate == null }.maxByOrNull { it.startDate },
         )
     }
 
