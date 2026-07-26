@@ -66,15 +66,43 @@ class TemplateParserTest {
     }
 
     @Test
-    fun `falls back to the sender when no merchant preposition is found`() {
+    fun `merchant is left null when no preposition match is found, not replaced with the sender`() {
         val parsed = TemplateParser.parse(sms("Rs.200.00 debited. Ref No 998877."))
         requireNotNull(parsed)
         assertEquals(20_000L, parsed.amountMinor)
-        assertEquals("VM-HDFCBK", parsed.merchantRaw)
+        assertEquals(Direction.DEBIT, parsed.direction)
+        assertNull(parsed.merchantRaw)
+        assertEquals(ParseConfidence.MEDIUM, parsed.confidence)
     }
 
     @Test
-    fun `returns null for a message matching no known template shape`() {
+    fun `a message matching no template shape still parses generically when it has an amount`() {
+        // "on myntra shopping" uses a preposition no template's requiredKeywords would
+        // route through - the point is that a real amount is never discarded just
+        // because the message doesn't fit any known shape precisely.
+        val parsed = TemplateParser.parse(sms("INR 40 debited for purchase on myntra shopping. Thanks for shopping!"))
+        requireNotNull(parsed)
+        assertEquals(4_000L, parsed.amountMinor)
+        assertEquals(Direction.DEBIT, parsed.direction)
+    }
+
+    @Test
+    fun `generic extraction still finds a merchant introduced by a preposition other than the template's own`() {
+        val parsed = TemplateParser.parse(sms("Rs.500.00 debited for purchase at Croma Electronics. Ref No 111"))
+        requireNotNull(parsed)
+        assertEquals("Croma Electronics", parsed.merchantRaw)
+        assertEquals(ParseConfidence.MEDIUM, parsed.confidence)
+    }
+
+    @Test
+    fun `generic direction guessing prefers credit only when no debit keyword is also present`() {
+        val parsed = TemplateParser.parse(sms("INR 1000 was refunded to your wallet for order 55"))
+        requireNotNull(parsed)
+        assertEquals(Direction.CREDIT, parsed.direction)
+    }
+
+    @Test
+    fun `returns null for a message with no amount at all`() {
         assertNull(TemplateParser.parse(sms("445566 is your OTP. Do not share it with anyone.")))
     }
 
