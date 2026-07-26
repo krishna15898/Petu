@@ -1,13 +1,10 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -16,7 +13,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +32,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.FinanceAccent
@@ -42,13 +42,13 @@ import com.example.petu.core.designsystem.theme.NutritionAccent
 import com.example.petu.core.designsystem.theme.PetuCream
 import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
-import com.example.petu.core.designsystem.theme.PetuLavenderContainer
-import com.example.petu.core.designsystem.theme.PetuLavenderDeep
 import com.example.petu.core.designsystem.theme.TodoAccent
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import java.io.File
 import java.text.SimpleDateFormat
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.*
 import kotlin.math.roundToInt
@@ -135,42 +135,34 @@ fun DailyAnalysisScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
-    // 1. The list of dates is now correctly created as List<LocalDate>
-    val dates = remember { (0..30).map { LocalDate.now().minusDays(it.toLong()) } }
-    // This helps ensure the selected date is visible when the list first appears
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = dates.indexOf(selectedDate).coerceAtLeast(0))
+    var showDatePicker by remember { mutableStateOf(false) }
 
-    LazyRow(
-        state = listState,
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(dates) { date ->
-            // 2. With LocalDate, checking for selection or if it's today is a simple, direct comparison.
-            val isSelected = (date == selectedDate)
-            val isToday = (date == LocalDate.now())
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(100))
-                    .background(if (isSelected) PetuLavenderContainer else PetuCream)
-                    .clickable { onDateSelected(date) } // Correctly passes the LocalDate object
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val formatter = DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault())
-                Text(
-                    // 3. The text correctly shows "Today" for the current date.
-                    text = if (isToday) "Today" else date.format(formatter),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) PetuLavenderDeep else PetuInkMuted,
-                )
-            }
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = selectedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDatePicker = false
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        onDateSelected(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
+                    }
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } },
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
+
+    val formatter = DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault())
+    val label = if (selectedDate == LocalDate.now()) "Today" else selectedDate.format(formatter)
+    PetuPillButton(text = label, onClick = { showDatePicker = true })
 }
 
 @Composable
