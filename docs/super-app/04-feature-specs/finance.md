@@ -13,16 +13,22 @@ the local LLM (decisions #3 and #4).
 > follow-up round: no local-first/online-fallback split and no separate finance
 > privacy toggle any more (see ADR-003's 2026-07-26 update and `PROGRESS.md`) -
 > `finance.categorize` runs, once, against whichever model is selected in
-> Settings > AI Models, same as every other task. `LlmExtractor`
-> (extracting amount/merchant/etc. via LLM, as opposed to categorizing an
-> already-parsed transaction) remains unbuilt - the deterministic template parser
-> is still the only extraction path. **`SmsInboxSource`/`READ_SMS`/the `petuFull`
-> flavor described in earlier revisions of this doc were removed (ADR-009)** -
-> Petu is Play-only, permanently, not a Play-default-with-sideload-alternative.
-> Seven implementation details diverge from what's written below: the §2 template
-> bank is compiled-in Kotlin, not a DB-backed `MessageTemplate` table; `ReviewItem`
-> (§4) is folded into `RawMessageRecord.status` rather than a separate table; the
-> §5 Sources/Review-queue screens are reached via Finance home's top-bar icons, not
+> Settings > AI Models, same as every other task. **`finance.extract_title`
+> is now also wired in** - a narrower task than the `LlmExtractor` originally
+> envisioned here: it extracts only a human-readable title (e.g. "Salary",
+> "Uber", "Odyssey Movie Ticket") from the raw message, called once per ingested
+> transaction (not cached the way `finance.categorize` is, since a title is
+> message-specific). Amount/direction/merchant-candidate/account tail are still
+> extracted exclusively by the deterministic template parser - `LlmExtractor`'s
+> originally-envisioned full-field extraction (amount/direction/merchant/account
+> tail all via one LLM call) remains unbuilt. **`SmsInboxSource`/`READ_SMS`/the
+> `petuFull` flavor described in earlier revisions of this doc were removed
+> (ADR-009)** - Petu is Play-only, permanently, not a
+> Play-default-with-sideload-alternative. Nine implementation details diverge
+> from what's written below: the §2 template bank is compiled-in Kotlin, not a
+> DB-backed `MessageTemplate` table; `ReviewItem` (§4) is folded into
+> `RawMessageRecord.status` rather than a separate table; the §5 Sources/
+> Review-queue screens are reached via Finance home's top-bar icons, not
 > `MiniApp.settingsEntries` (which has no shell-side consumer yet);
 > `finance.categorize` uses JSON-schema mode, not the enum-label mode described in
 > §3 (`LlmService` has no enum-label decoding path yet); the mini-app displays
@@ -32,10 +38,19 @@ the local LLM (decisions #3 and #4).
 > all-or-nothing** - only an amount is mandatory, everything else (direction,
 > merchant) falls back to a generic guess and the resulting `Txn` is flagged
 > `needsReview` rather than the message going to the review queue with no
-> transaction at all; and **`Txn` carries a `sourceApp` field** (the capturing
-> app's real label, e.g. "SMS"/"Google Pay") not described in §1/§5 below.
-> Investments (§4's `Instrument`/`ValuationSnapshot`, not described further here)
-> remain entirely unbuilt.
+> transaction at all; **`Txn` carries a `sourceApp` field** (the capturing app's
+> real label, e.g. "SMS"/"Google Pay") not described in §1/§5 below; **accounts are
+> now exclusively auto-created** from a parsed `accountTail` (opportunistically
+> seeding/updating balance from a parsed balance figure) - there's no "user-created"
+> path or dedicated Accounts screen any more, diverging from §4's `Account` comment
+> and §5's Accounts row below (a read-only accounts list lives on Finance home
+> instead; the transaction editor still lets a manual entry *pick* an existing
+> account, just not create one); and **the transaction row/editor treat this field
+> as a general "title," not strictly a merchant name** - `merchant`/"Merchant" is
+> still the underlying field/DB column name (no rename, to avoid a schema change
+> for a display-only shift) but the editor now labels it "Title". Investments
+> (§4's `Instrument`/`ValuationSnapshot`, not described further here) remain
+> entirely unbuilt.
 
 ## 1. Ingestion (ADR-005, superseded in part by ADR-009)
 

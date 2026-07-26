@@ -45,12 +45,4 @@ class FinanceHomeViewModel @Inject constructor(
             }.collect { newState -> setState { newState } }
         }
     }
-
-    fun onAccountUpsert(account: Account) {
-        viewModelScope.launch { repository.upsertAccount(account) }
-    }
-
-    fun onAccountArchive(id: Long) {
-        viewModelScope.launch { repository.archiveAccount(id) }
-    }
 }

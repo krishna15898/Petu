@@ -30,10 +30,7 @@ import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.label
-import com.example.petu.feature.finance.ui.home.displayBadge
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 @Composable
 fun FinanceTransactionsScreen(
@@ -90,7 +87,8 @@ fun FinanceTransactionsScreen(
             } else {
                 PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                     visible.forEachIndexed { index, txn ->
-                        TransactionRow(txn = txn, onClick = { onNavigateToEditor(txn.id) })
+                        val accountName = uiState.accounts.firstOrNull { it.id == txn.accountId }?.name
+                        TransactionRow(txn = txn, accountName = accountName, onClick = { onNavigateToEditor(txn.id) })
                         if (index != visible.lastIndex) PetuListDivider()
                     }
                 }
@@ -99,17 +97,17 @@ fun FinanceTransactionsScreen(
     }
 }
 
-private val TXN_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy")
-
 @Composable
-private fun TransactionRow(txn: Txn, onClick: () -> Unit) {
+private fun TransactionRow(txn: Txn, accountName: String?, onClick: () -> Unit) {
     val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
-    val dateAndSource = "${txn.category.label} · ${TXN_DATE_FORMAT.format(txn.occurredAt.atZone(ZoneId.systemDefault()))}" +
-        (txn.displayBadge?.let { " · $it" } ?: "") +
-        (if (txn.needsReview) " · Needs review" else "")
+    val subtitle = buildString {
+        append(txn.category.label)
+        if (accountName != null) append(" · $accountName")
+        if (txn.needsReview) append(" · Needs review")
+    }
     PetuListRow(
-        title = txn.merchant.ifBlank { "Unknown merchant" },
-        subtitle = dateAndSource,
+        title = txn.merchant.ifBlank { "Unknown transaction" },
+        subtitle = subtitle,
         onClick = onClick,
         trailing = {
             Text(
