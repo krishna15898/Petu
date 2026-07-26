@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.example.petu.feature.investments.data.model.Instrument
+import com.example.petu.feature.investments.data.model.InstrumentType
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -21,6 +22,10 @@ interface InstrumentDao {
 
     @Query("SELECT * FROM instruments WHERE id = :id")
     suspend fun getById(id: Long): Instrument?
+
+    /** For the FD-accrual worker, which only ever needs one type at a time. */
+    @Query("SELECT * FROM instruments WHERE type = :type AND isArchived = 0")
+    suspend fun getActiveByType(type: InstrumentType): List<Instrument>
 
     @Query("UPDATE instruments SET isArchived = 1 WHERE id = :id")
     suspend fun archive(id: Long)

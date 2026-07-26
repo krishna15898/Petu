@@ -97,6 +97,12 @@ fun InstrumentEditorScreen(
                 onValueChange = viewModel::onCurrentValueChanged,
                 label = { Text("Current value (₹)") },
                 singleLine = true,
+                readOnly = uiState.type == InstrumentType.FD,
+                supportingText = if (uiState.type == InstrumentType.FD) {
+                    { Text("Recalculated daily from principal, rate, and compounding") }
+                } else {
+                    null
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
             )

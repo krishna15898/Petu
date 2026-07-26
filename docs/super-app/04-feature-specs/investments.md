@@ -5,13 +5,14 @@ Net worth tracking: assets (bank balance, FD, mutual fund, stock) minus liabilit
 (`:feature:finance`) — own database, own notification-listener capture, own template
 bank — see ADR-010 for why, given the two features look similar on the surface.
 
-> **Implementation status**: PR1 (schema + repository) and PR2 (manual UI, dashboard
-> card, backup contributor) are landed - **the mini-app is live in the running app**,
-> reachable from the dashboard and Apps grid. Every value (including FD's current
-> value) is still fully manual - no worker, no ingestion yet. PR3 (FD-accrual
-> worker), PR4 (parsing pipeline), PR5 (notification-listener ingestion), PR6
-> (Pending Matches + Sources screens) remain. See `PROGRESS.md`'s Investments entry
-> for the full PR sequence and status.
+> **Implementation status**: PR1 (schema + repository), PR2 (manual UI, dashboard
+> card, backup contributor), and PR3 (FD-accrual worker) are landed - **the mini-app
+> is live in the running app**, reachable from the dashboard and Apps grid, and FD
+> values now update automatically. Bank balance, liability balances, and mutual
+> fund/stock purchases are still fully manual - no ingestion yet. PR4 (parsing
+> pipeline), PR5 (notification-listener ingestion), PR6 (Pending Matches + Sources
+> screens) remain. See `PROGRESS.md`'s Investments entry for the full PR sequence
+> and status.
 
 ## 1. Scope decisions
 
@@ -82,7 +83,7 @@ via the accrual worker (§4). An "EMI debited" message with no stated running ba
 is not actionable (computing balance by amortization is out of scope). EPF is out of
 scope entirely for v1 - not an ingestion target, not an instrument type.
 
-## 4. FD accrual worker (PR3 - not yet built)
+## 4. FD accrual worker (PR3, landed)
 
 Daily `WorkerRegistration(uniqueName = "investments.fd-accrual", ...)`
 (`"finance.fd-accrual"` is a separate, still-unbuilt name reserved in `finance.md` -

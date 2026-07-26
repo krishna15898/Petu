@@ -7,6 +7,8 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.MiniApp
@@ -21,6 +23,8 @@ import com.example.petu.feature.investments.ui.home.InvestmentsHomeScreen
 import com.example.petu.feature.investments.ui.navigation.InstrumentEditorRoute
 import com.example.petu.feature.investments.ui.navigation.InvestmentsHomeRoute
 import com.example.petu.feature.investments.ui.navigation.LiabilityEditorRoute
+import com.example.petu.feature.investments.worker.FdAccrualWorker
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 class InvestmentsMiniApp @Inject constructor(
@@ -44,8 +48,13 @@ class InvestmentsMiniApp @Inject constructor(
 
     override val backupContributor: BackupContributor = investmentsBackupContributor
 
-    /** No ingestion source exists yet (PR5) - nothing to schedule until then either (FD-accrual worker is PR3). */
-    override val workers: List<WorkerRegistration> = emptyList()
+    override val workers: List<WorkerRegistration> = listOf(
+        WorkerRegistration(
+            uniqueName = "investments.fd-accrual",
+            request = { PeriodicWorkRequestBuilder<FdAccrualWorker>(1, TimeUnit.DAYS).build() },
+            policy = ExistingPeriodicWorkPolicy.KEEP,
+        ),
+    )
 
     override val requiredPermissions: List<PermissionSpec> = emptyList()
 

@@ -6,6 +6,7 @@ import com.example.petu.feature.investments.data.model.CompoundingFrequency
 import com.example.petu.feature.investments.data.model.Instrument
 import com.example.petu.feature.investments.data.model.InstrumentType
 import com.example.petu.feature.investments.data.model.ValueSource
+import com.example.petu.feature.investments.domain.accrual.FdAccrualCalculator
 import com.example.petu.feature.investments.domain.repository.InvestmentsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
@@ -33,7 +34,16 @@ data class InstrumentEditorUiState(
     // MUTUAL_FUND / STOCK only
     val identifier: String = "",
 ) {
-    val canSave: Boolean get() = name.isNotBlank() && currentValueText.toLongOrNull() != null
+    /**
+     * FD's current value is computed (see [FdAccrualCalculator]), not typed in - it's read-only
+     * in the editor (a brand-new FD would otherwise have an empty, uneditable value field and
+     * could never be saved) - so FD validates its own inputs instead of the value text.
+     */
+    val canSave: Boolean
+        get() = when (type) {
+            InstrumentType.FD -> name.isNotBlank() && principalText.toLongOrNull() != null && interestRateText.toDoubleOrNull() != null
+            else -> name.isNotBlank() && currentValueText.toLongOrNull() != null
+        }
 }
 
 sealed interface InstrumentEditorEffect {
@@ -88,28 +98,39 @@ class InstrumentEditorViewModel @Inject constructor(
 
     fun onSave() {
         val s = state.value
-        val currentValueMinor = s.currentValueText.toLongOrNull()?.times(100) ?: return
+        if (!s.canSave) return
+
+        val baseInstrument = Instrument(
+            id = s.instrumentId ?: 0,
+            type = s.type,
+            name = s.name,
+            currentValueMinor = 0,
+            totalInvestedMinor = (s.totalInvestedText.toLongOrNull() ?: 0) * 100,
+            note = s.note.ifBlank { null },
+            lastUpdatedAt = Instant.now(),
+            lastUpdateSource = if (s.type == InstrumentType.FD) ValueSource.COMPUTED else ValueSource.MANUAL,
+            accountTail = s.accountTail.ifBlank { null },
+            principalMinor = s.principalText.toLongOrNull()?.times(100),
+            interestRateBp = s.interestRateText.toDoubleOrNull()?.let { (it * 100).roundToInt() },
+            startDate = s.startDate,
+            maturityDate = s.maturityDate,
+            compounding = s.compounding,
+            identifier = s.identifier.ifBlank { null },
+            unitsMicro = null,
+        )
+
+        // FD's value is always computed from principal/rate/compounding, never typed in
+        // directly (matches FdAccrualWorker's own daily recompute) - canSave already
+        // guarantees principal/rate parsed, so this can only be null for a start date in
+        // the future, which the date picker doesn't allow.
+        val currentValueMinor = if (s.type == InstrumentType.FD) {
+            FdAccrualCalculator.computeValueMinor(baseInstrument, LocalDate.now()) ?: return
+        } else {
+            s.currentValueText.toLongOrNull()?.times(100) ?: return
+        }
+
         viewModelScope.launch {
-            repository.upsertInstrument(
-                Instrument(
-                    id = s.instrumentId ?: 0,
-                    type = s.type,
-                    name = s.name,
-                    currentValueMinor = currentValueMinor,
-                    totalInvestedMinor = (s.totalInvestedText.toLongOrNull() ?: 0) * 100,
-                    note = s.note.ifBlank { null },
-                    lastUpdatedAt = Instant.now(),
-                    lastUpdateSource = ValueSource.MANUAL,
-                    accountTail = s.accountTail.ifBlank { null },
-                    principalMinor = s.principalText.toLongOrNull()?.times(100),
-                    interestRateBp = s.interestRateText.toDoubleOrNull()?.let { (it * 100).roundToInt() },
-                    startDate = s.startDate,
-                    maturityDate = s.maturityDate,
-                    compounding = s.compounding,
-                    identifier = s.identifier.ifBlank { null },
-                    unitsMicro = null,
-                ),
-            )
+            repository.upsertInstrument(baseInstrument.copy(currentValueMinor = currentValueMinor))
             sendEffect(InstrumentEditorEffect.NavigateBack)
         }
     }
