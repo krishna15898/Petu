@@ -2,6 +2,7 @@ package com.example.petu.core.ai.task
 
 import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.ai.provider.local.ModelManager
 import com.example.petu.core.ai.settings.AiSettings
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -20,16 +21,25 @@ import org.mockito.kotlin.whenever
 class LlmRouterTest {
 
     private val onlineDefaultId = "gemini-2.5-flash" // ModelCatalog.default
-    private val localModelId = "local-qwen2.5-1.5b" // the ProviderId.LOCAL entry in ModelCatalog
+    private val localModelId = "local-qwen2.5-1.5b" // a ProviderId.LOCAL entry in ModelCatalog
 
     private fun router(
         defaultModelId: String = onlineDefaultId,
         override: String? = null,
+        downloadedLocalModelId: String? = null,
     ): LlmRouter {
         val settings = mock<AiSettings>()
         whenever(settings.defaultModelId).thenReturn(flowOf(defaultModelId))
         whenever(settings.taskOverride(any())).thenReturn(flowOf(override))
-        return LlmRouter(settings)
+        // isDownloaded() defaulting to false (mockito's default for an unstubbed
+        // Boolean-returning call) is fine for every test that doesn't care - it just
+        // falls through to "first local catalog entry", same as before this check
+        // existed.
+        val modelManager = mock<ModelManager>()
+        if (downloadedLocalModelId != null) {
+            whenever(modelManager.isDownloaded(downloadedLocalModelId)).thenReturn(true)
+        }
+        return LlmRouter(settings, modelManager)
     }
 
     private fun task(routing: RoutingPolicy = RoutingPolicy.DEFAULT) =
@@ -57,6 +67,16 @@ class LlmRouterTest {
         val result = router(defaultModelId = onlineDefaultId).resolve(task(routing = RoutingPolicy.LOCAL_ONLY))
 
         assertEquals(ProviderId.LOCAL, result.provider)
+    }
+
+    @Test
+    fun `LOCAL_ONLY prefers a downloaded local model over the first catalog entry`() = runBlocking {
+        // The catalog holds several local models now - "the local model" has to mean
+        // one the user actually has, not just whichever is listed first.
+        val downloadedId = "local-smollm3-3b"
+        val result = router(downloadedLocalModelId = downloadedId).resolve(task(routing = RoutingPolicy.LOCAL_ONLY))
+
+        assertEquals(ModelCatalog.find(downloadedId), result)
     }
 
     @Test
