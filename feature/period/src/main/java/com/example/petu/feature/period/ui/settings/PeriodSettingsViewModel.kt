@@ -10,12 +10,20 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class PeriodSettingsUiState(
-    val cycleLengthOverrideText: String = "",
-    val periodLengthOverrideText: String = "",
+    val cycleLengthText: String = "",
+    val periodLengthText: String = "",
+    /** The effective value last seen from persistence (override, or the computed default when none is set) - compared against the live text to decide whether Save should be enabled. */
+    val cycleLengthSavedText: String = "",
+    val periodLengthSavedText: String = "",
     /** The raw computed average (no override applied) - shown as a hint next to each field. */
     val computedCycleLengthDays: Int? = null,
     val computedPeriodLengthDays: Int? = null,
-)
+) {
+    val canSaveCycleLength: Boolean
+        get() = cycleLengthText.toIntOrNull() != null && cycleLengthText != cycleLengthSavedText
+    val canSavePeriodLength: Boolean
+        get() = periodLengthText.toIntOrNull() != null && periodLengthText != periodLengthSavedText
+}
 
 @HiltViewModel
 class PeriodSettingsViewModel @Inject constructor(
@@ -30,10 +38,17 @@ class PeriodSettingsViewModel @Inject constructor(
                 repository.averagePeriodLengthOverrideDays,
             ) { entries, cycleOverride, periodOverride ->
                 val raw = CycleCalculator.computeStats(entries)
+                // The field always shows the effective value - an explicit override when
+                // one is set, otherwise the computed default - so there's always something
+                // sensible to edit rather than a blank field next to a separate hint text.
+                val cycleEffective = (cycleOverride ?: raw.averageCycleLengthDays)?.toString().orEmpty()
+                val periodEffective = (periodOverride ?: raw.averagePeriodLengthDays)?.toString().orEmpty()
                 setState {
                     copy(
-                        cycleLengthOverrideText = cycleOverride?.toString() ?: "",
-                        periodLengthOverrideText = periodOverride?.toString() ?: "",
+                        cycleLengthText = cycleEffective,
+                        cycleLengthSavedText = cycleEffective,
+                        periodLengthText = periodEffective,
+                        periodLengthSavedText = periodEffective,
                         computedCycleLengthDays = raw.averageCycleLengthDays,
                         computedPeriodLengthDays = raw.averagePeriodLengthDays,
                     )
@@ -42,28 +57,16 @@ class PeriodSettingsViewModel @Inject constructor(
         }
     }
 
-    fun onCycleLengthOverrideTextChanged(text: String) = setState { copy(cycleLengthOverrideText = text) }
-    fun onPeriodLengthOverrideTextChanged(text: String) = setState { copy(periodLengthOverrideText = text) }
+    fun onCycleLengthTextChanged(text: String) = setState { copy(cycleLengthText = text) }
+    fun onPeriodLengthTextChanged(text: String) = setState { copy(periodLengthText = text) }
 
-    fun onSaveCycleLengthOverride() {
-        viewModelScope.launch {
-            repository.setAverageCycleLengthOverrideDays(state.value.cycleLengthOverrideText.toIntOrNull())
-        }
+    fun onSaveCycleLength() {
+        val value = state.value.cycleLengthText.toIntOrNull() ?: return
+        viewModelScope.launch { repository.setAverageCycleLengthOverrideDays(value) }
     }
 
-    fun onSavePeriodLengthOverride() {
-        viewModelScope.launch {
-            repository.setAveragePeriodLengthOverrideDays(state.value.periodLengthOverrideText.toIntOrNull())
-        }
-    }
-
-    fun onClearCycleLengthOverride() {
-        setState { copy(cycleLengthOverrideText = "") }
-        viewModelScope.launch { repository.setAverageCycleLengthOverrideDays(null) }
-    }
-
-    fun onClearPeriodLengthOverride() {
-        setState { copy(periodLengthOverrideText = "") }
-        viewModelScope.launch { repository.setAveragePeriodLengthOverrideDays(null) }
+    fun onSavePeriodLength() {
+        val value = state.value.periodLengthText.toIntOrNull() ?: return
+        viewModelScope.launch { repository.setAveragePeriodLengthOverrideDays(value) }
     }
 }

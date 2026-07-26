@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +44,7 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.ui.mvi.CollectEffects
+import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.label
@@ -165,15 +164,11 @@ fun FinanceTxnEditorScreen(
             if (uiState.accounts.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionLabel(text = "Account")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(uiState.accounts) { account ->
-                            FilterChip(
-                                selected = uiState.accountId == account.id,
-                                onClick = { viewModel.onAccountSelected(account.id) },
-                                label = { Text(account.name) },
-                            )
-                        }
-                    }
+                    AccountDropdownField(
+                        accounts = uiState.accounts,
+                        selectedId = uiState.accountId,
+                        onSelected = viewModel::onAccountSelected,
+                    )
                 }
             }
 
@@ -198,6 +193,48 @@ fun FinanceTxnEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (uiState.isEditingExisting) "Save" else "Add transaction")
+            }
+        }
+    }
+}
+
+/** A dropdown over the user's accounts - replaces an earlier horizontally-scrolling chip row. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountDropdownField(
+    accounts: List<Account>,
+    selectedId: Long?,
+    onSelected: (Long) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedName = accounts.firstOrNull { it.id == selectedId }?.name.orEmpty()
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedTextField(
+            value = selectedName,
+            onValueChange = {},
+            readOnly = true,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.Companion.PrimaryEditable, true)
+                .fillMaxWidth(),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            accounts.forEach { account ->
+                DropdownMenuItem(
+                    text = { Text(account.name) },
+                    onClick = {
+                        onSelected(account.id)
+                        expanded = false
+                    },
+                )
             }
         }
     }

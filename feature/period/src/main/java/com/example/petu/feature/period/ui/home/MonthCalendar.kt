@@ -27,6 +27,16 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
+ * Ovulation/fertile-window get their own hue (lilac/green) rather than another shade
+ * of Period's own pink - Period and Predicted-period already read as clearly related
+ * (solid vs. light pink, both genuinely "bleeding days"), but Ovulation and Fertile
+ * window were previously *also* just shades of that same pink, making all four states
+ * hard to tell apart at a glance.
+ */
+private val OvulationColor = Color(0xFFB39DDB)
+private val FertileWindowColor = Color(0xFFC8E6C9)
+
+/**
  * A minimal hand-built month grid - no calendar library dependency exists in this
  * codebase, and one week-grid-of-circles doesn't warrant adding one (same call made
  * for :feature:notes' MarkdownText). Supports paging to any month (past or future) so
@@ -114,12 +124,8 @@ fun MonthCalendar(
         Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
             LegendDot(color = AppTints.Period.accent, label = "Period")
             LegendDot(color = AppTints.Period.container, label = "Predicted", modifier = Modifier.padding(start = 14.dp))
-            LegendDot(color = AppTints.Period.accent, label = "Ovulation", modifier = Modifier.padding(start = 14.dp), small = true)
-            LegendDot(
-                color = AppTints.Period.accent.copy(alpha = 0.25f),
-                label = "Fertile window",
-                modifier = Modifier.padding(start = 14.dp),
-            )
+            LegendDot(color = OvulationColor, label = "Ovulation", modifier = Modifier.padding(start = 14.dp), small = true)
+            LegendDot(color = FertileWindowColor, label = "Fertile window", modifier = Modifier.padding(start = 14.dp))
         }
     }
 }
@@ -154,7 +160,7 @@ private fun CalendarDay(
                 color = when {
                     isPeriod -> AppTints.Period.accent
                     isPredictedPeriod -> AppTints.Period.container
-                    isFertileWindow -> AppTints.Period.accent.copy(alpha = 0.25f)
+                    isFertileWindow -> FertileWindowColor
                     else -> Color.Transparent
                 },
                 shape = CircleShape,
@@ -173,7 +179,7 @@ private fun CalendarDay(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 1.dp)
                     .size(5.dp)
-                    .background(AppTints.Period.accent, CircleShape),
+                    .background(OvulationColor, CircleShape),
             )
         }
     }
