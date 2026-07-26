@@ -23,8 +23,10 @@ Ground rules:
 | P9 | `:feature:finance` (three slices) | P4, P8 |
 | P10 | Hardening: rename, migrations, PKCE, release config | P5 (backup round-trip) |
 | P11 | `:feature:period` — cycle tracking (see `04-feature-specs/period-tracker.md`) | P4 |
+| P12 | `:feature:investments` — net worth tracking (see `04-feature-specs/investments.md`, ADR-010) | P4 |
 
-P6/P7/P8/P11 are parallelizable after P4; P9 needs P8.
+P6/P7/P8/P11/P12 are parallelizable after P4; P9 needs P8. Unlike P9, P12 needs no
+`:core:ai` (its ingestion is fully deterministic - see ADR-010).
 
 ### Parallelization
 
@@ -142,8 +144,8 @@ low; inference behind its own dispatcher with a watchdog timeout.
   (the only source - see ADR-009), template bank + fixtures, LLM extraction +
   categorization tasks (runs against whichever model is selected app-wide - see
   ADR-003's 2026-07-26 update), review queue, rules editor.
-- **P9c — Investments:** instruments, snapshots, FD accrual worker, parsed-balance
-  snapshots, net-worth chart.
+- **P9c — Investments:** superseded — split out to its own phase, P12, as a fully
+  independent mini-app rather than a `:feature:finance` slice (ADR-010).
 
 **Exit:** the owner's real device parses live transaction messages into categorized
 spend with everything on-device; review queue catches the remainder.
@@ -203,6 +205,25 @@ proof as P6); backup contributor round-trips.
 Whichever of P6/P7/P9/P11 is picked up first, this one has no hard blocker beyond P4.
 
 ---
+
+## P12 — `:feature:investments`
+
+**Scope:** per `04-feature-specs/investments.md` — `Instrument`/`Liability`/
+`ValuationSnapshot` schema and repository (PR1), manual add/edit/list UI + dashboard
+card + backup contributor (PR2), FD-accrual worker (PR3), deterministic parsing
+pipeline (PR4), own notification-listener ingestion (PR5), pending-matches +
+Sources screens (PR6).
+**Exit:** net worth (assets minus liabilities) tracked with FD values accruing
+automatically and bank/liability balances plus mutual-fund/stock purchases captured
+from notifications the same way Spends already does; anything ambiguous surfaces in
+a pending-matches list rather than being guessed or requiring fully manual entry.
+**Risk:** message-format variance for the AMC/broker/credit-card template bank,
+same risk class as P9b - mitigated the same way (real redacted sample messages
+before finalizing templates, narrow/high-precision matching, a pending-matches
+queue as the fallback for anything not confidently parsed).
+**Note:** originally scoped as P9c inside `:feature:finance`; split into its own
+phase per ADR-010 after the owner chose full module independence over the
+lower-cost same-module alternative.
 
 ## Verification strategy (applies to every phase)
 
