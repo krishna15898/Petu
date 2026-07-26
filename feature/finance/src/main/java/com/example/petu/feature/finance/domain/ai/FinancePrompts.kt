@@ -4,14 +4,20 @@ import com.example.petu.feature.finance.data.model.Category
 
 object FinancePrompts {
     fun categorizeSystem(): String =
-        "You categorize bank/UPI transaction merchants into exactly one spend category " +
-            "for a personal finance app. Respond with the single best-fitting category name " +
+        "You categorize bank/UPI transactions into exactly one spend category for a " +
+            "personal finance app. Respond with the single best-fitting category name " +
             "from this exact list: ${Category.entries.joinToString(", ") { it.name }}. " +
+            "You'll be given a regex-guessed merchant/description plus the full original " +
+            "message - the guessed merchant is sometimes just a wallet or account " +
+            "descriptor with no real signal (e.g. \"your paytm wallet\", \"hdfc account " +
+            "1234\"), so whenever it looks uninformative, categorize from the full " +
+            "message's actual purpose instead (what was bought, booked, or paid for). " +
             "Use OTHER only when nothing else plausibly fits. Disambiguation hints: " +
             "FOOD_DELIVERY is apps like Swiggy/Zomato; RESTAURANTS is dining out directly; " +
-            "CABS_TRANSPORT is ride-hailing or public transit; TRANSFERS is a person-to-person " +
-            "UPI/bank transfer with no identifiable business; FEES_CHARGES is a bank/card fee " +
-            "or charge, not a purchase."
+            "CABS_TRANSPORT is ride-hailing, public transit, or a travel booking (cabs, " +
+            "buses, trains, flights); TRANSFERS is a person-to-person UPI/bank transfer " +
+            "with no identifiable business; FEES_CHARGES is a bank/card fee or charge, " +
+            "not a purchase."
 
     fun extractTitleSystem(): String =
         "You extract a short, human-readable title for one bank/UPI transaction message, " +

@@ -108,9 +108,12 @@ private class FakeFinanceRepository : FinanceRepository {
 private class FakeFinanceCategorizer(private val result: Category? = null) : FinanceCategorizer {
     var callCount = 0
         private set
+    var lastMessageBody: String? = null
+        private set
 
-    override suspend fun categorize(merchantRaw: String): Category? {
+    override suspend fun categorize(merchantRaw: String, messageBody: String): Category? {
         callCount++
+        lastMessageBody = messageBody
         return result
     }
 }
@@ -191,6 +194,21 @@ class IngestPipelineTest {
         assertTrue(outcome is IngestOutcome.Created)
         assertEquals(Category.OTHER, repo.txns.single().category)
         assertEquals(1, categorizer.callCount)
+    }
+
+    @Test
+    fun `the categorizer receives the full message body, not just the regex-guessed merchant`() = runBlocking {
+        // The regex merchant alone ("your paytm wallet") has no signal about what the
+        // spend was actually for - the categorizer needs the full text to have any
+        // chance of inferring something better than OTHER.
+        val repo = FakeFinanceRepository()
+        val categorizer = FakeFinanceCategorizer(result = Category.CABS_TRANSPORT)
+        val body = "Rs. 56 debited from your paytm wallet on 14-07-2025 for irctc train booking"
+
+        pipeline(repo, categorizer).process(sms(body))
+
+        assertEquals(body, categorizer.lastMessageBody)
+        assertEquals(Category.CABS_TRANSPORT, repo.txns.single().category)
     }
 
     @Test

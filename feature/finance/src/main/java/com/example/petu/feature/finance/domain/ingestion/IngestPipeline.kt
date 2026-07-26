@@ -100,7 +100,7 @@ class IngestPipeline @Inject constructor(
         // than ask it to categorize an empty string, and leave the txn as OTHER/needsReview
         // for the user to both name and categorize when they fill it in.
         val categorization = if (merchantRaw != null) {
-            categorize(merchantRaw, merchantNormalized)
+            categorize(merchantRaw, merchantNormalized, message.body)
         } else {
             Categorization(Category.OTHER, CategorySource.RULE)
         }
@@ -163,16 +163,18 @@ class IngestPipeline @Inject constructor(
     /**
      * Exact dictionary match first, then a contains-fallback for messy suffixes/prefixes
      * real bank text rarely normalizes away cleanly, then - only for a genuinely unseen
-     * merchant - one LLM call whose result is written back as a new rule, so it's a
-     * one-time cost per merchant rather than per transaction.
+     * merchant - one LLM call (given the full message too, since the regex merchant
+     * alone is sometimes just an uninformative wallet/account descriptor) whose result
+     * is written back as a new rule, so it's a one-time cost per merchant rather than
+     * per transaction.
      */
-    private suspend fun categorize(merchantRaw: String, merchantNormalized: String): Categorization {
+    private suspend fun categorize(merchantRaw: String, merchantNormalized: String, messageBody: String): Categorization {
         repository.getCategoryRule(merchantNormalized)?.let { return Categorization(it.category, it.source) }
         repository.getAllCategoryRulesSnapshot()
             .firstOrNull { rule -> merchantNormalized.contains(rule.merchantNormalized) }
             ?.let { return Categorization(it.category, it.source) }
 
-        val llmCategory = categorizer.categorize(merchantRaw)
+        val llmCategory = categorizer.categorize(merchantRaw, messageBody)
         if (llmCategory != null) {
             repository.upsertCategoryRule(CategoryRule(merchantNormalized, llmCategory, CategorySource.LLM))
             return Categorization(llmCategory, CategorySource.LLM)
