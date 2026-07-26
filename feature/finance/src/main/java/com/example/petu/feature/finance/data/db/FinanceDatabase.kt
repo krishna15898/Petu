@@ -12,7 +12,7 @@ import com.example.petu.feature.finance.data.model.Txn
 
 @Database(
     entities = [Account::class, Txn::class, RawMessageRecord::class, CategoryRule::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(FinanceConverters::class)
@@ -81,5 +81,20 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
         )
 
         db.insertCategoryRuleSeed()
+    }
+}
+
+/**
+ * v2 -> v3: adds sourceApp (human-readable capture channel, e.g. "SMS"/"Google Pay" -
+ * previously the notification-sender package name was incorrectly reused as the
+ * merchant name when a merchant couldn't be parsed out of the message body) and
+ * needsReview (true for ingestion-created txns where a field, usually merchant,
+ * couldn't be confidently determined - previously such messages produced no txn at
+ * all). Existing rows default to sourceApp=NULL/needsReview=0, i.e. unaffected.
+ */
+val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE txns ADD COLUMN sourceApp TEXT")
+        db.execSQL("ALTER TABLE txns ADD COLUMN needsReview INTEGER NOT NULL DEFAULT 0")
     }
 }
