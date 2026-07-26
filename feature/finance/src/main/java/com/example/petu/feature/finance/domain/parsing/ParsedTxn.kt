@@ -1,6 +1,7 @@
 package com.example.petu.feature.finance.domain.parsing
 
 import com.example.petu.feature.finance.data.model.Direction
+import java.time.LocalDate
 
 enum class ParseConfidence { HIGH, MEDIUM }
 
@@ -17,5 +18,7 @@ data class ParsedTxn(
     val merchantRaw: String?,
     val accountTail: String? = null,
     val balanceMinor: Long? = null,
+    /** A date explicitly written in the message body (e.g. "on 14-07-2025"), when found - null otherwise. Callers combine this with the message's actual post time-of-day to get the transaction's real `occurredAt`, since most bank SMS state a date but not a time. */
+    val statedDate: LocalDate? = null,
     val confidence: ParseConfidence = ParseConfidence.HIGH,
 )

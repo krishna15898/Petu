@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.domain.parsing
 
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.domain.ingestion.RawMessage
+import java.time.LocalDate
 
 /**
  * Matches a [RawMessage] against [BankSmsTemplates] (or a custom list, for tests) and
@@ -41,6 +42,53 @@ object TemplateParser {
         """(?:avl\.?\s*bal|available\s*balance|bal)\.?:?\s*(?:rs\.?|inr|₹)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
         RegexOption.IGNORE_CASE,
     )
+
+    private val monthAbbreviations = mapOf(
+        "jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4, "may" to 5, "jun" to 6,
+        "jul" to 7, "aug" to 8, "sep" to 9, "oct" to 10, "nov" to 11, "dec" to 12,
+    )
+
+    /** "22-Jul-26", "22-Jul-2026", "22 Jul 2026" - day-month-year, abbreviated month name. */
+    private val abbreviatedMonthDateRegex = Regex(
+        """\b(\d{1,2})[-\s](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[-\s](\d{2,4})\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * "14-07-2025", "14/07/2025" - day-month-year, numeric, matching the DD-MM-YYYY
+     * convention Indian bank/UPI SMS use (day-first, never month-first). Requires a
+     * 4-digit year specifically - a 2-digit-year numeric date is too easy to
+     * false-positive on an unrelated short digit sequence (a reference/account
+     * fragment), whereas requiring a literal month name makes the abbreviated form
+     * above safe with a shorter year.
+     */
+    private val numericDateRegex = Regex("""\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b""")
+
+    /** A date explicitly written in the message (e.g. "on 14-07-2025"), if any - see [ParsedTxn.statedDate]. */
+    private fun findStatedDate(body: String): LocalDate? {
+        abbreviatedMonthDateRegex.find(body)?.let { match ->
+            val day = match.groupValues[1].toIntOrNull()
+            val month = monthAbbreviations[match.groupValues[2].lowercase()]
+            val year = normalizeYear(match.groupValues[3])
+            if (day != null && month != null) {
+                runCatching { LocalDate.of(year, month, day) }.getOrNull()?.let { return it }
+            }
+        }
+        numericDateRegex.find(body)?.let { match ->
+            val day = match.groupValues[1].toIntOrNull()
+            val month = match.groupValues[2].toIntOrNull()
+            val year = match.groupValues[3].toIntOrNull()
+            if (day != null && month != null && year != null) {
+                runCatching { LocalDate.of(year, month, day) }.getOrNull()?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun normalizeYear(raw: String): Int {
+        val value = raw.toInt()
+        return if (raw.length <= 2) 2000 + value else value
+    }
 
     private fun merchantRegex(preposition: MerchantPreposition): Regex {
         val word = when (preposition) {
@@ -93,6 +141,7 @@ object TemplateParser {
 
         val accountTail = accountTailRegex.find(body)?.groupValues?.get(1)
         val balanceMinor = balanceRegex.find(body)?.groupValues?.get(1)?.let { parseAmountToMinor(it) }
+        val statedDate = findStatedDate(body)
 
         return ParsedTxn(
             amountMinor = amountMinor,
@@ -100,6 +149,7 @@ object TemplateParser {
             merchantRaw = merchant,
             accountTail = accountTail,
             balanceMinor = balanceMinor,
+            statedDate = statedDate,
             confidence = if (template != null && merchantFromTemplate != null) ParseConfidence.HIGH else ParseConfidence.MEDIUM,
         )
     }

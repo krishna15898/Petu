@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * Fixture corpus for [TemplateParser]. Formats here are illustrative common shapes of
@@ -104,6 +105,39 @@ class TemplateParserTest {
     @Test
     fun `returns null for a message with no amount at all`() {
         assertNull(TemplateParser.parse(sms("445566 is your OTP. Do not share it with anyone.")))
+    }
+
+    @Test
+    fun `extracts a numeric DD-MM-YYYY stated date`() {
+        val parsed = TemplateParser.parse(
+            sms("Rs. 56 debited from your paytm wallet on 14-07-2025 for irctc train booking"),
+        )
+        requireNotNull(parsed)
+        assertEquals(LocalDate.of(2025, 7, 14), parsed.statedDate)
+    }
+
+    @Test
+    fun `extracts an abbreviated-month stated date with a two-digit year`() {
+        val parsed = TemplateParser.parse(
+            sms("Rs.500.00 debited from A/c XX1234 on 22-Jul-26 to swiggy@ybl. Ref No 111"),
+        )
+        requireNotNull(parsed)
+        assertEquals(LocalDate.of(2026, 7, 22), parsed.statedDate)
+    }
+
+    @Test
+    fun `stated date is null when the message has no recognizable date`() {
+        val parsed = TemplateParser.parse(sms("Rs.200.00 debited. Ref No 998877."))
+        requireNotNull(parsed)
+        assertNull(parsed.statedDate)
+    }
+
+    @Test
+    fun `a short digit sequence with dashes is not mistaken for a date`() {
+        // No 4-digit year present - shouldn't false-positive on the account/ref numbers.
+        val parsed = TemplateParser.parse(sms("Rs.200.00 debited from A/c XX-12-34. Ref No 99-88-77."))
+        requireNotNull(parsed)
+        assertNull(parsed.statedDate)
     }
 
     @Test
