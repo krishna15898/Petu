@@ -1,6 +1,7 @@
 package com.example.petu.core.ai.provider.local
 
 import android.content.Context
+import android.os.Build
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.provider.LlmProvider
 import com.example.petu.core.ai.provider.LlmRequest
@@ -47,6 +48,18 @@ class LocalLlmProvider @Inject constructor(
     private var loadedModelId: String? = null
 
     override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> {
+        if (isLikelyEmulator()) {
+            // LiteRT-LM's XNNPACK delegate crashes with SIGILL on Android Studio's ARM64
+            // emulator images (CPU feature detection picks a SIMD kernel the emulated CPU
+            // reports but doesn't actually execute correctly) - a native crash that kills
+            // the whole process before any Kotlin try/catch, including this function's own
+            // below, ever runs. Refusing to attempt engine init here instead converts that
+            // into the same LocalModelUnavailable failure a real not-yet-downloaded model
+            // produces, so LlmService's existing online-fallback path (LOCAL_FIRST tasks)
+            // handles it correctly instead of the app dying. No-op on a real device.
+            return AppResult.Failure(AppError.Llm.LocalModelUnavailable)
+        }
+
         val modelFile = modelManager.localModelFile(request.model.id)
             ?: return AppResult.Failure(AppError.Llm.LocalModelUnavailable)
 
@@ -96,6 +109,23 @@ class LocalLlmProvider @Inject constructor(
         val schemaInstruction = jsonSchema?.let { "Respond with JSON only, matching this schema:\n$it" }
         return listOfNotNull(system, schemaInstruction).takeIf { it.isNotEmpty() }?.joinToString(separator = "\n\n")
     }
+
+    // Standard, widely-used Android emulator heuristic (covers both the classic
+    // goldfish/generic AVDs and the modern "ranchu"/sdk_gphone Android Studio images).
+    // A heuristic, not a guarantee - a false positive just means a real device falls
+    // back to online (or fails gracefully) instead of running local inference it could
+    // have handled, which is a far better outcome than the crash this exists to avoid.
+    private fun isLikelyEmulator(): Boolean =
+        Build.FINGERPRINT.startsWith("generic") ||
+            Build.FINGERPRINT.startsWith("unknown") ||
+            Build.HARDWARE.contains("goldfish") ||
+            Build.HARDWARE.contains("ranchu") ||
+            Build.MODEL.contains("Emulator") ||
+            Build.MODEL.contains("Android SDK built for") ||
+            Build.PRODUCT.contains("sdk_gphone") ||
+            Build.PRODUCT.contains("google_sdk") ||
+            Build.MANUFACTURER == "Genymotion" ||
+            (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic"))
 
     private suspend fun engineFor(modelId: String, modelPath: String): Engine = engineMutex.withLock {
         val current = engine
