@@ -2,9 +2,11 @@ package com.example.petu.feature.investments.ui.editor
 
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.mvi.PetuViewModel
+import com.example.petu.feature.investments.data.model.CapturedMessageStatus
 import com.example.petu.feature.investments.data.model.CompoundingFrequency
 import com.example.petu.feature.investments.data.model.Instrument
 import com.example.petu.feature.investments.data.model.InstrumentType
+import com.example.petu.feature.investments.data.model.OwnerType
 import com.example.petu.feature.investments.data.model.ValueSource
 import com.example.petu.feature.investments.domain.accrual.FdAccrualCalculator
 import com.example.petu.feature.investments.domain.repository.InvestmentsRepository
@@ -33,6 +35,10 @@ data class InstrumentEditorUiState(
     val compounding: CompoundingFrequency = CompoundingFrequency.QUARTERLY,
     // MUTUAL_FUND / STOCK only
     val identifier: String = "",
+    // Set only when arriving from a Pending Matches "add as new" action (PR6) - resolves
+    // that CapturedMessageRecord on save instead of leaving it stuck at PENDING_MATCH.
+    val prefillAmountMinor: Long? = null,
+    val prefillCapturedMessageId: Long? = null,
 ) {
     /**
      * FD's current value is computed (see [FdAccrualCalculator]), not typed in - it's read-only
@@ -55,9 +61,26 @@ class InstrumentEditorViewModel @Inject constructor(
     private val repository: InvestmentsRepository,
 ) : PetuViewModel<InstrumentEditorUiState, InstrumentEditorEffect>(InstrumentEditorUiState()) {
 
-    fun load(instrumentId: Long?) {
+    fun load(
+        instrumentId: Long?,
+        prefillType: InstrumentType? = null,
+        prefillIdentifier: String? = null,
+        prefillAmountMinor: Long? = null,
+        prefillCapturedMessageId: Long? = null,
+    ) {
         if (instrumentId == null) {
-            setState { InstrumentEditorUiState() }
+            setState {
+                InstrumentEditorUiState(
+                    type = prefillType ?: InstrumentType.BANK_BALANCE,
+                    identifier = prefillIdentifier.orEmpty(),
+                    // A brand-new instrument's initial value is whatever was just invested,
+                    // until the next real update - both fields start at the same figure.
+                    currentValueText = prefillAmountMinor?.let { (it / 100).toString() }.orEmpty(),
+                    totalInvestedText = prefillAmountMinor?.let { (it / 100).toString() }.orEmpty(),
+                    prefillAmountMinor = prefillAmountMinor,
+                    prefillCapturedMessageId = prefillCapturedMessageId,
+                )
+            }
             return
         }
         viewModelScope.launch {
@@ -130,7 +153,21 @@ class InstrumentEditorViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            repository.upsertInstrument(baseInstrument.copy(currentValueMinor = currentValueMinor))
+            val id = repository.upsertInstrument(baseInstrument.copy(currentValueMinor = currentValueMinor))
+            // Arrived here from a Pending Matches "add as new" - resolve that captured
+            // message the same way the automatic pipeline would, so it stops showing up
+            // as pending. Uses the message's original amount, not whatever the user may
+            // have further edited totalInvestedText to, since that's what this message
+            // actually contributed.
+            if (s.prefillCapturedMessageId != null) {
+                repository.updateCapturedMessageResult(
+                    s.prefillCapturedMessageId,
+                    CapturedMessageStatus.APPLIED,
+                    OwnerType.INSTRUMENT,
+                    id,
+                    s.prefillAmountMinor,
+                )
+            }
             sendEffect(InstrumentEditorEffect.NavigateBack)
         }
     }

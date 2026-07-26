@@ -46,10 +46,16 @@ fun InstrumentEditorScreen(
     instrumentId: Long?,
     onNavigateBack: () -> Unit,
     viewModel: InstrumentEditorViewModel = hiltViewModel(),
+    prefillType: InstrumentType? = null,
+    prefillIdentifier: String? = null,
+    prefillAmountMinor: Long? = null,
+    prefillCapturedMessageId: Long? = null,
 ) {
     val uiState by viewModel.state.collectAsState()
 
-    LaunchedEffect(instrumentId) { viewModel.load(instrumentId) }
+    LaunchedEffect(instrumentId) {
+        viewModel.load(instrumentId, prefillType, prefillIdentifier, prefillAmountMinor, prefillCapturedMessageId)
+    }
 
     CollectEffects(viewModel) { effect ->
         when (effect) {
