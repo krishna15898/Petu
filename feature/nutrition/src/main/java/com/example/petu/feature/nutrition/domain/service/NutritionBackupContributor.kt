@@ -51,7 +51,7 @@ class NutritionBackupContributor @Inject constructor(
     private val mealLogger: MealLogger,
     private val targetRepository: NutritionTargetRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) : BackupContributor, LegacyV1BackupImporter {
 
     override val domain: String = "nutrition"

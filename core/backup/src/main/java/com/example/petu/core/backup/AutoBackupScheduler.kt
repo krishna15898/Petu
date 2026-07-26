@@ -17,7 +17,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class AutoBackupScheduler @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
     fun requestBackup() {
         val request = OneTimeWorkRequestBuilder<AutoBackupWorker>()

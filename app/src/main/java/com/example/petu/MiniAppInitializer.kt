@@ -19,7 +19,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class MiniAppInitializer @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val miniAppRegistry: MiniAppRegistry,
 ) {
     fun initialize() {

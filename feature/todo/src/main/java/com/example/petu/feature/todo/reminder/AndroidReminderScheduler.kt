@@ -21,7 +21,7 @@ import javax.inject.Singleton
 
 @Singleton
 class AndroidReminderScheduler @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) : ReminderScheduler {
 
     private val alarmManager by lazy { context.getSystemService<AlarmManager>() }

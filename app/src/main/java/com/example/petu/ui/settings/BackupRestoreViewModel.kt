@@ -38,7 +38,7 @@ class BackupRestoreViewModel @Inject constructor(
     private val backupEngine: BackupEngine,
     private val contributorRegistry: BackupContributorRegistry,
     private val autoBackupPreferences: AutoBackupPreferences,
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<BackupRestoreUiState>(BackupRestoreUiState.Idle)
