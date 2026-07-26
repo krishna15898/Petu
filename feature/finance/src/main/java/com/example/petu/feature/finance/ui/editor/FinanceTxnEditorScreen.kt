@@ -99,10 +99,10 @@ fun FinanceTxnEditorScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(horizontal = 18.dp)
-                .padding(top = 14.dp, bottom = 16.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(top = 14.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             PetuTopBar(

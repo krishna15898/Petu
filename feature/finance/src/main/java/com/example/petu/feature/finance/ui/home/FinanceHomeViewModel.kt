@@ -9,7 +9,6 @@ import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -29,11 +28,16 @@ class FinanceHomeViewModel @Inject constructor(
     init {
         val zone = ZoneId.systemDefault()
         val monthStart = LocalDate.now(zone).withDayOfMonth(1).atStartOfDay(zone).toInstant()
+        // The *end of the current calendar month*, not Instant.now() - a frozen "now"
+        // captured once here would exclude any transaction ingested later in the same
+        // month than whenever this ViewModel happened to be created, since the Flow's
+        // upper bound never advances even though real time (and new transactions) do.
+        val monthEnd = LocalDate.now(zone).withDayOfMonth(1).plusMonths(1).atStartOfDay(zone).toInstant().minusMillis(1)
 
         viewModelScope.launch {
             combine(
                 repository.getActiveAccounts(),
-                repository.getCategoryTotalsForRange(monthStart, Instant.now()),
+                repository.getCategoryTotalsForRange(monthStart, monthEnd),
                 repository.getAllTxns(),
             ) { accounts, categoryTotals, allTxns ->
                 FinanceHomeUiState(
