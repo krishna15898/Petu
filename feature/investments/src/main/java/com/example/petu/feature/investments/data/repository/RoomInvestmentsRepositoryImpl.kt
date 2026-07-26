@@ -4,6 +4,7 @@ import com.example.petu.feature.investments.data.db.InstrumentDao
 import com.example.petu.feature.investments.data.db.LiabilityDao
 import com.example.petu.feature.investments.data.db.ValuationSnapshotDao
 import com.example.petu.feature.investments.data.model.Instrument
+import com.example.petu.feature.investments.data.model.InstrumentType
 import com.example.petu.feature.investments.data.model.Liability
 import com.example.petu.feature.investments.data.model.OwnerType
 import com.example.petu.feature.investments.data.model.ValuationSnapshot
@@ -21,6 +22,7 @@ class RoomInvestmentsRepositoryImpl @Inject constructor(
     override suspend fun getInstrumentById(id: Long): Instrument? = instrumentDao.getById(id)
     override suspend fun upsertInstrument(instrument: Instrument): Long = instrumentDao.upsert(instrument)
     override suspend fun archiveInstrument(id: Long) = instrumentDao.archive(id)
+    override suspend fun getActiveInstrumentsByType(type: InstrumentType): List<Instrument> = instrumentDao.getActiveByType(type)
 
     override fun getActiveLiabilities(): Flow<List<Liability>> = liabilityDao.getActive()
     override suspend fun getLiabilityById(id: Long): Liability? = liabilityDao.getById(id)

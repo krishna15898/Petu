@@ -1,6 +1,7 @@
 package com.example.petu.feature.investments.domain.repository
 
 import com.example.petu.feature.investments.data.model.Instrument
+import com.example.petu.feature.investments.data.model.InstrumentType
 import com.example.petu.feature.investments.data.model.Liability
 import com.example.petu.feature.investments.data.model.OwnerType
 import com.example.petu.feature.investments.data.model.ValuationSnapshot
@@ -11,6 +12,7 @@ interface InvestmentsRepository {
     suspend fun getInstrumentById(id: Long): Instrument?
     suspend fun upsertInstrument(instrument: Instrument): Long
     suspend fun archiveInstrument(id: Long)
+    suspend fun getActiveInstrumentsByType(type: InstrumentType): List<Instrument>
 
     fun getActiveLiabilities(): Flow<List<Liability>>
     suspend fun getLiabilityById(id: Long): Liability?
