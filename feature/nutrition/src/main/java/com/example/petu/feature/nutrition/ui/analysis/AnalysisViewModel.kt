@@ -43,7 +43,7 @@ class AnalysisViewModel @Inject constructor(
     private val imagePersistor: ImagePersistor,
     private val autoBackupScheduler: AutoBackupScheduler,
     private val fitbitLogService: FitbitLogService,
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalysisUiState())

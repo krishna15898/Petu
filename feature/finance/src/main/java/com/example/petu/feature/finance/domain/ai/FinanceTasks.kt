@@ -31,13 +31,13 @@ object FinanceTasks {
     /**
      * Categorizes one unseen merchant - called once per merchant, not per transaction
      * (see `IngestPipeline.categorize`, which caches the result as a new `CategoryRule`).
-     * Local-first and sensitive: transaction/merchant text is exactly the kind of data
-     * `financeOnlineLlmAllowed` exists to gate.
+     * Runs against whichever model the user has selected in Settings - local or online,
+     * tried exactly once; a failure (including an unavailable local model) falls back to
+     * `Category.OTHER`, never to a different provider (see `FinanceCategorizer`).
      */
     val categorize = LlmTask(
         id = "finance.categorize",
-        routing = RoutingPolicy.LOCAL_FIRST,
-        sensitiveData = true,
+        routing = RoutingPolicy.DEFAULT,
         serializer = CategorizeResponse.serializer(),
         jsonSchema = categorizeSchema(),
     )

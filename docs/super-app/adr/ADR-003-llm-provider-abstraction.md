@@ -1,6 +1,8 @@
 # ADR-003: Provider-Pluggable LLM Service with Task Routing and Privacy Gates
 
-**Status:** Accepted (2026-07-05, owner requirement)
+**Status:** Accepted (2026-07-05, owner requirement); privacy gate removed
+2026-07-26 (see "Update" below) — the router, provider SPI, and task layers below
+are otherwise unchanged and still describe the current design.
 
 ## Context
 
@@ -50,3 +52,32 @@ falling back to Gemini.
 - The privacy promise is enforceable and testable (router table tests).
 - Anthropic/OpenAI-compatible support obliges a per-provider key-management UI —
   accepted cost, also fixes the keys-in-APK problem.
+
+## Update (2026-07-26): removed the privacy gate and `LOCAL_FIRST`
+
+Owner decision, after hitting the gate's actual behavior on-device (a `LOCAL_FIRST`
+finance task silently preferring a downloaded local model over an explicitly
+selected online one, and a local-only native crash never reaching the
+online-fallback path it was meant to trigger — see `PROGRESS.md`'s P9b entries):
+model selection itself is the user's consent. If a user picks an online model in
+Settings > AI Models, that choice should be honored directly, not silently
+overridden by a per-task routing policy or gated behind a second, finance-specific
+toggle they'd have to separately discover and enable.
+
+Removed entirely: `RoutingPolicy.LOCAL_FIRST`, `LlmTask.sensitiveData`,
+`LlmRouter.onlineFallback()`, `AppError.Llm.BlockedByPrivacyPolicy`,
+`AiSettings.financeOnlineLlmAllowed` (and its DataStore key, and Finance Sources'
+"Allow online AI" toggle UI). `LlmRouter.resolve()` now returns a plain `ModelInfo`
+(it can no longer fail) and `LlmService.execute()` calls a provider exactly once -
+no cross-provider retry of any kind, for any task. `finance.categorize` (and
+`finance.extract_txn`, once built) now use plain `RoutingPolicy.DEFAULT`, same as
+every other task in the app: whichever model is selected app-wide is the model
+that runs, online or local.
+
+Consequence: there is no longer a mechanism that keeps financial text on-device by
+default regardless of the user's model choice - "local-first, online opt-in" is
+gone, superseded by "whatever you picked, that's what runs." A local-model failure
+(not downloaded, or the ADR-004 emulator crash guard) still degrades gracefully to
+no result (`Category.OTHER` for `finance.categorize`) rather than silently
+retrying online - callers already treat any failure this way, so no fallback logic
+was needed to preserve that.

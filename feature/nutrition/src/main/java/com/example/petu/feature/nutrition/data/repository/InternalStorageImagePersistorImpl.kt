@@ -13,7 +13,7 @@ import java.util.*
 import javax.inject.Inject
 
 class InternalStorageImagePersistorImpl @Inject constructor(
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) : ImagePersistor {
 
     override suspend fun saveImage(imageBitmap: Bitmap): String? {

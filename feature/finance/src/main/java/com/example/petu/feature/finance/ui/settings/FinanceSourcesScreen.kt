@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -103,26 +102,6 @@ fun FinanceSourcesScreen(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel(text = "AI categorization")
-                PetuOutlineCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    PetuListRow(
-                        title = "Allow online AI",
-                        subtitle = if (uiState.onlineAiAllowed) {
-                            "An unrecognized merchant may be sent to your selected online model"
-                        } else {
-                            "Off - an unrecognized merchant only uses your downloaded local model"
-                        },
-                        trailing = {
-                            Switch(checked = uiState.onlineAiAllowed, onCheckedChange = viewModel::onOnlineAiAllowedChanged)
-                        },
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel(text = "Data")
                 PetuOutlineCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -156,10 +135,11 @@ private fun CaptureConsentDialog(
         text = {
             Text(
                 "Spends can read transaction notifications from your bank/UPI apps to detect " +
-                    "spending automatically. Messages are parsed on this device by default and " +
-                    "never sent anywhere, unless you separately turn on online AI for categorizing " +
-                    "unrecognized merchants (off by default - see \"AI categorization\" below). " +
-                    "You can turn automatic capture off any time from this screen.",
+                    "spending automatically. Amount and merchant are always parsed on this device. " +
+                    "Categorizing an unrecognized merchant uses whichever AI model you've picked in " +
+                    "Settings - if that's a local model, it never leaves this device; if it's an " +
+                    "online model, the merchant name is sent to that provider. You can turn " +
+                    "automatic capture off any time from this screen.",
             )
         },
         confirmButton = { TextButton(onClick = onAllow) { Text("Allow") } },

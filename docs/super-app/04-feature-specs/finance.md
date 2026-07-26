@@ -9,9 +9,11 @@ the local LLM (decisions #3 and #4).
 > ingestion (§1, notification listener only - see ADR-009), the parsing pipeline
 > through the template parser (§2, minus `LlmExtractor`), the consent flow, and the
 > screens in §5 are merged to `main` (#66). **Categorization (§3) is now fully
-> wired**, including the local-LLM step (`finance.categorize`, PR #67) - the
-> `core/ai` privacy-gate bug that blocked it is fixed (`LlmRouter.onlineFallback`
-> now respects `financeOnlineLlmAllowed`; see `PROGRESS.md`). `LlmExtractor`
+> wired** (`finance.categorize`, PR #67), and its routing was simplified in a
+> follow-up round: no local-first/online-fallback split and no separate finance
+> privacy toggle any more (see ADR-003's 2026-07-26 update and `PROGRESS.md`) -
+> `finance.categorize` runs, once, against whichever model is selected in
+> Settings > AI Models, same as every other task. `LlmExtractor`
 > (extracting amount/merchant/etc. via LLM, as opposed to categorizing an
 > already-parsed transaction) remains unbuilt - the deterministic template parser
 > is still the only extraction path. **`SmsInboxSource`/`READ_SMS`/the `petuFull`
@@ -73,8 +75,9 @@ RawMessage
 - **LLM extraction** (`finance.extract_txn`): JSON-schema output
   `{amount, currency, direction, merchant, accountTail, isTransaction}` —
   `isTransaction=false` lets the model reject non-transactional messages the
-  relevance filter let through. Local model by default; online only behind the
-  privacy toggle (`03-shared-infra.md` §1.4).
+  relevance filter let through. Runs against whichever model is selected in
+  Settings > AI Models (`03-shared-infra.md` §1.4) - same as `finance.categorize`,
+  no separate local-vs-online policy for finance specifically.
 - **Dedupe**: unique index on `sha256(sender + normalizedBody + dayBucket)` kills
   exact re-scans; a fuzzy pass collapses cross-source duplicates (notification and
   SMS describing the same txn) matching on (amount, accountTail, ±3 min).
@@ -171,7 +174,7 @@ Investment mechanics v1 (deliberately manual-friendly, no market-data APIs):
 | Review queue | Unparsed messages → resolve to txn / dismiss / "not a transaction, mute sender" |
 | Accounts | Detected + manual accounts, balance history where parsed |
 | Investments | Instrument list grouped by type, add/edit, net-worth chart |
-| Finance settings (via `settingsEntries`) | Sources (enable listener / SMS scan, sender allowlist), Categories & rules editor, AI policy (the online-LLM toggle, local model status), Data (delete-all) |
+| Finance settings (via `settingsEntries`) | Sources (enable listener / SMS scan, sender allowlist), Categories & rules editor, Data (delete-all). Which model runs categorization/extraction is set once, app-wide, in Settings > AI Models - no finance-specific AI toggle |
 
 Dashboard card: current-month spend + tiny category sparkline; tap → finance home.
 
