@@ -98,6 +98,33 @@ below.
   defaults can be added later without breaking anything — that's cheaper than
   guessing the shape now.
 
+## Parallel sessions
+
+Most of this repo has been built by one continuously-running session working the
+roadmap sequentially — that's a habit, not a constraint. `05-roadmap.md`'s
+"Parallelization" note already lays out the rule: once a phase's `:core:*`
+dependencies are actually merged (check `PROGRESS.md`, not just the roadmap doc),
+independent `:feature:*` phases have no cross-dependency (rule 1, `00-overview.md`)
+and can be handed to separate sessions/agents at the same time, each on its own
+branch.
+
+When more than one session is running at once:
+- Give each one `AGENTS.md` + `PROGRESS.md` + the relevant `04-feature-specs/*.md`
+  to start from — that's the full context handoff; no shared conversation history
+  needed.
+- Don't let a parallel session touch `settings.gradle.kts`'s `include(...)` or
+  `app/build.gradle.kts`'s `implementation(project(...))`. Land the module fully in
+  its own PR first; add those two registration lines as a separate, quick step once
+  its CI is green. That's the only real shared-file collision between independent
+  phases.
+- `PROGRESS.md` is the other file every phase touches. Conflicts there are usually
+  a trivial rebase (it's append-mostly, one row per phase), but confirm a phase's
+  prerequisites are actually merged, not just in-progress, before starting a second
+  session on top of it.
+- The win is overlapping CI round-trips across independent features, not making any
+  one feature build faster — CI is still the only build oracle (see above), so each
+  session still pays its own several-minute feedback loop per push.
+
 ## Docs
 
 - `docs/super-app/*.md` are living specs, not a one-time planning artifact. If an
