@@ -18,6 +18,8 @@ import com.example.petu.feature.finance.domain.parsing.RelevanceFilter
 import com.example.petu.feature.finance.domain.parsing.TemplateParser
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 
 /** Outcome of running one [RawMessage] through the pipeline - mainly for logging/tests. */
@@ -100,7 +102,7 @@ class IngestPipeline @Inject constructor(
         // than ask it to categorize an empty string, and leave the txn as OTHER/needsReview
         // for the user to both name and categorize when they fill it in.
         val categorization = if (merchantRaw != null) {
-            categorize(merchantRaw, merchantNormalized)
+            categorize(merchantRaw, merchantNormalized, message.body)
         } else {
             Categorization(Category.OTHER, CategorySource.RULE)
         }
@@ -122,7 +124,7 @@ class IngestPipeline @Inject constructor(
                 merchantNormalized = merchantNormalized,
                 category = categorization.category,
                 categorySource = categorization.source,
-                occurredAt = message.postedAt,
+                occurredAt = resolveOccurredAt(message, parsed),
                 source = TxnSource.NOTIFICATION,
                 sourceApp = message.sourceLabel,
                 needsReview = parsed.confidence != ParseConfidence.HIGH,
@@ -131,6 +133,24 @@ class IngestPipeline @Inject constructor(
         )
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
         return IngestOutcome.Created(txnId)
+    }
+
+    /**
+     * [ParsedTxn.statedDate], when the message wrote one out explicitly (e.g. "on
+     * 14-07-2025"), combined with the notification's own time-of-day - most bank/UPI
+     * messages state a date but not a time, so the notification's arrival time is the
+     * best available stand-in for "what time that day". Falls back to the notification's
+     * own timestamp untouched when no date was found in the text, which is correct for
+     * the overwhelming majority of real (same-day) notifications - this mostly matters
+     * for a backdated/delayed message. The dedupe window below intentionally keeps using
+     * [RawMessage.postedAt] regardless - that's about two notifications arriving close
+     * together in real wall-clock time, not about what date either one claims.
+     */
+    private fun resolveOccurredAt(message: RawMessage, parsed: ParsedTxn): Instant {
+        val statedDate = parsed.statedDate ?: return message.postedAt
+        val zone = ZoneId.systemDefault()
+        val postedAtZoned = message.postedAt.atZone(zone)
+        return statedDate.atTime(postedAtZoned.toLocalTime()).atZone(zone).toInstant()
     }
 
     /**
@@ -163,16 +183,18 @@ class IngestPipeline @Inject constructor(
     /**
      * Exact dictionary match first, then a contains-fallback for messy suffixes/prefixes
      * real bank text rarely normalizes away cleanly, then - only for a genuinely unseen
-     * merchant - one LLM call whose result is written back as a new rule, so it's a
-     * one-time cost per merchant rather than per transaction.
+     * merchant - one LLM call (given the full message too, since the regex merchant
+     * alone is sometimes just an uninformative wallet/account descriptor) whose result
+     * is written back as a new rule, so it's a one-time cost per merchant rather than
+     * per transaction.
      */
-    private suspend fun categorize(merchantRaw: String, merchantNormalized: String): Categorization {
+    private suspend fun categorize(merchantRaw: String, merchantNormalized: String, messageBody: String): Categorization {
         repository.getCategoryRule(merchantNormalized)?.let { return Categorization(it.category, it.source) }
         repository.getAllCategoryRulesSnapshot()
             .firstOrNull { rule -> merchantNormalized.contains(rule.merchantNormalized) }
             ?.let { return Categorization(it.category, it.source) }
 
-        val llmCategory = categorizer.categorize(merchantRaw)
+        val llmCategory = categorizer.categorize(merchantRaw, messageBody)
         if (llmCategory != null) {
             repository.upsertCategoryRule(CategoryRule(merchantNormalized, llmCategory, CategorySource.LLM))
             return Categorization(llmCategory, CategorySource.LLM)
