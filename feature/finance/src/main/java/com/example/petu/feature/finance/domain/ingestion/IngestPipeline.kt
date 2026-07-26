@@ -18,6 +18,8 @@ import com.example.petu.feature.finance.domain.parsing.RelevanceFilter
 import com.example.petu.feature.finance.domain.parsing.TemplateParser
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 
 /** Outcome of running one [RawMessage] through the pipeline - mainly for logging/tests. */
@@ -122,7 +124,7 @@ class IngestPipeline @Inject constructor(
                 merchantNormalized = merchantNormalized,
                 category = categorization.category,
                 categorySource = categorization.source,
-                occurredAt = message.postedAt,
+                occurredAt = resolveOccurredAt(message, parsed),
                 source = TxnSource.NOTIFICATION,
                 sourceApp = message.sourceLabel,
                 needsReview = parsed.confidence != ParseConfidence.HIGH,
@@ -131,6 +133,24 @@ class IngestPipeline @Inject constructor(
         )
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
         return IngestOutcome.Created(txnId)
+    }
+
+    /**
+     * [ParsedTxn.statedDate], when the message wrote one out explicitly (e.g. "on
+     * 14-07-2025"), combined with the notification's own time-of-day - most bank/UPI
+     * messages state a date but not a time, so the notification's arrival time is the
+     * best available stand-in for "what time that day". Falls back to the notification's
+     * own timestamp untouched when no date was found in the text, which is correct for
+     * the overwhelming majority of real (same-day) notifications - this mostly matters
+     * for a backdated/delayed message. The dedupe window below intentionally keeps using
+     * [RawMessage.postedAt] regardless - that's about two notifications arriving close
+     * together in real wall-clock time, not about what date either one claims.
+     */
+    private fun resolveOccurredAt(message: RawMessage, parsed: ParsedTxn): Instant {
+        val statedDate = parsed.statedDate ?: return message.postedAt
+        val zone = ZoneId.systemDefault()
+        val postedAtZoned = message.postedAt.atZone(zone)
+        return statedDate.atTime(postedAtZoned.toLocalTime()).atZone(zone).toInstant()
     }
 
     /**

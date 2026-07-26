@@ -21,6 +21,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** A minimal in-memory [FinanceRepository] fake - just enough surface for [IngestPipeline]. */
 private class FakeFinanceRepository : FinanceRepository {
@@ -430,5 +432,35 @@ class IngestPipelineTest {
         )
 
         assertEquals("swiggy@ybl", repo.txns.single().merchant)
+    }
+
+    @Test
+    fun `a stated date in the message is used for occurredAt, keeping the notification's time-of-day`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val postedAt = Instant.parse("2026-07-22T10:15:30Z")
+
+        pipeline(repo).process(
+            sms(
+                "Rs. 56 debited from your paytm wallet on 14-07-2025 for irctc train booking",
+                postedAt = postedAt,
+            ),
+        )
+
+        val zone = ZoneId.systemDefault()
+        val occurredAt = repo.txns.single().occurredAt
+        assertEquals(LocalDate.of(2025, 7, 14), occurredAt.atZone(zone).toLocalDate())
+        assertEquals(postedAt.atZone(zone).toLocalTime(), occurredAt.atZone(zone).toLocalTime())
+    }
+
+    @Test
+    fun `a message with no stated date keeps the notification's own timestamp untouched`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val postedAt = Instant.parse("2026-07-22T10:15:30Z")
+
+        pipeline(repo).process(
+            sms("Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 337", postedAt = postedAt),
+        )
+
+        assertEquals(postedAt, repo.txns.single().occurredAt)
     }
 }
