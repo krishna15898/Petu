@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,20 +43,35 @@ fun AppNavHost() {
     var activeMiniAppId by rememberSaveable { mutableStateOf<String?>(null) }
     val activeMiniApp = activeMiniAppId?.let(registry::byId)
 
+    // Which bottom tab reads as selected - tracked explicitly rather than derived
+    // from the current route, because a route alone can't tell "reached via
+    // Settings" from "reached by opening the mini-app": a mini-app's own settings
+    // screen (e.g. nutrition's Nutrition Targets, reached via Settings ->
+    // onNavigateToEntry) is registered in the exact same flat NavHost as that
+    // mini-app's main screens via its registerNavGraph(), so it's otherwise
+    // indistinguishable from actually being inside that mini-app. Only set this at
+    // explicit entry points (a tab tap, or openMiniApp) - navigating further within
+    // a section (Settings -> AI Provider Keys, Settings -> Nutrition Targets) must
+    // never touch it, so it stays correct for the whole excursion.
+    var activeTab by rememberSaveable { mutableStateOf(PetuNavTab.Home) }
+
     fun openMiniApp(app: MiniApp?) {
         app ?: return
         activeMiniAppId = app.manifest.id
+        activeTab = PetuNavTab.Apps
         navController.navigate(app.manifest.entryRoute)
     }
 
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
-    val selectedTab = when (currentRoute) {
-        HomeRoute::class.qualifiedName -> PetuNavTab.Home
-        SettingsRoute::class.qualifiedName -> PetuNavTab.Settings
-        // AppsRoute and every mini-app screen fall here - both live under the
-        // center tab.
-        else -> PetuNavTab.Apps
+    LaunchedEffect(currentRoute) {
+        // The one route every section's back stack can bottom out at - resync here
+        // regardless of which tab was previously active, so the system back button
+        // returning to Home is always reflected correctly.
+        if (currentRoute == HomeRoute::class.qualifiedName) {
+            activeTab = PetuNavTab.Home
+        }
     }
+    val selectedTab = activeTab
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -64,6 +80,7 @@ fun AppNavHost() {
                 selected = selectedTab,
                 appsLabel = activeMiniApp?.manifest?.displayName ?: PetuNavTab.Apps.label,
                 onSelect = { tab ->
+                    activeTab = tab
                     when (tab) {
                         PetuNavTab.Home -> {
                             // Deliberately no saveState/restoreState here: Home must
