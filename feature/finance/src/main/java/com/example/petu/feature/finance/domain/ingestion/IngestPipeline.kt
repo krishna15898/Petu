@@ -9,6 +9,7 @@ import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
 import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
+import com.example.petu.feature.finance.domain.parsing.ParseConfidence
 import com.example.petu.feature.finance.domain.parsing.ParsedTxn
 import com.example.petu.feature.finance.domain.parsing.RelevanceFilter
 import com.example.petu.feature.finance.domain.parsing.TemplateParser
@@ -87,20 +88,30 @@ class IngestPipeline @Inject constructor(
             return IngestOutcome.MatchedExisting(existing.id)
         }
 
-        val merchantNormalized = MerchantNormalizer.normalize(parsed.merchantRaw)
-        val categorization = categorize(parsed.merchantRaw, merchantNormalized)
+        val merchantRaw = parsed.merchantRaw
+        val merchantNormalized = merchantRaw?.let { MerchantNormalizer.normalize(it) }.orEmpty()
+        // Nothing meaningful to categorize without a merchant - skip the LLM call rather
+        // than ask it to categorize an empty string, and leave the txn as OTHER/needsReview
+        // for the user to both name and categorize when they fill it in.
+        val categorization = if (merchantRaw != null) {
+            categorize(merchantRaw, merchantNormalized)
+        } else {
+            Categorization(Category.OTHER, CategorySource.RULE)
+        }
 
         val txnId = repository.upsertTxn(
             Txn(
                 accountId = accountId,
                 amountMinor = parsed.amountMinor,
                 direction = parsed.direction,
-                merchant = parsed.merchantRaw,
+                merchant = merchantRaw.orEmpty(),
                 merchantNormalized = merchantNormalized,
                 category = categorization.category,
                 categorySource = categorization.source,
                 occurredAt = message.postedAt,
                 source = TxnSource.NOTIFICATION,
+                sourceApp = message.sourceLabel,
+                needsReview = parsed.confidence != ParseConfidence.HIGH,
                 rawMessageHash = hash,
             ),
         )

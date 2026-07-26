@@ -40,4 +40,10 @@ data class Txn(
     val source: TxnSource = TxnSource.MANUAL,
     /** Set for ingestion-derived txns; anchors dedup back to the originating RawMessageRecord. */
     val rawMessageHash: String? = null,
+    /** Human-readable capture channel (e.g. "SMS", "Google Pay") - null for manual entries. */
+    @ColumnInfo(defaultValue = "NULL")
+    val sourceApp: String? = null,
+    /** True when ingestion couldn't confidently determine every field (e.g. no merchant found) - surfaced in the UI so the user can fill in the gaps. */
+    @ColumnInfo(defaultValue = "0")
+    val needsReview: Boolean = false,
 )

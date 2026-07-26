@@ -21,7 +21,6 @@ enum class Period { WEEK, MONTH }
 
 data class FinanceHomeUiState(
     val accounts: List<Account> = emptyList(),
-    val netWorthMinor: Long = 0,
     val period: Period = Period.MONTH,
     val periodSpendMinor: Long = 0,
     val categoryTotals: List<CategoryTotal> = emptyList(),
@@ -48,7 +47,6 @@ class FinanceHomeViewModel @Inject constructor(
             ) { accounts, categoryTotals, allTxns, currentPeriod ->
                 FinanceHomeUiState(
                     accounts = accounts,
-                    netWorthMinor = accounts.sumOf { it.balanceMinor },
                     period = currentPeriod,
                     periodSpendMinor = categoryTotals.sumOf { it.total },
                     categoryTotals = categoryTotals,
