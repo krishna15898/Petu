@@ -65,9 +65,29 @@ codebase's original pick, but Google's docs now mark it maintenance-only with
 LiteRT-LM as the recommended successor, and the swap happened before any
 `tasks-genai` code shipped.
 
-| Catalog entry | Model | Size (q8) | Role |
+**No Gemma model of any size** (checked down to the 270M variant) is usable here —
+every `litert-community` Gemma repo reports `gated: "auto"` via the HF API, which
+means no anonymous `downloadUrl` works for a public CI-built APK's baked-in
+download (same reasoning ADR-004 already recorded for the original Gemma 3
+1B/Gemma 2 2B picks, now confirmed to extend to every Gemma size). The catalog
+holds every *ungated* small model checked so far instead - `ModelSelectionScreen`
+lists all of them under "Local models (offline)", no per-model UI code needed to
+add another (`ModelManager`/`ModelDownloadWorker` are already keyed by model id):
+
+| Catalog entry | Model | Size | Role |
 |---|---|---|---|
-| `local-qwen2.5-1.5b` | Qwen2.5 1.5B Instruct | ~1.5 GB | Default (only) local model. `litert-community`'s Gemma builds are Hugging-Face-gated (login + license acceptance), which can't work for a public CI-built APK's baked-in download URL — this is the smallest ungated substitute found instead. |
+| `local-qwen3-0.6b` | Qwen3 0.6B (mixed int4) | ~475 MB | Fastest/smallest option |
+| `local-qwen2.5-1.5b` | Qwen2.5 1.5B Instruct (q8) | ~1.5 GB | Original P8 default |
+| `local-lfm2.5-1.2b-thinking` | LFM2.5 1.2B Thinking (int4) | ~700 MB | Reasoning-tuned middle ground |
+| `local-smollm3-3b` | SmolLM3 3B (q4) | ~1.9 GB | Highest-quality local option |
+
+Adding another local model: confirm it's ungated (`gated: false` from
+`https://huggingface.co/api/models/<repo>`) *and* actually ships a `.litertlm`
+file (some `litert-community` repos only have the older MediaPipe `.task`/
+`.tflite` formats, which this project's LiteRT-LM runtime can't load) before
+pulling the download URL/SHA-256/size from an HTTP HEAD's
+`x-linked-etag`/`x-linked-size` - `ModelCatalog.kt`'s comment above the local
+entries has the full checklist.
 
 `ModelManager` (in `:core:ai`) owns the local-model lifecycle:
 
