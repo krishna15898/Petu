@@ -7,6 +7,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -134,6 +137,8 @@ private fun LocalModelRow(
     onCancelDownload: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -144,7 +149,7 @@ private fun LocalModelRow(
             Text(text = modelInfo.displayName, style = MaterialTheme.typography.bodyLarge, color = PetuInk)
             val sizeMb = modelInfo.local?.sizeMb
             val subtitle = when (downloadState) {
-                is ModelDownloadState.NotDownloaded -> if (sizeMb != null) "Not downloaded - $sizeMb MB, Wi-Fi only" else "Not downloaded"
+                is ModelDownloadState.NotDownloaded -> if (sizeMb != null) "Not downloaded - $sizeMb MB" else "Not downloaded"
                 is ModelDownloadState.Downloading -> "Downloading... ${downloadState.progressPercent}%"
                 is ModelDownloadState.Downloaded -> "Downloaded"
                 is ModelDownloadState.Failed -> "Download failed: ${downloadState.message}"
@@ -158,7 +163,24 @@ private fun LocalModelRow(
             is ModelDownloadState.Downloading ->
                 TextButton(onClick = onCancelDownload) { Text("Cancel") }
             is ModelDownloadState.Downloaded ->
-                TextButton(onClick = onDelete) { Text("Delete") }
+                TextButton(onClick = { showDeleteConfirm = true }) { Text("Delete") }
         }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete ${modelInfo.displayName}?") },
+            text = { Text("You'll need to download it again (${modelInfo.local?.sizeMb ?: "?"} MB) to use local AI.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    onDelete()
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+            },
+        )
     }
 }

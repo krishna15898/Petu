@@ -21,6 +21,9 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
+    // NotificationCompat/NotificationManagerCompat for ModelDownloadWorker's
+    // foreground-service notification.
+    implementation(libs.androidx.core.ktx)
 
     testImplementation(libs.mockito.kotlin)
     testImplementation(libs.kotlinx.coroutines.core)

@@ -72,8 +72,12 @@ LiteRT-LM as the recommended successor, and the swap happened before any
 `ModelManager` (in `:core:ai`) owns the local-model lifecycle:
 
 - download to `filesDir/models/<id>.litertlm` via WorkManager (unique work,
-  `NetworkType.UNMETERED` constraint, progress via `WorkInfo`), SHA-256 verify
-  before the file is considered usable, delete;
+  `NetworkType.CONNECTED` - any network, not Wi-Fi-restricted; the user decides
+  whether spending cellular data on a ~1.5GB download is worth it - running as a
+  foreground service via `setForeground()` for the whole transfer, since it
+  routinely exceeds WorkManager's ~10-minute background-execution window),
+  progress via `WorkInfo`, SHA-256 verify before the file is considered usable,
+  delete;
 - exposes `Flow<ModelDownloadState>` (`NotDownloaded / Downloading(pct) / Downloaded
   / Failed`), consumed by the "Local models (offline)" section of
   `ModelSelectionScreen`;

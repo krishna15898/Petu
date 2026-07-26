@@ -45,8 +45,13 @@ model: **Qwen2.5 1.5B Instruct (q8, ~1.5 GB)** — the smallest/only ungated
   classification tasks are still-open follow-ups, not built in the first
   `LocalLlmProvider` implementation.
 - Model files are large; download is explicit (`ModelManager.requestDownload`,
-  never automatic) and wifi-gated (`NetworkType.UNMETERED`), user-managed from
-  Settings > AI Models' "Local models (offline)" section.
+  never automatic), user-managed from Settings > AI Models' "Local models
+  (offline)" section. Not Wi-Fi-restricted (`NetworkType.CONNECTED`, any
+  network) - the user decides whether cellular data is worth spending, the app
+  doesn't decide for them. Runs as a foreground service for the download's
+  duration (see the 2026-07-26 update below) so it survives the app leaving
+  the foreground instead of being killed by WorkManager's background-execution
+  time limit.
 - `litertlm` model format lock-in is contained: swapping runtimes later means one
   new provider implementation, nothing above the SPI.
 
@@ -73,3 +78,29 @@ investigation trail:
   original `kotlin = "2.0.0"` couldn't read, which meant a Gradle 8→9/AGP 8→9/
   Kotlin 2.0→2.3+/KSP toolchain migration had to land first (see `PROGRESS.md`'s
   P8-toolchain entry) before any of the above could actually compile.
+
+## Update (2026-07-26): download survives backgrounding, no longer Wi-Fi-only
+
+Real-device feedback after #65 shipped: leaving the download screen (or the app)
+mid-download made it restart from 0% instead of continuing. Root cause -
+`ModelDownloadWorker` ran as a plain (non-foreground) `CoroutineWorker`, subject to
+WorkManager's ~10-minute background-execution limit; since the download has no
+partial-resume support, a kill-and-retry meant starting over. Fixed by calling
+`setForeground()` for the download's duration (`ForegroundInfo` with
+`FOREGROUND_SERVICE_TYPE_DATA_SYNC`, a low-importance progress notification via
+`NotificationCompat`) - the `FOREGROUND_SERVICE_DATA_SYNC` permission and a manifest
+override giving WorkManager's `SystemForegroundService` the `dataSync` type both
+live in `core/ai/src/main/AndroidManifest.xml` (`:core:ai`'s first manifest). Not
+gated on `POST_NOTIFICATIONS` being granted - `setForeground()` still works without
+it, the service just runs without a visible notification.
+
+Also, per explicit user request: dropped the `NetworkType.UNMETERED` (Wi-Fi-only)
+download constraint in favor of `NetworkType.CONNECTED` (any network) - the app
+doesn't get to decide cellular data isn't worth it on the user's behalf.
+
+Two more real-device bugs fixed in the same pass, both in `ModelSelectionScreen`/
+`ModelManager`: deleting a downloaded model had no confirmation step, and the row's
+displayed state didn't update after a delete (`ModelManager.downloadState()`'s
+`Flow` only re-emitted on WorkManager `WorkInfo` changes, and a plain file delete
+doesn't touch WorkManager at all - `delete()` now bumps an internal invalidation
+counter that's `combine()`d into the flow to force a recompute).
