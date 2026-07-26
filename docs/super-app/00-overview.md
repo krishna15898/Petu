@@ -110,7 +110,7 @@ graph TD
 | `:core:database` | Room infra: shared converters, database-builder helper, common DAO test utilities. **No entities** — schemas belong to features. |
 | `:core:datastore` | DataStore factory + typed preference helpers; owns the legacy `"settings"` file wrapper (see `02-data-and-backup.md`). |
 | `:core:security` | `KeyVault` on `EncryptedSharedPreferences` (generalizes the existing Fitbit-only `SecurityModule`) for API keys and OAuth tokens. |
-| `:core:ai` | The LLM abstraction: provider SPI (OpenAI/Anthropic/Gemini/OpenAI-compatible/local), local inference engine + model manager, task router with privacy gates, model catalog, prompt/schema execution. See `03-shared-infra.md`. |
+| `:core:ai` | The LLM abstraction: provider SPI (OpenAI/Anthropic/Gemini/OpenAI-compatible/local), local inference engine + model manager, task router, model catalog, prompt/schema execution. See `03-shared-infra.md`. |
 | `:core:integrations:fitbit` | Fitbit OAuth (with PKCE fix), token storage via `:core:security`, food-log API client. First instance of the shared-integration pattern. |
 | `:core:miniapp` | The `MiniApp` contract interfaces + `MiniAppRegistry`. Interfaces only; zero feature knowledge. |
 | `:core:backup` | Backup engine: versioned zip envelope, `BackupContributor` contract, legacy v1 import, SAF plumbing, auto-backup scheduling. |

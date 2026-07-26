@@ -140,7 +140,8 @@ low; inference behind its own dispatcher with a watchdog timeout.
   list + edit, dashboard card, month/category summaries. No ingestion yet.
 - **P9b — Ingestion + parsing + categorization:** notification listener source
   (the only source - see ADR-009), template bank + fixtures, LLM extraction +
-  categorization tasks (local-first, privacy gate), review queue, rules editor.
+  categorization tasks (runs against whichever model is selected app-wide - see
+  ADR-003's 2026-07-26 update), review queue, rules editor.
 - **P9c — Investments:** instruments, snapshots, FD accrual worker, parsed-balance
   snapshots, net-worth chart.
 

@@ -1,6 +1,5 @@
 package com.example.petu.core.ai.settings
 
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.petu.core.ai.catalog.ModelCatalog
@@ -13,7 +12,6 @@ import javax.inject.Singleton
 
 private object Keys {
     val DEFAULT_MODEL_ID = stringPreferencesKey("default_model_id")
-    val FINANCE_ONLINE_LLM_ALLOWED = booleanPreferencesKey("finance_online_llm_allowed")
     val OPENAI_COMPAT_MODEL_ID = stringPreferencesKey("openai_compat_model_id")
     fun taskOverride(taskId: String) = stringPreferencesKey("override_$taskId")
 }
@@ -40,12 +38,6 @@ class AiSettings @Inject constructor(
 
     suspend fun setDefaultModelId(modelId: String) {
         store.edit { it[Keys.DEFAULT_MODEL_ID] = modelId }
-    }
-
-    val financeOnlineLlmAllowed: Flow<Boolean> = store.data.map { it[Keys.FINANCE_ONLINE_LLM_ALLOWED] ?: false }
-
-    suspend fun setFinanceOnlineLlmAllowed(allowed: Boolean) {
-        store.edit { it[Keys.FINANCE_ONLINE_LLM_ALLOWED] = allowed }
     }
 
     val openAiCompatModelId: Flow<String?> = store.data.map { it[Keys.OPENAI_COMPAT_MODEL_ID] }

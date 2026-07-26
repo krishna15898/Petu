@@ -4,8 +4,6 @@ import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.catalog.ModelInfo
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.ai.settings.AiSettings
-import com.example.petu.core.common.AppError
-import com.example.petu.core.common.AppResult
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -14,41 +12,21 @@ import javax.inject.Singleton
 class LlmRouter @Inject constructor(
     private val aiSettings: AiSettings,
 ) {
-    /** Resolves a task to the (provider, model) it should run against, applying overrides and the privacy gate. */
-    suspend fun resolve(task: LlmTask<*>): AppResult<ModelInfo> {
+    /**
+     * Resolves a task to the (provider, model) it should run against - a per-task
+     * override if one is set, otherwise whatever the routing policy picks. Whatever
+     * comes back is tried exactly once by [LlmService]; there is no cross-provider
+     * fallback if it fails - the model the user selected is the model that runs.
+     */
+    suspend fun resolve(task: LlmTask<*>): ModelInfo {
         val overrideId = aiSettings.taskOverride(task.id).first()
-        val candidate = overrideId?.let { ModelCatalog.find(it) }
+        return overrideId?.let { ModelCatalog.find(it) }
             ?: when (task.routing) {
-                RoutingPolicy.LOCAL_ONLY, RoutingPolicy.LOCAL_FIRST -> localModel() ?: onlineDefault()
+                RoutingPolicy.LOCAL_ONLY -> localModel() ?: onlineDefault()
                 RoutingPolicy.DEFAULT -> plainDefault()
                 RoutingPolicy.ONLINE_ONLY -> onlineDefault()
             }
             ?: ModelCatalog.default
-
-        if (!task.sensitiveData || candidate.provider == ProviderId.LOCAL) {
-            return AppResult.Success(candidate)
-        }
-
-        val onlineAllowed = aiSettings.financeOnlineLlmAllowed.first()
-        if (onlineAllowed) return AppResult.Success(candidate)
-
-        return when (task.routing) {
-            RoutingPolicy.ONLINE_ONLY -> AppResult.Failure(AppError.Llm.BlockedByPrivacyPolicy)
-            else -> localModel()?.let { AppResult.Success(it) }
-                ?: AppResult.Failure(AppError.Llm.LocalModelUnavailable)
-        }
-    }
-
-    /**
-     * Online model to retry with when a LOCAL_FIRST task's local attempt fails - never
-     * LOCAL. Still respects the privacy gate: a sensitive task can't escape onto an
-     * online provider just because local failed, unless the privacy toggle allows it -
-     * mirrors the same check [resolve] applies to its own candidate.
-     */
-    suspend fun onlineFallback(task: LlmTask<*>): ModelInfo? {
-        val candidate = onlineDefault() ?: return null
-        if (!task.sensitiveData) return candidate
-        return candidate.takeIf { aiSettings.financeOnlineLlmAllowed.first() }
     }
 
     private fun localModel(): ModelInfo? = ModelCatalog.models.firstOrNull { it.provider == ProviderId.LOCAL }

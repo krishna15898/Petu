@@ -55,8 +55,9 @@ class LocalLlmProvider @Inject constructor(
             // the whole process before any Kotlin try/catch, including this function's own
             // below, ever runs. Refusing to attempt engine init here instead converts that
             // into the same LocalModelUnavailable failure a real not-yet-downloaded model
-            // produces, so LlmService's existing online-fallback path (LOCAL_FIRST tasks)
-            // handles it correctly instead of the app dying. No-op on a real device.
+            // produces - callers already treat any failure as "no result" (e.g. finance
+            // categorization falls back to Category.OTHER) rather than crashing the app.
+            // No-op on a real device.
             return AppResult.Failure(AppError.Llm.LocalModelUnavailable)
         }
 
@@ -112,9 +113,9 @@ class LocalLlmProvider @Inject constructor(
 
     // Standard, widely-used Android emulator heuristic (covers both the classic
     // goldfish/generic AVDs and the modern "ranchu"/sdk_gphone Android Studio images).
-    // A heuristic, not a guarantee - a false positive just means a real device falls
-    // back to online (or fails gracefully) instead of running local inference it could
-    // have handled, which is a far better outcome than the crash this exists to avoid.
+    // A heuristic, not a guarantee - a false positive just means a real device fails
+    // gracefully instead of running local inference it could have handled, which is a
+    // far better outcome than the crash this exists to avoid.
     private fun isLikelyEmulator(): Boolean =
         Build.FINGERPRINT.startsWith("generic") ||
             Build.FINGERPRINT.startsWith("unknown") ||
