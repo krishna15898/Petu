@@ -89,6 +89,7 @@ dependencies {
     implementation(project(":feature:notes"))
     implementation(project(":feature:period"))
     implementation(project(":feature:finance"))
+    implementation(project(":feature:investments"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

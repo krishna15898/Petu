@@ -26,6 +26,7 @@ fun AppsScreen(
     onNavigateToNotes: () -> Unit,
     onNavigateToPeriod: () -> Unit,
     onNavigateToFinance: () -> Unit,
+    onNavigateToInvestments: () -> Unit,
 ) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(
@@ -78,6 +79,13 @@ fun AppsScreen(
                     containerColor = AppTints.Period.container,
                     onContainerColor = AppTints.Period.onContainer,
                     onClick = onNavigateToPeriod,
+                )
+                AppIconTile(
+                    label = "Net Worth",
+                    glyph = "NW",
+                    containerColor = AppTints.Investments.container,
+                    onContainerColor = AppTints.Investments.onContainer,
+                    onClick = onNavigateToInvestments,
                 )
                 AddAppTile()
             }

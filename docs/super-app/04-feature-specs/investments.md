@@ -5,12 +5,13 @@ Net worth tracking: assets (bank balance, FD, mutual fund, stock) minus liabilit
 (`:feature:finance`) — own database, own notification-listener capture, own template
 bank — see ADR-010 for why, given the two features look similar on the surface.
 
-> **Implementation status**: PR1 only so far (schema + repository foundation -
-> `Instrument`/`Liability`/`ValuationSnapshot` entities, `InvestmentsRepository`,
-> Room DB/DI wiring). Not yet in `app/build.gradle.kts` - the module compiles and is
-> tested in isolation but isn't part of the running app yet. No UI, no worker, no
-> ingestion. See `PROGRESS.md`'s Investments entry for current status and the full
-> PR sequence.
+> **Implementation status**: PR1 (schema + repository) and PR2 (manual UI, dashboard
+> card, backup contributor) are landed - **the mini-app is live in the running app**,
+> reachable from the dashboard and Apps grid. Every value (including FD's current
+> value) is still fully manual - no worker, no ingestion yet. PR3 (FD-accrual
+> worker), PR4 (parsing pipeline), PR5 (notification-listener ingestion), PR6
+> (Pending Matches + Sources screens) remain. See `PROGRESS.md`'s Investments entry
+> for the full PR sequence and status.
 
 ## 1. Scope decisions
 
@@ -89,15 +90,15 @@ deliberately distinct). Compound-interest formula, actual/365 approximation, val
 freezes at `maturityDate`. The instrument editor makes `currentValueMinor` read-only
 for FD type once this lands, since the worker owns that field.
 
-## 5. Screens (PR2/PR6 - not yet built)
+## 5. Screens
 
-| Screen | Contents |
-|---|---|
-| Investments home (entry route, "Net Worth") | Net-worth headline, asset/liability subtotals, instrument + liability lists |
-| Instrument editor | Type dropdown, name, invested/current value, type-conditional fields |
-| Liability editor | Type dropdown, name, outstanding balance, type-conditional fields |
-| Pending matches (PR6) | Unmatched parsed messages → match to existing / add as new / dismiss |
-| Sources (PR6, via top-bar icon) | Notification-access row + consent, clear captured message history |
+| Screen | Contents | Status |
+|---|---|---|
+| Investments home (entry route, "Net Worth") | Net-worth headline, asset/liability subtotals, instrument + liability lists | PR2, landed |
+| Instrument editor | Type dropdown, name, invested/current value, type-conditional fields | PR2, landed |
+| Liability editor | Type dropdown, name, outstanding balance, type-conditional fields | PR2, landed |
+| Pending matches | Unmatched parsed messages → match to existing / add as new / dismiss | PR6, not yet built |
+| Sources (via top-bar icon) | Notification-access row + consent, clear captured message history | PR6, not yet built |
 
 Dashboard card: "Net Worth" label + current number, reusing `FinanceDashboardCard`'s
 hand-rolled bar visual rather than a new charting dependency.
@@ -108,8 +109,16 @@ hand-rolled bar visual rather than a new charting dependency.
 `investments.fd-accrual` (PR3). `requiredPermissions` (PR6): `NOTIFICATION_LISTENER`
 special access only - no `POST_NOTIFICATIONS` (v1 has no posted-notification use
 case; the pending-matches nudge is an in-app badge). `backupContributor`: domain
-`investments`, v1 = `{instruments, liabilities, valuationSnapshots}`, v2 (PR5) adds
-`capturedMessages`.
+`investments`, v1 = `{instruments, liabilities, valuationSnapshots}` (landed, PR2),
+v2 (PR5) adds `capturedMessages`.
+
+**Correction from `00-overview.md`'s "add mini-app" checklist**: the dashboard card
+and Apps-grid tile are *not* registry-driven despite that doc's "no shell edits"
+claim - `AppNavHost.kt`, `DashboardScreen.kt`, and `AppsScreen.kt` each hand-wire
+every mini-app by name. PR2 added the mechanical per-app wiring these three files
+needed (a `registry.byId("investments")` lookup, an `onNavigateToInvestments`/
+`investmentsDashboardCard` parameter, an `AppIconTile`), following the exact
+existing pattern each prior mini-app already established.
 
 ## 7. Testing focus
 
