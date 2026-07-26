@@ -64,6 +64,11 @@ fun DailyAnalysisScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        // This Scaffold is nested inside the shell's own Scaffold (persistent bottom
+        // nav bar, already navigationBarsPadding()-aware) - reserving system-bar
+        // insets again here double-counts space the shell already cleared, showing up
+        // as a gap between this screen's content and the shell's bottom bar.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onNavigateToCapture,
@@ -79,7 +84,10 @@ fun DailyAnalysisScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 18.dp),
-            contentPadding = PaddingValues(top = 14.dp, bottom = 80.dp), // Space for the FAB
+            // Scaffold's own `padding` already reserves clearance for the FAB - this
+            // only needs a little extra breathing room below the last item, not a
+            // second manual reservation on top of it.
+            contentPadding = PaddingValues(top = 14.dp, bottom = 16.dp),
         ) {
             item { PetuTopBar(title = "Daily Nutrition", onNavigateBack = onNavigateBack) }
 

@@ -111,26 +111,9 @@ fun FinanceHomeScreen(
             )
 
             PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    SectionLabel(text = if (uiState.period == Period.WEEK) "This week's spend" else "This month's spend")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = uiState.period == Period.WEEK,
-                            onClick = { viewModel.onPeriodSelected(Period.WEEK) },
-                            label = { Text("Week") },
-                        )
-                        FilterChip(
-                            selected = uiState.period == Period.MONTH,
-                            onClick = { viewModel.onPeriodSelected(Period.MONTH) },
-                            label = { Text("Month") },
-                        )
-                    }
-                }
+                SectionLabel(text = "This month's spend")
                 Text(
-                    text = formatMinorAsRupees(uiState.periodSpendMinor),
+                    text = formatMinorAsRupees(uiState.monthSpendMinor),
                     fontFamily = InstrumentSerif,
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.padding(top = 4.dp),
