@@ -88,7 +88,12 @@ fun NotesHomeScreen(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    // weight(1f), not fillMaxSize() - this is a later child in a
+                    // non-scrolling Column that already has sibling content (topbar,
+                    // search field) above it; fillMaxSize() would claim the full
+                    // column height regardless, pushing the list past the Column's
+                    // actual bounds instead of sharing the remaining space correctly.
+                    modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {

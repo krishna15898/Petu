@@ -96,7 +96,13 @@ fun TodoHomeScreen(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    // weight(1f), not fillMaxSize() - this is a later child in a
+                    // non-scrolling Column that already has sibling content (topbar,
+                    // chips, quick-add row) above it. fillMaxSize() would ask for the
+                    // full column height regardless of what siblings already used,
+                    // pushing this list past the Column's actual bounds instead of
+                    // correctly sharing the remaining space.
+                    modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {

@@ -116,13 +116,18 @@ fun SavedMealsScreen(
         ) {
             PetuTopBar(title = "Saved Meals", onNavigateBack = onNavigateBack)
 
+            // weight(1f), not fillMaxSize(), on both branches below - this content is a
+            // later child in a non-scrolling Column that already has the topbar above
+            // it; fillMaxSize() would claim the full column height regardless, pushing
+            // content past the Column's actual bounds instead of sharing the remaining
+            // space correctly.
             if (savedMeals.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text("No meals saved yet.", style = MaterialTheme.typography.bodyMedium, color = PetuInkMuted)
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
