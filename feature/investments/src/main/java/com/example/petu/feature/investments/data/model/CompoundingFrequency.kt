@@ -7,3 +7,11 @@ enum class CompoundingFrequency(val periodsPerYear: Int) {
     SEMI_ANNUALLY(2),
     ANNUALLY(1),
 }
+
+val CompoundingFrequency.label: String
+    get() = when (this) {
+        CompoundingFrequency.MONTHLY -> "Monthly"
+        CompoundingFrequency.QUARTERLY -> "Quarterly"
+        CompoundingFrequency.SEMI_ANNUALLY -> "Semi-annually"
+        CompoundingFrequency.ANNUALLY -> "Annually"
+    }
