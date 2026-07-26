@@ -14,7 +14,7 @@ private const val TAG = "KeyVault"
 
 @Singleton
 class KeyVault @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
     private val vaults = ConcurrentHashMap<String, SharedPreferences>()
 
