@@ -157,7 +157,7 @@ URL for `OPENAI_COMPAT`. `BuildConfig` keys remain as a debug-build seed only.
 | `nutrition.analyze_text` | nutrition | DEFAULT | text → JSON |
 | `nutrition.edit_with_ai` | nutrition | DEFAULT | text → JSON |
 | `nutrition.compute_targets` | nutrition | DEFAULT | text → JSON (`NutritionTargetsResponse` — fixes today's foodName-smuggling hack) |
-| `finance.extract_txn` | finance | DEFAULT | text → JSON (amount, direction, merchant, account tail) |
+| `finance.extract_title` | finance | DEFAULT | text → JSON (human-readable title only - amount/direction/merchant-candidate/account tail stay regex-only; see `04-feature-specs/finance.md`) |
 | `finance.categorize` | finance | DEFAULT | text → enum label (food_delivery, restaurants, rent, subscriptions, shopping, cabs_transport, …) |
 
 Prompts move out of ViewModels into per-feature `*Prompts` objects next to the task

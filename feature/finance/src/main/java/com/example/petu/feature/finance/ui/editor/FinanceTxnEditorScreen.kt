@@ -152,7 +152,7 @@ fun FinanceTxnEditorScreen(
             OutlinedTextField(
                 value = uiState.merchant,
                 onValueChange = viewModel::onMerchantChanged,
-                label = { Text("Merchant") },
+                label = { Text("Title") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
