@@ -33,6 +33,18 @@ work someone already flagged as blocked for a reason (an unconfirmed package
 id, a missing on-device pass, a real toolchain constraint). If the task
 touches a specific mini-app, also skim its `docs/super-app/04-feature-specs/*.md`.
 
+`PROGRESS.md` is the ground truth for *intent*, but it's hand-updated and can
+lag `main` by a commit or two right after something merges — it's happened
+before (an entry describing a PR as "not yet opened" after that PR had
+already merged). If what you're about to do hinges on whether something
+specific actually landed, a quick `git log`/`git fetch origin main` costs
+little and confirms it. Likewise, if the question is "why is this specific,
+recent thing the way it is" rather than "what's the overall state," the
+commit that introduced it is often the richer source — `PROGRESS.md`'s entries
+are compressed summaries (and can even get silently truncated if you `grep`
+the file instead of reading it, since some lines are very long), while `git
+show` on the actual commit has the full reasoning.
+
 ## 2. Is this one session's job, or several?
 
 Default assumption: sequential, one session — most Petu work is a dependency
@@ -54,6 +66,24 @@ branches until a module's own CI is green). The payoff is overlapping CI
 round-trips across features, not making any single feature land faster — see
 step 4.
 
+Two things this test doesn't cover on its own, worth checking by hand:
+- **A `:core:*`-only slice (e.g. leftover P8 output-strategy work) can pair
+  with an unrelated `:feature:*` phase** the same way two feature phases
+  pair — the criterion above is written around feature-vs-feature examples,
+  but the actual requirement (no cross-dependency, deps already merged)
+  applies just as well here.
+- **"On-device verification" is not a second coding session's workload.** No
+  sandbox in this repo has a device or emulator (`AGENTS.md`), so a phase
+  whose only remaining item is an on-device pass isn't something a second
+  Claude session can execute regardless of how cleanly it scores against the
+  criteria above — that pass is the owner's own task. A second session's real
+  role there is at most prepping the verification checklist beforehand or
+  fixing whatever bugs the pass turns up afterward, not running the pass
+  itself. And within one feature module, sub-phases (a bugfix slice vs. a new
+  slice, both in `:feature:finance`, say) are far more likely to touch the
+  same files than two different modules are — treat those as sequential by
+  default even when they're numbered as separate phases.
+
 ## 3. Research: main thread, or a background agent?
 
 Before inlining an open-ended investigation, ask whether it's a lookup with a
@@ -66,7 +96,16 @@ instead of spending the main session's context on it. `AGENTS.md`'s
 for this repo. The main thread is carrying the roadmap's accumulated context;
 protect it for the work that actually needs continuity.
 
-## 4. Once you're building
+**If the task is pure investigation with no code change at the end of it**
+(e.g. "should we drop this guard now," "is there a newer version of X"),
+steps 4 and 5 below mostly don't apply — skip to recording the conclusion.
+Write the answer down somewhere durable even when it's "no, don't do this" or
+"still blocked" — a line in `PROGRESS.md` or whichever doc raised the
+question in the first place. A negative result with no PR to carry it is the
+easiest kind of finding to lose, and the next session (or you, in six months)
+will otherwise re-run the same investigation from scratch.
+
+## 4. Once you're building (skip if step 3 already ended the task)
 
 - Treat CI as the only build oracle (`AGENTS.md`) — there is no local Android
   SDK here. Don't claim something compiles without a green run of
