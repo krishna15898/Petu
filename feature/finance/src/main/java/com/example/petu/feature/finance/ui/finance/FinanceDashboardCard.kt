@@ -40,22 +40,10 @@ fun FinanceDashboardCard(
         SectionLabel(text = "Spends", color = AppTints.Finance.onContainer)
 
         Text(
-            text = "Net worth",
-            style = MaterialTheme.typography.labelSmall,
-            color = PetuInkMuted,
-            modifier = Modifier.padding(top = 14.dp),
-        )
-        Text(
-            text = formatMinorAsRupees(summary.netWorthMinor),
-            fontFamily = InstrumentSerif,
-            style = MaterialTheme.typography.headlineMedium,
-        )
-
-        Text(
             text = "This month's spend",
             style = MaterialTheme.typography.labelSmall,
             color = PetuInkMuted,
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 14.dp),
         )
         Text(
             text = formatMinorAsRupees(summary.monthSpendMinor),

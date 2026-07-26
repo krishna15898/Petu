@@ -16,11 +16,16 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -37,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
@@ -112,6 +118,16 @@ fun FinanceTxnEditorScreen(
                 },
             )
 
+            if (uiState.needsReview) {
+                PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Captured automatically, but not everything could be read from the message - check the fields below.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = uiState.direction == Direction.DEBIT,
@@ -144,15 +160,7 @@ fun FinanceTxnEditorScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel(text = "Category")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(Category.entries) { category ->
-                        FilterChip(
-                            selected = uiState.category == category,
-                            onClick = { viewModel.onCategorySelected(category) },
-                            label = { Text(category.label) },
-                        )
-                    }
-                }
+                CategoryDropdownField(selected = uiState.category, onSelected = viewModel::onCategorySelected)
             }
 
             if (uiState.accounts.isNotEmpty()) {
@@ -191,6 +199,66 @@ fun FinanceTxnEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (uiState.isEditingExisting) "Save" else "Add transaction")
+            }
+        }
+    }
+}
+
+/**
+ * A type-to-filter dropdown over all 18 [Category] values - replaces an earlier
+ * horizontally-scrolling chip row that only showed a few categories at a time with no
+ * way to see the rest without scrolling blind.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryDropdownField(
+    selected: Category,
+    onSelected: (Category) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(query) {
+        if (query.isBlank()) {
+            Category.entries
+        } else {
+            Category.entries.filter { it.label.contains(query, ignoreCase = true) }
+        }
+    }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedTextField(
+            value = if (expanded) query else selected.label,
+            onValueChange = {
+                query = it
+                expanded = true
+            },
+            label = { Text("Category") },
+            singleLine = true,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.Companion.PrimaryEditable, true)
+                .fillMaxWidth(),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded && filtered.isNotEmpty(),
+            onDismissRequest = {
+                expanded = false
+                query = ""
+            },
+        ) {
+            filtered.forEach { category ->
+                DropdownMenuItem(
+                    text = { Text(category.label) },
+                    onClick = {
+                        onSelected(category)
+                        query = ""
+                        expanded = false
+                    },
+                )
             }
         }
     }

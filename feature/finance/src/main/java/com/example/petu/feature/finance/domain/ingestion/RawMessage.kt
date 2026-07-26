@@ -8,4 +8,6 @@ data class RawMessage(
     val sender: String,
     val body: String,
     val postedAt: Instant,
+    /** Human-readable capture channel for display (e.g. "SMS", "Google Pay") - distinct from [sender], which stays the raw package name for audit/dedup purposes. */
+    val sourceLabel: String = "Notification",
 )

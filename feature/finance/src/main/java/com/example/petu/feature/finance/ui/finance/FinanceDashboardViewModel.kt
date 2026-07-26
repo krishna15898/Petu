@@ -6,7 +6,6 @@ import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -14,7 +13,6 @@ import java.time.ZoneId
 import javax.inject.Inject
 
 data class FinanceDashboardSummary(
-    val netWorthMinor: Long = 0,
     val monthSpendMinor: Long = 0,
     val recentCategoryTotals: List<Long> = emptyList(),
 )
@@ -33,16 +31,12 @@ class FinanceDashboardViewModel @Inject constructor(
         val now = Instant.now()
 
         viewModelScope.launch {
-            combine(
-                repository.getActiveAccounts(),
-                repository.getCategoryTotalsForRange(monthStart, now),
-            ) { accounts, categoryTotals ->
-                FinanceDashboardSummary(
-                    netWorthMinor = accounts.sumOf { it.balanceMinor },
+            repository.getCategoryTotalsForRange(monthStart, now).collect { categoryTotals ->
+                _summary.value = FinanceDashboardSummary(
                     monthSpendMinor = categoryTotals.sumOf { it.total },
                     recentCategoryTotals = categoryTotals.take(5).map { it.total },
                 )
-            }.collect { _summary.value = it }
+            }
         }
     }
 }
