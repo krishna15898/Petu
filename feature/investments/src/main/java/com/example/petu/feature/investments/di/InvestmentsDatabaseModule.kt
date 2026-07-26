@@ -2,9 +2,11 @@ package com.example.petu.feature.investments.di
 
 import android.content.Context
 import com.example.petu.core.database.buildPetuDatabase
+import com.example.petu.feature.investments.data.db.CapturedMessageDao
 import com.example.petu.feature.investments.data.db.InstrumentDao
 import com.example.petu.feature.investments.data.db.InvestmentsDatabase
 import com.example.petu.feature.investments.data.db.LiabilityDao
+import com.example.petu.feature.investments.data.db.MIGRATION_1_2
 import com.example.petu.feature.investments.data.db.ValuationSnapshotDao
 import dagger.Module
 import dagger.Provides
@@ -20,7 +22,7 @@ object InvestmentsDatabaseModule {
     @Provides
     @Singleton
     fun provideInvestmentsDatabase(@ApplicationContext context: Context): InvestmentsDatabase =
-        context.buildPetuDatabase("investments_database")
+        context.buildPetuDatabase("investments_database", MIGRATION_1_2)
 
     @Provides
     @Singleton
@@ -33,4 +35,8 @@ object InvestmentsDatabaseModule {
     @Provides
     @Singleton
     fun provideValuationSnapshotDao(db: InvestmentsDatabase): ValuationSnapshotDao = db.valuationSnapshotDao()
+
+    @Provides
+    @Singleton
+    fun provideCapturedMessageDao(db: InvestmentsDatabase): CapturedMessageDao = db.capturedMessageDao()
 }

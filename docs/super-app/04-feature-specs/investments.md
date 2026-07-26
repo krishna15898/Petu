@@ -6,13 +6,17 @@ Net worth tracking: assets (bank balance, FD, mutual fund, stock) minus liabilit
 bank — see ADR-010 for why, given the two features look similar on the surface.
 
 > **Implementation status**: PR1 (schema + repository), PR2 (manual UI, dashboard
-> card, backup contributor), PR3 (FD-accrual worker), and PR4 (parsing pipeline) are
-> landed - **the mini-app is live in the running app**, reachable from the dashboard
-> and Apps grid, and FD values now update automatically. The §3 parsing pipeline
-> below is fully unit-tested but **not yet wired to any live capture path** - that's
-> PR5. Bank balance, liability balances, and mutual fund/stock purchases are still
-> fully manual until then. PR6 (Pending Matches + Sources screens) remains after
-> that. See `PROGRESS.md`'s Investments entry for the full PR sequence and status.
+> card, backup contributor), PR3 (FD-accrual worker), PR4 (parsing pipeline), and
+> PR5 (notification-listener ingestion) are landed - **the mini-app is live in the
+> running app**, reachable from the dashboard and Apps grid, FD values update
+> automatically, and the full matching-policy pipeline in §3 below is wired to a
+> live `NotificationListenerService` and unit-tested against a fake repository.
+> What's still missing is entirely UI: there's no in-app way yet to grant
+> notification access, give capture consent, or review a pending match - a
+> confidently-parsed message applies itself silently, and everything else just
+> accumulates as `PENDING_MATCH` rows with no screen to see them from. That's all
+> of PR6 (Pending Matches + Sources screens, plus `requiredPermissions`). See
+> `PROGRESS.md`'s Investments entry for the full PR sequence and status.
 
 ## 1. Scope decisions
 
@@ -59,28 +63,37 @@ enum class ValueSource { MANUAL, PARSED, COMPUTED }
 SUM(Liability.outstandingBalanceMinor WHERE !isArchived)`, computed live off the two
 mutable tables — never off `ValuationSnapshot`, which exists purely to feed a
 historical chart. A `CapturedMessageRecord` table (ingestion audit/dedupe, mirroring
-finance's `RawMessageRecord`) arrives in PR5 alongside the ingestion pipeline itself,
-not in the v1 schema.
+finance's `RawMessageRecord`) landed in PR5 alongside the ingestion pipeline itself,
+via `MIGRATION_1_2` - not part of the v1 schema.
 
-## 3. Ingestion (parsing landed PR4; wiring to a live source is PR5)
+## 3. Ingestion (fully landed, PR4 + PR5 - not yet reachable from any in-app UI)
 
 Own copies of finance's already-generic pipeline pieces: `RawMessage`,
-`MessageHasher`, `InvestmentsRelevanceFilter`, `InstrumentNameNormalizer` (all
-landed, PR4) - independent, not shared (ADR-010). A sender allowlist and
-`NotificationListenerServiceImpl` remain PR5. No `:core:ai` dependency anywhere in
-this pipeline; v1 is fully deterministic.
+`MessageHasher`, `InvestmentsRelevanceFilter`, `InstrumentNameNormalizer` (PR4);
+`InvestmentsNotificationSenderAllowlist`, `InvestmentsNotificationListenerAccess`,
+`InvestmentsNotificationListenerServiceImpl`, and `InvestmentsConsentState` (PR5) -
+all independent, not shared (ADR-010). The listener reads the same two sources
+finance's own listener does: an illustrative broker/AMC/bank package allowlist, and
+whatever the current default SMS app is. No `:core:ai` dependency anywhere in this
+pipeline; v1 is fully deterministic.
 
 `InvestmentSmsTemplate`/`InvestmentSmsTemplates`/`InvestmentsTemplateParser` (PR4,
-landed, fully unit-tested, not yet wired to a live source) extract a
-`ParsedInvestmentMessage` - a sealed interface with three shapes
-(`BankBalanceUpdate`, `LiabilityBalanceUpdate`, `InstrumentPurchase`), unlike
-finance's single flat `ParsedTxn`, since these route to structurally different
-outcomes. A bank/liability balance message with no extractable account-tail digits
-produces nothing at all (there's no way to know which instrument/liability it
-belongs to); a purchase confirmation with no extractable identifier still parses at
-`ParseConfidence.MEDIUM` (there's a real amount, it just can't be auto-matched).
+fully unit-tested) extract a `ParsedInvestmentMessage` - a sealed interface with
+three shapes (`BankBalanceUpdate`, `LiabilityBalanceUpdate`, `InstrumentPurchase`),
+unlike finance's single flat `ParsedTxn`, since these route to structurally
+different outcomes. A bank/liability balance message with no extractable
+account-tail digits produces nothing at all (there's no way to know which
+instrument/liability it belongs to); a purchase confirmation with no extractable
+identifier still parses at `ParseConfidence.MEDIUM` (there's a real amount, it just
+can't be auto-matched).
 
-Matching policy (PR5, not yet built):
+`InvestmentsIngestPipeline` (PR5) implements the matching policy below in full,
+including the cross-source dedupe check, and is unit-tested with a fake repository
+(`InvestmentsIngestPipelineTest`, 13 cases) the same way finance's `IngestPipeline`
+is - `process(message)` is pure orchestration over `InvestmentsRepository`, no
+Room/Android dependency.
+
+Matching policy (landed, PR5):
 
 | Message kind | Confident match on an existing owner | No confident match | Never-seen identifier |
 |---|---|---|---|
@@ -88,11 +101,23 @@ Matching policy (PR5, not yet built):
 | Liability statement (by `accountTail`) | Overwrite `outstandingBalanceMinor`; append `PARSED` snapshot | — | Auto-create a `Liability` |
 | MF/stock purchase (by normalized `identifier`) | Bump `totalInvestedMinor` (after a ±3-minute cross-source dedupe check against `CapturedMessageRecord`) | File as a pending match | Do not auto-create - file as a pending match |
 
+An overwrite always appends a `ValuationSnapshot` even when the parsed value exactly
+matches the existing one (so the daily time series still gets a point), but skips
+the redundant `Instrument`/`Liability` row update itself in that case. The
+±3-minute dedupe window is checked against the *new* message's own `postedAt`, not
+the first message's, so two real, distinct purchases of the same amount more than
+three minutes apart are never collapsed into one.
+
 FD messages are relevance-recognized but not structurally parsed - FD's defining
 fields (principal/rate/dates) stay manual-entry-only; only its *value* is automatic,
 via the accrual worker (§4). An "EMI debited" message with no stated running balance
 is not actionable (computing balance by amortization is out of scope). EPF is out of
 scope entirely for v1 - not an ingestion target, not an instrument type.
+
+**No in-app UI exists yet for any of this** - notification access can currently
+only be granted by finding the service by name in Android's system settings
+directly, there's no consent dialog gating it, and a `PENDING_MATCH` message has no
+screen to be resolved from. All of that is PR6.
 
 ## 4. FD accrual worker (PR3, landed)
 
@@ -118,11 +143,11 @@ hand-rolled bar visual rather than a new charting dependency.
 ## 6. MiniApp wiring
 
 `id = "investments"`, `displayName = "Net Worth"`, `order = 5`. `workers`:
-`investments.fd-accrual` (PR3). `requiredPermissions` (PR6): `NOTIFICATION_LISTENER`
-special access only - no `POST_NOTIFICATIONS` (v1 has no posted-notification use
-case; the pending-matches nudge is an in-app badge). `backupContributor`: domain
-`investments`, v1 = `{instruments, liabilities, valuationSnapshots}` (landed, PR2),
-v2 (PR5) adds `capturedMessages`.
+`investments.fd-accrual` (PR3). `requiredPermissions` (still PR6, not yet set):
+`NOTIFICATION_LISTENER` special access only - no `POST_NOTIFICATIONS` (v1 has no
+posted-notification use case; the pending-matches nudge is an in-app badge).
+`backupContributor`: domain `investments`, v1 = `{instruments, liabilities,
+valuationSnapshots}` (PR2), v2 (landed, PR5) adds `capturedMessages`.
 
 **Correction from `00-overview.md`'s "add mini-app" checklist**: the dashboard card
 and Apps-grid tile are *not* registry-driven despite that doc's "no shell edits"
@@ -134,10 +159,16 @@ existing pattern each prior mini-app already established.
 
 ## 7. Testing focus
 
-Pure-function unit tests only, matching this repo's convention (no Robolectric/
-instrumented tests): `FdAccrualCalculator` known-answer tests per compounding
-frequency plus a post-maturity-freeze case; template-parser fixture tests once PR4
-lands (flagged risk: template shapes need real redacted sample messages before being
-trusted, same caveat finance's own template bank started with). The new database's
-v1 schema has no local-migration-test precedent in this repo either - a manual
-install/inspect pass is the verification path, same as finance's.
+Pure-function and fake-repository unit tests only, matching this repo's convention
+(no Robolectric/instrumented tests): `FdAccrualCalculator` known-answer tests per
+compounding frequency plus a post-maturity-freeze case; `InvestmentsRelevanceFilter`/
+`InstrumentNameNormalizer`/`InvestmentsTemplateParser` fixture tests (flagged risk:
+template shapes need real redacted sample messages before being trusted, same
+caveat finance's own template bank started with); `InvestmentsIngestPipelineTest`
+(a `FakeInvestmentsRepository`, mirroring finance's `IngestPipelineTest` shape)
+covering the full matching-policy table plus both dedupe paths - exact-redelivery
+(`contentHash`) and cross-source-within-the-window (`findRecentAppliedMessage`),
+including one case just outside the ±3-minute window to prove it's a real boundary
+rather than an unconditional dedupe. Neither database migration (v1→v2, PR5) has a
+local-migration-test precedent in this repo - a manual install/inspect pass is the
+verification path, same as finance's, and still outstanding for both.

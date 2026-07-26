@@ -23,9 +23,13 @@ interface InstrumentDao {
     @Query("SELECT * FROM instruments WHERE id = :id")
     suspend fun getById(id: Long): Instrument?
 
-    /** For the FD-accrual worker, which only ever needs one type at a time. */
+    /** For the FD-accrual worker, which only ever needs one type at a time; also reused by the ingest pipeline's identifier-matching. */
     @Query("SELECT * FROM instruments WHERE type = :type AND isArchived = 0")
     suspend fun getActiveByType(type: InstrumentType): List<Instrument>
+
+    /** Matches a parsed BANK_BALANCE message's account reference to an existing instrument. */
+    @Query("SELECT * FROM instruments WHERE accountTail = :tail AND isArchived = 0 LIMIT 1")
+    suspend fun findByAccountTail(tail: String): Instrument?
 
     @Query("UPDATE instruments SET isArchived = 1 WHERE id = :id")
     suspend fun archive(id: Long)
