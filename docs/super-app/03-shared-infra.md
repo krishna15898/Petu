@@ -25,7 +25,7 @@ falls back to Gemini). API keys are compile-time `BuildConfig` fields.
 LlmTask (feature-defined)  →  LlmService  →  LlmRouter  →  LlmProvider (one of N)
                                    ↑              ↑
                           structured-output   ModelCatalog + AiSettings
-                             execution          + privacy gates
+                             execution
 ```
 
 ### Layer 1 — Provider SPI
@@ -98,8 +98,7 @@ Features never touch providers. They define **tasks** and call one service:
 ```kotlin
 class LlmTask<T>(
     val id: String,                     // "nutrition.analyze_image", "finance.categorize"
-    val routing: RoutingPolicy,         // DEFAULT | LOCAL_FIRST | LOCAL_ONLY | ONLINE_ONLY
-    val sensitiveData: Boolean = false, // true => privacy gate applies (finance)
+    val routing: RoutingPolicy,         // DEFAULT | LOCAL_ONLY | ONLINE_ONLY
     val serializer: KSerializer<T>,
     val jsonSchema: JsonObject?,        // omit for enum-label tasks
     val outputLabels: List<String>? = null, // enum-label mode for local classification
@@ -117,19 +116,15 @@ class LlmService @Inject constructor(
 }
 ```
 
-### Layer 4 — Routing + privacy gates (`LlmRouter`)
+### Layer 4 — Routing (`LlmRouter`)
 
-Resolution order for `task → (provider, model)`:
+Resolution order for `task → (provider, model)`, tried exactly once - no
+cross-provider fallback if the call fails (see ADR-003's 2026-07-26 update):
 
 1. **Per-task user override** (Settings > AI lets the user pin any task to any model)
-2. **Task's declared `RoutingPolicy`** (e.g. finance categorization ships `LOCAL_FIRST`)
+2. **Task's declared `RoutingPolicy`** (`DEFAULT` uses the user's global default model,
+   `LOCAL_ONLY`/`ONLINE_ONLY` constrain to that provider class)
 3. **Global default model** (successor of today's `selected_model_id`)
-
-Then the **privacy gate** (decision #3): if `task.sensitiveData` and the resolved
-model is online, the router checks the `finance_online_llm_allowed` preference
-(off by default). If not allowed: `LOCAL_FIRST` degrades to local, `ONLINE_ONLY`
-fails with `AppError.Llm.BlockedByPrivacyPolicy`. `LOCAL_FIRST` also falls back
-local→online (when permitted) if the local model isn't downloaded.
 
 ### Model catalog + key vault
 
@@ -162,8 +157,8 @@ URL for `OPENAI_COMPAT`. `BuildConfig` keys remain as a debug-build seed only.
 | `nutrition.analyze_text` | nutrition | DEFAULT | text → JSON |
 | `nutrition.edit_with_ai` | nutrition | DEFAULT | text → JSON |
 | `nutrition.compute_targets` | nutrition | DEFAULT | text → JSON (`NutritionTargetsResponse` — fixes today's foodName-smuggling hack) |
-| `finance.extract_txn` | finance | LOCAL_FIRST, sensitive | text → JSON (amount, direction, merchant, account tail) |
-| `finance.categorize` | finance | LOCAL_FIRST, sensitive | text → enum label (food_delivery, restaurants, rent, subscriptions, shopping, cabs_transport, …) |
+| `finance.extract_txn` | finance | DEFAULT | text → JSON (amount, direction, merchant, account tail) |
+| `finance.categorize` | finance | DEFAULT | text → enum label (food_delivery, restaurants, rent, subscriptions, shopping, cabs_transport, …) |
 
 Prompts move out of ViewModels into per-feature `*Prompts` objects next to the task
 definitions — centralized per feature, not globally (prompts are feature domain
@@ -241,7 +236,6 @@ sealed interface AppError {
     data class Api(val status: Int, val message: String?) : AppError
     data class Parsing(val message: String?) : AppError
     sealed interface Llm : AppError {
-        data object BlockedByPrivacyPolicy : Llm
         data object LocalModelUnavailable : Llm
         data class UnparseableOutput(val raw: String) : Llm
     }

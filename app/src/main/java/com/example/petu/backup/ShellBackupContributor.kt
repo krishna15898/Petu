@@ -23,7 +23,6 @@ import javax.inject.Singleton
 internal data class ShellBackupPayload(
     val theme: String,
     val defaultModelId: String,
-    val financeOnlineLlmAllowed: Boolean,
 )
 
 /**
@@ -46,7 +45,6 @@ class ShellBackupContributor @Inject constructor(
         val payload = ShellBackupPayload(
             theme = themeSettings.theme.first().name,
             defaultModelId = aiSettings.defaultModelId.first(),
-            financeOnlineLlmAllowed = aiSettings.financeOnlineLlmAllowed.first(),
         )
         return json.encodeToJsonElement(payload)
     }
@@ -55,7 +53,6 @@ class ShellBackupContributor @Inject constructor(
         val decoded = json.decodeFromJsonElement<ShellBackupPayload>(payload)
         themeSettings.setTheme(Theme.valueOf(decoded.theme))
         aiSettings.setDefaultModelId(decoded.defaultModelId)
-        aiSettings.setFinanceOnlineLlmAllowed(decoded.financeOnlineLlmAllowed)
     }
 
     /** v1's bare AppBackup JSON carried `userModelSelection` - the only shell-relevant field it had. */

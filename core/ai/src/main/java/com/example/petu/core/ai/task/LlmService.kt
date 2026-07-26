@@ -23,20 +23,8 @@ class LlmService @Inject constructor(
         system: String? = null,
         parts: List<LlmPart>,
     ): AppResult<T> {
-        val model = when (val resolved = router.resolve(task)) {
-            is AppResult.Failure -> return resolved
-            is AppResult.Success -> resolved.value
-        }
-
-        val result = callProvider(model, task, system, parts)
-        val fallbackEligible = task.routing == RoutingPolicy.LOCAL_FIRST &&
-            model.provider == ProviderId.LOCAL &&
-            result is AppResult.Failure &&
-            result.error == AppError.Llm.LocalModelUnavailable
-        if (!fallbackEligible) return result
-
-        val onlineModel = router.onlineFallback(task) ?: return result
-        return callProvider(onlineModel, task, system, parts)
+        val model = router.resolve(task)
+        return callProvider(model, task, system, parts)
     }
 
     private suspend fun <T> callProvider(
