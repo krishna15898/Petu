@@ -37,10 +37,10 @@ fun TargetSettingScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(scrollState)
                     .padding(padding)
                     .padding(horizontal = 18.dp)
-                    .padding(top = 14.dp, bottom = 16.dp)
-                    .verticalScroll(scrollState),
+                    .padding(top = 14.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 PetuTopBar(title = "Set Targets with AI", onNavigateBack = onNavigateBack)
