@@ -223,6 +223,52 @@ class IngestPipelineTest {
     }
 
     @Test
+    fun `a message with an amount but no determinable merchant still creates a partial transaction flagged for review`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val categorizer = FakeFinanceCategorizer(result = Category.SHOPPING)
+
+        val outcome = pipeline(repo, categorizer).process(sms("Rs.200.00 debited. Ref No 998877."))
+
+        assertTrue(outcome is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(20_000L, txn.amountMinor)
+        assertEquals(Direction.DEBIT, txn.direction)
+        assertEquals("", txn.merchant)
+        assertEquals(Category.OTHER, txn.category)
+        assertTrue(txn.needsReview)
+        // Nothing to categorize without a merchant - the LLM must not be called for it.
+        assertEquals(0, categorizer.callCount)
+    }
+
+    @Test
+    fun `a cleanly-parsed transaction is not flagged for review`() = runBlocking {
+        val repo = FakeFinanceRepository()
+
+        pipeline(repo).process(sms("Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 444"))
+
+        assertTrue(!repo.txns.single().needsReview)
+    }
+
+    @Test
+    fun `the capture channel's human-readable label is stored on the transaction, not the merchant`() = runBlocking {
+        val repo = FakeFinanceRepository()
+
+        pipeline(repo).process(
+            RawMessage(
+                sourceId = "notification",
+                sender = "com.google.android.apps.messaging",
+                sourceLabel = "SMS",
+                body = "Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 555",
+                postedAt = Instant.parse("2026-07-22T10:00:00Z"),
+            ),
+        )
+
+        val txn = repo.txns.single()
+        assertEquals("swiggy@ybl", txn.merchant)
+        assertEquals("SMS", txn.sourceApp)
+    }
+
+    @Test
     fun `a relevant but unparseable message goes to the review queue instead of being silently dropped`() = runBlocking {
         val repo = FakeFinanceRepository()
 

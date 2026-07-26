@@ -71,6 +71,7 @@ class FinanceMiniApp @Inject constructor(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToTransactions = { navController.navigate(FinanceTransactionsRoute) },
                 onNavigateToEditor = { navController.navigate(FinanceTxnEditorRoute()) },
+                onNavigateToEditTxn = { txnId -> navController.navigate(FinanceTxnEditorRoute(txnId)) },
                 onNavigateToReviewQueue = { navController.navigate(FinanceReviewQueueRoute) },
                 onNavigateToSources = { navController.navigate(FinanceSourcesRoute) },
             )
