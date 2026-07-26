@@ -59,6 +59,7 @@ fun FinanceHomeScreen(
     onNavigateBack: () -> Unit,
     onNavigateToTransactions: () -> Unit,
     onNavigateToEditor: () -> Unit,
+    onNavigateToEditTxn: (Long) -> Unit,
     onNavigateToReviewQueue: () -> Unit,
     onNavigateToSources: () -> Unit,
     viewModel: FinanceHomeViewModel = hiltViewModel(),
@@ -108,16 +109,6 @@ fun FinanceHomeScreen(
                     }
                 },
             )
-
-            PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
-                SectionLabel(text = "Net worth")
-                Text(
-                    text = formatMinorAsRupees(uiState.netWorthMinor),
-                    fontFamily = InstrumentSerif,
-                    style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
 
             PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -188,7 +179,7 @@ fun FinanceHomeScreen(
                 } else {
                     PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                         uiState.recentTxns.forEachIndexed { index, txn ->
-                            TxnRow(txn)
+                            TxnRow(txn, onClick = { onNavigateToEditTxn(txn.id) })
                             if (index != uiState.recentTxns.lastIndex) PetuListDivider()
                         }
                     }
@@ -220,13 +211,15 @@ fun FinanceHomeScreen(
 private val TXN_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d")
 
 @Composable
-private fun TxnRow(txn: Txn) {
+private fun TxnRow(txn: Txn, onClick: () -> Unit) {
     val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
     val dateAndSource = "${txn.category.label} · ${TXN_DATE_FORMAT.format(txn.occurredAt.atZone(ZoneId.systemDefault()))}" +
-        (txn.source.badgeLabel?.let { " · $it" } ?: "")
+        (txn.displayBadge?.let { " · $it" } ?: "") +
+        (if (txn.needsReview) " · Needs review" else "")
     PetuListRow(
-        title = txn.merchant,
+        title = txn.merchant.ifBlank { "Unknown merchant" },
         subtitle = dateAndSource,
+        onClick = onClick,
         trailing = {
             Text(
                 text = signedAmount,

@@ -19,17 +19,23 @@ the local LLM (decisions #3 and #4).
 > is still the only extraction path. **`SmsInboxSource`/`READ_SMS`/the `petuFull`
 > flavor described in earlier revisions of this doc were removed (ADR-009)** -
 > Petu is Play-only, permanently, not a Play-default-with-sideload-alternative.
-> Five implementation details diverge from what's written below: the §2 template
+> Seven implementation details diverge from what's written below: the §2 template
 > bank is compiled-in Kotlin, not a DB-backed `MessageTemplate` table; `ReviewItem`
 > (§4) is folded into `RawMessageRecord.status` rather than a separate table; the
 > §5 Sources/Review-queue screens are reached via Finance home's top-bar icons, not
 > `MiniApp.settingsEntries` (which has no shell-side consumer yet);
 > `finance.categorize` uses JSON-schema mode, not the enum-label mode described in
-> §3 (`LlmService` has no enum-label decoding path yet); and the mini-app displays
+> §3 (`LlmService` has no enum-label decoding path yet); the mini-app displays
 > as **"Spends"** while every code identifier (module, package, classes, DB name,
 > backup domain, MiniApp id) stays `finance` - a deliberate display-only rename,
-> see `PROGRESS.md`. Investments (§4's `Instrument`/`ValuationSnapshot`, not
-> described further here) remain entirely unbuilt.
+> see `PROGRESS.md`; **§2's template parser now degrades gracefully instead of
+> all-or-nothing** - only an amount is mandatory, everything else (direction,
+> merchant) falls back to a generic guess and the resulting `Txn` is flagged
+> `needsReview` rather than the message going to the review queue with no
+> transaction at all; and **`Txn` carries a `sourceApp` field** (the capturing
+> app's real label, e.g. "SMS"/"Google Pay") not described in §1/§5 below.
+> Investments (§4's `Instrument`/`ValuationSnapshot`, not described further here)
+> remain entirely unbuilt.
 
 ## 1. Ingestion (ADR-005, superseded in part by ADR-009)
 

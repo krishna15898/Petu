@@ -4,8 +4,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.data.model.CategorySource
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.TxnSource
+import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.first
@@ -26,6 +29,15 @@ data class FinanceTxnEditorUiState(
     val occurredAt: Instant = Instant.now(),
     val note: String = "",
     val isLoaded: Boolean = false,
+    val needsReview: Boolean = false,
+    // Not user-editable here, but must round-trip through a save unchanged - otherwise
+    // fixing up one field of an auto-captured txn (the exact "needsReview" flow this
+    // screen exists for) would silently wipe its capture provenance back to looking
+    // like a fresh manual entry (source=MANUAL, sourceApp=null, categorySource=USER).
+    val source: TxnSource = TxnSource.MANUAL,
+    val sourceApp: String? = null,
+    val categorySource: CategorySource = CategorySource.USER,
+    val rawMessageHash: String? = null,
 ) {
     val isEditingExisting: Boolean get() = txnId != null
     val canSave: Boolean get() = merchant.isNotBlank() && (amountText.toDoubleOrNull() ?: 0.0) > 0.0
@@ -58,6 +70,11 @@ class FinanceTxnEditorViewModel @Inject constructor(
                         occurredAt = existing.occurredAt,
                         note = existing.note.orEmpty(),
                         isLoaded = true,
+                        needsReview = existing.needsReview,
+                        source = existing.source,
+                        sourceApp = existing.sourceApp,
+                        categorySource = existing.categorySource,
+                        rawMessageHash = existing.rawMessageHash,
                     )
                 }
             } else {
@@ -84,6 +101,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
         val amountMinor = ((current.amountText.toDoubleOrNull() ?: 0.0) * 100).toLong()
         if (amountMinor <= 0 || current.merchant.isBlank()) return
 
+        val merchant = current.merchant.trim()
         viewModelScope.launch {
             repository.upsertTxn(
                 Txn(
@@ -91,10 +109,19 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     accountId = current.accountId,
                     amountMinor = amountMinor,
                     direction = current.direction,
-                    merchant = current.merchant.trim(),
+                    merchant = merchant,
+                    merchantNormalized = MerchantNormalizer.normalize(merchant),
                     category = current.category,
+                    categorySource = current.categorySource,
                     occurredAt = current.occurredAt,
                     note = current.note.trim().ifEmpty { null },
+                    source = current.source,
+                    sourceApp = current.sourceApp,
+                    rawMessageHash = current.rawMessageHash,
+                    // Saving from this screen - whether a fresh manual entry (never
+                    // flagged to begin with) or fixing up an auto-captured one - is
+                    // exactly the review action needsReview exists to prompt.
+                    needsReview = false,
                 ),
             )
             sendEffect(FinanceTxnEditorEffect.NavigateBack)
