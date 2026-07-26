@@ -10,6 +10,8 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.io.File
 import javax.inject.Inject
@@ -17,14 +19,20 @@ import javax.inject.Singleton
 
 /**
  * Owns local-model files on disk (app-private storage, never on shared/external
- * storage) and drives their download via WorkManager. Per ADR-004, downloads are
- * explicit (never automatic) and wifi-gated (NetworkType.UNMETERED) - a ~1.5GB
- * model on a metered connection is a real cost to spring on someone.
+ * storage) and drives their download via WorkManager. Downloads are explicit
+ * (never automatic) but not network-type-restricted - the user decides whether a
+ * ~1.5GB download over cellular is worth it, this doesn't block on Wi-Fi for them.
  */
 @Singleton
 class ModelManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
+
+    // isDownloaded()/delete() are plain file-system checks, invisible to the
+    // WorkManager-backed flow below on their own - delete() bumps this to force
+    // downloadState() to recompute, since nothing else would tell it the file is
+    // gone (there's often no WorkInfo at all for an already-finished download).
+    private val invalidations = MutableStateFlow(0)
 
     fun isDownloaded(modelId: String): Boolean = fileFor(context, modelId).exists()
 
@@ -32,7 +40,10 @@ class ModelManager @Inject constructor(
     fun localModelFile(modelId: String): File? = fileFor(context, modelId).takeIf { it.exists() }
 
     fun downloadState(modelId: String): Flow<ModelDownloadState> =
-        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(uniqueWorkName(modelId)).map { infos ->
+        combine(
+            WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(uniqueWorkName(modelId)),
+            invalidations,
+        ) { infos, _ -> infos }.map { infos ->
             // Unique work, so there's at most one relevant WorkInfo at a time.
             val info = infos.firstOrNull()
             when {
@@ -52,7 +63,7 @@ class ModelManager @Inject constructor(
     fun requestDownload(modelId: String) {
         val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
             .setInputData(workDataOf(ModelDownloadWorker.KEY_MODEL_ID to modelId))
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         // REPLACE (not KEEP) so retrying after a Failed state - or a stray double-tap
         // of the Download button - always starts a fresh attempt, same policy
@@ -67,6 +78,7 @@ class ModelManager @Inject constructor(
 
     fun delete(modelId: String) {
         fileFor(context, modelId).delete()
+        invalidations.value++
     }
 
     companion object {
