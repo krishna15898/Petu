@@ -5,18 +5,18 @@ Net worth tracking: assets (bank balance, FD, mutual fund, stock) minus liabilit
 (`:feature:finance`) — own database, own notification-listener capture, own template
 bank — see ADR-010 for why, given the two features look similar on the surface.
 
-> **Implementation status**: PR1 (schema + repository), PR2 (manual UI, dashboard
-> card, backup contributor), PR3 (FD-accrual worker), PR4 (parsing pipeline), and
-> PR5 (notification-listener ingestion) are landed - **the mini-app is live in the
-> running app**, reachable from the dashboard and Apps grid, FD values update
-> automatically, and the full matching-policy pipeline in §3 below is wired to a
-> live `NotificationListenerService` and unit-tested against a fake repository.
-> What's still missing is entirely UI: there's no in-app way yet to grant
-> notification access, give capture consent, or review a pending match - a
-> confidently-parsed message applies itself silently, and everything else just
-> accumulates as `PENDING_MATCH` rows with no screen to see them from. That's all
-> of PR6 (Pending Matches + Sources screens, plus `requiredPermissions`). See
-> `PROGRESS.md`'s Investments entry for the full PR sequence and status.
+> **Implementation status**: all six planned PRs are landed - schema + repository
+> (PR1), manual UI + dashboard card + backup contributor (PR2), the FD-accrual
+> worker (PR3), the deterministic parsing pipeline (PR4), notification-listener
+> ingestion (PR5), and Pending Matches + Sources screens (PR6). **The mini-app is
+> live in the running app** with a complete manual-or-automatic net-worth loop:
+> confidently-parsed messages apply themselves silently, ambiguous ones surface in
+> the Pending Matches screen (reachable from the home screen's top bar) to be
+> matched, added as new, or dismissed, and notification access is requested through
+> the same shared permission UI every other special-access mini-app uses. What's
+> left is entirely verification, not code - see §7 and `PROGRESS.md`'s Investments
+> entry for exactly what's still unconfirmed (no on-device pass exists in this
+> sandbox, and the template bank's regex shapes are still illustrative).
 
 ## 1. Scope decisions
 
@@ -66,7 +66,7 @@ historical chart. A `CapturedMessageRecord` table (ingestion audit/dedupe, mirro
 finance's `RawMessageRecord`) landed in PR5 alongside the ingestion pipeline itself,
 via `MIGRATION_1_2` - not part of the v1 schema.
 
-## 3. Ingestion (fully landed, PR4 + PR5 - not yet reachable from any in-app UI)
+## 3. Ingestion (fully landed, PR4 + PR5 + PR6)
 
 Own copies of finance's already-generic pipeline pieces: `RawMessage`,
 `MessageHasher`, `InvestmentsRelevanceFilter`, `InstrumentNameNormalizer` (PR4);
@@ -114,10 +114,18 @@ via the accrual worker (§4). An "EMI debited" message with no stated running ba
 is not actionable (computing balance by amortization is out of scope). EPF is out of
 scope entirely for v1 - not an ingestion target, not an instrument type.
 
-**No in-app UI exists yet for any of this** - notification access can currently
-only be granted by finding the service by name in Android's system settings
-directly, there's no consent dialog gating it, and a `PENDING_MATCH` message has no
-screen to be resolved from. All of that is PR6.
+**PR6 closed the loop**: `InvestmentsSourcesScreen` gates notification access behind
+a one-time consent dialog (own copy, no AI mention - v1 has no categorization step
+to route anywhere) and can clear the captured-message audit trail; every
+`PENDING_MATCH` record shows up in `InvestmentsPendingMatchesScreen`, re-parsed on
+demand from its stored raw fields rather than persisting the parse separately (safe
+since `InvestmentsTemplateParser.parse` is pure - it reproduces exactly what the
+pipeline saw). Since balance updates never actually reach `PENDING_MATCH` (both
+auto-create/overwrite unconditionally), only unmatched `InstrumentPurchase` parses
+carry enough of a hint to offer "match existing" (bumps a chosen instrument's
+`totalInvestedMinor`) or "add as new" (prefills the instrument editor); a totally
+unparsed message only offers "Dismiss". Both manual resolutions write the same
+`CapturedMessageStatus.APPLIED` result fields the automatic pipeline would have.
 
 ## 4. FD accrual worker (PR3, landed)
 
@@ -134,8 +142,8 @@ for FD type once this lands, since the worker owns that field.
 | Investments home (entry route, "Net Worth") | Net-worth headline, asset/liability subtotals, instrument + liability lists | PR2, landed |
 | Instrument editor | Type dropdown, name, invested/current value, type-conditional fields | PR2, landed |
 | Liability editor | Type dropdown, name, outstanding balance, type-conditional fields | PR2, landed |
-| Pending matches | Unmatched parsed messages → match to existing / add as new / dismiss | PR6, not yet built |
-| Sources (via top-bar icon) | Notification-access row + consent, clear captured message history | PR6, not yet built |
+| Pending matches (via top-bar icon) | Unmatched parsed messages → match to existing / add as new / dismiss | PR6, landed |
+| Sources (via top-bar icon) | Notification-access row + consent, clear captured message history | PR6, landed |
 
 Dashboard card: "Net Worth" label + current number, reusing `FinanceDashboardCard`'s
 hand-rolled bar visual rather than a new charting dependency.
@@ -143,11 +151,12 @@ hand-rolled bar visual rather than a new charting dependency.
 ## 6. MiniApp wiring
 
 `id = "investments"`, `displayName = "Net Worth"`, `order = 5`. `workers`:
-`investments.fd-accrual` (PR3). `requiredPermissions` (still PR6, not yet set):
+`investments.fd-accrual` (PR3). `requiredPermissions` (landed, PR6):
 `NOTIFICATION_LISTENER` special access only - no `POST_NOTIFICATIONS` (v1 has no
-posted-notification use case; the pending-matches nudge is an in-app badge).
-`backupContributor`: domain `investments`, v1 = `{instruments, liabilities,
-valuationSnapshots}` (PR2), v2 (landed, PR5) adds `capturedMessages`.
+posted-notification use case; the pending-matches nudge is a top-bar icon on the
+home screen, not a system notification). `backupContributor`: domain `investments`,
+v1 = `{instruments, liabilities, valuationSnapshots}` (PR2), v2 (landed, PR5) adds
+`capturedMessages`.
 
 **Correction from `00-overview.md`'s "add mini-app" checklist**: the dashboard card
 and Apps-grid tile are *not* registry-driven despite that doc's "no shell edits"
@@ -171,4 +180,7 @@ covering the full matching-policy table plus both dedupe paths - exact-redeliver
 including one case just outside the ±3-minute window to prove it's a real boundary
 rather than an unconditional dedupe. Neither database migration (v1→v2, PR5) has a
 local-migration-test precedent in this repo - a manual install/inspect pass is the
-verification path, same as finance's, and still outstanding for both.
+verification path, same as finance's, and still outstanding for both. PR6 added no
+new tests - it's Compose/ViewModel wiring over already-tested parsing and repository
+logic (re-parsing on demand, resolving a `CapturedMessageRecord`), the same category
+of change PR2 shipped with zero tests for the same reason.

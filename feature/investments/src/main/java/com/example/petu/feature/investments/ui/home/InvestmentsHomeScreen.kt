@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -36,6 +41,8 @@ fun InvestmentsHomeScreen(
     onNavigateBack: () -> Unit,
     onNavigateToInstrumentEditor: (Long?) -> Unit,
     onNavigateToLiabilityEditor: (Long?) -> Unit,
+    onNavigateToPendingMatches: () -> Unit,
+    onNavigateToSources: () -> Unit,
     viewModel: InvestmentsHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
@@ -50,7 +57,18 @@ fun InvestmentsHomeScreen(
                 .padding(top = 14.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            PetuTopBar(title = "Net Worth", onNavigateBack = onNavigateBack)
+            PetuTopBar(
+                title = "Net Worth",
+                onNavigateBack = onNavigateBack,
+                actions = {
+                    IconButton(onClick = onNavigateToPendingMatches) {
+                        Icon(Icons.Filled.Inbox, contentDescription = "Pending matches")
+                    }
+                    IconButton(onClick = onNavigateToSources) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Sources")
+                    }
+                },
+            )
 
             PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
                 SectionLabel(text = "Net worth")

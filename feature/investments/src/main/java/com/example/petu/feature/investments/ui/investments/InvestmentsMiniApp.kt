@@ -15,14 +15,21 @@ import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.PermissionSpec
 import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.core.miniapp.SpecialAccess
 import com.example.petu.core.miniapp.WorkerRegistration
+import com.example.petu.feature.investments.data.model.InstrumentType
 import com.example.petu.feature.investments.domain.service.InvestmentsBackupContributor
 import com.example.petu.feature.investments.ui.editor.InstrumentEditorScreen
 import com.example.petu.feature.investments.ui.editor.LiabilityEditorScreen
 import com.example.petu.feature.investments.ui.home.InvestmentsHomeScreen
 import com.example.petu.feature.investments.ui.navigation.InstrumentEditorRoute
 import com.example.petu.feature.investments.ui.navigation.InvestmentsHomeRoute
+import com.example.petu.feature.investments.ui.navigation.InvestmentsPendingMatchesRoute
+import com.example.petu.feature.investments.ui.navigation.InvestmentsSourcesRoute
 import com.example.petu.feature.investments.ui.navigation.LiabilityEditorRoute
+import com.example.petu.feature.investments.ui.pending.InvestmentsPendingMatchesScreen
+import com.example.petu.feature.investments.ui.pending.PendingMatchItem
+import com.example.petu.feature.investments.ui.settings.InvestmentsSourcesScreen
 import com.example.petu.feature.investments.worker.FdAccrualWorker
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -56,7 +63,13 @@ class InvestmentsMiniApp @Inject constructor(
         ),
     )
 
-    override val requiredPermissions: List<PermissionSpec> = emptyList()
+    override val requiredPermissions: List<PermissionSpec> = listOf(
+        PermissionSpec(
+            permission = null,
+            specialAccess = SpecialAccess.NOTIFICATION_LISTENER,
+            rationale = "So Net Worth can automatically capture balance and purchase updates from your bank/broker notifications and SMS.",
+        ),
+    )
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<InvestmentsHomeRoute> {
@@ -64,6 +77,8 @@ class InvestmentsMiniApp @Inject constructor(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToInstrumentEditor = { instrumentId -> navController.navigate(InstrumentEditorRoute(instrumentId)) },
                 onNavigateToLiabilityEditor = { liabilityId -> navController.navigate(LiabilityEditorRoute(liabilityId)) },
+                onNavigateToPendingMatches = { navController.navigate(InvestmentsPendingMatchesRoute) },
+                onNavigateToSources = { navController.navigate(InvestmentsSourcesRoute) },
             )
         }
 
@@ -71,6 +86,10 @@ class InvestmentsMiniApp @Inject constructor(
             val route = backStackEntry.toRoute<InstrumentEditorRoute>()
             InstrumentEditorScreen(
                 instrumentId = route.instrumentId,
+                prefillType = route.prefillType?.let(InstrumentType::valueOf),
+                prefillIdentifier = route.prefillIdentifier,
+                prefillAmountMinor = route.prefillAmountMinor,
+                prefillCapturedMessageId = route.prefillCapturedMessageId,
                 onNavigateBack = { navController.popBackStack() },
             )
         }
@@ -79,6 +98,29 @@ class InvestmentsMiniApp @Inject constructor(
             val route = backStackEntry.toRoute<LiabilityEditorRoute>()
             LiabilityEditorScreen(
                 liabilityId = route.liabilityId,
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<InvestmentsPendingMatchesRoute> {
+            InvestmentsPendingMatchesScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToAddAsNew = { item: PendingMatchItem ->
+                    val purchase = item.parsed
+                    navController.navigate(
+                        InstrumentEditorRoute(
+                            prefillType = purchase?.instrumentTypeHint?.name,
+                            prefillIdentifier = purchase?.identifierRaw,
+                            prefillAmountMinor = purchase?.amountMinor,
+                            prefillCapturedMessageId = item.record.id,
+                        ),
+                    )
+                },
+            )
+        }
+
+        composable<InvestmentsSourcesRoute> {
+            InvestmentsSourcesScreen(
                 onNavigateBack = { navController.popBackStack() },
             )
         }
