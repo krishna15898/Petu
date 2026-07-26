@@ -9,6 +9,9 @@ import kotlinx.serialization.json.*
 @Serializable
 data class CategorizeResponse(val category: String)
 
+@Serializable
+data class ExtractTitleResponse(val title: String)
+
 /**
  * JSON-schema mode, not the enum-label mode `04-feature-specs/finance.md` originally
  * envisioned - `LlmService` has no enum-label decoding path (`PROGRESS.md`'s P8 entry
@@ -27,6 +30,14 @@ private fun categorizeSchema(): JsonObject = buildJsonObject {
     putJsonArray("required") { add("category") }
 }
 
+private fun extractTitleSchema(): JsonObject = buildJsonObject {
+    put("type", "object")
+    putJsonObject("properties") {
+        putJsonObject("title") { put("type", "string") }
+    }
+    putJsonArray("required") { add("title") }
+}
+
 object FinanceTasks {
     /**
      * Categorizes one unseen merchant - called once per merchant, not per transaction
@@ -40,5 +51,19 @@ object FinanceTasks {
         routing = RoutingPolicy.DEFAULT,
         serializer = CategorizeResponse.serializer(),
         jsonSchema = categorizeSchema(),
+    )
+
+    /**
+     * Extracts a clean, human-readable transaction title from a raw message body -
+     * called once per ingested transaction (titles are message-specific, not cacheable
+     * per merchant the way category is; see `FinanceTitleExtractor`). Same one-try,
+     * whichever-model-is-selected policy as [categorize] - a failure falls back to the
+     * regex-parsed merchant text, never to a different provider.
+     */
+    val extractTitle = LlmTask(
+        id = "finance.extract_title",
+        routing = RoutingPolicy.DEFAULT,
+        serializer = ExtractTitleResponse.serializer(),
+        jsonSchema = extractTitleSchema(),
     )
 }

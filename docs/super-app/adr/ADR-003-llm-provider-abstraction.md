@@ -69,10 +69,11 @@ Removed entirely: `RoutingPolicy.LOCAL_FIRST`, `LlmTask.sensitiveData`,
 `AiSettings.financeOnlineLlmAllowed` (and its DataStore key, and Finance Sources'
 "Allow online AI" toggle UI). `LlmRouter.resolve()` now returns a plain `ModelInfo`
 (it can no longer fail) and `LlmService.execute()` calls a provider exactly once -
-no cross-provider retry of any kind, for any task. `finance.categorize` (and
-`finance.extract_txn`, once built) now use plain `RoutingPolicy.DEFAULT`, same as
-every other task in the app: whichever model is selected app-wide is the model
-that runs, online or local.
+no cross-provider retry of any kind, for any task. `finance.categorize` and
+`finance.extract_title` (a narrower, title-only task than the `finance.extract_txn`
+this ADR originally anticipated - see `04-feature-specs/finance.md`) both use plain
+`RoutingPolicy.DEFAULT`, same as every other task in the app: whichever model is
+selected app-wide is the model that runs, online or local.
 
 Consequence: there is no longer a mechanism that keeps financial text on-device by
 default regardless of the user's model choice - "local-first, online opt-in" is

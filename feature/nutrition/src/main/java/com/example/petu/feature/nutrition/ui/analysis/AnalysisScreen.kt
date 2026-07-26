@@ -245,6 +245,11 @@ fun AnalysisScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        // Nested inside the shell's own Scaffold (persistent bottom nav bar, already
+        // navigationBarsPadding()-aware) - reserving system-bar insets again here
+        // double-counts space the shell already cleared, showing up as a gap between
+        // this screen's content (e.g. the Change Date/Save Meal row) and the bottom bar.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             if (isInEditMode) {

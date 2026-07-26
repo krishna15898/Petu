@@ -1,5 +1,7 @@
 package com.example.petu.feature.finance.domain.ingestion
 
+import com.example.petu.feature.finance.data.model.Account
+import com.example.petu.feature.finance.data.model.AccountType
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.CategoryRule
 import com.example.petu.feature.finance.data.model.CategorySource
@@ -8,6 +10,7 @@ import com.example.petu.feature.finance.data.model.RawMessageStatus
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
+import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
 import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
 import com.example.petu.feature.finance.domain.parsing.ParseConfidence
 import com.example.petu.feature.finance.domain.parsing.ParsedTxn
@@ -30,15 +33,18 @@ private data class Categorization(val category: Category, val source: CategorySo
 
 /**
  * Orchestrates one [RawMessage] through relevance filtering, dedupe, template parsing,
- * account resolution, and categorization (merchant-rule dictionary first, [FinanceCategorizer]
- * LLM fallback for an unseen merchant) - creating (or matching to an existing) [Txn], or
- * filing a [RawMessageRecord] for the review queue when parsing doesn't succeed. LLM
- * extraction of amount/merchant/etc. itself (the other half of `finance.md`'s LLM step)
- * is still out of scope - only categorization is wired to `:core:ai` so far.
+ * account resolution (matching an existing account by tail, or auto-creating one - see
+ * [resolveAccount]), title extraction ([FinanceTitleExtractor]), and categorization
+ * (merchant-rule dictionary first, [FinanceCategorizer] LLM fallback for an unseen
+ * merchant) - creating (or matching to an existing) [Txn], or filing a [RawMessageRecord]
+ * for the review queue when parsing doesn't succeed. Amount/direction/account-tail stay
+ * deterministic regex (`TemplateParser`) - only the title and category go through
+ * `:core:ai`.
  */
 class IngestPipeline @Inject constructor(
     private val repository: FinanceRepository,
     private val categorizer: FinanceCategorizer,
+    private val titleExtractor: FinanceTitleExtractor,
 ) {
     private val dedupeWindow: Duration = Duration.ofMinutes(3)
 
@@ -72,7 +78,7 @@ class IngestPipeline @Inject constructor(
         message: RawMessage,
         parsed: ParsedTxn,
     ): IngestOutcome {
-        val accountId = parsed.accountTail?.let { repository.findAccountByTail(it)?.id }
+        val accountId = resolveAccount(parsed)
 
         val windowStart = message.postedAt.minus(dedupeWindow)
         val windowEnd = message.postedAt.plus(dedupeWindow)
@@ -99,12 +105,20 @@ class IngestPipeline @Inject constructor(
             Categorization(Category.OTHER, CategorySource.RULE)
         }
 
+        // The regex merchant (if any) is still the categorization key above - it's a
+        // stable literal token real merchants normalize consistently, unlike a title
+        // whose phrasing can vary transaction to transaction. The title itself is a
+        // separate, always-attempted AI call over the full message so it can name a
+        // salary/refund/self-transfer sensibly even when there's no regex merchant at
+        // all - falling back to the (possibly empty or wrong) regex guess on failure.
+        val title = titleExtractor.extractTitle(message.body, merchantRaw) ?: merchantRaw.orEmpty()
+
         val txnId = repository.upsertTxn(
             Txn(
                 accountId = accountId,
                 amountMinor = parsed.amountMinor,
                 direction = parsed.direction,
-                merchant = merchantRaw.orEmpty(),
+                merchant = title,
                 merchantNormalized = merchantNormalized,
                 category = categorization.category,
                 categorySource = categorization.source,
@@ -117,6 +131,33 @@ class IngestPipeline @Inject constructor(
         )
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
         return IngestOutcome.Created(txnId)
+    }
+
+    /**
+     * Matches [ParsedTxn.accountTail] to an existing [Account], auto-creating one when
+     * no account with that tail exists yet - manual account management is gone (see
+     * `FinanceHomeScreen`), so this is now the only way an account comes into being.
+     * Opportunistically writes [ParsedTxn.balanceMinor] (when the message included one)
+     * onto the account, since that's otherwise the only source of a non-zero balance
+     * now that there's no manual balance field either.
+     */
+    private suspend fun resolveAccount(parsed: ParsedTxn): Long? {
+        val tail = parsed.accountTail ?: return null
+        val existing = repository.findAccountByTail(tail)
+        if (existing != null) {
+            if (parsed.balanceMinor != null && parsed.balanceMinor != existing.balanceMinor) {
+                repository.upsertAccount(existing.copy(balanceMinor = parsed.balanceMinor))
+            }
+            return existing.id
+        }
+        return repository.upsertAccount(
+            Account(
+                name = "Account •$tail",
+                type = AccountType.BANK,
+                balanceMinor = parsed.balanceMinor ?: 0,
+                accountTail = tail,
+            ),
+        )
     }
 
     /**

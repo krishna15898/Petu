@@ -90,8 +90,12 @@ genuinely can't supply, not on judgment calls it's declining to make:
     without waiting on P8 or the bug below. `finance.categorize` (the LLM
     categorization fallback for an unseen merchant) is now also wired up, on
     `claude/finance-sms-transactions-mcy7b5` (see the P9 entry in "Remaining" below) —
-    `LlmExtractor` (LLM-based amount/merchant extraction, as opposed to categorizing
-    an already-parsed transaction) remains the only unbuilt LLM-dependent piece.
+    `finance.extract_title` (LLM-based title extraction, run once per ingested
+    transaction alongside the regex parser rather than as its fallback) is also now
+    wired up, on the same branch. That's narrower than `LlmExtractor`'s originally
+    envisioned full amount/direction/merchant/accountTail extraction, which remains
+    unbuilt - those three fields still come exclusively from the deterministic
+    template parser.
   - **Found while scoping P9b's LLM step, fixed**: `LlmService.execute()`'s
     fallback-on-`LocalModelUnavailable` path (for a `LOCAL_FIRST`+`sensitiveData`
     task) called `LlmRouter.onlineFallback()`, which had no `financeOnlineLlmAllowed`
@@ -198,6 +202,19 @@ PR description — it's just not blocking the merge during this run.
 
 - Separately diagnosed (no code change): Nutrition's "Describe Your Meal" failing with `Error: LocalModelUnavailable` on the emulator with Qwen2.5 selected and shown "Downloaded" is the crash guard above (`LocalLlmProvider.generate()`'s `isLikelyEmulator()` check) working exactly as designed, not a new bug - every task routed to the local provider, not just `finance.categorize`, hits the same guard, since local inference is genuinely unable to run on this emulator (confirmed by the earlier `SIGILL`). Needs a real device to exercise local-model paths at all.
 
+- **On `claude/finance-sms-transactions-mcy7b5`, not yet in a PR** - three more small UI fixes from continued on-device testing:
+  1. **Removed the Week/Month toggle on Spends home entirely** (owner decision, after the "Month" `FilterChip` was wrapping onto two lines - the label + two chips were all unweighted children of one `SpaceBetween` row with no margin to spare) - simpler to just always show the month, per the owner's call, than to fix the squeeze. `FinanceHomeViewModel`'s `Period` enum/state and `onPeriodSelected` are gone; `FinanceHomeUiState.periodSpendMinor` is now `monthSpendMinor`, unconditionally month-ranged.
+  2. **`DailyAnalysisScreen`** (nutrition's daily log) had a real, concrete redundant-padding bug: a nested `Scaffold` with its own `floatingActionButton`, whose `LazyColumn` *also* manually reserved `bottom = 80.dp` "Space for the FAB" - on top of the clearance `Scaffold`'s own `padding` already computes for a placed FAB automatically. Reduced to `16.dp` (Scaffold's automatic FAB-aware padding does the rest).
+  3. **Both `DailyAnalysisScreen` and `AnalysisScreen`** (meal detail/edit) gained `contentWindowInsets = WindowInsets(0, 0, 0, 0)` on their `Scaffold`s - every mini-app screen nests its own `Scaffold` inside the shell's (which is already `navigationBarsPadding()`-aware for its persistent bottom bar), so a nested `Scaffold`'s default system-bar inset reservation double-counts space the shell already cleared. `AnalysisScreen`'s fix is the less certain of the two (no equally obvious smoking-gun value like `DailyAnalysisScreen`'s 80dp) - flagged for the owner's retest specifically.
+
+- **On `claude/finance-sms-transactions-mcy7b5`, not yet in a PR** - AI title extraction, automatic accounts, and a transaction-row redesign (owner decision, prompted directly by an on-device screenshot showing "hdfc account 1234" as a transaction's title for a salary credit with no real merchant):
+  1. **`finance.extract_title`**, a new LLM task (`FinanceTasks.kt`) plus `FinanceTitleExtractor`/`LlmFinanceTitleExtractor` (mirrors `FinanceCategorizer`/`LlmFinanceCategorizer` exactly, same `RoutingPolicy.DEFAULT`/try-once/no-cross-provider-fallback policy) - called once per ingested transaction (not cached per merchant the way `finance.categorize` is, since a title's phrasing is message-specific, not merchant-stable) with the full message body plus the regex-guessed merchant as a hint. Its output becomes `Txn.merchant` (the display title); a failure falls back to the old regex guess unchanged. `merchantNormalized` (the `CategoryRule` dictionary key) is untouched - still derived from the regex merchant, not the AI title, so the existing per-merchant categorization cache doesn't fragment on titling variance.
+  2. **Accounts now auto-create.** `IngestPipeline.resolveAccount()` replaces the old read-only `findAccountByTail` lookup: a parsed `accountTail` with no existing match creates a new `Account("Account •<tail>", BANK)` instead of leaving the transaction unassigned. Opportunistically writes a parsed balance figure onto the account too (on creation and on every later match) - the only remaining source of a non-zero balance now that manual entry is gone.
+  3. **Manual account add/edit/delete UI removed** from `FinanceHomeScreen` (`AccountEditDialog`, the "Add account" row, tap-to-edit) - Accounts now renders as a plain read-only list (hidden entirely once empty). The transaction editor still lets a manual entry *pick* among existing accounts via its `FilterChip` row - that's selection, not creation, so it stays.
+  4. **Transaction row redesign** (`FinanceHomeScreen`'s `TxnRow`, `FinanceTransactionsScreen`'s `TransactionRow`): headline is now the title, subtitle is `category · account name` (plus `· Needs review` when flagged), trailing is the signed amount - per the owner's explicit 4-field spec. Date and the per-source badge (`TxnSourceBadge.kt`'s `displayBadge`) are dropped from both rows to fit; `TxnSourceBadge.kt` deleted outright (no remaining callers - `Txn.sourceApp`/`TxnSource` themselves are untouched, so this is trivially re-addable if source visibility is wanted again later, e.g. in a detail view). `FinanceTransactionsViewModel` now also exposes `accounts` for the same name lookup. The txn editor's "Merchant" field is relabeled "Title" (display-only - the underlying state field and `Txn.merchant` column keep their names, no schema change).
+
+  New `IngestPipelineTest` cases cover: AI title used when available, fallback to the regex guess on extractor failure, account auto-creation on no-tail-match, and balance seeding/updating from a parsed balance figure (both on account creation and on an existing match). No DB migration - both `Txn.merchant` and every `Account` field already existed; only what populates them and how they're presented changed.
+
 ## Remaining
 
 - **P8 — Local LLM engine**: code-complete for the roadmap's core scope (toolchain #63; dependency/`ModelManager`/`LocalLlmProvider`/Settings UI this PR — see Completed above). Not yet done: enum-label + JSON-repair output strategies (`03-shared-infra.md` Layer 2), and the airplane-mode on-device smoke test the roadmap's exit criterion names — no sandbox here can download the ~1.5GB model or run real inference to confirm it actually works, only that it compiles.
@@ -210,10 +227,13 @@ PR description — it's just not blocking the merge during this run.
   is now also wired up, and the `petuFull`/`SmsInboxSource` flavor split #66 shipped
   has been **removed again** (ADR-009, Play-only permanently) - both merged to
   `main` (#67), but not yet on-device-verified, see "In progress" above.
-  `LlmExtractor` (LLM-based amount/merchant extraction, the other LLM-dependent piece
-  `finance.md`/ADR-005 describe) remains unbuilt - the deterministic template parser
-  is still the only extraction path. Investments (9c) remains entirely unbuilt - no
-  longer blocked on P8, just not yet scheduled.
+  `finance.extract_title` (LLM-based title extraction, run once per ingested
+  transaction) is now also wired up - see "In progress" above, not yet in a PR.
+  `LlmExtractor`'s originally fuller scope (amount/direction/merchant/accountTail
+  all via one LLM call, as `finance.md`/ADR-005 describe) remains unbuilt - those
+  three fields still come exclusively from the deterministic template parser.
+  Investments (9c) remains entirely unbuilt - no longer blocked on P8, just not yet
+  scheduled.
 
   Five deliberate deviations from `04-feature-specs/finance.md`/ADR-005/ADR-009, not
   (yet) reflected in those docs: the regex template bank is compiled-in Kotlin
