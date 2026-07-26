@@ -12,12 +12,12 @@ import com.example.petu.feature.finance.data.model.RawMessageStatus
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
+import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -30,12 +30,15 @@ private class FakeFinanceRepository : FinanceRepository {
     val categoryRules = mutableListOf<CategoryRule>()
     private var nextTxnId = 1L
     private var nextRawMessageId = 1L
+    private var nextAccountId = 1L
 
     override fun getActiveAccounts(): Flow<List<Account>> = flowOf(accounts.filter { !it.isArchived })
     override suspend fun upsertAccount(account: Account): Long {
-        accounts.removeAll { it.id == account.id }
-        accounts.add(account)
-        return account.id
+        val id = if (account.id != 0L) account.id else nextAccountId++
+        val stored = account.copy(id = id)
+        accounts.removeAll { it.id == id }
+        accounts.add(stored)
+        return id
     }
     override suspend fun archiveAccount(id: Long) {
         val index = accounts.indexOfFirst { it.id == id }
@@ -112,10 +115,27 @@ private class FakeFinanceCategorizer(private val result: Category? = null) : Fin
     }
 }
 
+/** Never calls a real LLM - defaults to null (simulating an unavailable model), which exercises the regex-merchant fallback in most tests. */
+private class FakeFinanceTitleExtractor(private val result: String? = null) : FinanceTitleExtractor {
+    var callCount = 0
+        private set
+    var lastMessageBody: String? = null
+        private set
+
+    override suspend fun extractTitle(messageBody: String, merchantHint: String?): String? {
+        callCount++
+        lastMessageBody = messageBody
+        return result
+    }
+}
+
 class IngestPipelineTest {
 
-    private fun pipeline(repo: FinanceRepository, categorizer: FinanceCategorizer = FakeFinanceCategorizer()) =
-        IngestPipeline(repo, categorizer)
+    private fun pipeline(
+        repo: FinanceRepository,
+        categorizer: FinanceCategorizer = FakeFinanceCategorizer(),
+        titleExtractor: FinanceTitleExtractor = FakeFinanceTitleExtractor(),
+    ) = IngestPipeline(repo, categorizer, titleExtractor)
 
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
@@ -332,11 +352,65 @@ class IngestPipelineTest {
     }
 
     @Test
-    fun `no matching account leaves the txn unassigned rather than guessing`() = runBlocking {
+    fun `a parsed account tail with no existing match auto-creates an account instead of leaving the txn unassigned`() = runBlocking {
         val repo = FakeFinanceRepository()
 
         pipeline(repo).process(sms("Rs.500.00 debited from A/c XX9999 to swiggy@ybl. Ref No 333"))
 
-        assertNull(repo.txns.single().accountId)
+        val txn = repo.txns.single()
+        assertEquals(1, repo.accounts.size)
+        val created = repo.accounts.single()
+        assertEquals(txn.accountId, created.id)
+        assertEquals("9999", created.accountTail)
+        assertEquals(AccountType.BANK, created.type)
+    }
+
+    @Test
+    fun `a message with an available balance figure seeds the auto-created account's balance`() = runBlocking {
+        val repo = FakeFinanceRepository()
+
+        pipeline(repo).process(
+            sms("Rs.500.00 debited from A/c XX8888 to swiggy@ybl. Avl Bal Rs.12,345.00. Ref No 334"),
+        )
+
+        assertEquals(1_234_500L, repo.accounts.single().balanceMinor)
+    }
+
+    @Test
+    fun `a later message's balance figure updates an already-known account`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        repo.accounts.add(Account(id = 5, name = "Existing", type = AccountType.BANK, balanceMinor = 100_00, accountTail = "7777"))
+
+        pipeline(repo).process(
+            sms("Rs.500.00 debited from A/c XX7777 to swiggy@ybl. Avl Bal Rs.50.00. Ref No 335"),
+        )
+
+        assertEquals(5_000L, repo.accounts.single { it.id == 5L }.balanceMinor)
+    }
+
+    @Test
+    fun `the AI-extracted title is used as the transaction title when available`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val titleExtractor = FakeFinanceTitleExtractor(result = "Salary")
+
+        pipeline(repo, titleExtractor = titleExtractor).process(
+            sms("INR 50000 credited for salary to hdfc account 1234 on 22-Jul-26"),
+        )
+
+        val txn = repo.txns.single()
+        assertEquals("Salary", txn.merchant)
+        assertEquals(1, titleExtractor.callCount)
+    }
+
+    @Test
+    fun `title extraction failure falls back to the regex-parsed merchant`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val titleExtractor = FakeFinanceTitleExtractor(result = null)
+
+        pipeline(repo, titleExtractor = titleExtractor).process(
+            sms("Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 336"),
+        )
+
+        assertEquals("swiggy@ybl", repo.txns.single().merchant)
     }
 }
