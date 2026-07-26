@@ -6,13 +6,13 @@ Net worth tracking: assets (bank balance, FD, mutual fund, stock) minus liabilit
 bank — see ADR-010 for why, given the two features look similar on the surface.
 
 > **Implementation status**: PR1 (schema + repository), PR2 (manual UI, dashboard
-> card, backup contributor), and PR3 (FD-accrual worker) are landed - **the mini-app
-> is live in the running app**, reachable from the dashboard and Apps grid, and FD
-> values now update automatically. Bank balance, liability balances, and mutual
-> fund/stock purchases are still fully manual - no ingestion yet. PR4 (parsing
-> pipeline), PR5 (notification-listener ingestion), PR6 (Pending Matches + Sources
-> screens) remain. See `PROGRESS.md`'s Investments entry for the full PR sequence
-> and status.
+> card, backup contributor), PR3 (FD-accrual worker), and PR4 (parsing pipeline) are
+> landed - **the mini-app is live in the running app**, reachable from the dashboard
+> and Apps grid, and FD values now update automatically. The §3 parsing pipeline
+> below is fully unit-tested but **not yet wired to any live capture path** - that's
+> PR5. Bank balance, liability balances, and mutual fund/stock purchases are still
+> fully manual until then. PR6 (Pending Matches + Sources screens) remains after
+> that. See `PROGRESS.md`'s Investments entry for the full PR sequence and status.
 
 ## 1. Scope decisions
 
@@ -62,14 +62,25 @@ historical chart. A `CapturedMessageRecord` table (ingestion audit/dedupe, mirro
 finance's `RawMessageRecord`) arrives in PR5 alongside the ingestion pipeline itself,
 not in the v1 schema.
 
-## 3. Ingestion (PR4/PR5 - not yet built)
+## 3. Ingestion (parsing landed PR4; wiring to a live source is PR5)
 
-Own copies of finance's already-generic pipeline pieces (`RawMessage`,
-`MessageHasher`, a relevance filter, a name normalizer, a sender allowlist, a
-`NotificationListenerServiceImpl`) - independent, not shared (ADR-010). No `:core:ai`
-dependency anywhere in this pipeline; v1 is fully deterministic.
+Own copies of finance's already-generic pipeline pieces: `RawMessage`,
+`MessageHasher`, `InvestmentsRelevanceFilter`, `InstrumentNameNormalizer` (all
+landed, PR4) - independent, not shared (ADR-010). A sender allowlist and
+`NotificationListenerServiceImpl` remain PR5. No `:core:ai` dependency anywhere in
+this pipeline; v1 is fully deterministic.
 
-Matching policy, once built:
+`InvestmentSmsTemplate`/`InvestmentSmsTemplates`/`InvestmentsTemplateParser` (PR4,
+landed, fully unit-tested, not yet wired to a live source) extract a
+`ParsedInvestmentMessage` - a sealed interface with three shapes
+(`BankBalanceUpdate`, `LiabilityBalanceUpdate`, `InstrumentPurchase`), unlike
+finance's single flat `ParsedTxn`, since these route to structurally different
+outcomes. A bank/liability balance message with no extractable account-tail digits
+produces nothing at all (there's no way to know which instrument/liability it
+belongs to); a purchase confirmation with no extractable identifier still parses at
+`ParseConfidence.MEDIUM` (there's a real amount, it just can't be auto-matched).
+
+Matching policy (PR5, not yet built):
 
 | Message kind | Confident match on an existing owner | No confident match | Never-seen identifier |
 |---|---|---|---|
