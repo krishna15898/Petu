@@ -125,6 +125,24 @@ When more than one session is running at once:
   one feature build faster — CI is still the only build oracle (see above), so each
   session still pays its own several-minute feedback loop per push.
 
+## Delegating research to a background agent
+
+Claude Code sessions already default to spawning a subagent (Explore for a pure
+lookup, general-purpose for broader multi-step research) once a research task
+would take more than a few file reads/greps, to keep the main thread's context
+free for the actual roadmap work. In this repo, delegate by default rather than
+inlining it for:
+- Toolchain/dependency compatibility questions (e.g. "does litertlm-android
+  0.14.0 support X", "what does AGP 9's new DSL change") — exactly the kind of
+  investigation that produced the P8 toolchain findings in `PROGRESS.md`.
+- Reconstructing why something is the way it is from `PROGRESS.md`/`LEARNINGS.md`/
+  git history, when the answer isn't already in the doc you're reading.
+- Searching for every usage of a pattern before changing it repo-wide (e.g. every
+  `BaseViewModel` holdout, every hardcoded dependency version).
+Keep it inline (don't delegate) for a targeted single-file read or a lookup you
+already know the answer's location for — the point is protecting context on
+genuinely open-ended digging, not adding ceremony to quick checks.
+
 ## Docs
 
 - `docs/super-app/*.md` are living specs, not a one-time planning artifact. If an
