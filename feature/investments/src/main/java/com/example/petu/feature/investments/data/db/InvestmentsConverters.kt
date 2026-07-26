@@ -1,6 +1,7 @@
 package com.example.petu.feature.investments.data.db
 
 import androidx.room.TypeConverter
+import com.example.petu.feature.investments.data.model.CapturedMessageStatus
 import com.example.petu.feature.investments.data.model.CompoundingFrequency
 import com.example.petu.feature.investments.data.model.InstrumentType
 import com.example.petu.feature.investments.data.model.LiabilityType
@@ -41,15 +42,22 @@ class InvestmentsConverters {
     @TypeConverter
     fun toCompoundingFrequency(value: String?): CompoundingFrequency? = value?.let(CompoundingFrequency::valueOf)
 
+    /** Nullable signature - OwnerType is used both non-null (ValuationSnapshot.ownerType) and nullable (CapturedMessageRecord.resultingOwnerType). */
     @TypeConverter
-    fun fromOwnerType(value: OwnerType): String = value.name
+    fun fromOwnerType(value: OwnerType?): String? = value?.name
 
     @TypeConverter
-    fun toOwnerType(value: String): OwnerType = OwnerType.valueOf(value)
+    fun toOwnerType(value: String?): OwnerType? = value?.let(OwnerType::valueOf)
 
     @TypeConverter
     fun fromValueSource(value: ValueSource): String = value.name
 
     @TypeConverter
     fun toValueSource(value: String): ValueSource = ValueSource.valueOf(value)
+
+    @TypeConverter
+    fun fromCapturedMessageStatus(value: CapturedMessageStatus): String = value.name
+
+    @TypeConverter
+    fun toCapturedMessageStatus(value: String): CapturedMessageStatus = CapturedMessageStatus.valueOf(value)
 }

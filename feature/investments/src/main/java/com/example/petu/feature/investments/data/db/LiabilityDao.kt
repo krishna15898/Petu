@@ -25,6 +25,10 @@ interface LiabilityDao {
     @Query("UPDATE liabilities SET isArchived = 1 WHERE id = :id")
     suspend fun archive(id: Long)
 
+    /** Matches a parsed liability statement's account reference to an existing liability. */
+    @Query("SELECT * FROM liabilities WHERE accountTail = :tail AND isArchived = 0 LIMIT 1")
+    suspend fun findByAccountTail(tail: String): Liability?
+
     /** Unfiltered - used by backup export. */
     @Query("SELECT * FROM liabilities")
     suspend fun getAllSnapshot(): List<Liability>
