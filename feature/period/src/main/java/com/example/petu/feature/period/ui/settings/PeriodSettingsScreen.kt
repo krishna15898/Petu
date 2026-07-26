@@ -12,7 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,20 +48,20 @@ fun PeriodSettingsScreen(
                 label = "Average cycle length (days)",
                 computedHint = uiState.computedCycleLengthDays?.let { "Computed from your history: $it days" }
                     ?: "Not enough history yet - defaults to ${CycleCalculator.DEFAULT_CYCLE_LENGTH_DAYS} days",
-                value = uiState.cycleLengthOverrideText,
-                onValueChange = viewModel::onCycleLengthOverrideTextChanged,
-                onSave = viewModel::onSaveCycleLengthOverride,
-                onClear = viewModel::onClearCycleLengthOverride,
+                value = uiState.cycleLengthText,
+                onValueChange = viewModel::onCycleLengthTextChanged,
+                onSave = viewModel::onSaveCycleLength,
+                canSave = uiState.canSaveCycleLength,
             )
 
             OverrideField(
                 label = "Average period length (days)",
                 computedHint = uiState.computedPeriodLengthDays?.let { "Computed from your history: $it days" }
                     ?: "Not enough history yet",
-                value = uiState.periodLengthOverrideText,
-                onValueChange = viewModel::onPeriodLengthOverrideTextChanged,
-                onSave = viewModel::onSavePeriodLengthOverride,
-                onClear = viewModel::onClearPeriodLengthOverride,
+                value = uiState.periodLengthText,
+                onValueChange = viewModel::onPeriodLengthTextChanged,
+                onSave = viewModel::onSavePeriodLength,
+                canSave = uiState.canSavePeriodLength,
             )
         }
     }
@@ -75,7 +74,7 @@ private fun OverrideField(
     value: String,
     onValueChange: (String) -> Unit,
     onSave: () -> Unit,
-    onClear: () -> Unit,
+    canSave: Boolean,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionLabel(text = label)
@@ -84,15 +83,12 @@ private fun OverrideField(
             OutlinedTextField(
                 value = value,
                 onValueChange = { text -> onValueChange(text.filter { it.isDigit() }) },
-                placeholder = { Text("Override") },
+                placeholder = { Text("Days") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f),
             )
-            PetuPillButton(text = "Save", onClick = onSave)
-            if (value.isNotEmpty()) {
-                TextButton(onClick = onClear) { Text("Clear") }
-            }
+            PetuPillButton(text = "Save", onClick = onSave, enabled = canSave)
         }
     }
 }

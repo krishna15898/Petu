@@ -1,19 +1,21 @@
 package com.example.petu.feature.period.ui.symptom
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -81,18 +83,7 @@ fun SymptomLogScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel(text = "Symptoms")
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SymptomTag.entries.forEach { tag ->
-                        FilterChip(
-                            selected = tag in uiState.selectedTags,
-                            onClick = { viewModel.onTagToggled(tag) },
-                            label = { Text(tag.displayLabel()) },
-                        )
-                    }
-                }
+                SymptomMultiSelectDropdown(selected = uiState.selectedTags, onToggle = viewModel::onTagToggled)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -106,6 +97,53 @@ fun SymptomLogScreen(
                 if (uiState.selectedTags.isNotEmpty()) {
                     PetuOutlinedPillButton(text = "Save note", onClick = viewModel::onNoteCommitted)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * A multi-select dropdown, not a horizontally-scrolling chip row - the menu stays
+ * open across taps (nothing here calls `expanded = false` from a tag toggle) so
+ * multiple symptoms can be picked in one open/close cycle, closing only on an
+ * explicit outside tap/dismiss.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SymptomMultiSelectDropdown(
+    selected: Set<SymptomTag>,
+    onToggle: (SymptomTag) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val summary = selected.joinToString(", ") { it.displayLabel() }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedTextField(
+            value = summary,
+            onValueChange = {},
+            readOnly = true,
+            placeholder = { Text("Select symptoms") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.Companion.PrimaryEditable, true)
+                .fillMaxWidth(),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            SymptomTag.entries.forEach { tag ->
+                DropdownMenuItem(
+                    text = { Text(tag.displayLabel()) },
+                    onClick = { onToggle(tag) },
+                    leadingIcon = {
+                        Checkbox(checked = tag in selected, onCheckedChange = { onToggle(tag) })
+                    },
+                )
             }
         }
     }

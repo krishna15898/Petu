@@ -111,9 +111,11 @@ fun PeriodHistoryScreen(
     }
 }
 
+/** Not private - also reused by [com.example.petu.feature.period.ui.home.PeriodHomeScreen]
+ * as the single "Log period" entry point. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CycleEditDialog(
+fun CycleEditDialog(
     existing: CycleEntry?,
     onDismiss: () -> Unit,
     onSave: (startDate: LocalDate, endDate: LocalDate?) -> Unit,
@@ -146,7 +148,7 @@ private fun CycleEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Add past cycle" else "Edit cycle") },
+        title = { Text(if (existing == null) "Log period" else "Edit period") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
