@@ -2,11 +2,14 @@ package com.example.petu.feature.period.ui.symptom
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -14,6 +17,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
@@ -30,12 +35,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.petu.core.designsystem.components.PetuListDivider
+import com.example.petu.core.designsystem.components.PetuListRow
+import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
+import com.example.petu.core.designsystem.theme.PetuInkMuted
+import com.example.petu.feature.period.data.model.SymptomLog
 import com.example.petu.feature.period.data.model.SymptomTag
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,6 +109,50 @@ fun SymptomLogScreen(
                     PetuOutlinedPillButton(text = "Save note", onClick = viewModel::onNoteCommitted)
                 }
             }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(text = "History")
+                SymptomHistoryList(
+                    history = uiState.history,
+                    onDayClick = viewModel::onDateSelected,
+                    onDayDeleted = { ids -> ids.forEach(viewModel::onHistoryEntryDeleted) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SymptomHistoryList(
+    history: List<SymptomLog>,
+    onDayClick: (LocalDate) -> Unit,
+    onDayDeleted: (List<Long>) -> Unit,
+) {
+    if (history.isEmpty()) {
+        Text(
+            text = "No symptoms logged yet.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = PetuInkMuted,
+        )
+        return
+    }
+
+    val byDate = history.groupBy { it.date }.toSortedMap(compareByDescending<LocalDate> { it })
+    PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+        val days = byDate.entries.toList()
+        days.forEachIndexed { index, (date, logs) ->
+            val note = logs.firstOrNull { !it.note.isNullOrBlank() }?.note
+            PetuListRow(
+                title = date.toString(),
+                subtitle = logs.joinToString(", ") { it.tag.displayLabel() } + (note?.let { " · $it" } ?: ""),
+                onClick = { onDayClick(date) },
+                trailing = {
+                    IconButton(onClick = { onDayDeleted(logs.map { it.id }) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete logged symptoms", tint = MaterialTheme.colorScheme.error)
+                    }
+                },
+            )
+            if (index != days.lastIndex) PetuListDivider()
         }
     }
 }

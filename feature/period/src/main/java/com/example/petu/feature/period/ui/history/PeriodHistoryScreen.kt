@@ -3,7 +3,6 @@ package com.example.petu.feature.period.ui.history
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -55,6 +54,7 @@ fun PeriodHistoryScreen(
     if (showNewEntryDialog || editingEntry != null) {
         CycleEditDialog(
             existing = editingEntry,
+            defaultPeriodLengthDays = uiState.defaultPeriodLengthDays,
             onDismiss = {
                 showNewEntryDialog = false
                 editingEntry = null
@@ -111,19 +111,37 @@ fun PeriodHistoryScreen(
     }
 }
 
-/** Not private - also reused by [com.example.petu.feature.period.ui.home.PeriodHomeScreen]
- * as the single "Log period" entry point. */
+/**
+ * Not private - also reused by [com.example.petu.feature.period.ui.home.PeriodHomeScreen]
+ * as the single "Log period" entry point.
+ *
+ * Takes only a start date as real input - the end date is always derived from it
+ * automatically, never asked for separately: [defaultPeriodLengthDays] (the user's own
+ * average, from Period Settings/history, falling back to CycleCalculator's default) for a
+ * fresh log, or - when editing a cycle that already has a real recorded end date - that
+ * cycle's own actual length, so nudging its start date preserves how long it actually
+ * lasted instead of silently resetting it to the population average.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CycleEditDialog(
     existing: CycleEntry?,
+    defaultPeriodLengthDays: Int,
     onDismiss: () -> Unit,
     onSave: (startDate: LocalDate, endDate: LocalDate?) -> Unit,
 ) {
     var startDate by remember { mutableStateOf(existing?.startDate ?: LocalDate.now()) }
-    var endDate by remember { mutableStateOf(existing?.endDate) }
     var showStartPicker by remember { mutableStateOf(false) }
-    var showEndPicker by remember { mutableStateOf(false) }
+
+    val periodLengthDays = remember(existing) {
+        val existingEnd = existing?.endDate
+        if (existing != null && existingEnd != null) {
+            (ChronoUnit.DAYS.between(existing.startDate, existingEnd) + 1).toInt()
+        } else {
+            defaultPeriodLengthDays
+        }
+    }
+    val endDate = startDate.plusDays((periodLengthDays - 1).toLong())
 
     if (showStartPicker) {
         DatePickerField(
@@ -132,16 +150,6 @@ fun CycleEditDialog(
             onDateSelected = {
                 startDate = it
                 showStartPicker = false
-            },
-        )
-    }
-    if (showEndPicker) {
-        DatePickerField(
-            initialDate = endDate ?: startDate,
-            onDismiss = { showEndPicker = false },
-            onDateSelected = {
-                endDate = it
-                showEndPicker = false
             },
         )
     }
@@ -155,22 +163,15 @@ fun CycleEditDialog(
                     Text("Start date", style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
                     PetuPillButton(text = startDate.toString(), onClick = { showStartPicker = true })
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("End date (optional)", style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PetuPillButton(text = endDate?.toString() ?: "Not set", onClick = { showEndPicker = true })
-                        if (endDate != null) {
-                            TextButton(onClick = { endDate = null }) { Text("Clear") }
-                        }
-                    }
-                }
+                Text(
+                    text = "Expected to end $endDate ($periodLengthDays day${if (periodLengthDays == 1) "" else "s"})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PetuInkMuted,
+                )
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = endDate == null || !endDate!!.isBefore(startDate),
-                onClick = { onSave(startDate, endDate) },
-            ) { Text("Save") }
+            TextButton(onClick = { onSave(startDate, endDate) }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
