@@ -12,10 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuCreamDeep
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 
@@ -45,8 +43,6 @@ fun AppIconTile(
             Text(
                 text = glyph,
                 color = onContainerColor,
-                fontFamily = InstrumentSerif,
-                fontStyle = FontStyle.Normal,
                 fontSize = MaterialTheme.typography.headlineSmall.fontSize,
             )
         }

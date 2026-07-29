@@ -36,7 +36,6 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.FinanceAccent
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.NotesOnContainer
 import com.example.petu.core.designsystem.theme.NutritionAccent
 import com.example.petu.core.designsystem.theme.PetuCream
@@ -282,7 +281,6 @@ fun NutrientProgressCircle(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "${progress.roundToInt()}",
-                    fontFamily = InstrumentSerif,
                     fontSize = if (size > 120.dp) 32.sp else 18.sp,
                     color = PetuInk,
                 )
@@ -332,7 +330,6 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = meal.foodName,
-                    fontFamily = InstrumentSerif,
                     style = MaterialTheme.typography.headlineSmall,
                     color = PetuInk,
                 )

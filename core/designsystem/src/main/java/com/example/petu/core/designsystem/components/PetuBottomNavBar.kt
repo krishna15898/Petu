@@ -19,8 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.example.petu.core.designsystem.theme.PetuCardOnCream
 import com.example.petu.core.designsystem.theme.PetuHairline
 import com.example.petu.core.designsystem.theme.PetuInkMuted
-import com.example.petu.core.designsystem.theme.PetuLavenderContainer
-import com.example.petu.core.designsystem.theme.PetuLavenderDeep
 
 /** The pill-shaped Home / Apps / Settings tab strip shown on the dashboard and apps screens. */
 @Composable
@@ -48,12 +46,12 @@ fun PetuBottomNavBar(
                     .weight(1f)
                     .clickable { onSelect(tab) }
                     .let {
-                        if (isSelected) it.background(PetuLavenderContainer, RoundedCornerShape(100)) else it
+                        if (isSelected) it.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(100)) else it
                     }
                     .padding(vertical = 10.dp),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (isSelected) PetuLavenderDeep else PetuInkMuted,
+                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else PetuInkMuted,
                 textAlign = TextAlign.Center,
             )
         }

@@ -1,7 +1,8 @@
 package com.example.petu.feature.nutrition.ui.saved_meals
 
 import android.widget.Toast
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,7 +27,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.ui.mvi.CollectEffects
@@ -45,6 +45,7 @@ fun SavedMealsScreen(
     val context = LocalContext.current
     var showLogConfirmationDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmationDialog by remember { mutableStateOf(false) }
+    var showBulkDeleteDialog by remember { mutableStateOf(false) }
     var selectedMeal by remember { mutableStateOf<SavedMeal?>(null) }
 
     CollectEffects(viewModel) { effect ->
@@ -106,6 +107,30 @@ fun SavedMealsScreen(
         )
     }
 
+    if (showBulkDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showBulkDeleteDialog = false },
+            title = { Text("Delete meals") },
+            text = { Text("Delete ${uiState.selectedIds.size} selected meal(s)? This can't be undone.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteSelectedMeals()
+                        showBulkDeleteDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Yes, Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkDeleteDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(
             modifier = Modifier
@@ -114,7 +139,17 @@ fun SavedMealsScreen(
                 .padding(horizontal = 18.dp)
                 .padding(top = 14.dp),
         ) {
-            PetuTopBar(title = "Saved Meals", onNavigateBack = onNavigateBack)
+            PetuTopBar(
+                title = if (uiState.isSelectionMode) "${uiState.selectedIds.size} selected" else "Saved Meals",
+                onNavigateBack = if (uiState.isSelectionMode) { { viewModel.onSelectionCleared() } } else onNavigateBack,
+                actions = {
+                    if (uiState.isSelectionMode) {
+                        IconButton(onClick = { showBulkDeleteDialog = true }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete selected", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                },
+            )
 
             // weight(1f), not fillMaxSize(), on both branches below - this content is a
             // later child in a non-scrolling Column that already has the topbar above
@@ -134,9 +169,12 @@ fun SavedMealsScreen(
                     items(savedMeals) { meal ->
                         SavedMealCard(
                             meal = meal,
+                            isSelectionMode = uiState.isSelectionMode,
+                            selected = meal.id in uiState.selectedIds,
                             onMealClicked = {
-                                onNavigateToAnalysis(meal)
+                                if (uiState.isSelectionMode) viewModel.onSelectionToggled(meal.id) else onNavigateToAnalysis(meal)
                             },
+                            onMealLongClicked = { viewModel.onSelectionStarted(meal.id) },
                             onDeleteClicked = {
                                 selectedMeal = meal
                                 showDeleteConfirmationDialog = true
@@ -149,16 +187,24 @@ fun SavedMealsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SavedMealCard(
     meal: SavedMeal,
+    isSelectionMode: Boolean,
+    selected: Boolean,
     onMealClicked: () -> Unit,
+    onMealLongClicked: () -> Unit,
     onDeleteClicked: () -> Unit
 ) {
     val context = LocalContext.current
     val imageFile = meal.imageUrl?.let { File(context.filesDir, "images/$it") }
 
-    PetuOutlineCard(modifier = Modifier.fillMaxWidth().clickable { onMealClicked() }) {
+    PetuOutlineCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onMealClicked, onLongClick = onMealLongClicked),
+    ) {
         if (imageFile?.exists() == true) {
             AsyncImage(
                 model = ImageRequest
@@ -181,19 +227,25 @@ fun SavedMealCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = meal.name,
-                fontFamily = InstrumentSerif,
-                style = MaterialTheme.typography.headlineSmall,
-                color = PetuInk,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onDeleteClicked) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete Saved Meal",
-                    tint = MaterialTheme.colorScheme.error
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                if (isSelectionMode) {
+                    Checkbox(checked = selected, onCheckedChange = { onMealClicked() })
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text = meal.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = PetuInk,
                 )
+            }
+            if (!isSelectionMode) {
+                IconButton(onClick = onDeleteClicked) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Delete Saved Meal",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
 
@@ -201,7 +253,6 @@ fun SavedMealCard(
         if (calories != null) {
             Text(
                 text = "${calories.amount.toInt()} ${calories.unit}",
-                fontFamily = InstrumentSerif,
                 style = MaterialTheme.typography.headlineSmall,
                 color = PetuInk,
                 modifier = Modifier.padding(top = 10.dp),

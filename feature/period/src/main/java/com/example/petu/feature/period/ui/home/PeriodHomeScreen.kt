@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.period.domain.model.CycleStats
 import com.example.petu.feature.period.ui.history.CycleEditDialog
@@ -114,7 +113,6 @@ private fun CycleSummary(stats: CycleStats, modifier: Modifier = Modifier) {
         } else {
             Text(
                 text = "Day ${stats.currentDayOfCycle} of cycle",
-                fontFamily = InstrumentSerif,
                 style = MaterialTheme.typography.headlineMedium,
             )
             stats.nextPeriodEstimate?.let { estimate ->
