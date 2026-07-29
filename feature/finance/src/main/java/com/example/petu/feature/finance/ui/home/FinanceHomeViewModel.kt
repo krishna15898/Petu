@@ -7,46 +7,121 @@ import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
+
+enum class SpendPeriod { WEEK, MONTH }
+
+/** [offset] periods back from the current one (0 = current); never positive - no browsing into the future. */
+data class PeriodSelection(val period: SpendPeriod = SpendPeriod.MONTH, val offset: Int = 0) {
+    val isCurrent: Boolean get() = offset == 0
+}
 
 data class FinanceHomeUiState(
     val accounts: List<Account> = emptyList(),
-    val monthSpendMinor: Long = 0,
+    val periodSelection: PeriodSelection = PeriodSelection(),
+    val periodLabel: String = "This month",
+    val periodSpendMinor: Long = 0,
     val categoryTotals: List<CategoryTotal> = emptyList(),
     val recentTxns: List<Txn> = emptyList(),
 )
 
+private data class PeriodCategoryTotals(val selection: PeriodSelection, val totals: List<CategoryTotal>)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class FinanceHomeViewModel @Inject constructor(
     private val repository: FinanceRepository,
 ) : PetuViewModel<FinanceHomeUiState, Nothing>(FinanceHomeUiState()) {
 
+    private val zone = ZoneId.systemDefault()
+    private val periodSelectionFlow = MutableStateFlow(PeriodSelection())
+
     init {
-        val zone = ZoneId.systemDefault()
-        val monthStart = LocalDate.now(zone).withDayOfMonth(1).atStartOfDay(zone).toInstant()
-        // The *end of the current calendar month*, not Instant.now() - a frozen "now"
-        // captured once here would exclude any transaction ingested later in the same
-        // month than whenever this ViewModel happened to be created, since the Flow's
-        // upper bound never advances even though real time (and new transactions) do.
-        val monthEnd = LocalDate.now(zone).withDayOfMonth(1).plusMonths(1).atStartOfDay(zone).toInstant().minusMillis(1)
+        val periodTotalsFlow = periodSelectionFlow.flatMapLatest { selection ->
+            val (start, end) = rangeFor(selection)
+            repository.getCategoryTotalsForRange(start, end).map { totals -> PeriodCategoryTotals(selection, totals) }
+        }
 
         viewModelScope.launch {
             combine(
                 repository.getActiveAccounts(),
-                repository.getCategoryTotalsForRange(monthStart, monthEnd),
                 repository.getAllTxns(),
-            ) { accounts, categoryTotals, allTxns ->
+                periodTotalsFlow,
+            ) { accounts, allTxns, periodTotals ->
                 FinanceHomeUiState(
                     accounts = accounts,
-                    monthSpendMinor = categoryTotals.sumOf { it.total },
-                    categoryTotals = categoryTotals,
+                    periodSelection = periodTotals.selection,
+                    periodLabel = labelFor(periodTotals.selection),
+                    periodSpendMinor = periodTotals.totals.sumOf { it.total },
+                    categoryTotals = periodTotals.totals,
                     recentTxns = allTxns.take(5),
                 )
             }.collect { newState -> setState { newState } }
         }
+    }
+
+    fun onPeriodTypeSelected(period: SpendPeriod) {
+        // Resets to the current period on a granularity switch - "3 months back" carrying
+        // over as "3 weeks back" would silently jump to a different actual date range.
+        periodSelectionFlow.value = PeriodSelection(period = period, offset = 0)
+    }
+
+    fun onPreviousPeriod() {
+        val current = periodSelectionFlow.value
+        periodSelectionFlow.value = current.copy(offset = current.offset - 1)
+    }
+
+    fun onNextPeriod() {
+        val current = periodSelectionFlow.value
+        if (!current.isCurrent) periodSelectionFlow.value = current.copy(offset = current.offset + 1)
+    }
+
+    /** Manual correction for an account's name/balance - the only way to fix one now that it's not always trustworthy from parsed messages alone. */
+    fun onAccountSaved(account: Account, name: String, balanceMinor: Long) {
+        viewModelScope.launch {
+            repository.upsertAccount(account.copy(name = name, balanceMinor = balanceMinor, balanceSetAt = Instant.now()))
+        }
+    }
+
+    /** End is the last millisecond of the period, matching the existing "frozen end-of-period, not Instant.now()" fix - a live query bound that never advances mid-period. */
+    private fun rangeFor(selection: PeriodSelection): Pair<Instant, Instant> = when (selection.period) {
+        SpendPeriod.MONTH -> {
+            val start = LocalDate.now(zone).withDayOfMonth(1).plusMonths(selection.offset.toLong())
+            start.atStartOfDay(zone).toInstant() to start.plusMonths(1).atStartOfDay(zone).toInstant().minusMillis(1)
+        }
+        SpendPeriod.WEEK -> {
+            val start = LocalDate.now(zone).with(DayOfWeek.MONDAY).plusWeeks(selection.offset.toLong())
+            start.atStartOfDay(zone).toInstant() to start.plusWeeks(1).atStartOfDay(zone).toInstant().minusMillis(1)
+        }
+    }
+
+    private fun labelFor(selection: PeriodSelection): String = when (selection.period) {
+        SpendPeriod.MONTH -> if (selection.isCurrent) {
+            "This month"
+        } else {
+            MONTH_LABEL_FORMAT.format(LocalDate.now(zone).withDayOfMonth(1).plusMonths(selection.offset.toLong()))
+        }
+        SpendPeriod.WEEK -> if (selection.isCurrent) {
+            "This week"
+        } else {
+            val start = LocalDate.now(zone).with(DayOfWeek.MONDAY).plusWeeks(selection.offset.toLong())
+            "${WEEK_LABEL_FORMAT.format(start)} - ${WEEK_LABEL_FORMAT.format(start.plusDays(6))}"
+        }
+    }
+
+    private companion object {
+        val MONTH_LABEL_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy")
+        val WEEK_LABEL_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d")
     }
 }

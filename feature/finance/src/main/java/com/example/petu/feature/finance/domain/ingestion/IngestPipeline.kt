@@ -5,6 +5,7 @@ import com.example.petu.feature.finance.data.model.AccountType
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.CategoryRule
 import com.example.petu.feature.finance.data.model.CategorySource
+import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.RawMessageRecord
 import com.example.petu.feature.finance.data.model.RawMessageStatus
 import com.example.petu.feature.finance.data.model.Txn
@@ -26,7 +27,6 @@ import javax.inject.Inject
 sealed interface IngestOutcome {
     data object NotRelevant : IngestOutcome
     data object Duplicate : IngestOutcome
-    data object PendingReview : IngestOutcome
     data class Created(val txnId: Long) : IngestOutcome
     data class MatchedExisting(val existingTxnId: Long) : IngestOutcome
 }
@@ -38,10 +38,12 @@ private data class Categorization(val category: Category, val source: CategorySo
  * account resolution (matching an existing account by tail, or auto-creating one - see
  * [resolveAccount]), title extraction ([FinanceTitleExtractor]), and categorization
  * (merchant-rule dictionary first, [FinanceCategorizer] LLM fallback for an unseen
- * merchant) - creating (or matching to an existing) [Txn], or filing a [RawMessageRecord]
- * for the review queue when parsing doesn't succeed. Amount/direction/account-tail stay
- * deterministic regex (`TemplateParser`) - only the title and category go through
- * `:core:ai`.
+ * merchant) - creating (or matching to an existing) [Txn]. There's no separate review
+ * queue: a message that doesn't parse at all still becomes a `needsReview` [Txn] (see
+ * [ingestUnparsed]) rather than a dead-end [RawMessageRecord] with nowhere to act on
+ * it - the transaction editor *is* the review surface, for both this case and a
+ * partially-parsed one. Amount/direction/account-tail stay deterministic regex
+ * (`TemplateParser`) - only the title and category go through `:core:ai`.
  */
 class IngestPipeline @Inject constructor(
     private val repository: FinanceRepository,
@@ -65,13 +67,42 @@ class IngestPipeline @Inject constructor(
                 body = message.body,
                 postedAt = message.postedAt,
                 contentHash = hash,
-                status = if (parsed != null) RawMessageStatus.AUTO_MATCHED else RawMessageStatus.PENDING_REVIEW,
+                status = RawMessageStatus.AUTO_MATCHED,
             ),
         ) ?: return IngestOutcome.Duplicate
 
-        if (parsed == null) return IngestOutcome.PendingReview
+        if (parsed == null) return ingestUnparsed(recordId, hash, message)
 
         return ingestParsed(recordId, hash, message, parsed)
+    }
+
+    /**
+     * Nothing could be confidently extracted at all - not even an amount. Still creates
+     * a `needsReview` transaction (amount 0, direction defaulted to DEBIT) rather than
+     * leaving the message as an invisible dead-end record, with the raw text attached
+     * ([Txn.sourceMessageBody]) so the user has something to read off while fixing it up.
+     * Deliberately skipped from [ingestParsed]'s cross-source dedupe/nearby-match check -
+     * every message that lands here shares the exact same placeholder (amount 0, DEBIT,
+     * no account) signature, so matching on those fields would incorrectly collapse two
+     * genuinely different unparseable messages arriving close together into one.
+     */
+    private suspend fun ingestUnparsed(recordId: Long, hash: String, message: RawMessage): IngestOutcome {
+        val title = titleExtractor.extractTitle(message.body, null).orEmpty()
+        val txnId = repository.upsertTxn(
+            Txn(
+                amountMinor = 0,
+                direction = Direction.DEBIT,
+                merchant = title,
+                occurredAt = message.postedAt,
+                source = TxnSource.NOTIFICATION,
+                sourceApp = message.sourceLabel,
+                needsReview = true,
+                rawMessageHash = hash,
+                sourceMessageBody = message.body,
+            ),
+        )
+        repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
+        return IngestOutcome.Created(txnId)
     }
 
     private suspend fun ingestParsed(
@@ -129,6 +160,7 @@ class IngestPipeline @Inject constructor(
                 sourceApp = message.sourceLabel,
                 needsReview = parsed.confidence != ParseConfidence.HIGH,
                 rawMessageHash = hash,
+                sourceMessageBody = message.body,
             ),
         )
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
@@ -166,7 +198,7 @@ class IngestPipeline @Inject constructor(
         val existing = repository.findAccountByTail(tail)
         if (existing != null) {
             if (parsed.balanceMinor != null && parsed.balanceMinor != existing.balanceMinor) {
-                repository.upsertAccount(existing.copy(balanceMinor = parsed.balanceMinor))
+                repository.upsertAccount(existing.copy(balanceMinor = parsed.balanceMinor, balanceSetAt = Instant.now()))
             }
             return existing.id
         }
@@ -175,6 +207,10 @@ class IngestPipeline @Inject constructor(
                 name = "Account •$tail",
                 type = AccountType.BANK,
                 balanceMinor = parsed.balanceMinor ?: 0,
+                // Only "confirmed" if this message actually stated a balance - an account
+                // auto-created without one starts unset (see Account.balanceSetAt), not
+                // fabricated-zero.
+                balanceSetAt = parsed.balanceMinor?.let { Instant.now() },
                 accountTail = tail,
             ),
         )

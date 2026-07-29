@@ -28,6 +28,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.theme.PetuInkMuted
+import com.example.petu.feature.period.domain.model.CycleCalculator
 import com.example.petu.feature.period.domain.model.CycleStats
 import com.example.petu.feature.period.ui.history.CycleEditDialog
 import java.time.LocalDate
@@ -47,7 +48,8 @@ fun PeriodHomeScreen(
 
     if (showLogPeriodDialog) {
         CycleEditDialog(
-            existing = uiState.openCycle?.copy(endDate = LocalDate.now()),
+            existing = uiState.openCycle,
+            defaultPeriodLengthDays = uiState.stats.averagePeriodLengthDays ?: CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS,
             onDismiss = { showLogPeriodDialog = false },
             onSave = { startDate, endDate ->
                 viewModel.onLogPeriod(uiState.openCycle?.id, startDate, endDate)
@@ -90,6 +92,7 @@ fun PeriodHomeScreen(
                 predictedPeriodDates = uiState.predictedPeriodDatesInMonth,
                 ovulationDates = uiState.ovulationDatesInMonth,
                 fertileWindowDates = uiState.fertileWindowDatesInMonth,
+                symptomDates = uiState.symptomDatesInMonth,
                 today = LocalDate.now(),
                 onPreviousMonth = viewModel::onPreviousMonth,
                 onNextMonth = viewModel::onNextMonth,

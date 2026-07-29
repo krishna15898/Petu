@@ -1,6 +1,6 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -19,15 +20,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -57,6 +54,7 @@ fun DailyAnalysisScreen(
     onNavigateToCapture: () -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToMealDetail: (Long) -> Unit,
+    onNavigateToSettings: () -> Unit,
     viewModel: DailyAnalysisViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -88,7 +86,17 @@ fun DailyAnalysisScreen(
             // second manual reservation on top of it.
             contentPadding = PaddingValues(top = 14.dp, bottom = 16.dp),
         ) {
-            item { PetuTopBar(title = "Daily Nutrition", onNavigateBack = onNavigateBack) }
+            item {
+                PetuTopBar(
+                    title = "Daily Nutrition",
+                    onNavigateBack = onNavigateBack,
+                    actions = {
+                        IconButton(onClick = onNavigateToSettings) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Nutrition settings")
+                        }
+                    },
+                )
+            }
 
             item { Spacer(modifier = Modifier.height(4.dp)) }
 
@@ -170,138 +178,100 @@ fun DailySummarySection(totals: DailyTotals) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        NutrientProgressCircle(
+        NutrientProgressBar(
             progress = totals.calories.first,
             target = totals.calories.second,
             label = "Calories",
             unit = "kcal",
             color = NutritionAccent,
-            size = 180.dp
+            prominent = true,
         )
-        Spacer(Modifier.height(24.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceAround
-        ) {
-            NutrientProgressCircle(
-                progress = totals.carbs.first,
-                target = totals.carbs.second,
-                label = "Carbs",
-                unit = "g",
-                color = FinanceAccent,
-            )
-            NutrientProgressCircle(
-                progress = totals.protein.first,
-                target = totals.protein.second,
-                label = "Protein",
-                unit = "g",
-                color = TodoAccent,
-            )
-            NutrientProgressCircle(
-                progress = totals.fats.first,
-                target = totals.fats.second,
-                label = "Fats",
-                unit = "g",
-                color = NotesOnContainer,
-            )
-        }
+        NutrientProgressBar(
+            progress = totals.carbs.first,
+            target = totals.carbs.second,
+            label = "Carbs",
+            unit = "g",
+            color = FinanceAccent,
+        )
+        NutrientProgressBar(
+            progress = totals.protein.first,
+            target = totals.protein.second,
+            label = "Protein",
+            unit = "g",
+            color = TodoAccent,
+        )
+        NutrientProgressBar(
+            progress = totals.fats.first,
+            target = totals.fats.second,
+            label = "Fats",
+            unit = "g",
+            color = NotesOnContainer,
+        )
     }
 }
 
 @Composable
-fun NutrientProgressCircle(
+fun NutrientProgressBar(
     progress: Float,
     target: Float,
     label: String,
     unit: String,
     color: Color,
-    size: androidx.compose.ui.unit.Dp = 100.dp
+    modifier: Modifier = Modifier,
+    prominent: Boolean = false,
 ) {
     val isOverflow = progress > target
-    val progressAngle = if (target > 0) 360f * (progress / target).coerceAtMost(1f) else 0f
+    val fraction = if (target > 0) (progress / target).coerceIn(0f, 1f) else 0f
+    val overflowColor = Color(0xFFCC4B4B)
+    val barColor = if (isOverflow) overflowColor else color
 
-    // Calculate overflow angle based on the overflow amount relative to the target
-    val overflowAngle = if (isOverflow && target > 0) {
-        360f * ((progress - target) / target)
-    } else {
-        0f
-    }
-
-    val strokeWidth = 8.dp
-    val overflowBrush = Brush.radialGradient(
-        colors = listOf(Color(0xFFFFB8B8), Color(0xFFFF6B6B)),
-    )
-    val surfaceColor = MaterialTheme.colorScheme.surface
-
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier.size(size),
-            contentAlignment = Alignment.Center
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokeWidthPx = strokeWidth.toPx()
-
-                // When overflowing, draw the red gradient segment *inside* the circle
-                if (isOverflow) {
-                    // Draw the filled pie slice for the overflow amount
-                    drawArc(
-                        brush = overflowBrush,
-                        startAngle = -90f,
-                        sweepAngle = overflowAngle.coerceAtMost(360f), // Cap overflow visual at 360
-                        useCenter = true
-                    )
-                    // "Cut out" the center to leave only a filled ring segment,
-                    // revealing the composable's background.
-                    drawCircle(
-                        color = surfaceColor,
-                        radius = (this.size.width / 2) - strokeWidthPx
-                    )
-                }
-
-                // Draw the grey background track for the ring
-                drawArc(
-                    color = color.copy(alpha = 0.2f),
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
-                )
-
-                // Draw the main progress ring
-                drawArc(
-                    color = color,
-                    startAngle = -90f,
-                    sweepAngle = progressAngle,
-                    useCenter = false,
-                    style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
-                )
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = label,
+                style = if (prominent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+                color = PetuInk,
+            )
+            Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = "${progress.roundToInt()}",
-                    fontSize = if (size > 120.dp) 32.sp else 18.sp,
-                    color = PetuInk,
-                )
-                Text(
-                    text = "/ ${target.roundToInt()} $unit",
-                    fontSize = if (size > 120.dp) 14.sp else 11.sp,
+                    text = "${progress.roundToInt()} / ${target.roundToInt()} $unit",
+                    style = MaterialTheme.typography.bodySmall,
                     color = PetuInkMuted,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
                 )
                 if (isOverflow) {
                     Text(
-                        text = "+${(progress - target).roundToInt()} $unit",
-                        fontSize = if (size > 120.dp) 14.sp else 10.sp,
-                        color = Color(0xFFCC4B4B),
-                        fontWeight = FontWeight.Medium
+                        text = " (+${(progress - target).roundToInt()} over)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = overflowColor,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
+        val barHeight = if (prominent) 14.dp else 10.dp
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(barHeight)
+                .clip(RoundedCornerShape(50))
+                .background(color.copy(alpha = 0.2f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(if (isOverflow) 1f else fraction)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(barColor)
+            )
+        }
     }
 }
 

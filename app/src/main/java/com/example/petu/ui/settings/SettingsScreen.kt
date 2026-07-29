@@ -17,7 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -39,9 +38,7 @@ fun SettingsScreen(
     miniAppSettingsEntries: List<SettingsEntry>,
     onNavigateToEntry: (Any) -> Unit,
     themeViewModel: ThemeViewModel = hiltViewModel(),
-    settingsViewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
     val themeUiState by themeViewModel.state.collectAsState()
     val currentAccent = themeUiState.accentColor
     var showThemeDialog by remember { mutableStateOf(false) }
@@ -97,13 +94,6 @@ fun SettingsScreen(
                         trailing = { RowChevron() },
                     )
                 }
-                PetuListDivider()
-                PetuListRow(
-                    title = "Connect to Fitbit",
-                    subtitle = "Automatically log your meals to your Fitbit account",
-                    onClick = { settingsViewModel.connectFitbit(context) },
-                    trailing = { RowChevron() },
-                )
                 PetuListDivider()
                 PetuListRow(
                     title = "Backup & Restore",

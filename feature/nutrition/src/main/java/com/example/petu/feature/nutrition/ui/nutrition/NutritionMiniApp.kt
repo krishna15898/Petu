@@ -25,11 +25,13 @@ import com.example.petu.feature.nutrition.ui.capture.TextInputScreen
 import com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute
 import com.example.petu.feature.nutrition.ui.navigation.CaptureRoute
 import com.example.petu.feature.nutrition.ui.navigation.DailyAnalysisRoute
+import com.example.petu.feature.nutrition.ui.navigation.NutritionSettingsRoute
 import com.example.petu.feature.nutrition.ui.navigation.NutritionTargetsRoute
 import com.example.petu.feature.nutrition.ui.navigation.SavedMealsRoute
 import com.example.petu.feature.nutrition.ui.navigation.TargetSettingRoute
 import com.example.petu.feature.nutrition.ui.navigation.TextInputRoute
 import com.example.petu.feature.nutrition.ui.saved_meals.SavedMealsScreen
+import com.example.petu.feature.nutrition.ui.settings.NutritionSettingsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionTargetsScreen
 import javax.inject.Inject
 
@@ -50,20 +52,9 @@ class NutritionMiniApp @Inject constructor(
         NutritionDashboardCard(onOpenApp = onOpenApp)
     }
 
-    override val settingsEntries: List<SettingsEntry> = listOf(
-        SettingsEntry(
-            title = "Daily Nutrition Targets",
-            subtitle = "Set your daily goals for all nutrients",
-            icon = Icons.Filled.Restaurant,
-            route = NutritionTargetsRoute,
-        ),
-        SettingsEntry(
-            title = "Saved Meals",
-            subtitle = "Manage your saved meal presets",
-            icon = Icons.Filled.Restaurant,
-            route = SavedMealsRoute,
-        ),
-    )
+    // Nutrition owns its settings via NutritionSettingsRoute, reached from within the mini
+    // app itself - nothing is contributed to the shell's Settings hub. See PeriodMiniApp.
+    override val settingsEntries: List<SettingsEntry> = emptyList()
 
     override val backupContributor: BackupContributor = nutritionBackupContributor
 
@@ -124,6 +115,9 @@ class NutritionMiniApp @Inject constructor(
                 },
                 onNavigateToMealDetail = { mealId ->
                     navController.navigate(AnalysisRoute(mealId = mealId))
+                },
+                onNavigateToSettings = {
+                    navController.navigate(NutritionSettingsRoute)
                 }
             )
         }
@@ -170,6 +164,20 @@ class NutritionMiniApp @Inject constructor(
             TargetSettingScreen(
                 onNavigateBack = {
                     navController.popBackStack()
+                }
+            )
+        }
+
+        composable<NutritionSettingsRoute> {
+            NutritionSettingsScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onNavigateToTargets = {
+                    navController.navigate(NutritionTargetsRoute)
+                },
+                onNavigateToSavedMeals = {
+                    navController.navigate(SavedMealsRoute)
                 }
             )
         }

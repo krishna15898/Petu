@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.example.petu.feature.period.data.model.SymptomLog
+import com.example.petu.feature.period.data.model.SymptomTag
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -19,6 +20,12 @@ interface SymptomLogDao {
 
     @Query("SELECT * FROM symptom_logs WHERE date = :date ORDER BY id ASC")
     fun getForDate(date: LocalDate): Flow<List<SymptomLog>>
+
+    /** A one-shot, non-reactive lookup - used to decide insert-vs-delete right before
+     * acting on it, instead of trusting a possibly-stale UI-held row id (see
+     * SymptomLogViewModel.onTagToggled's mutex-guarded section). */
+    @Query("SELECT * FROM symptom_logs WHERE date = :date AND tag = :tag LIMIT 1")
+    suspend fun getForDateAndTag(date: LocalDate, tag: SymptomTag): SymptomLog?
 
     @Query("SELECT * FROM symptom_logs ORDER BY date DESC")
     fun getAll(): Flow<List<SymptomLog>>
