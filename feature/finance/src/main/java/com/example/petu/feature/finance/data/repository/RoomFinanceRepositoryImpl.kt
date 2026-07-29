@@ -53,7 +53,6 @@ class RoomFinanceRepositoryImpl @Inject constructor(
         rawMessageDao.insert(record).takeIf { it != -1L }
     override suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?) =
         rawMessageDao.updateResult(id, status, resultingTxnId)
-    override fun getPendingReviewMessages(): Flow<List<RawMessageRecord>> = rawMessageDao.getPendingReview()
 
     override suspend fun getAllAccountsSnapshot(): List<Account> = accountDao.getAllSnapshot()
     override suspend fun getAllTxnsSnapshot(): List<Txn> = txnDao.getAllSnapshot()

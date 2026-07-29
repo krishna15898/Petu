@@ -34,7 +34,6 @@ interface FinanceRepository {
     /** Returns null if [record.contentHash] already exists (dedup on rescans), else the new row's id. */
     suspend fun insertRawMessageIfNew(record: RawMessageRecord): Long?
     suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?)
-    fun getPendingReviewMessages(): Flow<List<RawMessageRecord>>
 
     /** Unfiltered snapshots - used by backup export. */
     suspend fun getAllAccountsSnapshot(): List<Account>

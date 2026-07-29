@@ -112,7 +112,9 @@ fun FinanceSourcesScreen(
                 ) {
                     PetuListRow(
                         title = "Clear captured message history",
-                        subtitle = "Removes the raw message audit trail - doesn't delete any transactions",
+                        subtitle = "Deletes the raw notification/SMS text kept for de-duplication only - " +
+                            "transactions, and their own saved message text, aren't touched. A message " +
+                            "captured again afterward may be re-processed, since its de-dup record is gone.",
                         onClick = viewModel::onClearCapturedMessages,
                     )
                 }
