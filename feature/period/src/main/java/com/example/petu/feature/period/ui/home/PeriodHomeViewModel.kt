@@ -3,14 +3,13 @@ package com.example.petu.feature.period.ui.home
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.period.data.model.CycleEntry
-import com.example.petu.feature.period.domain.model.CycleCalculator
+import com.example.petu.feature.period.data.model.SymptomLog
 import com.example.petu.feature.period.domain.model.CycleProjection
 import com.example.petu.feature.period.domain.model.CycleStats
 import com.example.petu.feature.period.domain.model.OvulationWindow
 import com.example.petu.feature.period.domain.repository.PeriodRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -22,8 +21,20 @@ data class PeriodHomeUiState(
     val predictedPeriodDatesInMonth: Set<LocalDate> = emptySet(),
     val ovulationDatesInMonth: Set<LocalDate> = emptySet(),
     val fertileWindowDatesInMonth: Set<LocalDate> = emptySet(),
+    val symptomDatesInMonth: Set<LocalDate> = emptySet(),
     val stats: CycleStats = CycleStats(),
     val openCycle: CycleEntry? = null,
+)
+
+/** Everything a month recompute needs, besides the target month itself - cached so
+ * onPreviousMonth/onNextMonth can re-slice into a different month without a fresh
+ * round-trip through every flow just to change which window of it is visible. */
+private data class LoadedData(
+    val entries: List<CycleEntry> = emptyList(),
+    val stats: CycleStats = CycleStats(),
+    val projections: List<CycleProjection> = emptyList(),
+    val retrospective: List<OvulationWindow> = emptyList(),
+    val symptomLogs: List<SymptomLog> = emptyList(),
 )
 
 @HiltViewModel
@@ -31,30 +42,27 @@ class PeriodHomeViewModel @Inject constructor(
     private val repository: PeriodRepository,
 ) : PetuViewModel<PeriodHomeUiState, Nothing>(PeriodHomeUiState()) {
 
+    private var loaded = LoadedData()
+
     init {
         viewModelScope.launch {
-            combine(repository.getAllCycleEntries(), repository.getCycleStats()) { entries, stats -> entries to stats }
-                .collect { (entries, stats) ->
-                    setState { recomputeForMonth(month, entries, stats) }
-                }
+            combine(
+                repository.getAllCycleEntries(),
+                repository.getCycleStats(),
+                repository.getCycleProjections(),
+                repository.getRetrospectiveOvulations(),
+                repository.getAllSymptomLogs(),
+            ) { entries, stats, projections, retrospective, symptomLogs ->
+                LoadedData(entries, stats, projections, retrospective, symptomLogs)
+            }.collect { data ->
+                loaded = data
+                setState { recomputeForMonth(month, data) }
+            }
         }
     }
 
-    fun onPreviousMonth() {
-        viewModelScope.launch {
-            val entries = repository.getAllCycleEntries().first()
-            val stats = repository.getCycleStats().first()
-            setState { recomputeForMonth(month.minusMonths(1), entries, stats) }
-        }
-    }
-
-    fun onNextMonth() {
-        viewModelScope.launch {
-            val entries = repository.getAllCycleEntries().first()
-            val stats = repository.getCycleStats().first()
-            setState { recomputeForMonth(month.plusMonths(1), entries, stats) }
-        }
-    }
+    fun onPreviousMonth() = setState { recomputeForMonth(month.minusMonths(1), loaded) }
+    fun onNextMonth() = setState { recomputeForMonth(month.plusMonths(1), loaded) }
 
     /** Registers a new period, or saves edits to the currently-open one - the single
      * "Log period" entry point covers both, mirroring [PeriodHistoryViewModel.onSaveCycle]. */
@@ -64,25 +72,23 @@ class PeriodHomeViewModel @Inject constructor(
         }
     }
 
-    private fun PeriodHomeUiState.recomputeForMonth(
-        newMonth: YearMonth,
-        entries: List<CycleEntry>,
-        stats: CycleStats,
-    ): PeriodHomeUiState {
+    private fun PeriodHomeUiState.recomputeForMonth(newMonth: YearMonth, data: LoadedData): PeriodHomeUiState {
         val today = LocalDate.now()
         val monthStart = newMonth.atDay(1)
         val monthEnd = newMonth.atEndOfMonth()
-        val projections = CycleCalculator.projectFutureCycles(entries)
-        val retrospective = CycleCalculator.retrospectiveOvulations(entries)
 
         return copy(
             month = newMonth,
-            periodDatesInMonth = periodDatesForMonth(entries, monthStart, monthEnd, today),
-            predictedPeriodDatesInMonth = predictedPeriodDatesForMonth(projections, monthStart, monthEnd),
-            ovulationDatesInMonth = ovulationDatesForMonth(projections, retrospective, monthStart, monthEnd),
-            fertileWindowDatesInMonth = fertileWindowDatesForMonth(projections, retrospective, monthStart, monthEnd),
-            stats = stats,
-            openCycle = entries.filter { it.endDate == null }.maxByOrNull { it.startDate },
+            periodDatesInMonth = periodDatesForMonth(data.entries, monthStart, monthEnd, today),
+            predictedPeriodDatesInMonth = predictedPeriodDatesForMonth(data.projections, monthStart, monthEnd),
+            ovulationDatesInMonth = ovulationDatesForMonth(data.projections, data.retrospective, monthStart, monthEnd),
+            fertileWindowDatesInMonth = fertileWindowDatesForMonth(data.projections, data.retrospective, monthStart, monthEnd),
+            symptomDatesInMonth = data.symptomLogs
+                .map { it.date }
+                .filter { !it.isBefore(monthStart) && !it.isAfter(monthEnd) }
+                .toSet(),
+            stats = data.stats,
+            openCycle = data.entries.filter { it.endDate == null }.maxByOrNull { it.startDate },
         )
     }
 

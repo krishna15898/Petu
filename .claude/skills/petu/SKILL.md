@@ -1,6 +1,6 @@
 ---
-name: petu-development
-description: Workflow playbook for working on the Petu Android super-app repo (krishna15898/Petu) — the decision procedure for using Claude Code well on this specific codebase, layered on top of AGENTS.md's standing rules. Covers what to read before touching anything, whether a task is one session's job or safe to split across parallel sessions, when to delegate research to a background subagent instead of burning the main thread's context, and how to land work once you start it. Trigger this whenever picking up roadmap work, starting or resuming a mini-app phase (nutrition/finance/todo/notes/period), deciding between one session or several for a batch of work, investigating a toolchain or dependency question in this repo, or on any request like "work on Petu," "continue the roadmap," "let's do the next phase," "what should I parallelize" — not only when the skill is named explicitly.
+name: petu
+description: Workflow playbook for working on the Petu Android super-app repo (krishna15898/Petu) — the decision procedure for using Claude Code well on this specific codebase, layered on top of AGENTS.md's standing rules. Covers what to read before touching anything (including how to answer "what's next"/"what's the status" questions), whether a task is one session's job or safe to split across parallel sessions, when to delegate research to a background subagent instead of burning the main thread's context, and how to land work once you start it. Trigger this whenever picking up roadmap work, starting or resuming a mini-app phase (nutrition/finance/todo/notes/period), the user asks "what's next"/"what should I work on"/"where did we leave off"/"what's the status of Petu", deciding between one session or several for a batch of work, investigating a toolchain or dependency question in this repo, or on any request like "work on Petu," "continue the roadmap," "let's do the next phase," "what should I parallelize" — not only when the skill is named explicitly.
 ---
 
 # Petu development playbook
@@ -24,7 +24,7 @@ to move faster and avoid re-deriving things that are already settled, not to
 add ceremony. If a step below feels like overhead for a one-line fix, skip it;
 it exists for the "pick up a chunk of roadmap work" case.
 
-## 1. Before you touch anything
+## 1. Before you touch anything (also: how to answer "what's next")
 
 Read `AGENTS.md`, then `PROGRESS.md`'s "In progress"/"Remaining" sections,
 then the relevant phase in `05-roadmap.md`. This takes a couple minutes and
@@ -37,13 +37,38 @@ touches a specific mini-app, also skim its `docs/super-app/04-feature-specs/*.md
 lag `main` by a commit or two right after something merges — it's happened
 before (an entry describing a PR as "not yet opened" after that PR had
 already merged). If what you're about to do hinges on whether something
-specific actually landed, a quick `git log`/`git fetch origin main` costs
-little and confirms it. Likewise, if the question is "why is this specific,
-recent thing the way it is" rather than "what's the overall state," the
-commit that introduced it is often the richer source — `PROGRESS.md`'s entries
-are compressed summaries (and can even get silently truncated if you `grep`
-the file instead of reading it, since some lines are very long), while `git
-show` on the actual commit has the full reasoning.
+specific actually landed, check live state rather than trusting the doc alone:
+
+- `git status` / `git branch --show-current` / `git log --oneline -10` on the
+  current branch - does it match what PROGRESS.md's "In progress" section
+  describes, or has more landed since the doc was last updated?
+- If there's a designated feature branch for ongoing work, check whether its
+  last PR already merged (GitHub MCP `pull_request_read` with method
+  `get_check_runs` - not the legacy `get_status` method, which has been
+  observed reporting "pending" on CI that had actually already succeeded). A
+  merged PR means that branch's prior history is done - follow-up work
+  restarts the branch from the latest default branch rather than stacking new
+  commits on already-merged history (`AGENTS.md`'s git workflow section has
+  the exact commands - check first whether the branch tip is already an
+  ancestor of the latest default branch, since if so no restart is actually
+  needed, just fast-forward and carry on).
+- Any open PR still awaiting CI or review right now?
+
+If the question is "why is this specific, recent thing the way it is" rather
+than "what's the overall state," the commit that introduced it is often the
+richer source — `PROGRESS.md`'s entries are compressed summaries (and can
+even get silently truncated if you `grep` the file instead of reading it,
+since some lines are very long), while `git show` on the actual commit has
+the full reasoning.
+
+**When the trigger is literally a "what's next"/"what's the status" question**,
+this step *is* the answer — report it back rather than silently absorbing it
+and moving on to unrelated work. Keep the report proportional to what actually
+changed: a repo mid-feature with one open PR needs a short, specific answer,
+not a full re-summary of the roadmap. A few lines on where things stand, then
+a concrete recommendation - the single obvious next step if there is one, or
+a short list of independent candidates if a few equally-valid options exist.
+Name anything that's blocked and on what, rather than silently omitting it.
 
 ## 2. Is this one session's job, or several?
 

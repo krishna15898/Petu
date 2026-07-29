@@ -50,8 +50,14 @@ fun FinanceDashboardCard(
 
         if (summary.recentCategoryTotals.isNotEmpty()) {
             val maxTotal = summary.recentCategoryTotals.max().coerceAtLeast(1)
+            Text(
+                text = "Top categories",
+                style = MaterialTheme.typography.labelSmall,
+                color = PetuInkMuted,
+                modifier = Modifier.padding(top = 12.dp),
+            )
             Row(
-                modifier = Modifier.fillMaxWidth().height(34.dp).padding(top = 12.dp),
+                modifier = Modifier.fillMaxWidth().height(34.dp).padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {

@@ -43,6 +43,7 @@ import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
+import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.ui.mvi.CollectEffects
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
@@ -193,6 +194,15 @@ fun FinanceTxnEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (uiState.isEditingExisting) "Save" else "Add transaction")
+            }
+
+            if (uiState.sourceMessageBody != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabel(text = "Original message")
+                    PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(text = uiState.sourceMessageBody, style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+                    }
+                }
             }
         }
     }
