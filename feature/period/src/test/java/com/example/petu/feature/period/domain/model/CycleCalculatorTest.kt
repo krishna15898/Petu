@@ -176,4 +176,38 @@ class CycleCalculatorTest {
         assertEquals(1, windows.size)
         assertEquals(CycleCalculator.ovulationWindowBeforePeriod(second), windows[0])
     }
+
+    @Test
+    fun `computeStats cycle length override takes precedence over the computed average`() {
+        val entries = listOf(CycleEntry(startDate = jan1), CycleEntry(startDate = jan1.plusDays(30))) // avg would be 30
+
+        val stats = CycleCalculator.computeStats(entries, today = jan1.plusDays(30), cycleLengthOverrideDays = 21)
+
+        assertEquals(21, stats.averageCycleLengthDays)
+        assertEquals(jan1.plusDays(30).plusDays(21), stats.nextPeriodEstimate)
+        assertEquals(stats.nextPeriodEstimate!!.minusDays(14), stats.ovulationEstimate)
+    }
+
+    @Test
+    fun `computeStats period length override is reported even with no logged periods`() {
+        val stats = CycleCalculator.computeStats(
+            listOf(CycleEntry(startDate = jan1)),
+            today = jan1,
+            periodLengthOverrideDays = 6,
+        )
+
+        assertEquals(6, stats.averagePeriodLengthDays)
+    }
+
+    @Test
+    fun `projectFutureCycles applies the same overrides computeStats does, keeping the calendar and summary consistent`() {
+        val entries = listOf(CycleEntry(startDate = jan1), CycleEntry(startDate = jan1.plusDays(30))) // avg cycle 30, no period-length history
+
+        val stats = CycleCalculator.computeStats(entries, today = jan1.plusDays(30), cycleLengthOverrideDays = 21, periodLengthOverrideDays = 4)
+        val projections = CycleCalculator.projectFutureCycles(entries, cyclesAhead = 1, cycleLengthOverrideDays = 21, periodLengthOverrideDays = 4)
+
+        assertEquals(stats.nextPeriodEstimate, projections[0].periodStart)
+        assertEquals(projections[0].periodStart.plusDays(3), projections[0].periodEnd) // 4-day period, inclusive
+        assertEquals(stats.ovulationEstimate, projections[0].ovulationWindow.ovulationDate)
+    }
 }

@@ -3,13 +3,18 @@ package com.example.petu.feature.period.ui.history
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.period.data.model.CycleEntry
+import com.example.petu.feature.period.domain.model.CycleCalculator
 import com.example.petu.feature.period.domain.repository.PeriodRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
 
-data class PeriodHistoryUiState(val entries: List<CycleEntry> = emptyList())
+data class PeriodHistoryUiState(
+    val entries: List<CycleEntry> = emptyList(),
+    val defaultPeriodLengthDays: Int = CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS,
+)
 
 @HiltViewModel
 class PeriodHistoryViewModel @Inject constructor(
@@ -18,7 +23,11 @@ class PeriodHistoryViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            repository.getAllCycleEntries().collect { entries -> setState { copy(entries = entries) } }
+            combine(repository.getAllCycleEntries(), repository.getCycleStats()) { entries, stats ->
+                entries to (stats.averagePeriodLengthDays ?: CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS)
+            }.collect { (entries, defaultPeriodLengthDays) ->
+                setState { copy(entries = entries, defaultPeriodLengthDays = defaultPeriodLengthDays) }
+            }
         }
     }
 

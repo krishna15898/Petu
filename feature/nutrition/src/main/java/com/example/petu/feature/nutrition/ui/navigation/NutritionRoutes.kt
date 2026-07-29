@@ -2,6 +2,7 @@ package com.example.petu.feature.nutrition.ui.navigation
 
 import kotlinx.serialization.Serializable
 
+@Serializable object NutritionSettingsRoute
 @Serializable object NutritionTargetsRoute
 @Serializable object TargetSettingRoute
 @Serializable object CaptureRoute

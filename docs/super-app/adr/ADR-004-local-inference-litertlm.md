@@ -22,8 +22,10 @@ resumable via unique work, SHA-256-verified), storage in app-private files
 (`filesDir/models/`, never external/shared storage), and download-state tracking;
 `LocalLlmProvider` owns the `Engine`/`Conversation` lifecycle (lazy init, kept alive
 for the process lifetime — reload cost is real at this file size). Default catalog
-model: **Qwen2.5 1.5B Instruct (q8, ~1.5 GB)** — the smallest/only ungated
-`litert-community` model verified to work with the pinned toolchain.
+model: **Qwen2.5 1.5B Instruct (q8, ~1.5 GB)**, one of several ungated
+`litert-community` models verified to work with the pinned toolchain (see the
+"local model catalog expanded" update below for the rest of the catalog) — Gemma
+isn't among them at any size, see that update for why.
 
 ## Alternatives considered
 
@@ -104,3 +106,34 @@ displayed state didn't update after a delete (`ModelManager.downloadState()`'s
 `Flow` only re-emitted on WorkManager `WorkInfo` changes, and a plain file delete
 doesn't touch WorkManager at all - `delete()` now bumps an internal invalidation
 counter that's `combine()`d into the flow to force a recompute).
+
+## Update (2026-07-26): local model catalog expanded
+
+Per explicit user request, added more small local models instead of just the one
+(Qwen2.5 1.5B) P8 shipped with. Checked Gemma again first, at every size down to
+the 270M variant (`litert-community/gemma-3-270m-it`) - every one reports
+`gated: "auto"` from the HF API (`https://huggingface.co/api/models/<repo>`), the
+same blocker the original 2026-07-25 update found for Gemma 3 1B/Gemma 2 2B. Gemma
+stays unavailable here at any size until that changes.
+
+Three more ungated `litert-community` models added instead, each confirmed
+ungated (`gated: false`) and confirmed to actually ship a `.litertlm` file - one
+candidate, `Qwen2.5-0.5B-Instruct`, was ungated but only had the older MediaPipe
+`.task`/`.tflite` formats, incompatible with this project's LiteRT-LM runtime, and
+was rejected for that reason:
+
+- **Qwen3 0.6B** (`local-qwen3-0.6b`, mixed int4, ~475 MB) - the fastest/smallest
+  option now in the catalog.
+- **LFM2.5 1.2B Thinking** (`local-lfm2.5-1.2b-thinking`, int4, ~700 MB) - a
+  reasoning-tuned middle ground.
+- **SmolLM3 3B** (`local-smollm3-3b`, q4, ~1.9 GB) - the highest-quality local
+  option, filling the role Gemma 2 2B was originally meant for.
+
+No structural changes needed to ship this - `ModelManager`/`ModelDownloadWorker`
+were already keyed by model id, and `ModelSelectionScreen`'s "Local models
+(offline)" section already iterated the full catalog. One real gap the second
+catalog entry surfaced: `LlmRouter.localModel()` (the `LOCAL_ONLY` routing
+fallback, unused by any shipped task today but real logic) picked the first
+`ProviderId.LOCAL` catalog entry unconditionally, regardless of whether it was
+actually downloaded. Fixed to prefer a downloaded local model, falling back to
+the first entry only if none are downloaded yet.
