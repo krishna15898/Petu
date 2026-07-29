@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,14 +19,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.AddAppTile
 import com.example.petu.core.designsystem.components.AppIconTile
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.AppTints
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuBentoBackground
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -100,7 +97,7 @@ fun DashboardContent(
                     .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Box(modifier = Modifier.weight(1f)) {
                     financeDashboardCard(onNavigateToFinance)
                 }
                 Column(
@@ -141,8 +138,6 @@ private fun DashboardHeader(dateLabel: String) {
     ) {
         Text(
             text = "petu",
-            fontFamily = InstrumentSerif,
-            fontStyle = FontStyle.Italic,
             style = MaterialTheme.typography.headlineMedium,
         )
         SectionLabel(text = dateLabel)

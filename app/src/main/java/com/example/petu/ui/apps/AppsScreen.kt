@@ -12,12 +12,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.example.petu.core.designsystem.components.AddAppTile
 import com.example.petu.core.designsystem.components.AppIconTile
 import com.example.petu.core.designsystem.theme.AppTints
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 
 @Composable
 fun AppsScreen(
@@ -39,8 +37,6 @@ fun AppsScreen(
         ) {
             Text(
                 text = "Apps",
-                fontFamily = InstrumentSerif,
-                fontStyle = FontStyle.Italic,
                 style = MaterialTheme.typography.headlineMedium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

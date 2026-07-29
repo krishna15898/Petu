@@ -1,14 +1,14 @@
 package com.example.petu.ui.settings
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.designsystem.theme.AccentColor
 import com.example.petu.core.ui.mvi.PetuViewModel
-import com.example.petu.data.preferences.Theme
 import com.example.petu.data.preferences.ThemeSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class ThemeUiState(val theme: Theme = Theme.SYSTEM)
+data class ThemeUiState(val accentColor: AccentColor = AccentColor.LILAC)
 
 sealed interface ThemeEffect
 
@@ -19,13 +19,13 @@ class ThemeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            themeSettings.theme.collect { theme -> setState { copy(theme = theme) } }
+            themeSettings.accentColor.collect { accentColor -> setState { copy(accentColor = accentColor) } }
         }
     }
 
-    fun setTheme(theme: Theme) {
+    fun setAccentColor(accentColor: AccentColor) {
         viewModelScope.launch {
-            themeSettings.setTheme(theme)
+            themeSettings.setAccentColor(accentColor)
         }
     }
 }

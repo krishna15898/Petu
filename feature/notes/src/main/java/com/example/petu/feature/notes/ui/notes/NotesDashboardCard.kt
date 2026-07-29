@@ -26,7 +26,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.AppTints
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 
 /** Notes' shell-dashboard card slot - see MiniApp.dashboardCard. Owns its own ViewModel. */
@@ -59,7 +58,7 @@ fun NotesDashboardCard(
                         .background(AppTints.Notes.container, RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = title.take(1).uppercase(), fontFamily = InstrumentSerif, color = AppTints.Notes.onContainer, fontSize = 17.sp)
+                    Text(text = title.take(1).uppercase(), color = AppTints.Notes.onContainer, fontSize = 17.sp)
                 }
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

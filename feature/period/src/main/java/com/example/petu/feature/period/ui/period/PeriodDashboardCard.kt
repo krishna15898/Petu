@@ -23,7 +23,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.AppTints
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 
 /** Period's shell-dashboard card slot - see MiniApp.dashboardCard. Owns its own ViewModel. */
@@ -55,7 +54,7 @@ fun PeriodDashboardCard(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(text = "$dayOfCycle", fontFamily = InstrumentSerif, style = MaterialTheme.typography.headlineMedium)
+                Text(text = "$dayOfCycle", style = MaterialTheme.typography.headlineMedium)
                 Text(text = "day of cycle", style = MaterialTheme.typography.labelSmall, color = PetuInkMuted)
             }
             summary.nextPeriodInDays?.let { days ->

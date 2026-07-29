@@ -27,7 +27,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.AppTints
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 
 /** Nutrition's shell-dashboard card slot - see MiniApp.dashboardCard. Owns its own ViewModel. */
@@ -57,7 +56,6 @@ fun NutritionDashboardCard(
             Column {
                 Text(
                     text = "${summary.consumedKcal}",
-                    fontFamily = InstrumentSerif,
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 Text(
