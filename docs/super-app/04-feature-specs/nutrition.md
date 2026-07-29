@@ -32,7 +32,10 @@ scaffolds, `BaseViewModel`/`UiState` stubs, `ResultWrapper`.
   today's HomeScreen content minus the shell chrome).
 - `dashboardCard`: today's calories vs. target + "Log a meal" action (data from
   `LoggedMealDao.getMealsForDay` + targets).
-- `settingsEntries`: Daily Nutrition Targets, Saved Meals, Connect to Fitbit.
+- `settingsEntries`: empty — Daily Nutrition Targets, Saved Meals, and Connect to
+  Fitbit live in Nutrition's own `NutritionSettingsScreen` (reached via a gear icon
+  on `DailyAnalysisScreen`), not the shell's Settings hub. Matches every other
+  mini-app's `settingsEntries` (see `PeriodMiniApp`).
 - `backupContributor`: domain `nutrition` v1 — meals, **saved meals** (new), targets,
   profile prefs (new), plus meal images via `BackupWriteContext.putFile` (new).
 - Nav graph: `capture → analysis ⇄ dailyLog`, `savedMeals`, `textInput`, targets

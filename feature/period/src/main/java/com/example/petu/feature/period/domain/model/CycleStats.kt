@@ -49,7 +49,12 @@ object CycleCalculator {
     const val FERTILE_WINDOW_DAYS_BEFORE_OVULATION = 5L
     const val FERTILE_WINDOW_DAYS_AFTER_OVULATION = 1L
 
-    fun computeStats(entries: List<CycleEntry>, today: LocalDate = LocalDate.now()): CycleStats {
+    fun computeStats(
+        entries: List<CycleEntry>,
+        today: LocalDate = LocalDate.now(),
+        cycleLengthOverrideDays: Int? = null,
+        periodLengthOverrideDays: Int? = null,
+    ): CycleStats {
         if (entries.isEmpty()) return CycleStats()
 
         val sorted = entries.sortedBy { it.startDate }
@@ -57,15 +62,18 @@ object CycleCalculator {
 
         val averageCycleLength = averageCycleLengthDays(sorted)
         val averagePeriodLength = averagePeriodLengthDays(sorted)
-        val cycleLengthForEstimate = averageCycleLength ?: DEFAULT_CYCLE_LENGTH_DAYS
+        val cycleLengthForEstimate = cycleLengthOverrideDays ?: averageCycleLength ?: DEFAULT_CYCLE_LENGTH_DAYS
+        // Always anchored on the most recently logged period's own start date - this
+        // already IS "based on last period dates"; what previously drifted from it was
+        // callers (e.g. calendar projections) not applying the same override this does.
         val nextPeriodEstimate = mostRecent.startDate.plusDays(cycleLengthForEstimate.toLong())
         val ovulationWindow = ovulationWindowBeforePeriod(nextPeriodEstimate)
 
         return CycleStats(
             currentDayOfCycle = (ChronoUnit.DAYS.between(mostRecent.startDate, today).toInt() + 1)
                 .takeIf { !mostRecent.startDate.isAfter(today) },
-            averageCycleLengthDays = averageCycleLength,
-            averagePeriodLengthDays = averagePeriodLength,
+            averageCycleLengthDays = cycleLengthOverrideDays ?: averageCycleLength,
+            averagePeriodLengthDays = periodLengthOverrideDays ?: averagePeriodLength,
             nextPeriodEstimate = nextPeriodEstimate,
             isOnPeriod = mostRecent.endDate == null,
             ovulationEstimate = ovulationWindow.ovulationDate,
@@ -77,15 +85,23 @@ object CycleCalculator {
     /**
      * Projects [cyclesAhead] future periods forward from the most recent logged start,
      * chained using the averaged cycle/period length (or defaults with fewer than two
-     * logged cycles). The first projection's ovulation window covers the currently
-     * running cycle, matching [computeStats]'s ovulationEstimate.
+     * logged cycles, or the user's own override from Period Settings when set - same
+     * override [computeStats]/the repository's CycleStats already apply, so the calendar's
+     * predicted/ovulation/fertile-window highlighting never drifts from the text summary).
+     * The first projection's ovulation window covers the currently running cycle, matching
+     * [computeStats]'s ovulationEstimate.
      */
-    fun projectFutureCycles(entries: List<CycleEntry>, cyclesAhead: Int = 6): List<CycleProjection> {
+    fun projectFutureCycles(
+        entries: List<CycleEntry>,
+        cyclesAhead: Int = 6,
+        cycleLengthOverrideDays: Int? = null,
+        periodLengthOverrideDays: Int? = null,
+    ): List<CycleProjection> {
         if (entries.isEmpty()) return emptyList()
         val sorted = entries.sortedBy { it.startDate }
         val mostRecent = sorted.last()
-        val cycleLength = (averageCycleLengthDays(sorted) ?: DEFAULT_CYCLE_LENGTH_DAYS).toLong()
-        val periodLength = (averagePeriodLengthDays(sorted) ?: DEFAULT_PERIOD_LENGTH_DAYS).toLong()
+        val cycleLength = (cycleLengthOverrideDays ?: averageCycleLengthDays(sorted) ?: DEFAULT_CYCLE_LENGTH_DAYS).toLong()
+        val periodLength = (periodLengthOverrideDays ?: averagePeriodLengthDays(sorted) ?: DEFAULT_PERIOD_LENGTH_DAYS).toLong()
 
         var periodStart = mostRecent.startDate.plusDays(cycleLength)
         return (0 until cyclesAhead).map {
