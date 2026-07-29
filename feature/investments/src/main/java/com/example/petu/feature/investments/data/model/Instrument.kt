@@ -31,8 +31,8 @@ data class Instrument(
     // FD only
     val principalMinor: Long? = null,
     val interestRateBp: Int? = null,
-    val startDate: LocalDate? = null,
-    val maturityDate: LocalDate? = null,
+    @Serializable(with = LocalDateSerializer::class) val startDate: LocalDate? = null,
+    @Serializable(with = LocalDateSerializer::class) val maturityDate: LocalDate? = null,
     val compounding: CompoundingFrequency? = null,
 
     // MUTUAL_FUND / STOCK only

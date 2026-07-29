@@ -93,6 +93,7 @@ class IngestPipeline @Inject constructor(
                 amountMinor = 0,
                 direction = Direction.DEBIT,
                 merchant = title,
+                category = Category.OTHER,
                 occurredAt = message.postedAt,
                 source = TxnSource.NOTIFICATION,
                 sourceApp = message.sourceLabel,
