@@ -22,5 +22,5 @@ data class Liability(
     val accountTail: String? = null,
     val originalPrincipalMinor: Long? = null,
     val interestRateBp: Int? = null,
-    val dueDate: LocalDate? = null,
+    @Serializable(with = LocalDateSerializer::class) val dueDate: LocalDate? = null,
 )

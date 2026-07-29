@@ -196,11 +196,12 @@ fun FinanceTxnEditorScreen(
                 Text(if (uiState.isEditingExisting) "Save" else "Add transaction")
             }
 
-            if (uiState.sourceMessageBody != null) {
+            val sourceMessageBody = uiState.sourceMessageBody
+            if (sourceMessageBody != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionLabel(text = "Original message")
                     PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(text = uiState.sourceMessageBody, style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+                        Text(text = sourceMessageBody, style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
                     }
                 }
             }

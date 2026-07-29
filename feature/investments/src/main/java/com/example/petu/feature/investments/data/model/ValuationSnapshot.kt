@@ -22,7 +22,7 @@ data class ValuationSnapshot(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val ownerType: OwnerType,
     val ownerId: Long,
-    val date: LocalDate,
+    @Serializable(with = LocalDateSerializer::class) val date: LocalDate,
     val valueMinor: Long,
     val source: ValueSource,
 )
