@@ -53,6 +53,24 @@ the local LLM (decisions #3 and #4).
 > and the Investments screen row in §5 are superseded by a fully independent
 > mini-app, `:feature:investments` (ADR-010, `04-feature-specs/investments.md`,
 > roadmap P12) - PR1 (schema + repository) has landed there, see `PROGRESS.md`.
+> **The review queue described in §2/§5 is gone entirely** (owner request) -
+> `RawMessage`/`ParsedTxn`/`IngestPipeline` still route through the same relevance
+> → dedupe → template-parse pipeline, but a message the template parser can't
+> extract even an amount from now creates a `needsReview` stub `Txn` directly
+> (amount 0, a defaulted direction) instead of a dead-end `RawMessageRecord` with
+> no visible result - the transaction editor is the only review surface now, for
+> both this case and a partially-parsed one. `Txn` also carries
+> `sourceMessageBody` (the captured text, kept on the transaction itself so
+> clearing the raw-message audit trail never removes a transaction's own
+> reference to what created it) and `Account` carries `balanceSetAt` (null =
+> balance never actually confirmed - an auto-created account with nothing
+> balance-bearing yet shows "Unknown" rather than a fabricated ₹0; manual
+> correction is back via a small `AccountEditDialog`, though there's still no
+> dedicated Accounts screen or account-creation UI). **A Week/Month toggle is
+> back on Spends home** (removed once earlier this session for wrapping onto two
+> lines) with prev/next navigation into past periods, redesigned - arrows +
+> label on their own row, the granularity chips on a separate row - specifically
+> to avoid the original wrap bug.
 
 ## 1. Ingestion (ADR-005, superseded in part by ADR-009)
 

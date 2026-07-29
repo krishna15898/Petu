@@ -92,8 +92,6 @@ private class FakeFinanceRepository : FinanceRepository {
         val index = rawMessages.indexOfFirst { it.id == id }
         if (index >= 0) rawMessages[index] = rawMessages[index].copy(status = status, resultingTxnId = resultingTxnId)
     }
-    override fun getPendingReviewMessages(): Flow<List<RawMessageRecord>> =
-        flowOf(rawMessages.filter { it.status == RawMessageStatus.PENDING_REVIEW })
 
     override suspend fun getAllAccountsSnapshot(): List<Account> = accounts.toList()
     override suspend fun getAllTxnsSnapshot(): List<Txn> = txns.toList()
@@ -309,17 +307,49 @@ class IngestPipelineTest {
     }
 
     @Test
-    fun `a relevant but unparseable message goes to the review queue instead of being silently dropped`() = runBlocking {
+    fun `a relevant but totally unparseable message still creates a needsReview stub transaction, not a dead-end record`() = runBlocking {
         val repo = FakeFinanceRepository()
+        val body = "Your account was debited successfully. Please check your statement for details."
 
-        val outcome = pipeline(repo).process(
-            sms("Your account was debited successfully. Please check your statement for details."),
+        val outcome = pipeline(repo).process(sms(body))
+
+        assertTrue(outcome is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(0L, txn.amountMinor)
+        assertEquals(Direction.DEBIT, txn.direction)
+        assertEquals("", txn.merchant)
+        assertTrue(txn.needsReview)
+        assertEquals(body, txn.sourceMessageBody)
+        assertEquals(1, repo.rawMessages.size)
+        assertEquals(RawMessageStatus.AUTO_MATCHED, repo.rawMessages.single().status)
+        assertEquals(txn.id, repo.rawMessages.single().resultingTxnId)
+    }
+
+    @Test
+    fun `two different unparseable messages arriving close together each get their own stub transaction`() = runBlocking {
+        // Every stub shares the same placeholder amount/direction/account signature - this
+        // guards against ingestUnparsed() ever being routed through the cross-source
+        // dedupe/nearby-match check, which would incorrectly collapse them into one.
+        val repo = FakeFinanceRepository()
+        val ingest = pipeline(repo)
+        val t0 = Instant.parse("2026-07-22T10:00:00Z")
+
+        ingest.process(sms("Your account was debited successfully. Check your statement.", postedAt = t0))
+        ingest.process(
+            sms("A payment was debited from your account. Please check your bank statement for the amount.", postedAt = t0.plusSeconds(30)),
         )
 
-        assertEquals(IngestOutcome.PendingReview, outcome)
-        assertTrue(repo.txns.isEmpty())
-        assertEquals(1, repo.rawMessages.size)
-        assertEquals(RawMessageStatus.PENDING_REVIEW, repo.rawMessages.single().status)
+        assertEquals(2, repo.txns.size)
+    }
+
+    @Test
+    fun `a normally-parsed transaction also keeps the original message text`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val body = "Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 338"
+
+        pipeline(repo).process(sms(body))
+
+        assertEquals(body, repo.txns.single().sourceMessageBody)
     }
 
     @Test

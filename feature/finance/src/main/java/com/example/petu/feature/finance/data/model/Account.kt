@@ -1,8 +1,10 @@
 package com.example.petu.feature.finance.data.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
+import java.time.Instant
 
 @Serializable
 @Entity(tableName = "accounts")
@@ -11,8 +13,17 @@ data class Account(
     val id: Long = 0,
     val name: String,
     val type: AccountType,
-    /** User-maintained running balance, in minor units (paise). Drives the net-worth tile. */
+    /**
+     * Running balance in minor units (paise) - opportunistically overwritten from a
+     * parsed "Avl Bal" figure, or set directly by the user. Only meaningful when
+     * [balanceSetAt] is non-null - an auto-created account with no balance-bearing
+     * message yet defaults to 0 here, which is not a real balance, just an unset one.
+     */
     val balanceMinor: Long = 0,
+    /** When [balanceMinor] was last actually confirmed (parsed or user-edited) - null means never, so the UI shows "unknown" rather than a fabricated ₹0. */
+    @Serializable(with = InstantSerializer::class)
+    @ColumnInfo(defaultValue = "NULL")
+    val balanceSetAt: Instant? = null,
     val isArchived: Boolean = false,
     /** Last 3-4 digits as shown in bank SMS/notifications (e.g. "1234"), for matching a parsed message to this account. */
     val accountTail: String? = null,

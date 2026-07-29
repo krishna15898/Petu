@@ -38,6 +38,7 @@ data class FinanceTxnEditorUiState(
     val sourceApp: String? = null,
     val categorySource: CategorySource = CategorySource.USER,
     val rawMessageHash: String? = null,
+    val sourceMessageBody: String? = null,
 ) {
     val isEditingExisting: Boolean get() = txnId != null
     val canSave: Boolean get() = merchant.isNotBlank() && (amountText.toDoubleOrNull() ?: 0.0) > 0.0
@@ -75,6 +76,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                         sourceApp = existing.sourceApp,
                         categorySource = existing.categorySource,
                         rawMessageHash = existing.rawMessageHash,
+                        sourceMessageBody = existing.sourceMessageBody,
                     )
                 }
             } else {
@@ -118,6 +120,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     source = current.source,
                     sourceApp = current.sourceApp,
                     rawMessageHash = current.rawMessageHash,
+                    sourceMessageBody = current.sourceMessageBody,
                     // Saving from this screen - whether a fresh manual entry (never
                     // flagged to begin with) or fixing up an auto-captured one - is
                     // exactly the review action needsReview exists to prompt.

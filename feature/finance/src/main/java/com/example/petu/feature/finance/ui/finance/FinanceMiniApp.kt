@@ -1,6 +1,5 @@
 package com.example.petu.feature.finance.ui.finance
 
-import android.Manifest
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.runtime.Composable
@@ -21,11 +20,9 @@ import com.example.petu.feature.finance.ui.editor.FinanceTxnEditorScreen
 import com.example.petu.feature.finance.ui.home.FinanceHomeScreen
 import com.example.petu.feature.finance.ui.list.FinanceTransactionsScreen
 import com.example.petu.feature.finance.ui.navigation.FinanceHomeRoute
-import com.example.petu.feature.finance.ui.navigation.FinanceReviewQueueRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceSourcesRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTransactionsRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
-import com.example.petu.feature.finance.ui.review.ReviewQueueScreen
 import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
 import javax.inject.Inject
 
@@ -53,11 +50,10 @@ class FinanceMiniApp @Inject constructor(
     /** No backfill-capable source exists (Play-only, notification listener has no history) - nothing to schedule. */
     override val workers: List<WorkerRegistration> = emptyList()
 
+    // No POST_NOTIFICATIONS here - nothing in this module ever posts a system
+    // notification (it was requested for the now-removed review queue's planned
+    // "needs review" alert, which was never actually built).
     override val requiredPermissions: List<PermissionSpec> = listOf(
-        PermissionSpec(
-            permission = Manifest.permission.POST_NOTIFICATIONS,
-            rationale = "So Spends can let you know when a captured transaction needs review.",
-        ),
         PermissionSpec(
             permission = null,
             specialAccess = SpecialAccess.NOTIFICATION_LISTENER,
@@ -72,7 +68,6 @@ class FinanceMiniApp @Inject constructor(
                 onNavigateToTransactions = { navController.navigate(FinanceTransactionsRoute) },
                 onNavigateToEditor = { navController.navigate(FinanceTxnEditorRoute()) },
                 onNavigateToEditTxn = { txnId -> navController.navigate(FinanceTxnEditorRoute(txnId)) },
-                onNavigateToReviewQueue = { navController.navigate(FinanceReviewQueueRoute) },
                 onNavigateToSources = { navController.navigate(FinanceSourcesRoute) },
             )
         }
@@ -89,13 +84,6 @@ class FinanceMiniApp @Inject constructor(
             FinanceTxnEditorScreen(
                 txnId = route.txnId,
                 onNavigateBack = { navController.popBackStack() },
-            )
-        }
-
-        composable<FinanceReviewQueueRoute> {
-            ReviewQueueScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToNewTxn = { navController.navigate(FinanceTxnEditorRoute()) },
             )
         }
 
