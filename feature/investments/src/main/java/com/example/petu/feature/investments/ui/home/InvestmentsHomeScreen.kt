@@ -30,7 +30,6 @@ import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.investments.data.model.Instrument
 import com.example.petu.feature.investments.data.model.Liability
@@ -74,7 +73,6 @@ fun InvestmentsHomeScreen(
                 SectionLabel(text = "Net worth")
                 Text(
                     text = formatMinorAsRupees(uiState.netWorthMinor),
-                    fontFamily = InstrumentSerif,
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )

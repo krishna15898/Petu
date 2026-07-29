@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
@@ -13,7 +12,6 @@ import com.example.petu.core.ai.keys.ApiKeyStore
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.designsystem.theme.PetuTheme
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
-import com.example.petu.data.preferences.Theme
 import com.example.petu.ui.navigation.AppNavHost
 import com.example.petu.ui.settings.ThemeViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -45,12 +43,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeUiState by themeViewModel.state.collectAsState()
-            val darkTheme = when (themeUiState.theme) {
-                Theme.LIGHT -> false
-                Theme.DARK -> true
-                Theme.SYSTEM -> isSystemInDarkTheme()
-            }
-            PetuTheme(darkTheme = darkTheme) {
+            PetuTheme(accentColor = themeUiState.accentColor) {
                 AppNavHost()
             }
         }

@@ -1,10 +1,10 @@
 package com.example.petu.data.preferences
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.petu.core.designsystem.theme.AccentColor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -15,21 +15,17 @@ class ThemeSettings @Inject constructor(
     private val dataStore: DataStore<Preferences>
 ) {
 
-    private val themeKey = stringPreferencesKey("theme")
+    private val accentColorKey = stringPreferencesKey("accent_color")
 
-    val theme: Flow<Theme> = dataStore.data
+    val accentColor: Flow<AccentColor> = dataStore.data
         .map { preferences ->
-            val themeName = preferences[themeKey] ?: Theme.SYSTEM.name
-            Theme.valueOf(themeName)
+            val name = preferences[accentColorKey] ?: AccentColor.LILAC.name
+            runCatching { AccentColor.valueOf(name) }.getOrDefault(AccentColor.LILAC)
         }
 
-    suspend fun setTheme(theme: Theme) {
+    suspend fun setAccentColor(accentColor: AccentColor) {
         dataStore.edit { settings ->
-            settings[themeKey] = theme.name
+            settings[accentColorKey] = accentColor.name
         }
     }
-}
-
-enum class Theme {
-    LIGHT, DARK, SYSTEM
 }

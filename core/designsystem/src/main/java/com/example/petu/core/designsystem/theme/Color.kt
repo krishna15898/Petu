@@ -2,17 +2,18 @@ package com.example.petu.core.designsystem.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Neutrals
-val PetuCream = Color(0xFFFAF7F1)
-val PetuCreamDeep = Color(0xFFEFEBE3)
-val PetuCardOnCream = Color(0xFFFFFDF9)
+// Neutrals - a bright white base (was a dull cream/beige) with pastel tints layered on
+// top via AppTints/AccentColor, per the "white with a light tint of pastels" direction.
+val PetuCream = Color(0xFFFCFCFF)
+val PetuCreamDeep = Color(0xFFF2EFFA)
+val PetuCardOnCream = Color(0xFFFFFFFF)
 val PetuInk = Color(0xFF2E2A33)
 val PetuInkMuted = Color(0xFF8A8494)
 val PetuHairline = Color(0x0F2E2A33) // rgba(46,42,51,.06)
 
 // Bento dashboard background + chart bar track (design 1b)
-val PetuBentoBackground = Color(0xFFF3EEE6)
-val PetuBarTrack = Color(0xFFE9E2D5)
+val PetuBentoBackground = Color(0xFFFCFCFF)
+val PetuBarTrack = Color(0xFFEDEAF5)
 
 // Lavender accent (links, selection, todo)
 val PetuLavender = Color(0xFFB7A6DC)
@@ -50,7 +51,16 @@ val InvestmentsContainer = Color(0xFFD9EAD3)
 val InvestmentsOnContainer = Color(0xFF3F6B46)
 val InvestmentsAccent = Color(0xFF7FB285)
 
-// Legacy Material dark scheme accents (kept for the dark theme variant)
-val AppIconPurplePrimary = Color(0xffac49ff)
-val AppIconPurpleSecondary = Color(0xFF9241d5)
-val AppIconPurpleTertiary = Color(0xFFE8DAEF)
+// User-selectable accent palette (Settings > Theme, see AccentColor.kt) - a deep,
+// readable-on-white tone plus its light pastel container, one pair per swatch.
+val AccentSkyDeep = Color(0xFF3D6FA8)
+val AccentSkyContainer = Color(0xFFDCEBFB)
+
+val AccentRoseDeep = Color(0xFFA8506F)
+val AccentRoseContainer = Color(0xFFFBE1EA)
+
+val AccentAmberDeep = Color(0xFF8A6D1F)
+val AccentAmberContainer = Color(0xFFFBEEC7)
+
+val AccentSageDeep = Color(0xFF4C7A5D)
+val AccentSageContainer = Color(0xFFDDEEE1)

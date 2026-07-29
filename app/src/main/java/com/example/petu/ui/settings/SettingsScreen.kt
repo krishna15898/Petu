@@ -1,8 +1,11 @@
 package com.example.petu.ui.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -13,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -20,9 +24,10 @@ import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.theme.AccentColor
+import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.miniapp.SettingsEntry
-import com.example.petu.data.preferences.Theme
 
 @Composable
 fun SettingsScreen(
@@ -35,16 +40,13 @@ fun SettingsScreen(
     themeViewModel: ThemeViewModel = hiltViewModel(),
 ) {
     val themeUiState by themeViewModel.state.collectAsState()
-    val currentTheme = themeUiState.theme
+    val currentAccent = themeUiState.accentColor
     var showThemeDialog by remember { mutableStateOf(false) }
 
     if (showThemeDialog) {
         ThemeSelectionDialog(
-            currentTheme = currentTheme,
-            onThemeSelected = {
-                themeViewModel.setTheme(it)
-                showThemeDialog = false
-            },
+            currentAccent = currentAccent,
+            onAccentSelected = { themeViewModel.setAccentColor(it) },
             onDismiss = { showThemeDialog = false }
         )
     }
@@ -65,7 +67,7 @@ fun SettingsScreen(
             PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                 PetuListRow(
                     title = "Theme",
-                    subtitle = "Current: ${currentTheme.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                    subtitle = "Accent colour: ${currentAccent.label}",
                     onClick = { showThemeDialog = true },
                     trailing = { RowChevron() },
                 )
@@ -111,37 +113,51 @@ private fun RowChevron() {
 
 @Composable
 private fun ThemeSelectionDialog(
-    currentTheme: Theme,
-    onThemeSelected: (Theme) -> Unit,
+    currentAccent: AccentColor,
+    onAccentSelected: (AccentColor) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose Theme") },
+        title = { Text("Choose Accent Colour") },
         text = {
             Column(Modifier.fillMaxWidth()) {
-                Theme.entries.forEach { theme ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onThemeSelected(theme) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = currentTheme == theme,
-                            onClick = { onThemeSelected(theme) }
+                Text(
+                    text = "Petu is light-only - pick which colour shows up in buttons and highlights.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PetuInkMuted,
+                    modifier = Modifier.padding(bottom = 14.dp),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    AccentColor.entries.forEach { accent ->
+                        AccentSwatch(
+                            accent = accent,
+                            selected = accent == currentAccent,
+                            onClick = { onAccentSelected(accent) },
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Text(theme.name.lowercase().replaceFirstChar { it.uppercase() })
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text("Done")
             }
         }
     )
+}
+
+@Composable
+private fun AccentSwatch(accent: AccentColor, selected: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(accent.primary, CircleShape)
+                .border(width = if (selected) 3.dp else 1.dp, color = if (selected) PetuInk else PetuInkMuted.copy(alpha = 0.3f), shape = CircleShape)
+                .clickable(onClick = onClick),
+        )
+        Text(text = accent.label, style = MaterialTheme.typography.labelSmall, color = PetuInkMuted)
+    }
 }

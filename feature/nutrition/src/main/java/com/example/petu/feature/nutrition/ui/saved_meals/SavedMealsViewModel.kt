@@ -11,7 +11,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class SavedMealsUiState(val savedMeals: List<SavedMeal> = emptyList())
+data class SavedMealsUiState(
+    val savedMeals: List<SavedMeal> = emptyList(),
+    val selectedIds: Set<Int> = emptySet(),
+) {
+    val isSelectionMode: Boolean get() = selectedIds.isNotEmpty()
+}
 
 sealed interface SavedMealsEffect {
     data object NavigateToLog : SavedMealsEffect
@@ -49,5 +54,20 @@ class SavedMealsViewModel @Inject constructor(
         viewModelScope.launch {
             mealLogger.deleteSavedMeal(savedMeal)
         }
+    }
+
+    fun onSelectionStarted(mealId: Int) = setState { copy(selectedIds = selectedIds + mealId) }
+    fun onSelectionToggled(mealId: Int) = setState {
+        copy(selectedIds = if (mealId in selectedIds) selectedIds - mealId else selectedIds + mealId)
+    }
+    fun onSelectionCleared() = setState { copy(selectedIds = emptySet()) }
+
+    fun deleteSelectedMeals() {
+        val current = state.value
+        val toDelete = current.savedMeals.filter { it.id in current.selectedIds }
+        viewModelScope.launch {
+            toDelete.forEach { mealLogger.deleteSavedMeal(it) }
+        }
+        setState { copy(selectedIds = emptySet()) }
     }
 }

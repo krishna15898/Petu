@@ -24,7 +24,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.AppTints
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 
 /** Todo's shell-dashboard card slot - see MiniApp.dashboardCard. Owns its own ViewModel. */
@@ -46,7 +45,7 @@ fun TodoDashboardCard(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(text = "${summary.dueToday}", fontFamily = InstrumentSerif, style = MaterialTheme.typography.headlineMedium)
+            Text(text = "${summary.dueToday}", style = MaterialTheme.typography.headlineMedium)
             Text(text = "due today", style = MaterialTheme.typography.labelSmall, color = PetuInkMuted)
         }
         if (summary.overdue > 0) {

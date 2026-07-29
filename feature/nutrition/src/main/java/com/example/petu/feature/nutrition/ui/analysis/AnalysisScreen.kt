@@ -31,7 +31,6 @@ import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuCream
 import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
@@ -336,7 +335,6 @@ fun AnalysisScreen(
                         } else {
                             Text(
                                 text = currentResult.foodName,
-                                fontFamily = InstrumentSerif,
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = PetuInk,
                                 modifier = Modifier.weight(1f)

@@ -9,15 +9,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,6 +53,24 @@ fun FinanceTransactionsScreen(
     viewModel: FinanceTransactionsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete transactions") },
+            text = { Text("Delete ${uiState.selectedIds.size} selected transaction(s)? This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.onDeleteSelectedClicked()
+                    showDeleteConfirm = false
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+            },
+        )
+    }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(
@@ -57,17 +82,29 @@ fun FinanceTransactionsScreen(
                 .padding(top = 14.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            PetuTopBar(title = "Transactions", onNavigateBack = onNavigateBack)
-
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = viewModel::onSearchQueryChanged,
-                label = { Text("Search merchant") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+            PetuTopBar(
+                title = if (uiState.isSelectionMode) "${uiState.selectedIds.size} selected" else "Transactions",
+                onNavigateBack = if (uiState.isSelectionMode) { { viewModel.onSelectionCleared() } } else onNavigateBack,
+                actions = {
+                    if (uiState.isSelectionMode) {
+                        IconButton(onClick = { showDeleteConfirm = true }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete selected", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                },
             )
 
-            CategoryFilterDropdown(selected = uiState.categoryFilter, onSelected = viewModel::onCategoryFilterSelected)
+            if (!uiState.isSelectionMode) {
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = viewModel::onSearchQueryChanged,
+                    label = { Text("Search merchant") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                CategoryFilterDropdown(selected = uiState.categoryFilter, onSelected = viewModel::onCategoryFilterSelected)
+            }
 
             val visible = uiState.visibleTxns
             if (visible.isEmpty()) {
@@ -81,7 +118,16 @@ fun FinanceTransactionsScreen(
                 PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                     visible.forEachIndexed { index, txn ->
                         val accountName = uiState.accounts.firstOrNull { it.id == txn.accountId }?.name
-                        TransactionRow(txn = txn, accountName = accountName, onClick = { onNavigateToEditor(txn.id) })
+                        TransactionRow(
+                            txn = txn,
+                            accountName = accountName,
+                            isSelectionMode = uiState.isSelectionMode,
+                            selected = txn.id in uiState.selectedIds,
+                            onClick = {
+                                if (uiState.isSelectionMode) viewModel.onSelectionToggled(txn.id) else onNavigateToEditor(txn.id)
+                            },
+                            onLongClick = { viewModel.onSelectionStarted(txn.id) },
+                        )
                         if (index != visible.lastIndex) PetuListDivider()
                     }
                 }
@@ -138,7 +184,14 @@ private fun CategoryFilterDropdown(
 }
 
 @Composable
-private fun TransactionRow(txn: Txn, accountName: String?, onClick: () -> Unit) {
+private fun TransactionRow(
+    txn: Txn,
+    accountName: String?,
+    isSelectionMode: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
     val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
     val subtitle = buildString {
         append(txn.category.label)
@@ -149,6 +202,10 @@ private fun TransactionRow(txn: Txn, accountName: String?, onClick: () -> Unit) 
         title = txn.merchant.ifBlank { "Unknown transaction" },
         subtitle = subtitle,
         onClick = onClick,
+        onLongClick = onLongClick,
+        leading = if (isSelectionMode) {
+            { Checkbox(checked = selected, onCheckedChange = { onClick() }) }
+        } else null,
         trailing = {
             Text(
                 text = signedAmount,

@@ -33,7 +33,6 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.FinanceAccent
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.NotesOnContainer
 import com.example.petu.core.designsystem.theme.NutritionAccent
 import com.example.petu.core.designsystem.theme.PetuCream
@@ -236,7 +235,6 @@ fun NutrientProgressBar(
         ) {
             Text(
                 text = label,
-                fontFamily = if (prominent) InstrumentSerif else null,
                 style = if (prominent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
                 color = PetuInk,
             )
@@ -302,7 +300,6 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = meal.foodName,
-                    fontFamily = InstrumentSerif,
                     style = MaterialTheme.typography.headlineSmall,
                     color = PetuInk,
                 )

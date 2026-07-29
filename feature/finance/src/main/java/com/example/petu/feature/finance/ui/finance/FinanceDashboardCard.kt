@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,7 +21,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.AppTints
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuBarTrack
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
@@ -36,7 +34,7 @@ fun FinanceDashboardCard(
 ) {
     val summary by viewModel.summary.collectAsState()
 
-    PetuOutlineCard(modifier = modifier.fillMaxWidth().fillMaxHeight().clickable(onClick = onOpenApp)) {
+    PetuOutlineCard(modifier = modifier.fillMaxWidth().clickable(onClick = onOpenApp)) {
         SectionLabel(text = "Spends", color = AppTints.Finance.onContainer)
 
         Text(
@@ -47,11 +45,8 @@ fun FinanceDashboardCard(
         )
         Text(
             text = formatMinorAsRupees(summary.monthSpendMinor),
-            fontFamily = InstrumentSerif,
             style = MaterialTheme.typography.headlineSmall,
         )
-
-        Box(modifier = Modifier.weight(1f))
 
         if (summary.recentCategoryTotals.isNotEmpty()) {
             val maxTotal = summary.recentCategoryTotals.max().coerceAtLeast(1)

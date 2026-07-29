@@ -16,11 +16,14 @@ data class FinanceTransactionsUiState(
     val accounts: List<Account> = emptyList(),
     val searchQuery: String = "",
     val categoryFilter: Category? = null,
+    val selectedIds: Set<Long> = emptySet(),
 ) {
     val visibleTxns: List<Txn>
         get() = allTxns
             .filter { categoryFilter == null || it.category == categoryFilter }
             .filter { searchQuery.isBlank() || it.merchant.contains(searchQuery, ignoreCase = true) }
+
+    val isSelectionMode: Boolean get() = selectedIds.isNotEmpty()
 }
 
 @HiltViewModel
@@ -37,4 +40,18 @@ class FinanceTransactionsViewModel @Inject constructor(
 
     fun onSearchQueryChanged(query: String) = setState { copy(searchQuery = query) }
     fun onCategoryFilterSelected(category: Category?) = setState { copy(categoryFilter = category) }
+
+    fun onSelectionStarted(txnId: Long) = setState { copy(selectedIds = selectedIds + txnId) }
+    fun onSelectionToggled(txnId: Long) = setState {
+        copy(selectedIds = if (txnId in selectedIds) selectedIds - txnId else selectedIds + txnId)
+    }
+    fun onSelectionCleared() = setState { copy(selectedIds = emptySet()) }
+
+    fun onDeleteSelectedClicked() {
+        val ids = state.value.selectedIds
+        viewModelScope.launch {
+            ids.forEach { repository.deleteTxn(it) }
+        }
+        setState { copy(selectedIds = emptySet()) }
+    }
 }
