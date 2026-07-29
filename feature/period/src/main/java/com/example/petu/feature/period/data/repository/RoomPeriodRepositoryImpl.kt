@@ -4,11 +4,15 @@ import com.example.petu.feature.period.data.db.CycleEntryDao
 import com.example.petu.feature.period.data.db.SymptomLogDao
 import com.example.petu.feature.period.data.model.CycleEntry
 import com.example.petu.feature.period.data.model.SymptomLog
+import com.example.petu.feature.period.data.model.SymptomTag
 import com.example.petu.feature.period.domain.model.CycleCalculator
+import com.example.petu.feature.period.domain.model.CycleProjection
 import com.example.petu.feature.period.domain.model.CycleStats
+import com.example.petu.feature.period.domain.model.OvulationWindow
 import com.example.petu.feature.period.domain.repository.PeriodRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import javax.inject.Inject
 
@@ -25,6 +29,8 @@ class RoomPeriodRepositoryImpl @Inject constructor(
 
     override fun getSymptomLogsForDate(date: LocalDate): Flow<List<SymptomLog>> = symptomLogDao.getForDate(date)
     override fun getAllSymptomLogs(): Flow<List<SymptomLog>> = symptomLogDao.getAll()
+    override suspend fun getSymptomLogForDateAndTag(date: LocalDate, tag: SymptomTag): SymptomLog? =
+        symptomLogDao.getForDateAndTag(date, tag)
     override suspend fun upsertSymptomLog(log: SymptomLog): Long = symptomLogDao.upsert(log)
     override suspend fun deleteSymptomLog(id: Long) = symptomLogDao.deleteById(id)
 
@@ -34,26 +40,20 @@ class RoomPeriodRepositoryImpl @Inject constructor(
             preferences.averageCycleLengthOverrideDays,
             preferences.averagePeriodLengthOverrideDays,
         ) { entries, cycleOverride, periodOverride ->
-            val raw = CycleCalculator.computeStats(entries, today)
-            if (entries.isEmpty()) {
-                raw
-            } else {
-                val effectiveCycleLength = cycleOverride
-                    ?: raw.averageCycleLengthDays
-                    ?: CycleCalculator.DEFAULT_CYCLE_LENGTH_DAYS
-                val mostRecentStart = entries.maxOf { it.startDate }
-                val nextPeriodEstimate = mostRecentStart.plusDays(effectiveCycleLength.toLong())
-                val ovulationWindow = CycleCalculator.ovulationWindowBeforePeriod(nextPeriodEstimate)
-                raw.copy(
-                    averageCycleLengthDays = cycleOverride ?: raw.averageCycleLengthDays,
-                    averagePeriodLengthDays = periodOverride ?: raw.averagePeriodLengthDays,
-                    nextPeriodEstimate = nextPeriodEstimate,
-                    ovulationEstimate = ovulationWindow.ovulationDate,
-                    fertileWindowStart = ovulationWindow.fertileWindowStart,
-                    fertileWindowEnd = ovulationWindow.fertileWindowEnd,
-                )
-            }
+            CycleCalculator.computeStats(entries, today, cycleOverride, periodOverride)
         }
+
+    override fun getCycleProjections(cyclesAhead: Int): Flow<List<CycleProjection>> =
+        combine(
+            cycleEntryDao.getAll(),
+            preferences.averageCycleLengthOverrideDays,
+            preferences.averagePeriodLengthOverrideDays,
+        ) { entries, cycleOverride, periodOverride ->
+            CycleCalculator.projectFutureCycles(entries, cyclesAhead, cycleOverride, periodOverride)
+        }
+
+    override fun getRetrospectiveOvulations(): Flow<List<OvulationWindow>> =
+        cycleEntryDao.getAll().map { CycleCalculator.retrospectiveOvulations(it) }
 
     override val averageCycleLengthOverrideDays: Flow<Int?> = preferences.averageCycleLengthOverrideDays
     override val averagePeriodLengthOverrideDays: Flow<Int?> = preferences.averagePeriodLengthOverrideDays
