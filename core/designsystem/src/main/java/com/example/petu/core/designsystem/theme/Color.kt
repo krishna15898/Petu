@@ -44,6 +44,12 @@ val PeriodContainer = Color(0xFFF6DCE3)
 val PeriodOnContainer = Color(0xFF8A4A5C)
 val PeriodAccent = Color(0xFFE39FB3)
 
+// Investments (pastel green) - deliberately a different green from Period's fertile-window
+// dot color, distinct enough not to be confused even though both read as "green"
+val InvestmentsContainer = Color(0xFFD9EAD3)
+val InvestmentsOnContainer = Color(0xFF3F6B46)
+val InvestmentsAccent = Color(0xFF7FB285)
+
 // Legacy Material dark scheme accents (kept for the dark theme variant)
 val AppIconPurplePrimary = Color(0xffac49ff)
 val AppIconPurpleSecondary = Color(0xFF9241d5)
