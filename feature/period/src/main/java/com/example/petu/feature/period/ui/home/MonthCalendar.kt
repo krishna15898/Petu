@@ -36,6 +36,11 @@ import java.util.Locale
 private val OvulationColor = Color(0xFFB39DDB)
 private val FertileWindowColor = Color(0xFFC8E6C9)
 
+/** A day with a logged symptom gets its own marker (not a background tint, which
+ * would visually compete with period/predicted/fertile shading a symptom day can
+ * genuinely overlap with) - amber reads clearly as "noted" against the other three hues. */
+private val SymptomColor = Color(0xFFFFB74D)
+
 /**
  * A minimal hand-built month grid - no calendar library dependency exists in this
  * codebase, and one week-grid-of-circles doesn't warrant adding one (same call made
@@ -49,6 +54,7 @@ fun MonthCalendar(
     predictedPeriodDates: Set<LocalDate>,
     ovulationDates: Set<LocalDate>,
     fertileWindowDates: Set<LocalDate>,
+    symptomDates: Set<LocalDate>,
     today: LocalDate,
     modifier: Modifier = Modifier,
     onPreviousMonth: (() -> Unit)? = null,
@@ -113,6 +119,7 @@ fun MonthCalendar(
                                 isPredictedPeriod = date in predictedPeriodDates,
                                 isOvulation = date in ovulationDates,
                                 isFertileWindow = date in fertileWindowDates,
+                                hasSymptom = date in symptomDates,
                                 isToday = date == today,
                             )
                         }
@@ -121,11 +128,16 @@ fun MonthCalendar(
             }
         }
 
-        Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        ) {
             LegendDot(color = AppTints.Period.accent, label = "Period")
             LegendDot(color = AppTints.Period.container, label = "Predicted", modifier = Modifier.padding(start = 14.dp))
             LegendDot(color = OvulationColor, label = "Ovulation", modifier = Modifier.padding(start = 14.dp), small = true)
-            LegendDot(color = FertileWindowColor, label = "Fertile window", modifier = Modifier.padding(start = 14.dp))
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            LegendDot(color = FertileWindowColor, label = "Fertile window")
+            LegendDot(color = SymptomColor, label = "Symptom logged", modifier = Modifier.padding(start = 14.dp), small = true)
         }
     }
 }
@@ -150,6 +162,7 @@ private fun CalendarDay(
     isPredictedPeriod: Boolean,
     isOvulation: Boolean,
     isFertileWindow: Boolean,
+    hasSymptom: Boolean,
     isToday: Boolean,
 ) {
     Box(
@@ -180,6 +193,14 @@ private fun CalendarDay(
                     .padding(bottom = 1.dp)
                     .size(5.dp)
                     .background(OvulationColor, CircleShape),
+            )
+        }
+        if (hasSymptom) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(6.dp)
+                    .background(SymptomColor, CircleShape),
             )
         }
     }
