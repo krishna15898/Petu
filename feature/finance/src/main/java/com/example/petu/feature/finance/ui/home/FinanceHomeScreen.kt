@@ -45,7 +45,6 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.AppTints
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Direction
@@ -83,7 +82,7 @@ fun FinanceHomeScreen(
                 .padding(padding)
                 .padding(horizontal = 18.dp)
                 .padding(top = 14.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PetuTopBar(
                 title = "Spends",
@@ -119,7 +118,6 @@ fun FinanceHomeScreen(
                 }
                 Text(
                     text = formatMinorAsRupees(uiState.periodSpendMinor),
-                    fontFamily = InstrumentSerif,
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )

@@ -16,7 +16,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.AppTints
-import com.example.petu.core.designsystem.theme.InstrumentSerif
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.investments.ui.home.formatMinorAsRupees
 
@@ -40,7 +39,6 @@ fun InvestmentsDashboardCard(
         )
         Text(
             text = formatMinorAsRupees(summary.netWorthMinor),
-            fontFamily = InstrumentSerif,
             style = MaterialTheme.typography.headlineSmall,
         )
 
