@@ -46,4 +46,12 @@ data class Txn(
     /** True when ingestion couldn't confidently determine every field (e.g. no merchant found) - surfaced in the UI so the user can fill in the gaps. */
     @ColumnInfo(defaultValue = "0")
     val needsReview: Boolean = false,
+    /**
+     * The full captured notification/SMS text this txn was created from, if any - kept
+     * on the txn itself (not just in `raw_message_records`) so "clearing captured
+     * message history" (the dedupe audit trail) never removes a transaction's own
+     * ability to show what it was created from. Null for manual entries.
+     */
+    @ColumnInfo(defaultValue = "NULL")
+    val sourceMessageBody: String? = null,
 )

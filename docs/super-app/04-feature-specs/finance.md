@@ -48,9 +48,29 @@ the local LLM (decisions #3 and #4).
 > account, just not create one); and **the transaction row/editor treat this field
 > as a general "title," not strictly a merchant name** - `merchant`/"Merchant" is
 > still the underlying field/DB column name (no rename, to avoid a schema change
-> for a display-only shift) but the editor now labels it "Title". Investments
-> (§4's `Instrument`/`ValuationSnapshot`, not described further here) remain
-> entirely unbuilt.
+> for a display-only shift) but the editor now labels it "Title". **Investments were
+> split out of this spec entirely** - §4's `Instrument`/`ValuationSnapshot` sketch
+> and the Investments screen row in §5 are superseded by a fully independent
+> mini-app, `:feature:investments` (ADR-010, `04-feature-specs/investments.md`,
+> roadmap P12) - PR1 (schema + repository) has landed there, see `PROGRESS.md`.
+> **The review queue described in §2/§5 is gone entirely** (owner request) -
+> `RawMessage`/`ParsedTxn`/`IngestPipeline` still route through the same relevance
+> → dedupe → template-parse pipeline, but a message the template parser can't
+> extract even an amount from now creates a `needsReview` stub `Txn` directly
+> (amount 0, a defaulted direction) instead of a dead-end `RawMessageRecord` with
+> no visible result - the transaction editor is the only review surface now, for
+> both this case and a partially-parsed one. `Txn` also carries
+> `sourceMessageBody` (the captured text, kept on the transaction itself so
+> clearing the raw-message audit trail never removes a transaction's own
+> reference to what created it) and `Account` carries `balanceSetAt` (null =
+> balance never actually confirmed - an auto-created account with nothing
+> balance-bearing yet shows "Unknown" rather than a fabricated ₹0; manual
+> correction is back via a small `AccountEditDialog`, though there's still no
+> dedicated Accounts screen or account-creation UI). **A Week/Month toggle is
+> back on Spends home** (removed once earlier this session for wrapping onto two
+> lines) with prev/next navigation into past periods, redesigned - arrows +
+> label on their own row, the granularity chips on a separate row - specifically
+> to avoid the original wrap bug.
 
 ## 1. Ingestion (ADR-005, superseded in part by ADR-009)
 
@@ -156,35 +176,12 @@ Pipeline per transaction:
 )
 @Entity data class ReviewItem(...)                    // pending queue
 
-@Entity data class Instrument(                        // investments & savings
-    @PrimaryKey(autoGenerate = true) val id: Long,
-    val type: InstrumentType,                         // BANK_BALANCE, FD, MUTUAL_FUND, STOCK
-    val name: String,
-    // FD: principalMinor, ratePctBp, startDate, maturityDate, compounding
-    // MF/STOCK: units(micro), avgCostMinor, symbol/schemeCode
-    // BANK_BALANCE: accountId link
-    ...per-type nullable fields (single-table; enum-discriminated),
-)
-
-@Entity data class ValuationSnapshot(                 // net-worth time series
-    @PrimaryKey(autoGenerate = true) val id: Long,
-    val instrumentId: Long, val date: LocalDate, val valueMinor: Long,
-    val source: ValuationSource,                      // MANUAL, COMPUTED, PARSED
-)
+// Superseded (ADR-010) - Instrument/ValuationSnapshot now live in :feature:investments's
+// own database instead of finance.db. See 04-feature-specs/investments.md §2 for the
+// current shape (broadly similar - single-table enum-discriminated Instrument, a shared
+// ValuationSnapshot time series - but with a Liability table added, since net worth there
+// is assets minus liabilities, not assets alone as originally sketched here).
 ```
-
-Investment mechanics v1 (deliberately manual-friendly, no market-data APIs):
-
-- **FD**: value is *computed* from principal/rate/compounding — snapshots generated,
-  maturity reminder via a todo-style notification.
-- **MF/stocks**: user updates NAV/price manually (or edits current value); each
-  update writes a snapshot. Parsed credits/debits recognized as investments (e.g.
-  "purchase of Mutual Fund") can prompt "link to instrument?".
-- **Bank balance**: many bank messages carry a post-transaction balance — the
-  template parser captures it and writes a `PARSED` snapshot, giving a free balance
-  history.
-- **Net worth** = sum of latest snapshot per non-archived instrument; charted over
-  time from the snapshot series.
 
 ## 5. Screens
 
@@ -194,15 +191,18 @@ Investment mechanics v1 (deliberately manual-friendly, no market-data APIs):
 | Transactions | Filterable/searchable list (month, category, account); edit sheet (category, merchant, account, note, delete) |
 | Review queue | Unparsed messages → resolve to txn / dismiss / "not a transaction, mute sender" |
 | Accounts | Detected + manual accounts, balance history where parsed |
-| Investments | Instrument list grouped by type, add/edit, net-worth chart |
+| ~~Investments~~ | Superseded - now `:feature:investments`'s own home screen, see `investments.md` §5 |
 | Finance settings (via `settingsEntries`) | Sources (enable listener / SMS scan, sender allowlist), Categories & rules editor, Data (delete-all). Which model runs categorization/extraction is set once, app-wide, in Settings > AI Models - no finance-specific AI toggle |
 
 Dashboard card: current-month spend + tiny category sparkline; tap → finance home.
 
 ## 6. MiniApp wiring
 
-- `workers`: `finance.fd-accrual` (daily FD valuation refresh) - no ingest-scan
-  worker; notification capture is push-driven, nothing to periodically poll.
+- `workers`: none (`FinanceMiniApp.workers` is `emptyList()`) - no ingest-scan
+  worker, notification capture is push-driven, nothing to periodically poll; the
+  `finance.fd-accrual` name once reserved here for a daily FD-valuation refresh
+  moved with Investments to `:feature:investments` (`investments.fd-accrual`,
+  ADR-010) and was never actually built under this module.
 - `requiredPermissions`: `POST_NOTIFICATIONS`; special access
   `NOTIFICATION_LISTENER`.
 - `backupContributor`: domain `finance` v1 — all entities incl. template bank and

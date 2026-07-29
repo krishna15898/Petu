@@ -142,5 +142,15 @@ edges without an obvious, reviewable build-file change.
 4. Add `implementation(project(":feature:newapp"))` to `app/build.gradle.kts`.
 
 Nothing else: no shell edits, no navigation edits, no settings-screen edits, no backup
-edits. Dashboard card, nav graph, settings entries, backup participation, permissions,
-and background workers all flow from the contract (`01-mini-app-contract.md`).
+edits. Nav graph, settings entries, backup participation, and background workers all
+flow from the contract (`01-mini-app-contract.md`) - confirmed generic by reading
+`AppNavHost.kt`/`BackupContributorRegistry.kt`/`MiniAppInitializer.kt` directly.
+
+**Correction found while adding `:feature:investments` (P12)**: the dashboard card
+and the Apps-grid tile are *not* generic despite the claim above - `AppNavHost.kt`,
+`DashboardScreen.kt`, and `AppsScreen.kt` each hand-wire every mini-app by name
+(`registry.byId("...")`, a named `onNavigateToX`/`xDashboardCard` parameter per app,
+an explicit `AppIconTile` per app). Adding a mini-app that wants a dashboard card or
+an Apps-grid entry currently needs a small, mechanical edit to all three files,
+following the existing per-app pattern exactly. Only `notificationChannels`/
+`workers`/`backupContributor`/`settingsEntries` are genuinely registry-driven.

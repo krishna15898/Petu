@@ -12,7 +12,7 @@ import com.example.petu.feature.finance.data.model.Txn
 
 @Database(
     entities = [Account::class, Txn::class, RawMessageRecord::class, CategoryRule::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(FinanceConverters::class)
@@ -96,5 +96,25 @@ val MIGRATION_2_3: Migration = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE txns ADD COLUMN sourceApp TEXT")
         db.execSQL("ALTER TABLE txns ADD COLUMN needsReview INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/**
+ * v3 -> v4: adds `Txn.sourceMessageBody` (the captured notification/SMS text, kept on
+ * the txn itself so clearing the `raw_message_records` audit trail never removes a
+ * transaction's own reference back to what it was created from) and
+ * `Account.balanceSetAt` (null = balance never actually confirmed, parsed or manual -
+ * previously an auto-created account with no balance-bearing message defaulted to a
+ * displayed ₹0 that looked like a real balance but wasn't one). Existing accounts with
+ * a non-zero balance are backfilled to "confirmed now", since a non-zero figure only
+ * ever gets there via a real parsed balance; existing zero-balance accounts start
+ * unset, which is the correct default for what's very likely an unset balance rather
+ * than a genuinely-zero one.
+ */
+val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE txns ADD COLUMN sourceMessageBody TEXT")
+        db.execSQL("ALTER TABLE accounts ADD COLUMN balanceSetAt INTEGER")
+        db.execSQL("UPDATE accounts SET balanceSetAt = ${System.currentTimeMillis()} WHERE balanceMinor != 0")
     }
 }

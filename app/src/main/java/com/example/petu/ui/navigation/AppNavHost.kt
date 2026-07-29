@@ -37,6 +37,7 @@ fun AppNavHost() {
     val notesApp = registry.byId("notes")
     val periodApp = registry.byId("period")
     val financeApp = registry.byId("finance")
+    val investmentsApp = registry.byId("investments")
 
     // The mini-app most recently opened, so the center tab can take you back to it
     // (and wherever you were inside it) instead of always showing the app picker.
@@ -144,11 +145,13 @@ fun AppNavHost() {
                     onNavigateToNotes = { openMiniApp(notesApp) },
                     onNavigateToPeriod = { openMiniApp(periodApp) },
                     onNavigateToFinance = { openMiniApp(financeApp) },
+                    onNavigateToInvestments = { openMiniApp(investmentsApp) },
                     nutritionDashboardCard = nutritionApp?.dashboardCard ?: {},
                     todoDashboardCard = todoApp?.dashboardCard ?: {},
                     notesDashboardCard = notesApp?.dashboardCard ?: {},
                     periodDashboardCard = periodApp?.dashboardCard ?: {},
                     financeDashboardCard = financeApp?.dashboardCard ?: {},
+                    investmentsDashboardCard = investmentsApp?.dashboardCard ?: {},
                 )
             }
 
@@ -159,6 +162,7 @@ fun AppNavHost() {
                     onNavigateToNotes = { openMiniApp(notesApp) },
                     onNavigateToPeriod = { openMiniApp(periodApp) },
                     onNavigateToFinance = { openMiniApp(financeApp) },
+                    onNavigateToInvestments = { openMiniApp(investmentsApp) },
                 )
             }
 
