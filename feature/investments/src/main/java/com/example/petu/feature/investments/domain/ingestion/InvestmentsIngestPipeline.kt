@@ -96,7 +96,15 @@ class InvestmentsIngestPipeline @Inject constructor(
                 ),
             )
         }
-        repository.appendSnapshot(ValuationSnapshot(OwnerType.INSTRUMENT, instrumentId, LocalDate.now(), parsed.balanceMinor, ValueSource.PARSED))
+        repository.appendSnapshot(
+            ValuationSnapshot(
+                ownerType = OwnerType.INSTRUMENT,
+                ownerId = instrumentId,
+                date = LocalDate.now(),
+                valueMinor = parsed.balanceMinor,
+                source = ValueSource.PARSED,
+            ),
+        )
         repository.updateCapturedMessageResult(recordId, CapturedMessageStatus.APPLIED, OwnerType.INSTRUMENT, instrumentId, null)
         return IngestOutcome.AppliedToInstrument(instrumentId)
     }
@@ -123,7 +131,15 @@ class InvestmentsIngestPipeline @Inject constructor(
                 ),
             )
         }
-        repository.appendSnapshot(ValuationSnapshot(OwnerType.LIABILITY, liabilityId, LocalDate.now(), parsed.outstandingBalanceMinor, ValueSource.PARSED))
+        repository.appendSnapshot(
+            ValuationSnapshot(
+                ownerType = OwnerType.LIABILITY,
+                ownerId = liabilityId,
+                date = LocalDate.now(),
+                valueMinor = parsed.outstandingBalanceMinor,
+                source = ValueSource.PARSED,
+            ),
+        )
         repository.updateCapturedMessageResult(recordId, CapturedMessageStatus.APPLIED, OwnerType.LIABILITY, liabilityId, null)
         return IngestOutcome.AppliedToLiability(liabilityId)
     }

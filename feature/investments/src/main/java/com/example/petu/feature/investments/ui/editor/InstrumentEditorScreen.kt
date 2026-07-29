@@ -155,7 +155,7 @@ fun InstrumentEditorScreen(
                         SectionLabel(text = "Compounding")
                         CompoundingDropdown(selected = uiState.compounding, onSelected = viewModel::onCompoundingSelected)
                     }
-                    EditorDateField(label = "Start date", date = uiState.startDate, onDateSelected = viewModel::onStartDateSelected)
+                    EditorDateField(label = "Start date", date = uiState.startDate, onDateSelected = { date -> date?.let(viewModel::onStartDateSelected) })
                     EditorDateField(label = "Maturity date", date = uiState.maturityDate, onDateSelected = viewModel::onMaturityDateSelected)
                 }
 
