@@ -38,10 +38,18 @@ data class Txn(
     val categorySource: CategorySource = CategorySource.USER,
     @ColumnInfo(defaultValue = "'MANUAL'")
     val source: TxnSource = TxnSource.MANUAL,
-    /** Set for ingestion-derived txns; anchors dedup back to the originating RawMessageRecord. */
+    /**
+     * Set for ingestion-derived txns; anchors dedup back to the originating RawMessageRecord.
+     * Deliberately has no [ColumnInfo.defaultValue]: it's added via a bare
+     * `ALTER TABLE ... ADD COLUMN` with no DEFAULT clause, and Room only validates a column's
+     * default against the live schema when the annotation sets one - leaving it unspecified
+     * makes Room skip that check instead of tripping over a genuinely-omitted default.
+     */
     val rawMessageHash: String? = null,
-    /** Human-readable capture channel (e.g. "SMS", "Google Pay") - null for manual entries. */
-    @ColumnInfo(defaultValue = "NULL")
+    /**
+     * Human-readable capture channel (e.g. "SMS", "Google Pay") - null for manual entries.
+     * No [ColumnInfo.defaultValue] here on purpose - see [rawMessageHash]'s doc for why.
+     */
     val sourceApp: String? = null,
     /** True when ingestion couldn't confidently determine every field (e.g. no merchant found) - surfaced in the UI so the user can fill in the gaps. */
     @ColumnInfo(defaultValue = "0")
@@ -51,7 +59,7 @@ data class Txn(
      * on the txn itself (not just in `raw_message_records`) so "clearing captured
      * message history" (the dedupe audit trail) never removes a transaction's own
      * ability to show what it was created from. Null for manual entries.
+     * No [ColumnInfo.defaultValue] here on purpose - see [rawMessageHash]'s doc for why.
      */
-    @ColumnInfo(defaultValue = "NULL")
     val sourceMessageBody: String? = null,
 )
