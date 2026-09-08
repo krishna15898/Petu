@@ -10,20 +10,21 @@ import java.time.Instant
 
 /**
  * Fixture corpus for [InvestmentsTemplateParser]. Formats here are illustrative common
- * shapes of Indian bank/AMC/broker SMS phrasing, **not verified against any real
- * institution's exact current wording** - the highest-flagged risk in this feature's
- * plan. Add real (redacted) messages here as they're found to differ, the same
- * convention finance's own `TemplateParserTest` follows.
+ * shapes of Indian bank/AMC/broker message (notification/SMS) phrasing, **not
+ * verified against any real institution's exact current wording** - the
+ * highest-flagged risk in this feature's plan. Add real (redacted) messages here
+ * as they're found to differ, the same convention finance's own
+ * `TemplateParserTest` follows.
  */
 class InvestmentsTemplateParserTest {
 
-    private fun sms(body: String, sender: String = "VM-HDFCBK") =
-        RawMessage(sourceId = "sms_inbox", sender = sender, body = body, postedAt = Instant.parse("2026-07-22T10:00:00Z"))
+    private fun msg(body: String, sender: String = "VM-HDFCBK") =
+        RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = Instant.parse("2026-07-22T10:00:00Z"))
 
     @Test
     fun `parses a bank available-balance message using the abbreviated 'avl bal' phrasing`() {
         val parsed = InvestmentsTemplateParser.parse(
-            sms("Your A/c XX1234 Avl Bal: Rs 45,320.50 as on 22-Jul-26 -HDFC Bank"),
+            msg("Your A/c XX1234 Avl Bal: Rs 45,320.50 as on 22-Jul-26 -HDFC Bank"),
         )
         val update = parsed as? ParsedInvestmentMessage.BankBalanceUpdate
         requireNotNull(update)
@@ -35,7 +36,7 @@ class InvestmentsTemplateParserTest {
     @Test
     fun `parses a bank available-balance message using the full 'available balance' phrasing`() {
         val parsed = InvestmentsTemplateParser.parse(
-            sms("Your savings account 5566 has Available Balance: Rs 12,340.00 as of today", sender = "VM-SBIBNK"),
+            msg("Your savings account 5566 has Available Balance: Rs 12,340.00 as of today", sender = "VM-SBIBNK"),
         )
         val update = parsed as? ParsedInvestmentMessage.BankBalanceUpdate
         requireNotNull(update)
@@ -46,7 +47,7 @@ class InvestmentsTemplateParserTest {
     @Test
     fun `parses a credit card statement's total amount due, not the minimum due`() {
         val parsed = InvestmentsTemplateParser.parse(
-            sms("Your HDFC Credit Card XX9012 Total Amount Due: Rs 45,231.00 Minimum Amount Due: Rs 2,500.00 due by 05-Aug-26"),
+            msg("Your HDFC Credit Card XX9012 Total Amount Due: Rs 45,231.00 Minimum Amount Due: Rs 2,500.00 due by 05-Aug-26"),
         )
         val update = parsed as? ParsedInvestmentMessage.LiabilityBalanceUpdate
         requireNotNull(update)
@@ -58,7 +59,7 @@ class InvestmentsTemplateParserTest {
     @Test
     fun `parses a loan outstanding-balance message`() {
         val parsed = InvestmentsTemplateParser.parse(
-            sms("Your Loan A/c 7788 Outstanding: Rs 250000.00 as on 22-Jul-26"),
+            msg("Your Loan A/c 7788 Outstanding: Rs 250000.00 as on 22-Jul-26"),
         )
         val update = parsed as? ParsedInvestmentMessage.LiabilityBalanceUpdate
         requireNotNull(update)
@@ -70,7 +71,7 @@ class InvestmentsTemplateParserTest {
     @Test
     fun `parses a mutual fund purchase confirmation, extracting the raw un-normalized scheme name`() {
         val parsed = InvestmentsTemplateParser.parse(
-            sms("Your purchase in HDFC Flexicap Fund is successful. Units Allotted: 123.456. Amount: Rs 5,000.00"),
+            msg("Your purchase in HDFC Flexicap Fund is successful. Units Allotted: 123.456. Amount: Rs 5,000.00"),
         )
         val purchase = parsed as? ParsedInvestmentMessage.InstrumentPurchase
         requireNotNull(purchase)
@@ -84,7 +85,7 @@ class InvestmentsTemplateParserTest {
     @Test
     fun `parses a stock trade confirmation, extracting the ticker from the buy-quantity-ticker shape`() {
         val parsed = InvestmentsTemplateParser.parse(
-            sms("BUY 10 TCS @ 3500.00, total Rs 35,000.00 executed. Order ID 998877"),
+            msg("BUY 10 TCS @ 3500.00, total Rs 35,000.00 executed. Order ID 998877"),
         )
         val purchase = parsed as? ParsedInvestmentMessage.InstrumentPurchase
         requireNotNull(purchase)
@@ -97,7 +98,7 @@ class InvestmentsTemplateParserTest {
     @Test
     fun `a purchase confirmation with no extractable identifier still parses, at MEDIUM confidence`() {
         val parsed = InvestmentsTemplateParser.parse(
-            sms("SIP Installment of Rs 5,000.00 processed successfully. Folio 123456789"),
+            msg("SIP Installment of Rs 5,000.00 processed successfully. Folio 123456789"),
         )
         val purchase = parsed as? ParsedInvestmentMessage.InstrumentPurchase
         requireNotNull(purchase)
@@ -108,13 +109,13 @@ class InvestmentsTemplateParserTest {
 
     @Test
     fun `a balance message with no extractable account tail produces nothing, not a partial result`() {
-        val parsed = InvestmentsTemplateParser.parse(sms("Avl Bal: Rs 10,000.00 for your savings account"))
+        val parsed = InvestmentsTemplateParser.parse(msg("Avl Bal: Rs 10,000.00 for your savings account"))
         assertNull(parsed)
     }
 
     @Test
     fun `a message matching no template shape at all returns null`() {
-        val parsed = InvestmentsTemplateParser.parse(sms("Congratulations! You've won a free gift card. Claim now!"))
+        val parsed = InvestmentsTemplateParser.parse(msg("Congratulations! You've won a free gift card. Claim now!"))
         assertNull(parsed)
     }
 }

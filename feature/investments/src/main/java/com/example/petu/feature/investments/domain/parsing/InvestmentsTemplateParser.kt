@@ -4,17 +4,8 @@ import com.example.petu.feature.investments.data.model.InstrumentType
 import com.example.petu.feature.investments.domain.ingestion.RawMessage
 
 /**
- * Matches a [RawMessage] against [InvestmentSmsTemplates] and extracts the fields
+ * Matches a [RawMessage] against [InvestmentMessageTemplates] and extracts the fields
  * for whichever [InvestmentMessageKind] the matching template declares.
- *
- * Unlike finance's [com.example.petu.feature.finance.domain.parsing.TemplateParser]
- * (which always returns a partial, `needsReview`-flagged result once an amount is
- * found, even with no template match at all), this parser requires a template match
- * first, since there's no safe "generic" shape to fall back to across three
- * structurally different result kinds - and for the two balance-update kinds
- * specifically, a message with no extractable account-tail digits produces nothing
- * at all (not even a partial result), since the tail is the only way to know *which*
- * instrument/liability a balance figure belongs to.
  */
 object InvestmentsTemplateParser {
 
@@ -56,7 +47,7 @@ object InvestmentsTemplateParser {
         RegexOption.IGNORE_CASE,
     )
 
-    fun parse(message: RawMessage, templates: List<InvestmentSmsTemplate> = InvestmentSmsTemplates.templates): ParsedInvestmentMessage? {
+    fun parse(message: RawMessage, templates: List<InvestmentMessageTemplate> = InvestmentMessageTemplates.templates): ParsedInvestmentMessage? {
         val body = message.body
         val template = templates.firstOrNull { t -> t.requiredKeywords.all { body.contains(it, ignoreCase = true) } } ?: return null
 
