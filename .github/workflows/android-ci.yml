@@ -75,7 +75,7 @@ jobs:
           body: |
             Auto-built from ${{ github.sha }} after merge to main.
             Notification-listener transaction capture only (Play-compliant, no
-            READ_SMS - see docs/super-app/adr/ADR-005-transaction-ingestion.md).
+            historical SMS backfill - see docs/super-app/adr/ADR-009-play-only-distribution.md).
             Download the APK, open it on your phone, and allow "install unknown
             apps" for your browser/file manager if prompted.
           files: app/build/outputs/apk/**/debug/*.apk

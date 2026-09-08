@@ -1,11 +1,12 @@
 package com.example.petu.feature.finance.domain.parsing
 
 import com.example.petu.feature.finance.data.model.Direction
+import com.example.petu.feature.finance.domain.ingestion.IngestPipeline
 import com.example.petu.feature.finance.domain.ingestion.RawMessage
 import java.time.LocalDate
 
 /**
- * Matches a [RawMessage] against [BankSmsTemplates] (or a custom list, for tests) and
+ * Matches a [RawMessage] against [BankMessageTemplates] (or a custom list, for tests) and
  * extracts amount/direction/merchant/account-tail/balance. Amount/account-tail/balance
  * use shared regexes rather than per-template ones - real bank messages vary mostly in
  * their surrounding keywords and merchant preposition, not in how a rupee amount or an
@@ -108,7 +109,7 @@ object TemplateParser {
     private val genericDebitKeywords = listOf("debited", "debit", "spent", "paid", "purchase", "withdrawn", "sent")
     private val genericCreditKeywords = listOf("credited", "credit", "received", "refund", "deposited")
 
-    /** Used only when no [SmsTemplate] matched at all, so there's no template-declared direction to trust. */
+    /** Used only when no [MessageTemplate] matched at all, so there's no template-declared direction to trust. */
     private fun genericDirection(body: String): Direction {
         val upper = body.uppercase()
         val hasCredit = genericCreditKeywords.any { upper.contains(it.uppercase()) }
@@ -119,7 +120,7 @@ object TemplateParser {
         return if (hasCredit && !hasDebit) Direction.CREDIT else Direction.DEBIT
     }
 
-    fun parse(message: RawMessage, templates: List<SmsTemplate> = BankSmsTemplates.templates): ParsedTxn? {
+    fun parse(message: RawMessage, templates: List<MessageTemplate> = BankMessageTemplates.templates): ParsedTxn? {
         val body = message.body
 
         val amountText = amountRegex.find(body)?.groupValues?.get(1) ?: return null

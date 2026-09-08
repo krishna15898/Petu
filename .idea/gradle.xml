@@ -38,6 +38,7 @@
             <option value="$PROJECT_DIR$/core/ui" />
             <option value="$PROJECT_DIR$/feature" />
             <option value="$PROJECT_DIR$/feature/finance" />
+            <option value="$PROJECT_DIR$/feature/investments" />
             <option value="$PROJECT_DIR$/feature/notes" />
             <option value="$PROJECT_DIR$/feature/nutrition" />
             <option value="$PROJECT_DIR$/feature/period" />

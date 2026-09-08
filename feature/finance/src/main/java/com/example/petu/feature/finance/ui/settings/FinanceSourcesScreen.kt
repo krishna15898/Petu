@@ -22,11 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
@@ -112,7 +112,7 @@ fun FinanceSourcesScreen(
                 ) {
                     PetuListRow(
                         title = "Clear captured message history",
-                        subtitle = "Deletes the raw notification/SMS text kept for de-duplication only - " +
+                        subtitle = "Deletes the raw notification/message text kept for de-duplication only - " +
                             "transactions, and their own saved message text, aren't touched. A message " +
                             "captured again afterward may be re-processed, since its de-dup record is gone.",
                         onClick = viewModel::onClearCapturedMessages,

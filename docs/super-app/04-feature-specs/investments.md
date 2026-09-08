@@ -77,7 +77,7 @@ finance's own listener does: an illustrative broker/AMC/bank package allowlist, 
 whatever the current default SMS app is. No `:core:ai` dependency anywhere in this
 pipeline; v1 is fully deterministic.
 
-`InvestmentSmsTemplate`/`InvestmentSmsTemplates`/`InvestmentsTemplateParser` (PR4,
+`InvestmentMessageTemplate`/`InvestmentMessageTemplates`/`InvestmentsTemplateParser` (PR4,
 fully unit-tested) extract a `ParsedInvestmentMessage` - a sealed interface with
 three shapes (`BankBalanceUpdate`, `LiabilityBalanceUpdate`, `InstrumentPurchase`),
 unlike finance's single flat `ParsedTxn`, since these route to structurally

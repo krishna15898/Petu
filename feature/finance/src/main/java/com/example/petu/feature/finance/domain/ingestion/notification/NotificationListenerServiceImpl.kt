@@ -21,7 +21,7 @@ import javax.inject.Inject
 /**
  * Play-compliant capture path (ADR-005): reads posted notifications from
  * [NotificationSenderAllowlist]'s bank/UPI packages *and* the current default SMS app -
- * the latter captures SMS-borne transaction text via the notification shade, without
+ * the latter captures transaction message text via the notification shade, without
  * ever requesting `READ_SMS`. No historical backfill is possible this way; history
  * starts from whenever the user grants notification access.
  */
@@ -61,8 +61,8 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
             // uncaught-exception that looks from the outside like capture just stopped.
             try {
                 pipeline.process(message)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to process notification from $packageName", e)
+            } catch (ex: Exception) {
+                Log.e(TAG, "Failed to process notification from $packageName", ex)
             }
         }
     }
@@ -91,7 +91,7 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
         if (packageName == defaultSmsPackage) return "SMS"
         return try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
-        } catch (e: PackageManager.NameNotFoundException) {
+        } catch (_: PackageManager.NameNotFoundException) {
             packageName
         }
     }
