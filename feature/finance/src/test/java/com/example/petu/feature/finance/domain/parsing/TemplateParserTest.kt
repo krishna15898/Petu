@@ -10,19 +10,19 @@ import java.time.LocalDate
 
 /**
  * Fixture corpus for [TemplateParser]. Formats here are illustrative common shapes of
- * Indian bank/UPI SMS phrasing, not verified against any one bank's exact current
- * wording - per docs/super-app/04-feature-specs/finance.md, add real (redacted)
- * messages here as they're found to differ.
+ * Indian bank/UPI message (notification/SMS) phrasing, not verified against any
+ * one bank's exact current wording - per docs/super-app/04-feature-specs/finance.md,
+ * add real (redacted) messages here as they're found to differ.
  */
 class TemplateParserTest {
 
-    private fun sms(body: String, sender: String = "VM-HDFCBK") =
-        RawMessage(sourceId = "sms_inbox", sender = sender, body = body, postedAt = Instant.parse("2026-07-22T10:00:00Z"))
+    private fun msg(body: String, sender: String = "VM-HDFCBK") =
+        RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = Instant.parse("2026-07-22T10:00:00Z"))
 
     @Test
     fun `parses a UPI debit message`() {
         val parsed = TemplateParser.parse(
-            sms("Rs.500.00 debited from A/c XX1234 on 22-Jul-26 to swiggy@ybl. Ref No 123456789012 -HDFC Bank"),
+            msg("Rs.500.00 debited from A/c XX1234 on 22-Jul-26 to swiggy@ybl. Ref No 123456789012 -HDFC Bank"),
         )
         requireNotNull(parsed)
         assertEquals(50_000L, parsed.amountMinor)
@@ -35,7 +35,7 @@ class TemplateParserTest {
     @Test
     fun `parses a UPI credit message with a balance figure`() {
         val parsed = TemplateParser.parse(
-            sms(
+            msg(
                 "INR 25,000.00 credited to your account XXXXX5678 on 22-JUL-26 from RAJESH KUMAR. " +
                     "Avl Bal INR 45,320.50 -SBI",
                 sender = "VM-SBIBNK",
@@ -52,7 +52,7 @@ class TemplateParserTest {
     @Test
     fun `parses a card-spend message using the card-ending phrasing for account tail`() {
         val parsed = TemplateParser.parse(
-            sms(
+            msg(
                 "You have spent Rs 1,250.00 on your HDFC Bank Card ending 4532 at DOMINOS PIZZA on 22-Jul-26. " +
                     "Avl Limit: Rs 48,750.00",
             ),
@@ -68,7 +68,7 @@ class TemplateParserTest {
 
     @Test
     fun `merchant is left null when no preposition match is found, not replaced with the sender`() {
-        val parsed = TemplateParser.parse(sms("Rs.200.00 debited. Ref No 998877."))
+        val parsed = TemplateParser.parse(msg("Rs.200.00 debited. Ref No 998877."))
         requireNotNull(parsed)
         assertEquals(20_000L, parsed.amountMinor)
         assertEquals(Direction.DEBIT, parsed.direction)
@@ -81,7 +81,7 @@ class TemplateParserTest {
         // "on myntra shopping" uses a preposition no template's requiredKeywords would
         // route through - the point is that a real amount is never discarded just
         // because the message doesn't fit any known shape precisely.
-        val parsed = TemplateParser.parse(sms("INR 40 debited for purchase on myntra shopping. Thanks for shopping!"))
+        val parsed = TemplateParser.parse(msg("INR 40 debited for purchase on myntra shopping. Thanks for shopping!"))
         requireNotNull(parsed)
         assertEquals(4_000L, parsed.amountMinor)
         assertEquals(Direction.DEBIT, parsed.direction)
@@ -89,7 +89,7 @@ class TemplateParserTest {
 
     @Test
     fun `generic extraction still finds a merchant introduced by a preposition other than the template's own`() {
-        val parsed = TemplateParser.parse(sms("Rs.500.00 debited for purchase at Croma Electronics. Ref No 111"))
+        val parsed = TemplateParser.parse(msg("Rs.500.00 debited for purchase at Croma Electronics. Ref No 111"))
         requireNotNull(parsed)
         assertEquals("Croma Electronics", parsed.merchantRaw)
         assertEquals(ParseConfidence.MEDIUM, parsed.confidence)
@@ -97,20 +97,20 @@ class TemplateParserTest {
 
     @Test
     fun `generic direction guessing prefers credit only when no debit keyword is also present`() {
-        val parsed = TemplateParser.parse(sms("INR 1000 was refunded to your wallet for order 55"))
+        val parsed = TemplateParser.parse(msg("INR 1000 was refunded to your wallet for order 55"))
         requireNotNull(parsed)
         assertEquals(Direction.CREDIT, parsed.direction)
     }
 
     @Test
     fun `returns null for a message with no amount at all`() {
-        assertNull(TemplateParser.parse(sms("445566 is your OTP. Do not share it with anyone.")))
+        assertNull(TemplateParser.parse(msg("445566 is your OTP. Do not share it with anyone.")))
     }
 
     @Test
     fun `extracts a numeric DD-MM-YYYY stated date`() {
         val parsed = TemplateParser.parse(
-            sms("Rs. 56 debited from your paytm wallet on 14-07-2025 for irctc train booking"),
+            msg("Rs. 56 debited from your paytm wallet on 14-07-2025 for irctc train booking"),
         )
         requireNotNull(parsed)
         assertEquals(LocalDate.of(2025, 7, 14), parsed.statedDate)
@@ -119,7 +119,7 @@ class TemplateParserTest {
     @Test
     fun `extracts an abbreviated-month stated date with a two-digit year`() {
         val parsed = TemplateParser.parse(
-            sms("Rs.500.00 debited from A/c XX1234 on 22-Jul-26 to swiggy@ybl. Ref No 111"),
+            msg("Rs.500.00 debited from A/c XX1234 on 22-Jul-26 to swiggy@ybl. Ref No 111"),
         )
         requireNotNull(parsed)
         assertEquals(LocalDate.of(2026, 7, 22), parsed.statedDate)
@@ -127,7 +127,7 @@ class TemplateParserTest {
 
     @Test
     fun `stated date is null when the message has no recognizable date`() {
-        val parsed = TemplateParser.parse(sms("Rs.200.00 debited. Ref No 998877."))
+        val parsed = TemplateParser.parse(msg("Rs.200.00 debited. Ref No 998877."))
         requireNotNull(parsed)
         assertNull(parsed.statedDate)
     }
@@ -135,13 +135,13 @@ class TemplateParserTest {
     @Test
     fun `a short digit sequence with dashes is not mistaken for a date`() {
         // No 4-digit year present - shouldn't false-positive on the account/ref numbers.
-        val parsed = TemplateParser.parse(sms("Rs.200.00 debited from A/c XX-12-34. Ref No 99-88-77."))
+        val parsed = TemplateParser.parse(msg("Rs.200.00 debited from A/c XX-12-34. Ref No 99-88-77."))
         requireNotNull(parsed)
         assertNull(parsed.statedDate)
     }
 
     @Test
     fun `returns null when required keywords match but no amount is present`() {
-        assertNull(TemplateParser.parse(sms("Your card payment was debited successfully to XYZ.")))
+        assertNull(TemplateParser.parse(msg("Your card payment was debited successfully to XYZ.")))
     }
 }

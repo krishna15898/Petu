@@ -27,7 +27,7 @@ import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
 import javax.inject.Inject
 
 class FinanceMiniApp @Inject constructor(
-    private val financeBackupContributor: FinanceBackupContributor,
+    financeBackupContributor: FinanceBackupContributor,
 ) : MiniApp {
 
     override val manifest = MiniAppManifest(
@@ -57,7 +57,7 @@ class FinanceMiniApp @Inject constructor(
         PermissionSpec(
             permission = null,
             specialAccess = SpecialAccess.NOTIFICATION_LISTENER,
-            rationale = "So Spends can automatically capture transactions from your bank/UPI app and SMS notifications.",
+            rationale = "So Spends can automatically capture transactions from your bank/UPI apps and message notifications.",
         ),
     )
 

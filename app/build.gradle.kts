@@ -21,7 +21,7 @@ android {
     namespace = "com.example.petu"
 
     defaultConfig {
-        applicationId = "com.example.nutritrack"
+        applicationId = "com.example.petu"
         versionCode = 1
         versionName = "1.0"
 
