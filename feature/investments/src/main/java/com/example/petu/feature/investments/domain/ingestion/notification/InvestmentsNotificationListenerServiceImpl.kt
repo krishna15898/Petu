@@ -23,9 +23,9 @@ import javax.inject.Inject
  * notifications from [InvestmentsNotificationSenderAllowlist]'s broker/AMC packages
  * *and* the current default SMS app, the same two-source shape finance's own
  * listener uses, but running as a second, separately-toggled listener rather than
- * sharing finance's already-running one. A bank SMS relevant to both mini-apps
- * (e.g. a balance figure) is received and independently processed by both listeners
- * - an accepted consequence of the independence decision, not a bug.
+ * sharing finance's already-running one. A transaction message relevant to both
+ * mini-apps (e.g. a balance figure) is received and independently processed by
+ * both listeners - an accepted consequence of the independence decision, not a bug.
  */
 @AndroidEntryPoint
 class InvestmentsNotificationListenerServiceImpl : NotificationListenerService() {
@@ -58,8 +58,8 @@ class InvestmentsNotificationListenerServiceImpl : NotificationListenerService()
         scope.launch {
             try {
                 pipeline.process(message)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to process notification from $packageName", e)
+            } catch (ex: Exception) {
+                Log.e(TAG, "Failed to process notification from $packageName", ex)
             }
         }
     }
@@ -79,7 +79,7 @@ class InvestmentsNotificationListenerServiceImpl : NotificationListenerService()
         if (packageName == defaultSmsPackage) return "SMS"
         return try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
-        } catch (e: PackageManager.NameNotFoundException) {
+        } catch (_: PackageManager.NameNotFoundException) {
             packageName
         }
     }
