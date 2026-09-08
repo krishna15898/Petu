@@ -9,7 +9,7 @@ import com.example.petu.feature.investments.data.model.LiabilityType
  * phrasing, **not verified against any real bank/AMC/broker's exact current wording**
  * - the highest-flagged risk of this whole feature. Refine against real (redacted)
  * messages once available, the same way finance's own template bank is meant to
- * grow - [InvestmentsTemplateParserTest]'s fixture corpus is where new shapes/edge
+ * grow - `InvestmentsTemplateParserTest`'s fixture corpus is where new shapes/edge
  * cases belong as they're found.
  *
  * Order matters: the first template whose [InvestmentMessageTemplate.requiredKeywords]

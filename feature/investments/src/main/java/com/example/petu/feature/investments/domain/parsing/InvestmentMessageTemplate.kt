@@ -8,7 +8,7 @@ enum class InvestmentMessageKind { BANK_BALANCE, LIABILITY_BALANCE, INSTRUMENT_P
 /**
  * A "shape" of investment-related message (notification/SMS) text: fires when every one of
  * [requiredKeywords] is present (case-insensitively). Mirrors finance's
- * [com.example.petu.feature.finance.domain.parsing.MessageTemplate], but also declares
+ * `MessageTemplate`, but also declares
  * which [InvestmentMessageKind] it represents - unlike finance's single-shape
  * `ParsedTxn`, this parser produces three structurally different results, so the
  * template must say which one applies before extraction even starts.
