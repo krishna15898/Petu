@@ -50,35 +50,45 @@ jobs:
           OPENAI_API_KEY=${{ secrets.OPENAI_API_KEY }}
           EOF
 
+      - name: Decode Keystore Secret
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+
       # Only assembled on main (i.e. after a PR merges) - nothing downloads or
-      # installs a PR-only debug build, so there's no need to pay the packaging
+      # installs a PR-only build, so there's no need to pay the packaging
       # cost (dex, resource merging, signing) on every PR push. Verification
       # (above) still runs on every push either way.
       #
-      # --no-build-cache: generateDebugBuildConfig (which embeds the three secrets
-      # above) is keyed on their literal values, so a cache entry from a run before
-      # a secret existed/rotated can still be replayed here on a byte-for-byte
-      # input match - this has silently shipped builds with stale BuildConfig
-      # values before. This is the one Gradle invocation that produces what
-      # actually reaches a phone, so paying for a full rebuild here buys a
-      # guarantee that's worth more than the extra build time.
-      - name: Assemble debug APK
+      # --no-build-cache: generateDebugBuildConfig/generateReleaseBuildConfig
+      # (which embeds the secrets above) is keyed on their literal values, so a
+      # cache entry from a run before a secret existed/rotated can still be
+      # replayed here on a byte-for-byte input match - this has silently
+      # shipped builds with stale BuildConfig values before. This is the one
+      # Gradle invocation that produces what actually reaches a phone, so
+      # paying for a full rebuild here buys a guarantee that's worth more than
+      # the extra build time.
+      - name: Assemble release APK
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: ./gradlew :app:assembleDebug --no-build-cache --stacktrace
+        run: ./gradlew :app:assembleRelease --no-build-cache --stacktrace
+        env:
+          KEYSTORE_FILE: ../release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
 
       - name: Publish installable APK to a GitHub Release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: "Debug build #${{ github.run_number }} (${{ github.sha }})"
+          name: "Release build #${{ github.run_number }} (${{ github.sha }})"
           body: |
             Auto-built from ${{ github.sha }} after merge to main.
             Notification-listener transaction capture only (Play-compliant, no
             historical SMS backfill - see docs/super-app/adr/ADR-009-play-only-distribution.md).
             Download the APK, open it on your phone, and allow "install unknown
             apps" for your browser/file manager if prompted.
-          files: app/build/outputs/apk/**/debug/*.apk
+          files: app/build/outputs/apk/**/release/*.apk
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
