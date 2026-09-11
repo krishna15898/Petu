@@ -17,11 +17,11 @@ plugins {
     alias(libs.plugins.kotlinx.serialization)
 }
 
-android {
+extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
     namespace = "com.example.petu"
 
     defaultConfig {
-        applicationId = "com.example.petu"
+        applicationId = "com.srikrishna.petu"
         versionCode = 1
         versionName = "1.0"
 
@@ -65,7 +65,7 @@ android {
     }
 
     buildTypes {
-        release {
+        getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
             // Reuses the debug keystore above (see its comment) rather than a
