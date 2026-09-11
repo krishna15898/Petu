@@ -53,7 +53,7 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
         }
 
         create("release") {
-            val keystorePath = System.getenv("KEYSTORE_FILE") ?: "../release.keystore"
+            val keystorePath = System.getenv("KEYSTORE_FILE") ?: "release.keystore"
             val keystoreFile = rootProject.file(keystorePath)
             if (keystoreFile.exists()) {
                 storeFile = keystoreFile
@@ -73,7 +73,10 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
             // published to Play, so there's no distinct release-signing identity
             // to manage yet, and reusing the key keeps install/update continuity
             // if a release build is ever distributed.
-            signingConfig = signingConfigs.getByName("release")
+            val releaseSigningConfig = signingConfigs.getByName("release")
+            if (releaseSigningConfig.storeFile != null) {
+                signingConfig = releaseSigningConfig
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
