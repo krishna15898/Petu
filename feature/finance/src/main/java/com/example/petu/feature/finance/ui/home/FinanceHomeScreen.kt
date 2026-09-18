@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -34,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -66,8 +64,8 @@ fun FinanceHomeScreen(
     editingAccount?.let { account ->
         AccountEditDialog(
             account = account,
-            onSave = { name, balanceMinor ->
-                viewModel.onAccountSaved(account, name, balanceMinor)
+            onSave = { name ->
+                viewModel.onAccountSaved(account, name)
                 editingAccount = null
             },
             onDismiss = { editingAccount = null },
@@ -202,15 +200,11 @@ fun FinanceHomeScreen(
                         uiState.accounts.forEachIndexed { index, account ->
                             PetuListRow(
                                 title = account.name,
-                                subtitle = account.type.name.lowercase().replaceFirstChar { it.uppercase() },
-                                onClick = { editingAccount = account },
-                                trailing = {
-                                    Text(
-                                        text = if (account.balanceSetAt != null) formatMinorAsRupees(account.balanceMinor) else "Unknown",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (account.balanceSetAt != null) MaterialTheme.colorScheme.onSurface else PetuInkMuted,
-                                    )
+                                subtitle = buildString {
+                                    append(account.type.name.lowercase().replaceFirstChar { it.uppercase() })
+                                    account.accountTail?.let { append(" · •$it") }
                                 },
+                                onClick = { editingAccount = account },
                             )
                             if (index != uiState.accounts.lastIndex) PetuListDivider()
                         }
@@ -243,41 +237,40 @@ private fun TxnRow(txn: Txn, accountName: String?, onClick: () -> Unit) {
     )
 }
 
-/** The only way to correct an account's name/balance now that neither is guaranteed accurate from parsed messages alone (see Account.balanceSetAt). */
+/** Lets the user give an auto-detected account/card a friendly name without editing balances. */
 @Composable
 private fun AccountEditDialog(
     account: Account,
-    onSave: (name: String, balanceMinor: Long) -> Unit,
+    onSave: (name: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember(account.id) { mutableStateOf(account.name) }
-    var balanceText by remember(account.id) { mutableStateOf((account.balanceMinor / 100).toString()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit account") },
+        title = { Text("Name account") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Name") },
+                    label = { Text("Account name") },
+                    placeholder = { Text("e.g. SBI Card") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = balanceText,
-                    onValueChange = { text -> balanceText = text.filter { it.isDigit() } },
-                    label = { Text("Balance (₹)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                account.accountTail?.let { tail ->
+                    Text(
+                        text = "This keeps the detected account/card ending •$tail linked to future transactions.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PetuInkMuted,
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(name.trim().ifBlank { account.name }, (balanceText.toLongOrNull() ?: 0) * 100) },
+                onClick = { onSave(name.trim().ifBlank { account.name }) },
                 enabled = name.isNotBlank(),
             ) { Text("Save") }
         },
