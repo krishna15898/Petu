@@ -153,7 +153,7 @@ fun FinanceHomeScreen(
                                         .padding(top = 4.dp)
                                         .fillMaxWidth(entry.total.toFloat() / maxTotal.toFloat())
                                         .height(6.dp)
-                                        .background(AppTints.Finance.accent, RoundedCornerShape(3.dp)),
+                                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp)),
                                 )
                             }
                         }
@@ -237,7 +237,7 @@ private fun TxnRow(txn: Txn, accountName: String?, onClick: () -> Unit) {
             Text(
                 text = signedAmount,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (txn.direction == Direction.CREDIT) AppTints.Finance.onContainer else MaterialTheme.colorScheme.onSurface,
+                color = if (txn.direction == Direction.CREDIT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
         },
     )
