@@ -32,7 +32,7 @@ class FinanceBackupContributor @Inject constructor(
 ) : BackupContributor {
 
     override val domain: String = "finance"
-    override val version: Int = 2
+    override val version: Int = 3
 
     private val json = Json { ignoreUnknownKeys = true }
 
