@@ -40,8 +40,15 @@ internal val categoryRuleSeed: List<Triple<String, Category, CategorySource>> = 
     Triple("PRACTO", Category.HEALTH, CategorySource.RULE),
     Triple("PHARMEASY", Category.HEALTH, CategorySource.RULE),
     Triple("AIRTEL", Category.UTILITIES, CategorySource.RULE),
+    Triple("AIRTEL BLACK", Category.UTILITIES, CategorySource.RULE),
     Triple("JIO", Category.UTILITIES, CategorySource.RULE),
+    Triple("JIOFIBER", Category.UTILITIES, CategorySource.RULE),
+    Triple("ACT FIBERNET", Category.UTILITIES, CategorySource.RULE),
+    Triple("BSNL", Category.UTILITIES, CategorySource.RULE),
     Triple("VODAFONE IDEA", Category.UTILITIES, CategorySource.RULE),
+    Triple("BESCOM", Category.UTILITIES, CategorySource.RULE),
+    Triple("BWSSB", Category.UTILITIES, CategorySource.RULE),
+    Triple("TATA POWER", Category.UTILITIES, CategorySource.RULE),
     Triple("BOOKMYSHOW", Category.ENTERTAINMENT, CategorySource.RULE),
 )
 
