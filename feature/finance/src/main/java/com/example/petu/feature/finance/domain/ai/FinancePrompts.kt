@@ -15,7 +15,10 @@ object FinancePrompts {
             "Use OTHER only when nothing else plausibly fits. Disambiguation hints: " +
             "FOOD_DELIVERY is apps like Swiggy/Zomato; RESTAURANTS is dining out directly; " +
             "CABS_TRANSPORT is ride-hailing, public transit, or a travel booking (cabs, " +
-            "buses, trains, flights); TRANSFERS is a person-to-person UPI/bank transfer " +
+            "buses, trains, flights); UTILITIES is electricity, water, gas, broadband, " +
+            "Wi-Fi, mobile/postpaid, landline, DTH, or similar household/phone bill " +
+            "payments (including providers such as Airtel and Jio); TRANSFERS is a " +
+            "person-to-person UPI/bank transfer " +
             "with no identifiable business; FEES_CHARGES is a bank/card fee or charge, " +
             "not a purchase."
 
