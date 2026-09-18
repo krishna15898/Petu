@@ -17,7 +17,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuOutlineCard
@@ -59,7 +58,7 @@ fun FinanceDashboardCard(
 
             if (summary.recentCategoryTotals.isNotEmpty() && summary.recentCategoryTotals.sum() > 0L) {
                 Spacer(modifier = Modifier.width(10.dp))
-                SpendDonut(
+                SpendPie(
                     totals = summary.recentCategoryTotals,
                     modifier = Modifier.size(72.dp),
                 )
@@ -69,7 +68,7 @@ fun FinanceDashboardCard(
 }
 
 @Composable
-private fun SpendDonut(
+private fun SpendPie(
     totals: List<Long>,
     modifier: Modifier = Modifier,
 ) {
@@ -92,8 +91,7 @@ private fun SpendDonut(
                 color = shades[index % shades.size],
                 startAngle = startAngle,
                 sweepAngle = sweep,
-                useCenter = false,
-                style = Stroke(width = 16.dp.toPx()),
+                useCenter = true,
             )
             startAngle += sweep
         }
