@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.toUserMessage
 import com.example.petu.feature.nutrition.data.model.NutritionTarget
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
@@ -38,7 +39,7 @@ class TargetSettingViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(TargetSettingUiState())
     val uiState = _uiState.asStateFlow()
 
-    private val _navigationEvent = Channel<Unit>()
+    private val _navigationEvent = Channel<String>(Channel.BUFFERED)
     val navigationEvent = _navigationEvent.receiveAsFlow()
 
     init {
@@ -130,10 +131,10 @@ class TargetSettingViewModel @Inject constructor(
                     }
                     targetRepository.replaceAll(nutritionTargets)
                     _uiState.update { it.copy(isLoading = false) }
-                    _navigationEvent.send(Unit)
+                    _navigationEvent.send("Nutrition targets saved")
                 }
                 is AppResult.Failure -> {
-                    _uiState.update { it.copy(isLoading = false, error = result.error.toString()) }
+                    _uiState.update { it.copy(isLoading = false, error = result.error.toUserMessage()) }
                 }
             }
         }
