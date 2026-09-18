@@ -49,6 +49,7 @@ import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.TxnSplitCodec
 import com.example.petu.feature.finance.data.model.label
 
 @Composable
@@ -228,6 +229,9 @@ private fun TxnRow(txn: Txn, accountName: String?, onClick: () -> Unit) {
         append(txn.category.label)
         if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
+        TxnSplitCodec.decode(txn.splitPlanJson)?.takeIf { it.isSplit }?.let {
+            append(" · Split ${it.peers.size + 1} ways")
+        }
     }
     PetuListRow(
         title = txn.merchant.ifBlank { "Unknown transaction" },
