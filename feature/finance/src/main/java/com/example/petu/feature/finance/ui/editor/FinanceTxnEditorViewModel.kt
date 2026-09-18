@@ -1,6 +1,7 @@
 package com.example.petu.feature.finance.ui.editor
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
@@ -51,6 +52,7 @@ sealed interface FinanceTxnEditorEffect {
 @HiltViewModel
 class FinanceTxnEditorViewModel @Inject constructor(
     private val repository: FinanceRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<FinanceTxnEditorUiState, FinanceTxnEditorEffect>(FinanceTxnEditorUiState()) {
 
     fun load(txnId: Long?) {
@@ -127,6 +129,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     needsReview = false,
                 ),
             )
+            feedback.show(if (current.isEditingExisting) "Transaction saved" else "Transaction added")
             sendEffect(FinanceTxnEditorEffect.NavigateBack)
         }
     }
@@ -135,6 +138,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
         val id = state.value.txnId ?: return
         viewModelScope.launch {
             repository.deleteTxn(id)
+            feedback.show("Transaction deleted")
             sendEffect(FinanceTxnEditorEffect.NavigateBack)
         }
     }
