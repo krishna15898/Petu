@@ -45,10 +45,25 @@ object RelevanceFilter {
         val hasWeakFinancialWord = weakTransactionKeywords.any { upper.contains(it) }
         val hasAmount = currencyAmountRegex.containsMatchIn(body)
         val looksPromotional = promoKeywords.any { upper.contains(it) }
+        val looksLikeBillOrStatement = (
+            upper.contains("BILL") && (
+                upper.contains("GENERATED") ||
+                    upper.contains("PAYABLE AMOUNT") ||
+                    upper.contains("PAYMENT DUE") ||
+                    upper.contains("DUE BY") ||
+                    upper.contains("BILL SUMMARY")
+                )
+            ) ||
+            (upper.contains("STATEMENT") && upper.contains("GENERATED"))
 
         // A real explicit transaction event wins even if the message also contains
         // promo-ish wording (for example, a cashback that was actually credited).
         if (hasStrongEvent) return true
+
+        // Bill/statement generation is a request to pay later, not money that already
+        // moved. This specifically guards monthly telecom/electricity/water statements
+        // that contain amounts, "credit card", and payment links.
+        if (looksLikeBillOrStatement) return false
 
         // Weak financial terminology is accepted only when the notification also has
         // a concrete amount and doesn't read like marketing copy.
