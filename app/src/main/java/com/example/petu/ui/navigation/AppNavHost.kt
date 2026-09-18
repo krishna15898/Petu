@@ -94,10 +94,14 @@ fun AppNavHost() {
                         }
                         PetuNavTab.Apps -> {
                             val target = activeMiniApp?.manifest?.entryRoute ?: AppsRoute
+                            // The center tab is a home button for the active mini-app,
+                            // not a "resume wherever I was" shortcut. Drop the mini-app
+                            // sub-stack so Analysis/Text Input/etc. always return to its
+                            // manifest entry screen.
                             navController.navigate(target) {
-                                popUpTo(HomeRoute) { saveState = true }
+                                popUpTo(HomeRoute) { saveState = false }
                                 launchSingleTop = true
-                                restoreState = true
+                                restoreState = false
                             }
                         }
                         PetuNavTab.Settings -> {
