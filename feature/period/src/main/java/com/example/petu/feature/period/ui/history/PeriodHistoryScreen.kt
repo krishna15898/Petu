@@ -26,6 +26,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -113,7 +114,8 @@ fun PeriodHistoryScreen(
 
 /**
  * Not private - also reused by [com.example.petu.feature.period.ui.home.PeriodHomeScreen]
- * as the single "Log period" entry point.
+ * as the single "Log period" entry point. [initialStartDate] prefills a newly logged
+ * period from a calendar tap; an existing entry retains its own recorded start date.
  *
  * Takes only a start date as real input - the end date is always derived from it
  * automatically, never asked for separately: [defaultPeriodLengthDays] (the user's own
@@ -129,11 +131,15 @@ fun CycleEditDialog(
     defaultPeriodLengthDays: Int,
     onDismiss: () -> Unit,
     onSave: (startDate: LocalDate, endDate: LocalDate?) -> Unit,
+    initialStartDate: LocalDate = LocalDate.now(),
 ) {
-    var startDate by remember { mutableStateOf(existing?.startDate ?: LocalDate.now()) }
-    var showStartPicker by remember { mutableStateOf(false) }
+    var startDateEpochDay by rememberSaveable(existing?.id, initialStartDate.toEpochDay()) {
+        mutableStateOf((existing?.startDate ?: initialStartDate).toEpochDay())
+    }
+    val startDate = LocalDate.ofEpochDay(startDateEpochDay)
+    var showStartPicker by rememberSaveable { mutableStateOf(false) }
 
-    val periodLengthDays = remember(existing) {
+    val periodLengthDays = remember(existing, defaultPeriodLengthDays) {
         val existingEnd = existing?.endDate
         if (existing != null && existingEnd != null) {
             (ChronoUnit.DAYS.between(existing.startDate, existingEnd) + 1).toInt()
@@ -148,7 +154,7 @@ fun CycleEditDialog(
             initialDate = startDate,
             onDismiss = { showStartPicker = false },
             onDateSelected = {
-                startDate = it
+                startDateEpochDay = it.toEpochDay()
                 showStartPicker = false
             },
         )
