@@ -13,6 +13,7 @@ import com.example.petu.core.ai.keys.ApiKeyStore
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.designsystem.theme.PetuTheme
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
+import com.example.petu.feature.finance.domain.nearby.NearbySplitDiscovery
 import com.example.petu.ui.navigation.AppNavHost
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.ui.settings.ThemeViewModel
@@ -29,7 +30,19 @@ class MainActivity : ComponentActivity() {
     lateinit var apiKeyStore: ApiKeyStore
     @Inject
     lateinit var actionFeedback: ActionFeedback
+    @Inject
+    lateinit var nearbySplitDiscovery: NearbySplitDiscovery
     private val themeViewModel: ThemeViewModel by viewModels()
+
+    override fun onStart() {
+        super.onStart()
+        nearbySplitDiscovery.start()
+    }
+
+    override fun onStop() {
+        nearbySplitDiscovery.stop()
+        super.onStop()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
