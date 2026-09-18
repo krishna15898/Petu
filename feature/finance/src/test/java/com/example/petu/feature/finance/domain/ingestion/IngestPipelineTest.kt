@@ -154,6 +154,29 @@ class IngestPipelineTest {
     }
 
     @Test
+    fun `credit-card balance-transfer marketing is not treated as a transaction`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val body =
+            "Dear Cardholder, with the Balance Transfer on EMI facility on your credit card, " +
+                "you can avoid high interest rates. Simply transfer your other bank credit card's outstanding."
+
+        val outcome = pipeline(repo).process(sms(body))
+
+        assertEquals(IngestOutcome.NotRelevant, outcome)
+        assertTrue(repo.rawMessages.isEmpty())
+        assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test
+    fun `a weak financial word with a concrete amount can still be transactional`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val outcome = pipeline(repo).process(sms("INR 250 transfer from account 1234 to SHOP ABC"))
+
+        assertTrue(outcome is IngestOutcome.Created)
+        assertEquals(1, repo.txns.size)
+    }
+
+    @Test
     fun `a parseable message with an unseen merchant creates a transaction categorized via the contains fallback`() = runBlocking {
         val repo = FakeFinanceRepository()
         repo.categoryRules.add(CategoryRule("SWIGGY", Category.FOOD_DELIVERY, CategorySource.RULE))
