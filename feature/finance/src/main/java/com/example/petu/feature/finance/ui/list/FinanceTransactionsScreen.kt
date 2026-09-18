@@ -210,7 +210,7 @@ private fun TransactionRow(
             Text(
                 text = signedAmount,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (txn.direction == Direction.CREDIT) AppTints.Finance.onContainer else MaterialTheme.colorScheme.onSurface,
+                color = if (txn.direction == Direction.CREDIT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
         },
     )
