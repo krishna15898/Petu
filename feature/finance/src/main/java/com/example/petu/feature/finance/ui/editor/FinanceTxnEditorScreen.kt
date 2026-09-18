@@ -1,17 +1,15 @@
 package com.example.petu.feature.finance.ui.editor
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
@@ -39,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuDatePickerDialog
 import com.example.petu.core.designsystem.components.PetuPillButton
@@ -49,7 +48,10 @@ import com.example.petu.core.ui.mvi.CollectEffects
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
+import com.example.petu.feature.finance.data.model.TxnSplitPlan
 import com.example.petu.feature.finance.data.model.label
+import com.example.petu.feature.finance.domain.nearby.NearbyPetuPeer
+import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -111,13 +113,23 @@ fun FinanceTxnEditorScreen(
                 },
             )
 
-            if (uiState.needsReview) {
+            uiState.reviewMessage?.let { reviewMessage ->
                 PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Captured automatically, but not everything could be read from the message - check the fields below.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = reviewMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
 
@@ -182,6 +194,15 @@ fun FinanceTxnEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            NearbySplitSection(
+                nearbyPeers = uiState.nearbyPeers,
+                plan = uiState.splitPlan,
+                amountText = uiState.amountText,
+                onPeerToggled = viewModel::onSplitPeerToggled,
+                onPercentChanged = viewModel::onSplitPercentChanged,
+                onSplitEqually = viewModel::onSplitEqually,
+            )
+
             Button(
                 onClick = viewModel::onSave,
                 enabled = uiState.canSave,
@@ -197,6 +218,116 @@ fun FinanceTxnEditorScreen(
                     PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
                         Text(text = sourceMessageBody, style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
                     }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun NearbySplitSection(
+    nearbyPeers: List<NearbyPetuPeer>,
+    plan: TxnSplitPlan,
+    amountText: String,
+    onPeerToggled: (NearbyPetuPeer) -> Unit,
+    onPercentChanged: (String, String) -> Unit,
+    onSplitEqually: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel(text = "Split nearby")
+        PetuOutlineCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            Row(
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Group,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Petu users on this network", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "No account needed. Keep Petu open on both devices to discover each other.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PetuInkMuted,
+                    )
+                }
+            }
+
+            val selectedById = plan.peers.associateBy { it.peerId }
+            val nearbyIds = nearbyPeers.mapTo(mutableSetOf()) { it.id }
+            val displayedPeers = buildList {
+                plan.peers.forEach { add(NearbyPetuPeer(it.peerId, it.displayName)) }
+                nearbyPeers.filterNot { it.id in selectedById }.forEach(::add)
+            }
+
+            if (displayedPeers.isEmpty()) {
+                Text(
+                    "No other Petu users found on the local network.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PetuInkMuted,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            } else {
+                displayedPeers.forEach { peer ->
+                    val selectedShare = selectedById[peer.id]
+                    PetuListDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = selectedShare != null,
+                            onCheckedChange = { onPeerToggled(peer) },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(peer.displayName, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                if (peer.id in nearbyIds) "Nearby now" else "Saved split · not currently nearby",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PetuInkMuted,
+                            )
+                        }
+                        if (selectedShare != null) {
+                            OutlinedTextField(
+                                value = selectedShare.percent.toString(),
+                                onValueChange = { onPercentChanged(peer.id, it) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                suffix = { Text("%") },
+                                modifier = Modifier.width(96.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (plan.peers.isNotEmpty()) {
+                PetuListDivider()
+                val amountMinor = ((amountText.toDoubleOrNull() ?: 0.0) * 100).toLong()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text("You", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${plan.selfPercent}% · ${formatMinorAsRupees(amountMinor * plan.selfPercent / 100)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PetuInkMuted,
+                        )
+                    }
+                    TextButton(onClick = onSplitEqually) { Text("Split equally") }
                 }
             }
         }
