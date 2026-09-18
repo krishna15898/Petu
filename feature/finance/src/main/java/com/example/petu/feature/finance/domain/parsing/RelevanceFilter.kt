@@ -1,9 +1,11 @@
 package com.example.petu.feature.finance.domain.parsing
 
 /**
- * Cheap keyword/sender heuristics run before the (comparatively expensive) template
- * parser. Real-world bank/UPI sender traffic is majority OTP and promotional messages -
- * dropping those here keeps the template parser and review queue from drowning in noise.
+ * Cheap high-precision transaction filter run before parsing/AI.
+ *
+ * Bank/card senders also post marketing, EMI, balance-transfer and account-service
+ * notifications containing words such as "credit" or "transfer". Those must not turn
+ * into zero-amount review transactions just because a financial word appeared.
  */
 object RelevanceFilter {
 
@@ -12,25 +14,44 @@ object RelevanceFilter {
     )
 
     private val promoKeywords = listOf(
-        "OFFER", "CASHBACK UPTO", "% OFF", "DISCOUNT", "SALE IS LIVE", "WIN ", "CONGRATULATIONS", "T&C APPLY",
+        "OFFER", "CASHBACK UPTO", "% OFF", "DISCOUNT", "SALE IS LIVE", "WIN ",
+        "CONGRATULATIONS", "T&C APPLY", "BALANCE TRANSFER", "EMI FACILITY",
+        "APPLY NOW", "CLICK HERE",
     )
 
-    private val transactionKeywords = listOf(
-        "DEBITED", "CREDITED", "SPENT", "PAID", "RECEIVED", "WITHDRAWN", "TRANSFERRED",
-        "DEBIT", "CREDIT", "PURCHASE",
+    // These verbs describe an event that actually happened. They are strong enough to
+    // keep even a malformed transaction notification whose amount could not be parsed.
+    private val strongTransactionKeywords = listOf(
+        "DEBITED", "CREDITED", "SPENT", "PAID", "RECEIVED", "WITHDRAWN",
+        "PURCHASED", "REFUNDED", "DEPOSITED",
     )
 
-    /**
-     * True if [body] looks like a real transaction message: not an OTP, not a pure
-     * promo (a promo *mentioning* a real debit/credit, e.g. "cashback credited to your
-     * account", still passes), and it does contain at least one transaction keyword.
-     */
+    // These words are common in product/marketing copy ("credit card", "balance
+    // transfer") so they only count when paired with an explicit currency amount.
+    private val weakTransactionKeywords = listOf(
+        "DEBIT", "CREDIT", "TRANSFERRED", "TRANSFER", "PURCHASE",
+    )
+
+    private val currencyAmountRegex = Regex(
+        """(?:rs\.?|inr|₹)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?""",
+        RegexOption.IGNORE_CASE,
+    )
+
     fun isLikelyTransactional(body: String): Boolean {
         val upper = body.uppercase()
         if (otpKeywords.any { upper.contains(it) }) return false
+
+        val hasStrongEvent = strongTransactionKeywords.any { upper.contains(it) }
+        val hasWeakFinancialWord = weakTransactionKeywords.any { upper.contains(it) }
+        val hasAmount = currencyAmountRegex.containsMatchIn(body)
         val looksPromotional = promoKeywords.any { upper.contains(it) }
-        val looksTransactional = transactionKeywords.any { upper.contains(it) }
-        if (looksPromotional && !looksTransactional) return false
-        return looksTransactional
+
+        // A real explicit transaction event wins even if the message also contains
+        // promo-ish wording (for example, a cashback that was actually credited).
+        if (hasStrongEvent) return true
+
+        // Weak financial terminology is accepted only when the notification also has
+        // a concrete amount and doesn't read like marketing copy.
+        return hasWeakFinancialWord && hasAmount && !looksPromotional
     }
 }
