@@ -1,6 +1,7 @@
 package com.example.petu.feature.investments.ui.editor
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.investments.data.model.CapturedMessageStatus
 import com.example.petu.feature.investments.data.model.CompoundingFrequency
@@ -59,6 +60,7 @@ sealed interface InstrumentEditorEffect {
 @HiltViewModel
 class InstrumentEditorViewModel @Inject constructor(
     private val repository: InvestmentsRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<InstrumentEditorUiState, InstrumentEditorEffect>(InstrumentEditorUiState()) {
 
     fun load(
@@ -168,6 +170,7 @@ class InstrumentEditorViewModel @Inject constructor(
                     s.prefillAmountMinor,
                 )
             }
+            feedback.show(if (s.isEditingExisting) "Investment saved" else "Investment added")
             sendEffect(InstrumentEditorEffect.NavigateBack)
         }
     }
@@ -176,6 +179,7 @@ class InstrumentEditorViewModel @Inject constructor(
         val id = state.value.instrumentId ?: return
         viewModelScope.launch {
             repository.archiveInstrument(id)
+            feedback.show("Investment deleted")
             sendEffect(InstrumentEditorEffect.NavigateBack)
         }
     }
