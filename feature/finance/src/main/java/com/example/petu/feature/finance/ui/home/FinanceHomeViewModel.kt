@@ -1,6 +1,7 @@
 package com.example.petu.feature.finance.ui.home
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.db.CategoryTotal
 import com.example.petu.feature.finance.data.model.Account
@@ -42,6 +43,7 @@ private data class PeriodCategoryTotals(val selection: PeriodSelection, val tota
 @HiltViewModel
 class FinanceHomeViewModel @Inject constructor(
     private val repository: FinanceRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<FinanceHomeUiState, Nothing>(FinanceHomeUiState()) {
 
     private val zone = ZoneId.systemDefault()
@@ -91,6 +93,7 @@ class FinanceHomeViewModel @Inject constructor(
     fun onAccountSaved(account: Account, name: String, balanceMinor: Long) {
         viewModelScope.launch {
             repository.upsertAccount(account.copy(name = name, balanceMinor = balanceMinor, balanceSetAt = Instant.now()))
+            feedback.show("Account saved")
         }
     }
 
