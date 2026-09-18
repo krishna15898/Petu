@@ -29,6 +29,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuDatePickerDialog
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
@@ -148,23 +149,14 @@ fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
     var showDatePicker by remember { mutableStateOf(false) }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = selectedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDatePicker = false
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        onDateSelected(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
-                    }
-                }) { Text("OK") }
+        PetuDatePickerDialog(
+            initialDate = selectedDate,
+            onDismiss = { showDatePicker = false },
+            onDateSelected = { date ->
+                showDatePicker = false
+                onDateSelected(date)
             },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } },
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        )
     }
 
     val formatter = DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault())
