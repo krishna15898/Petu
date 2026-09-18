@@ -111,10 +111,10 @@ fun FinanceTxnEditorScreen(
                 },
             )
 
-            if (uiState.needsReview) {
+            uiState.reviewMessage?.let { reviewMessage ->
                 PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Captured automatically, but not everything could be read from the message - check the fields below.",
+                        text = reviewMessage,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
