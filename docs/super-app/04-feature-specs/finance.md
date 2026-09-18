@@ -72,6 +72,9 @@ the local LLM (decisions #3 and #4).
 > label on their own row, the granularity chips on a separate row - specifically
 > to avoid the original wrap bug.
 
+> **On-device filtering refinement (2026-09-18):** notification ingestion is intentionally high-precision. Bare financial product words such as “credit”, “transfer”, “balance transfer”, or EMI marketing do not count as transactions by themselves. A strong completed-event verb (debited/credited/spent/paid/etc.) or a weak financial verb paired with a concrete currency amount is required before parsing/AI runs.
+
+
 ## 1. Ingestion (ADR-005, superseded in part by ADR-009)
 
 Petu is Play-only (ADR-009) - `NotificationListenerService` is the sole capture
