@@ -1,12 +1,16 @@
 package com.example.petu.core.ai.provider.local
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.os.Build
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -168,8 +172,16 @@ class ModelDownloadWorker @AssistedInject constructor(
             .setAutoCancel(true)
             .setOngoing(false)
             .build()
-        runCatching {
-            NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, notification)
+        val canPostNotification =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    applicationContext,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+        if (canPostNotification) {
+            runCatching {
+                NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, notification)
+            }
         }
     }
 
