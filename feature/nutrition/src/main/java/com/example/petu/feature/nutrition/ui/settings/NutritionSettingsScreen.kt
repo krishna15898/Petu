@@ -55,8 +55,8 @@ fun NutritionSettingsScreen(
                 )
                 PetuListDivider()
                 PetuListRow(
-                    title = "Saved Meals",
-                    subtitle = "Manage your saved meal presets",
+                    title = "Favourite meals",
+                    subtitle = "Manage meals you want to reuse quickly",
                     onClick = onNavigateToSavedMeals,
                     trailing = { RowChevron() },
                 )
