@@ -1,5 +1,6 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,6 +11,7 @@ import androidx.compose.material3.MenuAnchorType.Companion.PrimaryEditable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -24,15 +26,20 @@ fun TargetSettingScreen(
     viewModel: TargetSettingViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     val scrollState = rememberScrollState()
 
     LaunchedEffect(Unit) {
-        viewModel.navigationEvent.collectLatest {
+        viewModel.navigationEvent.collectLatest { message ->
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             onNavigateBack()
         }
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
@@ -40,7 +47,7 @@ fun TargetSettingScreen(
                     .verticalScroll(scrollState)
                     .padding(padding)
                     .padding(horizontal = 18.dp)
-                    .padding(top = 14.dp, bottom = 16.dp),
+                    .padding(top = 4.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 PetuTopBar(title = "Set Targets with AI", onNavigateBack = onNavigateBack)
@@ -103,7 +110,7 @@ fun TargetSettingScreen(
                 )
 
                 uiState.error?.let {
-                    Text(text = "Error: $it", color = MaterialTheme.colorScheme.error)
+                    Text(text = it, color = MaterialTheme.colorScheme.error)
                 }
             }
             if (uiState.isLoading) {
