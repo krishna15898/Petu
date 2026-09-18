@@ -1,5 +1,6 @@
 package com.example.petu.feature.period.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,23 +9,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sick
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.theme.PetuInkMuted
@@ -33,74 +36,114 @@ import com.example.petu.feature.period.domain.model.CycleStats
 import com.example.petu.feature.period.ui.history.CycleEditDialog
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 
 @Composable
 fun PeriodHomeScreen(
     onNavigateBack: () -> Unit,
     onNavigateToHistory: () -> Unit,
-    onNavigateToSymptomLog: () -> Unit,
+    onNavigateToSymptomLog: (LocalDate) -> Unit,
     onNavigateToSettings: () -> Unit,
     viewModel: PeriodHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
-    var showLogPeriodDialog by remember { mutableStateOf(false) }
+    val today = LocalDate.now()
+    // Store epoch days rather than LocalDate objects so an open dialog survives rotation.
+    var selectedDateEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var periodEditorEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    if (showLogPeriodDialog) {
-        CycleEditDialog(
-            existing = uiState.openCycle,
-            defaultPeriodLengthDays = uiState.stats.averagePeriodLengthDays ?: CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS,
-            onDismiss = { showLogPeriodDialog = false },
-            onSave = { startDate, endDate ->
-                viewModel.onLogPeriod(uiState.openCycle?.id, startDate, endDate)
-                showLogPeriodDialog = false
+    selectedDateEpochDay?.let { epochDay ->
+        val date = LocalDate.ofEpochDay(epochDay)
+        val existing = periodEntryForDate(uiState.entries, date, today)
+        AlertDialog(
+            onDismissRequest = { selectedDateEpochDay = null },
+            title = { Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PetuPillButton(
+                        text = if (existing == null) "Log period" else "Edit period",
+                        onClick = {
+                            selectedDateEpochDay = null
+                            periodEditorEpochDay = epochDay
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    PetuOutlinedPillButton(
+                        text = "Log symptoms",
+                        onClick = {
+                            selectedDateEpochDay = null
+                            onNavigateToSymptomLog(date)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedDateEpochDay = null }) { Text("Cancel") }
             },
         )
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(padding)
-                .padding(horizontal = 18.dp)
-                .padding(top = 14.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            PetuTopBar(
-                title = "Period",
-                onNavigateBack = onNavigateBack,
-                actions = {
-                    IconButton(onClick = onNavigateToSymptomLog) {
-                        Icon(Icons.Filled.EditNote, contentDescription = "Log symptoms")
-                    }
-                    IconButton(onClick = onNavigateToHistory) {
-                        Icon(Icons.Filled.History, contentDescription = "Cycle history")
-                    }
-                    IconButton(onClick = onNavigateToSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Period settings")
-                    }
-                },
-            )
+    periodEditorEpochDay?.let { epochDay ->
+        val date = LocalDate.ofEpochDay(epochDay)
+        val existing = periodEntryForDate(uiState.entries, date, today)
+        CycleEditDialog(
+            existing = existing,
+            initialStartDate = date,
+            defaultPeriodLengthDays = uiState.stats.averagePeriodLengthDays ?: CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS,
+            onDismiss = { periodEditorEpochDay = null },
+            onSave = { startDate, endDate ->
+                viewModel.onLogPeriod(existing?.id, startDate, endDate)
+                periodEditorEpochDay = null
+            },
+        )
+    }
 
-            CycleSummary(stats = uiState.stats)
+    // AppNavHost already applies the shell's safe-area padding. A second Scaffold
+    // here would add the status-bar inset again and create the large empty header.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+            .padding(top = 4.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        PetuTopBar(
+            title = "Period",
+            onNavigateBack = onNavigateBack,
+            actions = {
+                IconButton(onClick = { onNavigateToSymptomLog(today) }) {
+                    Icon(Icons.Filled.Sick, contentDescription = "Log symptoms")
+                }
+                IconButton(onClick = onNavigateToHistory) {
+                    Icon(Icons.Filled.History, contentDescription = "Cycle history")
+                }
+                IconButton(onClick = onNavigateToSettings) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Period settings")
+                }
+            },
+        )
 
-            MonthCalendar(
-                month = uiState.month,
-                periodDates = uiState.periodDatesInMonth,
-                predictedPeriodDates = uiState.predictedPeriodDatesInMonth,
-                ovulationDates = uiState.ovulationDatesInMonth,
-                fertileWindowDates = uiState.fertileWindowDatesInMonth,
-                symptomDates = uiState.symptomDatesInMonth,
-                today = LocalDate.now(),
-                onPreviousMonth = viewModel::onPreviousMonth,
-                onNextMonth = viewModel::onNextMonth,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        CycleSummary(stats = uiState.stats)
 
-            PetuPillButton(text = "Log period", onClick = { showLogPeriodDialog = true })
-        }
+        MonthCalendar(
+            month = uiState.month,
+            periodDates = uiState.periodDatesInMonth,
+            predictedPeriodDates = uiState.predictedPeriodDatesInMonth,
+            ovulationDates = uiState.ovulationDatesInMonth,
+            fertileWindowDates = uiState.fertileWindowDatesInMonth,
+            symptomDates = uiState.symptomDatesInMonth,
+            today = today,
+            onPreviousMonth = viewModel::onPreviousMonth,
+            onNextMonth = viewModel::onNextMonth,
+            onDateClick = { selectedDateEpochDay = it.toEpochDay() },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        PetuPillButton(text = "Log period", onClick = { periodEditorEpochDay = today.toEpochDay() })
     }
 }
 

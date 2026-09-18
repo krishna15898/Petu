@@ -1,11 +1,19 @@
 package com.example.petu.feature.period.ui.navigation
 
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
 
 @Serializable object PeriodHomeRoute
 
 @Serializable object PeriodHistoryRoute
 
-@Serializable object PeriodSymptomLogRoute
+/** Epoch days preserve the selected calendar date without a time-zone conversion. */
+@Serializable
+data class PeriodSymptomLogRoute(val dateEpochDay: Long? = null) {
+    internal fun initialDate(
+        restoredDateEpochDay: Long? = null,
+        today: LocalDate = LocalDate.now(),
+    ): LocalDate = LocalDate.ofEpochDay(restoredDateEpochDay ?: dateEpochDay ?: today.toEpochDay())
+}
 
 @Serializable object PeriodSettingsRoute
