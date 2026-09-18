@@ -43,6 +43,21 @@ data class FinanceTxnEditorUiState(
 ) {
     val isEditingExisting: Boolean get() = txnId != null
     val canSave: Boolean get() = merchant.isNotBlank() && (amountText.toDoubleOrNull() ?: 0.0) > 0.0
+
+    val reviewMessage: String?
+        get() {
+            if (!needsReview) return null
+            val missing = buildList {
+                if ((amountText.toDoubleOrNull() ?: 0.0) <= 0.0) add("amount")
+                if (merchant.isBlank()) add("title")
+                if (accountId == null) add("account")
+            }
+            return if (missing.isEmpty()) {
+                "This notification could not be parsed confidently. Please review the fields below."
+            } else {
+                "Couldn't identify ${missing.joinToString(", ")} from the notification. Please fill in the highlighted fields."
+            }
+        }
 }
 
 sealed interface FinanceTxnEditorEffect {
