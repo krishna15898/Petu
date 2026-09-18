@@ -1,6 +1,7 @@
 package com.example.petu.feature.period.ui.home
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.period.data.model.CycleEntry
 import com.example.petu.feature.period.data.model.SymptomLog
@@ -42,6 +43,7 @@ private data class LoadedData(
 @HiltViewModel
 class PeriodHomeViewModel @Inject constructor(
     private val repository: PeriodRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<PeriodHomeUiState, Nothing>(PeriodHomeUiState()) {
 
     private var loaded = LoadedData()
@@ -70,6 +72,7 @@ class PeriodHomeViewModel @Inject constructor(
     fun onLogPeriod(id: Long?, startDate: LocalDate, endDate: LocalDate?) {
         viewModelScope.launch {
             repository.upsertCycleEntry(CycleEntry(id = id ?: 0, startDate = startDate, endDate = endDate))
+            feedback.show(if (id == null) "Period logged" else "Period updated")
         }
     }
 
