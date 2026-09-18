@@ -6,6 +6,9 @@ what each phase means and `00-overview.md` for the overall architecture.
 
 **2026-09-18 device-feedback bundle (PR pending):** shared compact `PetuDatePickerDialog` is now used across Nutrition, Todo, Spends, Period, and Net Worth editors; the selected accent now fills Material secondary/tertiary roles so mini-app controls follow Settings > Theme; dashboard/Spends duplicate shell insets were removed; the Spends dashboard summary is a donut chart; local-model downloads post success/failure notifications (plus in-app completion feedback); finance notification relevance now rejects credit-card/EMI/balance-transfer marketing; and a shared `ActionFeedback` stream gives long toast confirmations for explicit add/save/edit/delete-style actions across Todo, Notes, Period, Spends, Net Worth, and shell model/theme settings. On-device verification is still needed for exact picker sizing, notification permission behavior, and final dashboard spacing.
 
+
+**2026-09-18 Spends follow-up (PR pending):** added a no-account nearby split MVP using Android NSD for same-network Petu discovery, equal/custom percentage allocation, persisted split metadata (`finance_database` v4→v5), split indicators in transaction lists, and backup payload v3. Also tightened finance capture so generated telecom/utility bills and statements are ignored unless a completed transaction is actually stated, expanded `UTILITIES` merchant/category guidance, and replaced the generic needs-review banner with field-specific parse feedback. Device verification is still required for NSD discovery across two phones/router configurations.
+
 **Current phase:** none, and the autonomous loop has reached a natural pause point
 (see below). P9a (`:feature:finance` ledger slice) and P11.6 (period backfill +
 ovulation) landed (#46, #47); a bundle of app-experience fixes landed across
