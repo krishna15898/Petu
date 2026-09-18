@@ -133,11 +133,12 @@ class IngestPipeline @Inject constructor(
         // Nothing meaningful to categorize without a merchant - skip the LLM call rather
         // than ask it to categorize an empty string, and leave the txn as OTHER/needsReview
         // for the user to both name and categorize when they fill it in.
-        val categorization = if (merchantRaw != null) {
-            categorize(merchantRaw, merchantNormalized, message.body)
-        } else {
-            Categorization(Category.OTHER, CategorySource.RULE)
-        }
+        val categorization = inferPurposeCategory(message.body)
+            ?: if (merchantRaw != null) {
+                categorize(merchantRaw, merchantNormalized, message.body)
+            } else {
+                Categorization(Category.OTHER, CategorySource.RULE)
+            }
 
         // The regex merchant (if any) is still the categorization key above - it's a
         // stable literal token real merchants normalize consistently, unlike a title
@@ -215,6 +216,20 @@ class IngestPipeline @Inject constructor(
                 accountTail = tail,
             ),
         )
+    }
+
+    private fun inferPurposeCategory(messageBody: String): Categorization? {
+        val upper = messageBody.uppercase()
+        val utilitySignals = listOf(
+            "ELECTRICITY", "ELECTRIC BILL", "POWER BILL", "WATER BILL", "GAS BILL",
+            "BROADBAND", "WI-FI", "WIFI", "POSTPAID", "MOBILE BILL", "PHONE BILL",
+            "LANDLINE", "DTH", "AIRTEL BLACK", "JIOFIBER", "JIO FIBER",
+        )
+        return if (utilitySignals.any { upper.contains(it) }) {
+            Categorization(Category.UTILITIES, CategorySource.RULE)
+        } else {
+            null
+        }
     }
 
     /**

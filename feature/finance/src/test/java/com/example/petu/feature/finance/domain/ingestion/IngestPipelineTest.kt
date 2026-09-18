@@ -154,6 +154,33 @@ class IngestPipelineTest {
     }
 
     @Test
+    fun `a generated Airtel bill is not treated as a completed transaction`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val body =
+            "Hi Sri Krishna Sahoo, Bill for your Airtel Black plan has been generated. " +
+                "Current Month Payable Amount: Rs. 2567.72 (Inclusive of tax) Due By: 28-Sep-26 " +
+                "Bill Summary This month Plan Rental: Rs. 2176.04 Tax: Rs. 391.68"
+
+        val outcome = pipeline(repo).process(sms(body))
+
+        assertEquals(IngestOutcome.NotRelevant, outcome)
+        assertTrue(repo.rawMessages.isEmpty())
+        assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test
+    fun `a completed utility bill payment is categorized as utilities`() = runBlocking {
+        val repo = FakeFinanceRepository()
+
+        val outcome = pipeline(repo).process(
+            sms("Paid INR 2567.72 for Airtel Black broadband bill from account 7096"),
+        )
+
+        assertTrue(outcome is IngestOutcome.Created)
+        assertEquals(Category.UTILITIES, repo.txns.single().category)
+    }
+
+    @Test
     fun `credit-card balance-transfer marketing is not treated as a transaction`() = runBlocking {
         val repo = FakeFinanceRepository()
         val body =

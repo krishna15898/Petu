@@ -39,7 +39,7 @@ data class Txn(
     @ColumnInfo(defaultValue = "'MANUAL'")
     val source: TxnSource = TxnSource.MANUAL,
     /**
-     * Set for ingestion-derived txns; anchors dedup back to the originating RawMessageRecord.
+     * Set for ingestion-derived txns or nearby splits; anchors de-dup to the originating message/transfer.
      * Deliberately has no [ColumnInfo.defaultValue]: it's added via a bare
      * `ALTER TABLE ... ADD COLUMN` with no DEFAULT clause, and Room only validates a column's
      * default against the live schema when the annotation sets one - leaving it unspecified
@@ -47,7 +47,7 @@ data class Txn(
      */
     val rawMessageHash: String? = null,
     /**
-     * Human-readable capture channel (e.g. "SMS", "Google Pay") - null for manual entries.
+     * Human-readable capture channel/device (e.g. "SMS", "Google Pay", nearby device name) - null for manual entries.
      * No [ColumnInfo.defaultValue] here on purpose - see [rawMessageHash]'s doc for why.
      */
     val sourceApp: String? = null,
