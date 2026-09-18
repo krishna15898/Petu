@@ -2,6 +2,7 @@ package com.example.petu.ui.settings
 
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.designsystem.theme.AccentColor
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.data.preferences.ThemeSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -14,7 +15,8 @@ sealed interface ThemeEffect
 
 @HiltViewModel
 class ThemeViewModel @Inject constructor(
-    private val themeSettings: ThemeSettings
+    private val themeSettings: ThemeSettings,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<ThemeUiState, ThemeEffect>(ThemeUiState()) {
 
     init {
@@ -26,6 +28,7 @@ class ThemeViewModel @Inject constructor(
     fun setAccentColor(accentColor: AccentColor) {
         viewModelScope.launch {
             themeSettings.setAccentColor(accentColor)
+            feedback.show("${accentColor.label} theme selected")
         }
     }
 }
