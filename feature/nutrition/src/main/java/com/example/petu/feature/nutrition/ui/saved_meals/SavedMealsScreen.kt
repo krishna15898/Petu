@@ -64,7 +64,7 @@ fun SavedMealsScreen(
                     onClick = {
                         selectedMeal?.let {
                             val mealName = viewModel.logMeal(it)
-                            Toast.makeText(context, "Logged $mealName successfully", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Logged $mealName", Toast.LENGTH_LONG).show()
                         }
                         showLogConfirmationDialog = false
                     }
@@ -83,14 +83,14 @@ fun SavedMealsScreen(
     if (showDeleteConfirmationDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmationDialog = false },
-            title = { Text("Delete Meal") },
-            text = { Text("Are you sure you want to permanently delete this saved meal?") },
+            title = { Text("Delete favourite meal") },
+            text = { Text("Are you sure you want to permanently delete this favourite meal?") },
             confirmButton = {
                 Button(
                     onClick = {
                         selectedMeal?.let {
                             viewModel.deleteSavedMeal(it)
-                            Toast.makeText(context, "${it.name} deleted", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "${it.name} deleted", Toast.LENGTH_LONG).show()
                         }
                         showDeleteConfirmationDialog = false
                     },
@@ -115,7 +115,9 @@ fun SavedMealsScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        val count = uiState.selectedIds.size
                         viewModel.deleteSelectedMeals()
+                        Toast.makeText(context, "$count favourite meal${if (count == 1) "" else "s"} deleted", Toast.LENGTH_LONG).show()
                         showBulkDeleteDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
@@ -140,7 +142,7 @@ fun SavedMealsScreen(
                 .padding(top = 14.dp),
         ) {
             PetuTopBar(
-                title = if (uiState.isSelectionMode) "${uiState.selectedIds.size} selected" else "Saved Meals",
+                title = if (uiState.isSelectionMode) "${uiState.selectedIds.size} selected" else "Favourite meals",
                 onNavigateBack = if (uiState.isSelectionMode) { { viewModel.onSelectionCleared() } } else onNavigateBack,
                 actions = {
                     if (uiState.isSelectionMode) {
@@ -158,7 +160,7 @@ fun SavedMealsScreen(
             // space correctly.
             if (savedMeals.isEmpty()) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("No meals saved yet.", style = MaterialTheme.typography.bodyMedium, color = PetuInkMuted)
+                    Text("No favourite meals yet.", style = MaterialTheme.typography.bodyMedium, color = PetuInkMuted)
                 }
             } else {
                 LazyColumn(
@@ -242,7 +244,7 @@ fun SavedMealCard(
                 IconButton(onClick = onDeleteClicked) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete Saved Meal",
+                        contentDescription = "Delete favourite meal",
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
