@@ -35,14 +35,17 @@ fun TextInputScreen(
         }
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(horizontal = 18.dp)
-                .padding(top = 14.dp, bottom = 16.dp),
+                .padding(top = 4.dp, bottom = 12.dp),
         ) {
             PetuTopBar(title = "Describe Your Meal", onNavigateBack = onNavigateBack)
 
@@ -50,7 +53,7 @@ fun TextInputScreen(
 
             uiState.error?.let {
                 Text(
-                    text = "Error: $it",
+                    text = it,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
