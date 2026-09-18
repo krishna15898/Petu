@@ -110,8 +110,8 @@ fun SavedMealsScreen(
     if (showBulkDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showBulkDeleteDialog = false },
-            title = { Text("Delete meals") },
-            text = { Text("Delete ${uiState.selectedIds.size} selected meal(s)? This can't be undone.") },
+            title = { Text("Delete favourite meals") },
+            text = { Text("Delete ${uiState.selectedIds.size} selected favourite meal(s)? This can't be undone.") },
             confirmButton = {
                 Button(
                     onClick = {
