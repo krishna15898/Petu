@@ -75,6 +75,11 @@ the local LLM (decisions #3 and #4).
 > **On-device filtering refinement (2026-09-18):** notification ingestion is intentionally high-precision. Bare financial product words such as “credit”, “transfer”, “balance transfer”, or EMI marketing do not count as transactions by themselves. A strong completed-event verb (debited/credited/spent/paid/etc.) or a weak financial verb paired with a concrete currency amount is required before parsing/AI runs.
 
 
+> **Nearby transaction splitting (2026-09-18):** Spends can now discover other foreground Petu installs on the same local network with Android NSD, without introducing accounts, contacts, or a cloud identity. The transaction editor can add/remove nearby peers in one tap, defaults to an equal split, allows per-peer percentage edits (the payer is the remainder), persists the split plan on the transaction, and surfaces split state in transaction lists/backups. This first slice deliberately records the allocation locally; it does not create a debt ledger or mutate the peer's local Spends database automatically.
+
+> **Capture refinement (2026-09-18):** generated bills/statements are not completed transactions and are rejected before parsing/AI unless the message also contains a strong completed-money-movement verb. Utility payments (electricity, water, broadband/Wi-Fi, mobile/phone, gas) map to `UTILITIES`; the built-in merchant rules now cover common providers. Low-confidence captures show the specific fields that could not be read instead of a generic warning.
+
+
 ## 1. Ingestion (ADR-005, superseded in part by ADR-009)
 
 Petu is Play-only (ADR-009) - `NotificationListenerService` is the sole capture
