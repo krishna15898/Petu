@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * The user's chosen accent colour (Settings > Theme) - applied as [PetuTheme]'s
- * primary/primaryContainer over the app's always-light, white base. Distinct from
+ * Material accent roles over the app's always-light, white base. Distinct from
  * [AppTints], which are fixed per-mini-app icon colours that don't change with this.
  */
 enum class AccentColor(

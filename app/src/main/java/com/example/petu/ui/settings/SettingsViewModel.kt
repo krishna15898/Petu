@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.provider.local.ModelManager
 import com.example.petu.core.ai.settings.AiSettings
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.ui.feedback.ActionFeedback
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -14,6 +15,7 @@ class SettingsViewModel @Inject constructor(
     private val aiSettings: AiSettings,
     private val autoBackupScheduler: AutoBackupScheduler,
     val modelManager: ModelManager,
+    private val feedback: ActionFeedback,
 ) : ViewModel() {
 
     val selectedModelId = aiSettings.defaultModelId
@@ -22,12 +24,22 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             aiSettings.setDefaultModelId(modelId)
             autoBackupScheduler.requestBackup()
+            feedback.show("AI model selected")
         }
     }
 
-    fun downloadLocalModel(modelId: String) = modelManager.requestDownload(modelId)
+    fun downloadLocalModel(modelId: String) {
+        modelManager.requestDownload(modelId)
+        feedback.show("Model download started")
+    }
 
-    fun cancelLocalModelDownload(modelId: String) = modelManager.cancelDownload(modelId)
+    fun cancelLocalModelDownload(modelId: String) {
+        modelManager.cancelDownload(modelId)
+        feedback.show("Model download cancelled")
+    }
 
-    fun deleteLocalModel(modelId: String) = modelManager.delete(modelId)
+    fun deleteLocalModel(modelId: String) {
+        modelManager.delete(modelId)
+        feedback.show("Local model deleted")
+    }
 }

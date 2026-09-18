@@ -1,6 +1,7 @@
 plugins {
     id("petu.android.library")
     id("petu.compose")
+    id("petu.hilt")
 }
 
 android {

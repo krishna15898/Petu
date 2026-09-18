@@ -1,6 +1,7 @@
 package com.example.petu.feature.investments.ui.pending
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.investments.data.model.CapturedMessageRecord
 import com.example.petu.feature.investments.data.model.CapturedMessageStatus
@@ -38,6 +39,7 @@ data class InvestmentsPendingMatchesUiState(
 @HiltViewModel
 class InvestmentsPendingMatchesViewModel @Inject constructor(
     private val repository: InvestmentsRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<InvestmentsPendingMatchesUiState, Nothing>(InvestmentsPendingMatchesUiState()) {
 
     init {
@@ -86,12 +88,14 @@ class InvestmentsPendingMatchesViewModel @Inject constructor(
                 instrumentId,
                 purchase.amountMinor,
             )
+            feedback.show("Investment match saved")
         }
     }
 
     fun onDismiss(item: PendingMatchItem) {
         viewModelScope.launch {
             repository.updateCapturedMessageResult(item.record.id, CapturedMessageStatus.DISMISSED, null, null, null)
+            feedback.show("Pending match dismissed")
         }
     }
 }

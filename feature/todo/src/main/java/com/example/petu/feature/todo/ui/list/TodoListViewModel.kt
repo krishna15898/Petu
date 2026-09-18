@@ -1,6 +1,7 @@
 package com.example.petu.feature.todo.ui.list
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.todo.data.model.Task
 import com.example.petu.feature.todo.domain.repository.TodoRepository
@@ -17,6 +18,7 @@ data class TodoListUiState(
 @HiltViewModel
 class TodoListViewModel @Inject constructor(
     private val repository: TodoRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<TodoListUiState, Nothing>(TodoListUiState()) {
 
     private var loadJob: Job? = null
@@ -33,6 +35,9 @@ class TodoListViewModel @Inject constructor(
     }
 
     fun onToggleComplete(taskId: Long) {
-        viewModelScope.launch { repository.completeTask(taskId) }
+        viewModelScope.launch {
+            repository.completeTask(taskId)
+            feedback.show("Task completed")
+        }
     }
 }
