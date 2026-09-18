@@ -1,6 +1,7 @@
 package com.example.petu.feature.investments.ui.editor
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.investments.data.model.Liability
 import com.example.petu.feature.investments.data.model.LiabilityType
@@ -35,6 +36,7 @@ sealed interface LiabilityEditorEffect {
 @HiltViewModel
 class LiabilityEditorViewModel @Inject constructor(
     private val repository: InvestmentsRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<LiabilityEditorUiState, LiabilityEditorEffect>(LiabilityEditorUiState()) {
 
     fun load(liabilityId: Long?) {
@@ -89,6 +91,7 @@ class LiabilityEditorViewModel @Inject constructor(
                     dueDate = s.dueDate,
                 ),
             )
+            feedback.show(if (s.isEditingExisting) "Liability saved" else "Liability added")
             sendEffect(LiabilityEditorEffect.NavigateBack)
         }
     }
@@ -97,6 +100,7 @@ class LiabilityEditorViewModel @Inject constructor(
         val id = state.value.liabilityId ?: return
         viewModelScope.launch {
             repository.archiveLiability(id)
+            feedback.show("Liability deleted")
             sendEffect(LiabilityEditorEffect.NavigateBack)
         }
     }
