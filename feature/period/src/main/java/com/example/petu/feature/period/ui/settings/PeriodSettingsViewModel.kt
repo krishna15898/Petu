@@ -1,6 +1,7 @@
 package com.example.petu.feature.period.ui.settings
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.period.domain.model.CycleCalculator
 import com.example.petu.feature.period.domain.repository.PeriodRepository
@@ -28,6 +29,7 @@ data class PeriodSettingsUiState(
 @HiltViewModel
 class PeriodSettingsViewModel @Inject constructor(
     private val repository: PeriodRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<PeriodSettingsUiState, Nothing>(PeriodSettingsUiState()) {
 
     init {
@@ -62,11 +64,17 @@ class PeriodSettingsViewModel @Inject constructor(
 
     fun onSaveCycleLength() {
         val value = state.value.cycleLengthText.toIntOrNull() ?: return
-        viewModelScope.launch { repository.setAverageCycleLengthOverrideDays(value) }
+        viewModelScope.launch {
+            repository.setAverageCycleLengthOverrideDays(value)
+            feedback.show("Cycle length saved")
+        }
     }
 
     fun onSavePeriodLength() {
         val value = state.value.periodLengthText.toIntOrNull() ?: return
-        viewModelScope.launch { repository.setAveragePeriodLengthOverrideDays(value) }
+        viewModelScope.launch {
+            repository.setAveragePeriodLengthOverrideDays(value)
+            feedback.show("Period length saved")
+        }
     }
 }
