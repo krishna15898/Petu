@@ -48,6 +48,7 @@ import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -86,7 +87,7 @@ fun AnalysisScreen(
 
     LaunchedEffect(showAiEditDialog) {
         if (showAiEditDialog) {
-            awaitFrame()
+            delay(100)
             aiEditFocusRequester.requestFocus()
             keyboardController?.show()
         }
