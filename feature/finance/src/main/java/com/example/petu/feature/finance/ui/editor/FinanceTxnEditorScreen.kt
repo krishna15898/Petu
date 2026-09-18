@@ -12,8 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -26,8 +24,6 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,6 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuDatePickerDialog
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
@@ -50,8 +47,6 @@ import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.label
-import java.time.Instant
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 private val EDITOR_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy")
@@ -64,6 +59,7 @@ fun FinanceTxnEditorScreen(
     viewModel: FinanceTxnEditorViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsState()
+    val nearbyPeers by viewModel.nearbyPeers.collectAsState()
 
     LaunchedEffect(txnId) { viewModel.load(txnId) }
 
@@ -74,6 +70,20 @@ fun FinanceTxnEditorScreen(
     }
 
     var showDatePicker by remember { mutableStateOf(false) }
+    var showSplitDialog by remember { mutableStateOf(false) }
+
+    if (showSplitDialog) {
+        NearbySplitDialog(
+            peers = nearbyPeers,
+            onStartDiscovery = viewModel::startSplitDiscovery,
+            onStopDiscovery = viewModel::stopSplitDiscovery,
+            onDismiss = { showSplitDialog = false },
+            onConfirm = { selfPercent, peerShares ->
+                showSplitDialog = false
+                viewModel.onSplitConfirmed(selfPercent, peerShares)
+            },
+        )
+    }
 
     if (showDatePicker) {
         PetuDatePickerDialog(
@@ -111,10 +121,10 @@ fun FinanceTxnEditorScreen(
                 },
             )
 
-            if (uiState.needsReview) {
+            uiState.reviewMessage?.let { reviewMessage ->
                 PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Captured automatically, but not everything could be read from the message - check the fields below.",
+                        text = reviewMessage,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -172,6 +182,15 @@ fun FinanceTxnEditorScreen(
                 PetuPillButton(
                     text = EDITOR_DATE_FORMAT.format(uiState.occurredAt.atZone(java.time.ZoneId.systemDefault())),
                     onClick = { showDatePicker = true },
+                )
+            }
+
+            if (uiState.direction == Direction.DEBIT) {
+                PetuOutlinedPillButton(
+                    text = "Split with nearby Petu users",
+                    onClick = { showSplitDialog = true },
+                    enabled = uiState.canSave,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 

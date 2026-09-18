@@ -32,6 +32,17 @@ object RelevanceFilter {
         "DEBIT", "CREDIT", "TRANSFERRED", "TRANSFER", "PURCHASE",
     )
 
+    private val nonTransactionStatusPhrases = listOf(
+        "BILL HAS BEEN GENERATED",
+        "BILL GENERATED",
+        "CURRENT MONTH PAYABLE AMOUNT",
+        "AMOUNT DUE",
+        "DUE BY",
+        "BILL SUMMARY",
+        "STATEMENT HAS BEEN GENERATED",
+        "STATEMENT GENERATED",
+    )
+
     private val currencyAmountRegex = Regex(
         """(?:rs\.?|inr|₹)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?""",
         RegexOption.IGNORE_CASE,
@@ -45,6 +56,12 @@ object RelevanceFilter {
         val hasWeakFinancialWord = weakTransactionKeywords.any { upper.contains(it) }
         val hasAmount = currencyAmountRegex.containsMatchIn(body)
         val looksPromotional = promoKeywords.any { upper.contains(it) }
+        val isStatusOnly = nonTransactionStatusPhrases.any { upper.contains(it) }
+
+        // A generated bill/statement or amount-due notice is not a completed money
+        // movement. Reject it unless the same notification also states that a real
+        // debit/credit/payment/refund already happened.
+        if (isStatusOnly && !hasStrongEvent) return false
 
         // A real explicit transaction event wins even if the message also contains
         // promo-ish wording (for example, a cashback that was actually credited).
