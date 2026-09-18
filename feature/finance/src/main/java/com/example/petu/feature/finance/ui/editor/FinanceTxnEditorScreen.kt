@@ -263,7 +263,7 @@ private fun NearbySplitSection(
             val nearbyIds = nearbyPeers.mapTo(mutableSetOf()) { it.id }
             val displayedPeers = buildList {
                 plan.peers.forEach { add(NearbyPetuPeer(it.peerId, it.displayName)) }
-                nearbyPeers.filterNot { it.id in selectedById }.forEach(::add)
+                nearbyPeers.filterNot { it.id in selectedById }.forEach { add(it) }
             }
 
             if (displayedPeers.isEmpty()) {
