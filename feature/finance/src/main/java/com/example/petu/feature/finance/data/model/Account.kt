@@ -14,7 +14,7 @@ data class Account(
     val type: AccountType,
     /**
      * Running balance in minor units (paise) - opportunistically overwritten from a
-     * parsed "Avl Bal" figure, or set directly by the user. Only meaningful when
+     * parsed "Avl Bal" figure. It is not user-editable in the UI; only meaningful when
      * [balanceSetAt] is non-null - an auto-created account with no balance-bearing
      * message yet defaults to 0 here, which is not a real balance, just an unset one.
      */
