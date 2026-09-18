@@ -5,10 +5,17 @@ import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.data.model.CategoryRule
 import com.example.petu.feature.finance.data.model.CategorySource
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
+import com.example.petu.feature.finance.data.model.TxnSplitCodec
+import com.example.petu.feature.finance.data.model.TxnSplitPlan
+import com.example.petu.feature.finance.data.model.TxnSplitShare
+import com.example.petu.feature.finance.data.model.equalSplitPlan
+import com.example.petu.feature.finance.domain.nearby.NearbyPetuPeer
+import com.example.petu.feature.finance.domain.nearby.NearbySplitDiscovery
 import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,10 +38,9 @@ data class FinanceTxnEditorUiState(
     val note: String = "",
     val isLoaded: Boolean = false,
     val needsReview: Boolean = false,
-    // Not user-editable here, but must round-trip through a save unchanged - otherwise
-    // fixing up one field of an auto-captured txn (the exact "needsReview" flow this
-    // screen exists for) would silently wipe its capture provenance back to looking
-    // like a fresh manual entry (source=MANUAL, sourceApp=null, categorySource=USER).
+    val categoryEdited: Boolean = false,
+    val nearbyPeers: List<NearbyPetuPeer> = emptyList(),
+    val splitPlan: TxnSplitPlan = TxnSplitPlan(),
     val source: TxnSource = TxnSource.MANUAL,
     val sourceApp: String? = null,
     val categorySource: CategorySource = CategorySource.USER,
@@ -43,6 +49,22 @@ data class FinanceTxnEditorUiState(
 ) {
     val isEditingExisting: Boolean get() = txnId != null
     val canSave: Boolean get() = merchant.isNotBlank() && (amountText.toDoubleOrNull() ?: 0.0) > 0.0
+
+    val reviewMessage: String?
+        get() {
+            if (!needsReview) return null
+            val issues = buildList {
+                if ((amountText.toDoubleOrNull() ?: 0.0) <= 0.0) add("amount")
+                if (merchant.isBlank()) add("title")
+                if (category == Category.OTHER && !categoryEdited) add("category")
+                if (accounts.isNotEmpty() && accountId == null) add("account")
+            }
+            return if (issues.isEmpty()) {
+                "This automatic capture couldn't be fully verified. Review the details before saving."
+            } else {
+                "Couldn't confidently read: ${issues.joinToString(", ")}. Review these fields before saving."
+            }
+        }
 }
 
 sealed interface FinanceTxnEditorEffect {
@@ -53,7 +75,16 @@ sealed interface FinanceTxnEditorEffect {
 class FinanceTxnEditorViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val feedback: ActionFeedback,
+    private val nearbySplitDiscovery: NearbySplitDiscovery,
 ) : PetuViewModel<FinanceTxnEditorUiState, FinanceTxnEditorEffect>(FinanceTxnEditorUiState()) {
+
+    init {
+        viewModelScope.launch {
+            nearbySplitDiscovery.peers.collect { peers ->
+                setState { copy(nearbyPeers = peers) }
+            }
+        }
+    }
 
     fun load(txnId: Long?) {
         viewModelScope.launch {
@@ -79,6 +110,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                         categorySource = existing.categorySource,
                         rawMessageHash = existing.rawMessageHash,
                         sourceMessageBody = existing.sourceMessageBody,
+                        splitPlan = TxnSplitCodec.decode(existing.splitPlanJson) ?: TxnSplitPlan(),
                     )
                 }
             } else {
@@ -90,7 +122,9 @@ class FinanceTxnEditorViewModel @Inject constructor(
     fun onAmountChanged(text: String) = setState { copy(amountText = text) }
     fun onDirectionSelected(direction: Direction) = setState { copy(direction = direction) }
     fun onMerchantChanged(merchant: String) = setState { copy(merchant = merchant) }
-    fun onCategorySelected(category: Category) = setState { copy(category = category) }
+    fun onCategorySelected(category: Category) = setState {
+        copy(category = category, categorySource = CategorySource.USER, categoryEdited = true)
+    }
     fun onAccountSelected(accountId: Long?) = setState { copy(accountId = accountId) }
     fun onNoteChanged(note: String) = setState { copy(note = note) }
 
@@ -100,12 +134,44 @@ class FinanceTxnEditorViewModel @Inject constructor(
         copy(occurredAt = date.atTime(existingTime).atZone(zone).toInstant())
     }
 
+    fun onSplitPeerToggled(peer: NearbyPetuPeer) = setState {
+        val selected = splitPlan.peers.associateBy { it.peerId }.toMutableMap()
+        if (peer.id in selected) {
+            selected.remove(peer.id)
+        } else {
+            selected[peer.id] = TxnSplitShare(peer.id, peer.displayName, 0)
+        }
+        copy(splitPlan = equalSplitPlan(selected.values.map { it.peerId to it.displayName }))
+    }
+
+    fun onSplitPercentChanged(peerId: String, raw: String) = setState {
+        val requested = raw.filter(Char::isDigit).toIntOrNull()?.coerceIn(0, 100) ?: 0
+        val otherTotal = splitPlan.peers
+            .filterNot { it.peerId == peerId }
+            .sumOf { it.percent }
+        val allowed = requested.coerceAtMost((100 - otherTotal).coerceAtLeast(0))
+        val updatedPeers = splitPlan.peers.map {
+            if (it.peerId == peerId) it.copy(percent = allowed) else it
+        }
+        copy(
+            splitPlan = splitPlan.copy(
+                selfPercent = (100 - updatedPeers.sumOf { it.percent }).coerceAtLeast(0),
+                peers = updatedPeers,
+            ),
+        )
+    }
+
+    fun onSplitEqually() = setState {
+        copy(splitPlan = equalSplitPlan(splitPlan.peers.map { it.peerId to it.displayName }))
+    }
+
     fun onSave() {
         val current = state.value
         val amountMinor = ((current.amountText.toDoubleOrNull() ?: 0.0) * 100).toLong()
         if (amountMinor <= 0 || current.merchant.isBlank()) return
 
         val merchant = current.merchant.trim()
+        val normalizedMerchant = MerchantNormalizer.normalize(merchant)
         viewModelScope.launch {
             repository.upsertTxn(
                 Txn(
@@ -114,7 +180,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     amountMinor = amountMinor,
                     direction = current.direction,
                     merchant = merchant,
-                    merchantNormalized = MerchantNormalizer.normalize(merchant),
+                    merchantNormalized = normalizedMerchant,
                     category = current.category,
                     categorySource = current.categorySource,
                     occurredAt = current.occurredAt,
@@ -123,13 +189,23 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     sourceApp = current.sourceApp,
                     rawMessageHash = current.rawMessageHash,
                     sourceMessageBody = current.sourceMessageBody,
-                    // Saving from this screen - whether a fresh manual entry (never
-                    // flagged to begin with) or fixing up an auto-captured one - is
-                    // exactly the review action needsReview exists to prompt.
+                    splitPlanJson = TxnSplitCodec.encode(current.splitPlan),
                     needsReview = false,
                 ),
             )
-            feedback.show(if (current.isEditingExisting) "Transaction saved" else "Transaction added")
+            if (current.categoryEdited && normalizedMerchant.isNotBlank()) {
+                repository.upsertCategoryRule(
+                    CategoryRule(
+                        merchantNormalized = normalizedMerchant,
+                        category = current.category,
+                        source = CategorySource.USER,
+                    ),
+                )
+            }
+            val suffix = if (current.splitPlan.isSplit) " · split recorded" else ""
+            feedback.show(
+                (if (current.isEditingExisting) "Transaction saved" else "Transaction added") + suffix,
+            )
             sendEffect(FinanceTxnEditorEffect.NavigateBack)
         }
     }
