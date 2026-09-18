@@ -56,7 +56,7 @@ class AnalysisViewModel @Inject constructor(
     private val _navigateBackEvent = Channel<Unit>()
     val navigateBackEvent = _navigateBackEvent.receiveAsFlow()
 
-    private val _feedbackEvent = Channel<String>(Channel.BUFFERED)
+    private val _feedbackEvent = Channel<String>()
     val feedbackEvent = _feedbackEvent.receiveAsFlow()
 
     fun setSelectedDate(year: Int, month: Int, day: Int) {
