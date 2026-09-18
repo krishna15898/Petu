@@ -9,6 +9,9 @@ what each phase means and `00-overview.md` for the overall architecture.
 
 **2026-09-19 Spends follow-up (PR pending):** Nearby Spends splitting now discovers other foreground Petu devices on the same Wi-Fi via DNS-SD and lets a debit transaction be split by editable percentages with exact paise preservation; recipients get a local transaction and partial send failures leave the unsent share with the sender. The same change tightens finance ingestion so generated bills/amount-due notices are ignored, explicitly maps broadband/mobile/electricity-style payments to Utilities, gives needs-review transactions a specific missing-field explanation, keeps automatic-capture consent across upgrades/backups (including repair from existing captured data), and makes the shared compact date picker use one consistent surface color. Needs a two-device same-Wi-Fi smoke test after CI because peer discovery/socket delivery cannot be meaningfully verified in unit tests.
 
+
+**2026-09-19 account UI naming-only follow-up (PR pending):** the Spends Accounts list no longer shows parsed/unknown balances, and the account dialog no longer lets users edit a balance. Tapping an auto-detected account/card is now solely for giving it a friendly name (e.g. `Account •9317` → `SBI Card`); the detected tail remains visible in the row subtitle and continues to drive future auto-matching. Parsed balance fields remain in storage for ingestion compatibility but are not part of the user-facing account UI.
+
 **Current phase:** none, and the autonomous loop has reached a natural pause point
 (see below). P9a (`:feature:finance` ledger slice) and P11.6 (period backfill +
 ovulation) landed (#46, #47); a bundle of app-experience fixes landed across
