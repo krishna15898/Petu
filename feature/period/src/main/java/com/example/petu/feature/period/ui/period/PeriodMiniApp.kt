@@ -50,7 +50,7 @@ class PeriodMiniApp @Inject constructor(
             PeriodHomeScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToHistory = { navController.navigate(PeriodHistoryRoute) },
-                onNavigateToSymptomLog = { navController.navigate(PeriodSymptomLogRoute) },
+                onNavigateToSymptomLog = { date -> navController.navigate(PeriodSymptomLogRoute(date.toEpochDay())) },
                 onNavigateToSettings = { navController.navigate(PeriodSettingsRoute) },
             )
         }

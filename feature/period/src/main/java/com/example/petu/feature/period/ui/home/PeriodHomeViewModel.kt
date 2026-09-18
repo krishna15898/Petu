@@ -24,6 +24,8 @@ data class PeriodHomeUiState(
     val symptomDatesInMonth: Set<LocalDate> = emptySet(),
     val stats: CycleStats = CycleStats(),
     val openCycle: CycleEntry? = null,
+    /** Retain complete entries so tapping a day can edit its existing period. */
+    val entries: List<CycleEntry> = emptyList(),
 )
 
 /** Everything a month recompute needs, besides the target month itself - cached so
@@ -64,8 +66,7 @@ class PeriodHomeViewModel @Inject constructor(
     fun onPreviousMonth() = setState { recomputeForMonth(month.minusMonths(1), loaded) }
     fun onNextMonth() = setState { recomputeForMonth(month.plusMonths(1), loaded) }
 
-    /** Registers a new period, or saves edits to the currently-open one - the single
-     * "Log period" entry point covers both, mirroring [PeriodHistoryViewModel.onSaveCycle]. */
+    /** Registers a new period, or saves edits to an existing one selected from the calendar. */
     fun onLogPeriod(id: Long?, startDate: LocalDate, endDate: LocalDate?) {
         viewModelScope.launch {
             repository.upsertCycleEntry(CycleEntry(id = id ?: 0, startDate = startDate, endDate = endDate))
@@ -89,6 +90,7 @@ class PeriodHomeViewModel @Inject constructor(
                 .toSet(),
             stats = data.stats,
             openCycle = data.entries.filter { it.endDate == null }.maxByOrNull { it.startDate },
+            entries = data.entries,
         )
     }
 
