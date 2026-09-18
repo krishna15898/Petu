@@ -1,10 +1,13 @@
 package com.example.petu.feature.period.ui.symptom
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.period.data.model.SymptomLog
 import com.example.petu.feature.period.data.model.SymptomTag
 import com.example.petu.feature.period.domain.repository.PeriodRepository
+import com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -27,6 +30,7 @@ data class SymptomLogUiState(
 @HiltViewModel
 class SymptomLogViewModel @Inject constructor(
     private val repository: PeriodRepository,
+    private val savedStateHandle: SavedStateHandle,
 ) : PetuViewModel<SymptomLogUiState, Nothing>(SymptomLogUiState()) {
 
     private var loadJob: Job? = null
@@ -42,14 +46,18 @@ class SymptomLogViewModel @Inject constructor(
     private val toggleMutex = Mutex()
 
     init {
-        loadForDate(LocalDate.now())
+        val route = savedStateHandle.toRoute<PeriodSymptomLogRoute>()
+        onDateSelected(route.initialDate(savedStateHandle[SELECTED_DATE_KEY]))
         viewModelScope.launch {
             repository.getAllSymptomLogs().collect { logs -> setState { copy(history = logs) } }
         }
     }
 
     fun onDateSelected(date: LocalDate) {
-        setState { copy(date = date) }
+        savedStateHandle[SELECTED_DATE_KEY] = date.toEpochDay()
+        // Never carry the previous day's tags, row IDs or note into a new day's
+        // write while its database flow is still loading.
+        setState { copy(date = date, selectedTags = emptySet(), note = "", existingLogIdsByTag = emptyMap()) }
         loadForDate(date)
     }
 
@@ -93,7 +101,7 @@ class SymptomLogViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             repository.getSymptomLogsForDate(date).collect { logs ->
                 setState {
-                    copy(
+                    if (this.date != date) this else copy(
                         selectedTags = logs.map { it.tag }.toSet(),
                         note = logs.firstOrNull()?.note.orEmpty(),
                         existingLogIdsByTag = logs.associate { it.tag to it.id },
@@ -101,5 +109,9 @@ class SymptomLogViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private companion object {
+        const val SELECTED_DATE_KEY = "symptom.selectedDateEpochDay"
     }
 }
