@@ -1,6 +1,7 @@
 package com.example.petu.feature.todo.ui.home
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.todo.data.model.Task
 import com.example.petu.feature.todo.data.model.TaskList
@@ -26,6 +27,7 @@ data class TodoHomeUiState(
 @HiltViewModel
 class TodoHomeViewModel @Inject constructor(
     private val repository: TodoRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<TodoHomeUiState, Nothing>(TodoHomeUiState()) {
 
     init {
@@ -64,12 +66,16 @@ class TodoHomeViewModel @Inject constructor(
         viewModelScope.launch {
             val now = Instant.now()
             repository.upsertTask(Task(listId = listId, title = title, createdAt = now, updatedAt = now))
+            feedback.show("Task added")
         }
         setState { copy(quickAddText = "") }
     }
 
     fun onToggleComplete(taskId: Long) {
-        viewModelScope.launch { repository.completeTask(taskId) }
+        viewModelScope.launch {
+            repository.completeTask(taskId)
+            feedback.show("Task completed")
+        }
     }
 
     private fun groupTasks(

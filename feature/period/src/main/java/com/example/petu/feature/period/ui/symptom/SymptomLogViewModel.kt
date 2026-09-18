@@ -3,6 +3,7 @@ package com.example.petu.feature.period.ui.symptom
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.period.data.model.SymptomLog
 import com.example.petu.feature.period.data.model.SymptomTag
@@ -31,6 +32,7 @@ data class SymptomLogUiState(
 class SymptomLogViewModel @Inject constructor(
     private val repository: PeriodRepository,
     private val savedStateHandle: SavedStateHandle,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<SymptomLogUiState, Nothing>(SymptomLogUiState()) {
 
     private var loadJob: Job? = null
@@ -72,8 +74,10 @@ class SymptomLogViewModel @Inject constructor(
                 val existing = repository.getSymptomLogForDateAndTag(date, tag)
                 if (existing != null) {
                     repository.deleteSymptomLog(existing.id)
+                    feedback.show("Symptom removed")
                 } else {
                     repository.upsertSymptomLog(SymptomLog(date = date, tag = tag, note = note.trim().ifEmpty { null }))
+                    feedback.show("Symptom logged")
                 }
             }
         }
@@ -89,11 +93,15 @@ class SymptomLogViewModel @Inject constructor(
                     SymptomLog(id = id, date = current.date, tag = tag, note = current.note.trim().ifEmpty { null })
                 )
             }
+            feedback.show("Symptom note saved")
         }
     }
 
     fun onHistoryEntryDeleted(id: Long) {
-        viewModelScope.launch { repository.deleteSymptomLog(id) }
+        viewModelScope.launch {
+            repository.deleteSymptomLog(id)
+            feedback.show("Logged symptom deleted")
+        }
     }
 
     private fun loadForDate(date: LocalDate) {

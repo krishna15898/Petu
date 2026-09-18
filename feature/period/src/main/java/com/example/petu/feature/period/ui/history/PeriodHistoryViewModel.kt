@@ -1,6 +1,7 @@
 package com.example.petu.feature.period.ui.history
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.period.data.model.CycleEntry
 import com.example.petu.feature.period.domain.model.CycleCalculator
@@ -19,6 +20,7 @@ data class PeriodHistoryUiState(
 @HiltViewModel
 class PeriodHistoryViewModel @Inject constructor(
     private val repository: PeriodRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<PeriodHistoryUiState, Nothing>(PeriodHistoryUiState()) {
 
     init {
@@ -32,7 +34,10 @@ class PeriodHistoryViewModel @Inject constructor(
     }
 
     fun onDelete(id: Long) {
-        viewModelScope.launch { repository.deleteCycleEntry(id) }
+        viewModelScope.launch {
+            repository.deleteCycleEntry(id)
+            feedback.show("Cycle deleted")
+        }
     }
 
     /** Registers a historical cycle, or saves edits to an existing one - both past and
@@ -40,6 +45,7 @@ class PeriodHistoryViewModel @Inject constructor(
     fun onSaveCycle(id: Long?, startDate: LocalDate, endDate: LocalDate?) {
         viewModelScope.launch {
             repository.upsertCycleEntry(CycleEntry(id = id ?: 0, startDate = startDate, endDate = endDate))
+            feedback.show(if (id == null) "Cycle added" else "Cycle updated")
         }
     }
 }

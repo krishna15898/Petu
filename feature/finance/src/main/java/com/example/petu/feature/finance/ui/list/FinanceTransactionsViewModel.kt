@@ -1,6 +1,7 @@
 package com.example.petu.feature.finance.ui.list
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
@@ -29,6 +30,7 @@ data class FinanceTransactionsUiState(
 @HiltViewModel
 class FinanceTransactionsViewModel @Inject constructor(
     private val repository: FinanceRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<FinanceTransactionsUiState, Nothing>(FinanceTransactionsUiState()) {
 
     init {
@@ -51,6 +53,7 @@ class FinanceTransactionsViewModel @Inject constructor(
         val ids = state.value.selectedIds
         viewModelScope.launch {
             ids.forEach { repository.deleteTxn(it) }
+            feedback.show("${ids.size} transaction${if (ids.size == 1) "" else "s"} deleted")
         }
         setState { copy(selectedIds = emptySet()) }
     }

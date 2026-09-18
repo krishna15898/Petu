@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.rememberAsyncImagePainter
+import com.example.petu.core.designsystem.components.PetuDatePickerDialog
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuPillButton
@@ -53,6 +54,9 @@ import kotlinx.serialization.json.Json
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -76,10 +80,6 @@ fun AnalysisScreen(
     var showFavouriteMealDialog by remember { mutableStateOf(false) }
 
     var showDatePicker by remember { mutableStateOf(false) }
-    val datePickerState = rememberDatePickerState()
-    val confirmEnabled = remember {
-        derivedStateOf { datePickerState.selectedDateMillis != null }
-    }
 
     var showAiEditDialog by remember { mutableStateOf(false) }
     var aiEditPrompt by remember { mutableStateOf("") }
@@ -137,35 +137,17 @@ fun AnalysisScreen(
     }
 
     if (showDatePicker) {
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDatePicker = false
-                        datePickerState.selectedDateMillis?.let {
-                            val calendar = Calendar.getInstance()
-                            calendar.timeInMillis = it
-                            viewModel.setSelectedDate(
-                                calendar.get(Calendar.YEAR),
-                                calendar.get(Calendar.MONTH),
-                                calendar.get(Calendar.DAY_OF_MONTH),
-                            )
-                        }
-                    },
-                    enabled = confirmEnabled.value,
-                ) {
-                    Text("OK")
-                }
+        val initialDate = uiState.selectedDate
+            ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+            ?: LocalDate.now()
+        PetuDatePickerDialog(
+            initialDate = initialDate,
+            onDismiss = { showDatePicker = false },
+            onDateSelected = { date ->
+                showDatePicker = false
+                viewModel.setSelectedDate(date.year, date.monthValue - 1, date.dayOfMonth)
             },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel")
-                }
-            },
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        )
     }
 
     if (showFavouriteMealDialog) {

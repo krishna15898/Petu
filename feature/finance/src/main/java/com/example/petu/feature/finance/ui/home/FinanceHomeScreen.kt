@@ -74,14 +74,17 @@ fun FinanceHomeScreen(
         )
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(horizontal = 18.dp)
-                .padding(top = 14.dp, bottom = 16.dp),
+                .padding(top = 4.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PetuTopBar(
@@ -150,7 +153,7 @@ fun FinanceHomeScreen(
                                         .padding(top = 4.dp)
                                         .fillMaxWidth(entry.total.toFloat() / maxTotal.toFloat())
                                         .height(6.dp)
-                                        .background(AppTints.Finance.accent, RoundedCornerShape(3.dp)),
+                                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp)),
                                 )
                             }
                         }
@@ -234,7 +237,7 @@ private fun TxnRow(txn: Txn, accountName: String?, onClick: () -> Unit) {
             Text(
                 text = signedAmount,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (txn.direction == Direction.CREDIT) AppTints.Finance.onContainer else MaterialTheme.colorScheme.onSurface,
+                color = if (txn.direction == Direction.CREDIT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
         },
     )

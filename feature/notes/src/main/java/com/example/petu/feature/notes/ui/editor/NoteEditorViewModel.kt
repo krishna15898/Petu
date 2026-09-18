@@ -1,6 +1,7 @@
 package com.example.petu.feature.notes.ui.editor
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.notes.data.model.Note
 import com.example.petu.feature.notes.domain.repository.NotesRepository
@@ -33,6 +34,7 @@ private const val AUTOSAVE_DELAY_MS = 800L
 @HiltViewModel
 class NoteEditorViewModel @Inject constructor(
     private val repository: NotesRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<NoteEditorUiState, NoteEditorEffect>(NoteEditorUiState()) {
 
     private var autosaveJob: Job? = null
@@ -74,20 +76,25 @@ class NoteEditorViewModel @Inject constructor(
     fun onExitEditMode() {
         setState { copy(isEditing = false) }
         autosaveJob?.cancel()
-        saveNow()
+        saveNow(showFeedback = true)
     }
 
     fun onPinToggled() {
         val pinned = !state.value.isPinned
         setState { copy(isPinned = pinned) }
         val id = state.value.noteId
-        if (id != null) viewModelScope.launch { repository.setPinned(id, pinned) }
+        if (id != null) viewModelScope.launch {
+            repository.setPinned(id, pinned)
+            feedback.show(if (pinned) "Note pinned" else "Note unpinned")
+        }
     }
 
     fun onArchiveToggled() {
         val id = state.value.noteId ?: return
         viewModelScope.launch {
-            repository.setArchived(id, !state.value.isArchived)
+            val archived = !state.value.isArchived
+            repository.setArchived(id, archived)
+            feedback.show(if (archived) "Note archived" else "Note restored")
             sendEffect(NoteEditorEffect.NavigateBack)
         }
     }
@@ -96,6 +103,7 @@ class NoteEditorViewModel @Inject constructor(
         val id = state.value.noteId ?: return
         viewModelScope.launch {
             repository.deleteNote(id)
+            feedback.show("Note deleted")
             sendEffect(NoteEditorEffect.NavigateBack)
         }
     }
@@ -120,7 +128,7 @@ class NoteEditorViewModel @Inject constructor(
         }
     }
 
-    private fun saveNow() {
+    private fun saveNow(showFeedback: Boolean = false) {
         val current = state.value
         if (!current.isLoaded) return
         if (current.title.isBlank() && current.body.isBlank()) return
@@ -138,6 +146,7 @@ class NoteEditorViewModel @Inject constructor(
             )
             val savedId = repository.upsertNote(note)
             if (current.noteId == null) setState { copy(noteId = savedId) }
+            if (showFeedback) feedback.show("Note saved")
         }
     }
 }

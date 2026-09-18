@@ -1,6 +1,7 @@
 package com.example.petu.feature.todo.ui.editor
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.todo.data.model.Priority
 import com.example.petu.feature.todo.data.model.Recurrence
@@ -55,6 +56,7 @@ sealed interface TodoEditorEffect {
 @HiltViewModel
 class TodoEditorViewModel @Inject constructor(
     private val repository: TodoRepository,
+    private val feedback: ActionFeedback,
 ) : PetuViewModel<TodoEditorUiState, TodoEditorEffect>(TodoEditorUiState()) {
 
     fun load(taskId: Long?) {
@@ -140,6 +142,7 @@ class TodoEditorViewModel @Inject constructor(
                 updatedAt = now,
             )
             repository.upsertTask(task)
+            feedback.show(if (current.isEditingExisting) "Task saved" else "Task added")
             sendEffect(TodoEditorEffect.NavigateBack)
         }
     }
@@ -148,6 +151,7 @@ class TodoEditorViewModel @Inject constructor(
         val id = state.value.taskId ?: return
         viewModelScope.launch {
             repository.deleteTask(id)
+            feedback.show("Task deleted")
             sendEffect(TodoEditorEffect.NavigateBack)
         }
     }

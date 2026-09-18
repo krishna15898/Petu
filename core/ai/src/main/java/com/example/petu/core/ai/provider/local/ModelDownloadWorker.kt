@@ -1,12 +1,16 @@
 package com.example.petu.core.ai.provider.local
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.os.Build
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -48,15 +52,18 @@ class ModelDownloadWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val modelId = inputData.getString(KEY_MODEL_ID)
-            ?: return Result.failure(workDataOf(KEY_ERROR_MESSAGE to "No modelId in input data"))
-        val localSpec = ModelCatalog.find(modelId)?.local
-            ?: return Result.failure(workDataOf(KEY_ERROR_MESSAGE to "Unknown local model: $modelId"))
-        val downloadUrl = localSpec.downloadUrl
-            ?: return Result.failure(workDataOf(KEY_ERROR_MESSAGE to "No downloadUrl for $modelId"))
-
         ensureNotificationChannel()
-        setForeground(foregroundInfo(0))
+
+        val modelId = inputData.getString(KEY_MODEL_ID)
+            ?: return failure("No model specified", "Local AI model")
+        val modelInfo = ModelCatalog.find(modelId)
+            ?: return failure("Unknown local model", modelId)
+        val localSpec = modelInfo.local
+            ?: return failure("This model cannot be downloaded", modelInfo.displayName)
+        val downloadUrl = localSpec.downloadUrl
+            ?: return failure("No download URL is configured", modelInfo.displayName)
+
+        setForeground(foregroundInfo(0, modelInfo.displayName))
 
         val targetFile = ModelManager.fileFor(applicationContext, modelId)
         targetFile.parentFile?.mkdirs()
@@ -70,21 +77,26 @@ class ModelDownloadWorker @AssistedInject constructor(
                 val actualSha256 = ChecksumVerifier.sha256Hex(tmpFile)
                 if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
                     tmpFile.delete()
-                    return Result.failure(workDataOf(KEY_ERROR_MESSAGE to "Checksum mismatch after download"))
+                    return failure("Checksum mismatch after download", modelInfo.displayName)
                 }
             }
 
             if (!tmpFile.renameTo(targetFile)) {
                 tmpFile.delete()
-                return Result.failure(workDataOf(KEY_ERROR_MESSAGE to "Could not finalize downloaded model file"))
+                return failure("Could not finalize downloaded model file", modelInfo.displayName)
             }
+            showTerminalNotification(
+                title = "Model downloaded",
+                text = "${modelInfo.displayName} is ready to use.",
+                success = true,
+            )
             Result.success()
         } catch (e: CancellationException) {
             tmpFile.delete()
             throw e
         } catch (e: Exception) {
             tmpFile.delete()
-            Result.failure(workDataOf(KEY_ERROR_MESSAGE to (e.message ?: "Download failed")))
+            failure(e.message ?: "Download failed", modelInfo.displayName)
         }
     }
 
@@ -97,7 +109,11 @@ class ModelDownloadWorker @AssistedInject constructor(
                     if (percent != lastReportedPercent) {
                         lastReportedPercent = percent
                         setProgress(workDataOf(KEY_PROGRESS_PERCENT to percent))
-                        setForeground(foregroundInfo(percent))
+                        val modelName = inputData.getString(KEY_MODEL_ID)
+                            ?.let(ModelCatalog::find)
+                            ?.displayName
+                            ?: "Local AI model"
+                        setForeground(foregroundInfo(percent, modelName))
                     }
                 }
             }
@@ -119,9 +135,9 @@ class ModelDownloadWorker @AssistedInject constructor(
         NotificationManagerCompat.from(applicationContext).createNotificationChannel(channel)
     }
 
-    private fun buildNotification(progressPercent: Int): Notification =
+    private fun buildNotification(progressPercent: Int, modelName: String): Notification =
         NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setContentTitle("Downloading local AI model")
+            .setContentTitle("Downloading $modelName")
             .setContentText("$progressPercent%")
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setProgress(100, progressPercent, false)
@@ -129,8 +145,45 @@ class ModelDownloadWorker @AssistedInject constructor(
             .setOnlyAlertOnce(true)
             .build()
 
-    private fun foregroundInfo(progressPercent: Int): ForegroundInfo =
-        ForegroundInfo(NOTIFICATION_ID, buildNotification(progressPercent), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    private fun foregroundInfo(progressPercent: Int, modelName: String): ForegroundInfo =
+        ForegroundInfo(
+            NOTIFICATION_ID,
+            buildNotification(progressPercent, modelName),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        )
+
+    private fun failure(message: String, modelName: String): Result {
+        showTerminalNotification(
+            title = "Model download failed",
+            text = "$modelName: $message",
+            success = false,
+        )
+        return Result.failure(workDataOf(KEY_ERROR_MESSAGE to message))
+    }
+
+    private fun showTerminalNotification(title: String, text: String, success: Boolean) {
+        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(
+                if (success) android.R.drawable.stat_sys_download_done
+                else android.R.drawable.stat_notify_error,
+            )
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .build()
+        val canPostNotification =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    applicationContext,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+        if (canPostNotification) {
+            runCatching {
+                NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, notification)
+            }
+        }
+    }
 
     companion object {
         const val KEY_MODEL_ID = "model_id"
