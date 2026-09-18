@@ -85,6 +85,7 @@ fun DashboardContent(
 ) {
     Scaffold(
         containerColor = PetuBentoBackground,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
     ) { padding ->
         Column(
             modifier = Modifier
@@ -92,7 +93,7 @@ fun DashboardContent(
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(horizontal = 18.dp)
-                .padding(top = 14.dp, bottom = 16.dp),
+                .padding(top = 4.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             DashboardHeader(dateLabel = uiState.today.format(DASHBOARD_DATE_FORMAT))
