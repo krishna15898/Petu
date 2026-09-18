@@ -62,4 +62,10 @@ data class Txn(
      * No [ColumnInfo.defaultValue] here on purpose - see [rawMessageHash]'s doc for why.
      */
     val sourceMessageBody: String? = null,
+    /**
+     * Optional JSON-encoded [TxnSplitPlan] for people discovered on the same local
+     * network. Kept on the transaction so split metadata follows backup/export and
+     * survives peers going offline; null means this transaction is not split.
+     */
+    val splitPlanJson: String? = null,
 )
