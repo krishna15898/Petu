@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,10 @@ fun FinanceSourcesScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    LaunchedEffect(notificationAccessEnabled) {
+        viewModel.onNotificationAccessStateChanged(notificationAccessEnabled)
+    }
+
     var showConsentDialog by remember { mutableStateOf(false) }
     if (showConsentDialog) {
         CaptureConsentDialog(
@@ -88,10 +93,11 @@ fun FinanceSourcesScreen(
                 ) {
                     PetuListRow(
                         title = "Notification access",
-                        subtitle = if (notificationAccessEnabled) {
-                            "Enabled - capturing bank/UPI notifications"
-                        } else {
-                            "Disabled - tap to enable"
+                        subtitle = when {
+                            notificationAccessEnabled -> "Enabled - capturing bank/UPI notifications"
+                            uiState.consentGiven ->
+                                "Disabled in Android settings - tap to re-enable. Your consent is remembered."
+                            else -> "Disabled - tap to enable"
                         },
                         onClick = {
                             if (notificationAccessEnabled || uiState.consentGiven) {
