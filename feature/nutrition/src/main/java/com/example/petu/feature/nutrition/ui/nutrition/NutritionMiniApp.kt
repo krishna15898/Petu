@@ -92,7 +92,10 @@ class NutritionMiniApp @Inject constructor(
                     navController.navigate(AnalysisRoute(imageUri = uri.toString()))
                 },
                 onNavigateBack = {
-                    navController.popBackStack()
+                    navController.navigate(DailyAnalysisRoute) {
+                        popUpTo(CaptureRoute) { inclusive = true }
+                        launchSingleTop = true
+                    }
                 },
                 onNavigateToTextInput = {
                     navController.navigate(TextInputRoute)

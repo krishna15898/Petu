@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.toUserMessage
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
 import com.example.petu.feature.nutrition.domain.model.Nutrients
 import com.example.petu.feature.nutrition.util.toJpegBytes
@@ -54,6 +55,9 @@ class AnalysisViewModel @Inject constructor(
 
     private val _navigateBackEvent = Channel<Unit>()
     val navigateBackEvent = _navigateBackEvent.receiveAsFlow()
+
+    private val _feedbackEvent = Channel<String>()
+    val feedbackEvent = _feedbackEvent.receiveAsFlow()
 
     fun setSelectedDate(year: Int, month: Int, day: Int) {
         val calendar = Calendar.getInstance()
@@ -151,7 +155,7 @@ class AnalysisViewModel @Inject constructor(
                     _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
                 }
                 is AppResult.Failure -> {
-                    _uiState.update { it.copy(isLoading = false, error = result.error.toString()) }
+                    _uiState.update { it.copy(isLoading = false, error = result.error.toUserMessage()) }
                 }
             }
         }
@@ -174,7 +178,7 @@ class AnalysisViewModel @Inject constructor(
                     _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
                 }
                 is AppResult.Failure -> {
-                    _uiState.update { it.copy(isLoading = false, error = "AI Edit Failed: ${result.error}") }
+                    _uiState.update { it.copy(isLoading = false, error = result.error.toUserMessage()) }
                 }
             }
         }
@@ -191,6 +195,7 @@ class AnalysisViewModel @Inject constructor(
             fitbitLogService.logMealToFitbitIfConnected(savedMeal)
             autoBackupScheduler.requestBackup()
 
+            _feedbackEvent.send("Meal saved")
             // Navigate only after all operations are complete
             _navigationEvent.send(Unit)
         }
@@ -205,6 +210,7 @@ class AnalysisViewModel @Inject constructor(
             fitbitLogService.logMealToFitbitIfConnected(meal)
             autoBackupScheduler.requestBackup()
 
+            _feedbackEvent.send("Meal updated")
             // Navigate only after all operations are complete
             _navigationEvent.send(Unit)
         }
@@ -271,6 +277,7 @@ class AnalysisViewModel @Inject constructor(
 
                 mealLogger.deleteMealById(mealIdToDelete)
                 autoBackupScheduler.requestBackup()
+                _feedbackEvent.send("Meal deleted")
                 _navigateBackEvent.send(Unit)
             }
         }
@@ -288,6 +295,7 @@ class AnalysisViewModel @Inject constructor(
                 fat = response.nutrients.find { it.name.equals("fat", true) }?.amount ?: 0.0
             )
             mealLogger.insertSavedMeal(savedMeal)
+            _feedbackEvent.send("Favourite meal saved")
         }
     }
 }

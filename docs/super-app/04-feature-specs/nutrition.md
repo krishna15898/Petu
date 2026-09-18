@@ -32,7 +32,7 @@ scaffolds, `BaseViewModel`/`UiState` stubs, `ResultWrapper`.
   today's HomeScreen content minus the shell chrome).
 - `dashboardCard`: today's calories vs. target + "Log a meal" action (data from
   `LoggedMealDao.getMealsForDay` + targets).
-- `settingsEntries`: empty — Daily Nutrition Targets, Saved Meals, and Connect to
+- `settingsEntries`: empty — Daily Nutrition Targets, Favourite meals, and Connect to
   Fitbit live in Nutrition's own `NutritionSettingsScreen` (reached via a gear icon
   on `DailyAnalysisScreen`), not the shell's Settings hub. Matches every other
   mini-app's `settingsEntries` (see `PeriodMiniApp`).
@@ -65,5 +65,5 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 ## Acceptance
 
 Existing user flows work byte-for-byte on upgraded installs: capture→analyze→save,
-text input, edit-with-AI, saved meals, daily log, targets (manual + AI), Fitbit
+text input, edit-with-AI, favourite meals (stored as `SavedMeal`), daily log, targets (manual + AI), Fitbit
 logging, theme, backup (v1 files import; new exports are v2 zips).

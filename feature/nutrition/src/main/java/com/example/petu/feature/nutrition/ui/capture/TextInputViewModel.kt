@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.toUserMessage
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -50,7 +51,7 @@ class TextInputViewModel @Inject constructor(
                     _navigationEvent.send(Json.encodeToString(result.value))
                 }
                 is AppResult.Failure -> {
-                    _uiState.update { it.copy(isLoading = false, error = result.error.toString()) }
+                    _uiState.update { it.copy(isLoading = false, error = result.error.toUserMessage()) }
                 }
             }
         }
