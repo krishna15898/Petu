@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
@@ -33,7 +34,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.petu.core.designsystem.components.PetuPillButton
-import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.nutrition.ui.capture.components.CameraPreview
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -49,13 +49,12 @@ fun CaptureScreen(
     onImageAvailable: (Uri) -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToTextInput: () -> Unit,
-    onNavigateToSavedMeals: () -> Unit
+    onNavigateToSavedMeals: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val cameraPermissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
 
-    // Remember the CameraX UseCase instances
     val imageCapture = remember {
         ImageCapture.Builder()
             .setTargetAspectRatio(AspectRatio.RATIO_16_9)
@@ -67,11 +66,9 @@ fun CaptureScreen(
             .build()
     }
 
-    // --- MODIFICATION START: State management for flashlight ---
     var camera by remember { mutableStateOf<Camera?>(null) }
     var torchEnabled by remember { mutableStateOf(false) }
 
-    // This effect handles binding the camera use cases to the lifecycle
     LaunchedEffect(cameraPermissionState.status) {
         if (cameraPermissionState.status.isGranted) {
             val cameraProvider = context.getCameraProvider()
@@ -80,118 +77,125 @@ fun CaptureScreen(
                 lifecycleOwner,
                 CameraSelector.DEFAULT_BACK_CAMERA,
                 preview,
-                imageCapture
+                imageCapture,
             )
-            // Set initial torch state based on the camera
             torchEnabled = camera?.cameraInfo?.torchState?.value == androidx.camera.core.TorchState.ON
         }
     }
-    // --- MODIFICATION END ---
+
+    // The torch is a temporary capture aid, never state that should leak into the
+    // next screen or stay on after the camera composable leaves the composition.
+    DisposableEffect(camera) {
+        onDispose {
+            camera?.cameraControl?.enableTorch(false)
+            torchEnabled = false
+        }
+    }
 
     val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
         uri?.let(onImageAvailable)
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            PetuTopBar(
-                title = "Take a Picture",
-                onNavigateBack = onNavigateBack,
-                modifier = Modifier.padding(horizontal = 14.dp),
-                actions = {
-                    // Only show the button if the camera has a flash unit
-                    if (camera?.cameraInfo?.hasFlashUnit() == true) {
-                        IconButton(onClick = {
-                            // Toggle the torch state
-                            torchEnabled = !torchEnabled
-                            camera?.cameraControl?.enableTorch(torchEnabled)
-                        }) {
-                            Icon(
-                                imageVector = if (torchEnabled) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
-                                contentDescription = if (torchEnabled) "Turn Flashlight Off" else "Turn Flashlight On",
-                                tint = PetuInkMuted,
-                            )
-                        }
-                    }
-                },
-            )
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
             if (cameraPermissionState.status.isGranted) {
-                // Pass the Preview use case to our simplified component
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                ) {
-                    CameraPreview(preview = preview, modifier = Modifier.fillMaxSize())
-                }
+                CameraPreview(
+                    preview = preview,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
-                Row(
+                CameraTopControls(
+                    onNavigateBack = onNavigateBack,
+                    hasFlash = camera?.cameraInfo?.hasFlashUnit() == true,
+                    torchEnabled = torchEnabled,
+                    onTorchToggle = {
+                        val enabled = !torchEnabled
+                        torchEnabled = enabled
+                        camera?.cameraControl?.enableTorch(enabled)
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 120.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    ShutterButton(onClick = { takePhoto(context, imageCapture, onImageAvailable) })
-                }
+                    ShutterButton(
+                        onClick = { takePhoto(context, imageCapture, onImageAvailable) },
+                    )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 36.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = { galleryLauncher.launch("image/*") },
-                        modifier = Modifier
-                            .size(64.dp)
-                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    // Match the distance above and below the secondary controls so
+                    // gallery/favourites/text read as one balanced group.
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            Icons.Outlined.PhotoLibrary,
-                            "Select from Gallery",
-                            modifier = Modifier.size(32.dp),
-                            tint = Color.White
+                        CaptureActionButton(
+                            onClick = { galleryLauncher.launch("image/*") },
+                            icon = {
+                                Icon(
+                                    Icons.Outlined.PhotoLibrary,
+                                    contentDescription = "Select from gallery",
+                                    modifier = Modifier.size(32.dp),
+                                    tint = Color.White,
+                                )
+                            },
                         )
-                    }
-                    IconButton(
-                        onClick = onNavigateToSavedMeals,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                    ) {
-                        Icon(
-                            Icons.Outlined.Bookmark,
-                            "Select from Saved Meals",
-                            modifier = Modifier.size(32.dp),
-                            tint = Color.White
+                        CaptureActionButton(
+                            onClick = onNavigateToSavedMeals,
+                            icon = {
+                                Icon(
+                                    Icons.Outlined.Bookmark,
+                                    contentDescription = "Open favourite meals",
+                                    modifier = Modifier.size(32.dp),
+                                    tint = Color.White,
+                                )
+                            },
                         )
-                    }
-                    IconButton(
-                        onClick = onNavigateToTextInput,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                    ) {
-                        Icon(
-                            Icons.Outlined.TextFields,
-                            "Describe with Text",
-                            modifier = Modifier.size(32.dp),
-                            tint = Color.White
+                        CaptureActionButton(
+                            onClick = onNavigateToTextInput,
+                            icon = {
+                                Icon(
+                                    Icons.Outlined.TextFields,
+                                    contentDescription = "Describe meal with text",
+                                    modifier = Modifier.size(32.dp),
+                                    tint = Color.White,
+                                )
+                            },
                         )
                     }
                 }
             } else {
+                IconButton(
+                    onClick = onNavigateBack,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 32.dp),
                     verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         "Camera permission is required to use this feature.",
@@ -207,17 +211,83 @@ fun CaptureScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CameraTopControls(
+    onNavigateBack: () -> Unit,
+    hasFlash: Boolean,
+    torchEnabled: Boolean,
+    onTorchToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CameraOverlayButton(onClick = onNavigateBack) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back to Nutrition",
+                tint = Color.White,
+            )
+        }
+
+        if (hasFlash) {
+            CameraOverlayButton(onClick = onTorchToggle) {
+                Icon(
+                    imageVector = if (torchEnabled) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
+                    contentDescription = if (torchEnabled) "Turn flash off" else "Turn flash on",
+                    tint = Color.White,
+                )
+            }
+        } else {
+            Spacer(modifier = Modifier.size(48.dp))
         }
     }
 }
 
-// Coroutine-friendly way to get the CameraProvider
+@Composable
+private fun CameraOverlayButton(
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(48.dp)
+            .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun CaptureActionButton(
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(64.dp)
+            .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+    ) {
+        icon()
+    }
+}
+
 private suspend fun Context.getCameraProvider(): ProcessCameraProvider =
     suspendCoroutine { continuation ->
         ProcessCameraProvider.getInstance(this).also { future ->
-            future.addListener({
-                continuation.resume(future.get())
-            }, ContextCompat.getMainExecutor(this))
+            future.addListener(
+                { continuation.resume(future.get()) },
+                ContextCompat.getMainExecutor(this),
+            )
         }
     }
 
@@ -229,19 +299,21 @@ private fun ShutterButton(onClick: () -> Unit) {
             .clip(CircleShape)
             .clickable(onClick = onClick)
             .border(4.dp, Color.White, CircleShape),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
-        Box(modifier = Modifier
-            .size(64.dp)
-            .clip(CircleShape)
-            .background(Color.White))
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(Color.White),
+        )
     }
 }
 
 private fun takePhoto(
     context: Context,
     imageCapture: ImageCapture,
-    onImageAvailable: (Uri) -> Unit
+    onImageAvailable: (Uri) -> Unit,
 ) {
     val photoFile = File(context.cacheDir, "petu_${System.currentTimeMillis()}.jpg")
     val outputOptions = ImageCapture.OutputFileOptions.Builder(photoFile).build()
@@ -250,12 +322,12 @@ private fun takePhoto(
         context.mainExecutor,
         object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                val savedUri = Uri.fromFile(photoFile)
-                onImageAvailable(savedUri)
+                onImageAvailable(Uri.fromFile(photoFile))
             }
+
             override fun onError(exc: ImageCaptureException) {
                 println("Photo capture failed: ${exc.message}")
             }
-        }
+        },
     )
 }

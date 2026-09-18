@@ -1,5 +1,6 @@
 package com.example.petu.feature.nutrition.ui.settings
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -8,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -29,6 +31,7 @@ fun NutritionTargetsScreen(
     viewModel: NutritionTargetsViewModel = hiltViewModel()
 ) {
     val savedTargets by viewModel.targets.collectAsState()
+    val context = LocalContext.current
     var localTargets by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     // This effect ensures that the local state of the form is populated
@@ -37,17 +40,27 @@ fun NutritionTargetsScreen(
         localTargets = savedTargets
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    LaunchedEffect(Unit) {
+        viewModel.saveEvent.collect { message ->
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            onNavigateBack()
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 18.dp)
-                .padding(top = 14.dp, bottom = 16.dp),
+                .padding(top = 4.dp, bottom = 8.dp),
         ) {
             PetuTopBar(title = "Nutrition Targets", onNavigateBack = onNavigateBack)
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             PetuOutlinedPillButton(
                 text = "Set targets with AI",
@@ -55,9 +68,9 @@ fun NutritionTargetsScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            SectionLabel(text = "Or set manually", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+            SectionLabel(text = "Or set manually", modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
 
             PetuOutlineCard(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -86,10 +99,7 @@ fun NutritionTargetsScreen(
 
             PetuPillButton(
                 text = "Save targets",
-                onClick = {
-                    viewModel.saveAllTargets(localTargets)
-                    onNavigateBack()
-                },
+                onClick = { viewModel.saveAllTargets(localTargets) },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
