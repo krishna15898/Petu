@@ -99,6 +99,11 @@ and were removed (ADR-009) - two APKs to maintain plus Google Play Protect block
 the sideloaded build on-device (independent of Play Store review) cost more than
 the historical-backfill capability delivered.
 
+### Nearby split (same Wi-Fi)
+
+A transaction editor can split a **spent** transaction with other foreground Petu devices on the same LAN without accounts, contacts, or a cloud service. Petu advertises a DNS-SD service only while the app is open; the sender discovers peers, selects one or more, starts with an equal percentage split, and can edit percentages as long as they total 100%. Integer-paise allocation preserves the original total exactly. Each reachable peer receives a normal local Spends transaction tagged `TxnSource.NEARBY_SPLIT`; the sender keeps the unsent share if a peer disappears mid-send, so a partial network failure never loses money. The transfer protocol is LAN-local convenience, not an authenticated identity system, so users should only split on a trusted Wi-Fi network.
+
+
 ## 2. Parsing pipeline (deterministic first, LLM fallback)
 
 ```
