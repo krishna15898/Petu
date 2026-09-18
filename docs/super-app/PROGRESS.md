@@ -3,6 +3,9 @@
 Living document — update this whenever a phase or PR lands. See `05-roadmap.md` for
 what each phase means and `00-overview.md` for the overall architecture.
 
+
+**2026-09-18 device-feedback bundle (PR pending):** shared compact `PetuDatePickerDialog` is now used across Nutrition, Todo, Spends, Period, and Net Worth editors; the selected accent now fills Material secondary/tertiary roles so mini-app controls follow Settings > Theme; dashboard/Spends duplicate shell insets were removed; the Spends dashboard summary is a donut chart; local-model downloads post success/failure notifications (plus in-app completion feedback); finance notification relevance now rejects credit-card/EMI/balance-transfer marketing; and a shared `ActionFeedback` stream gives long toast confirmations for explicit add/save/edit/delete-style actions across Todo, Notes, Period, Spends, Net Worth, and shell model/theme settings. On-device verification is still needed for exact picker sizing, notification permission behavior, and final dashboard spacing.
+
 **Current phase:** none, and the autonomous loop has reached a natural pause point
 (see below). P9a (`:feature:finance` ledger slice) and P11.6 (period backfill +
 ovulation) landed (#46, #47); a bundle of app-experience fixes landed across
