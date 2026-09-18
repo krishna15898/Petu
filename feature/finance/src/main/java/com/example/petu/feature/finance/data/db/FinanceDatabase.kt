@@ -12,7 +12,7 @@ import com.example.petu.feature.finance.data.model.Txn
 
 @Database(
     entities = [Account::class, Txn::class, RawMessageRecord::class, CategoryRule::class],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(FinanceConverters::class)
@@ -116,5 +116,17 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
         db.execSQL("ALTER TABLE txns ADD COLUMN sourceMessageBody TEXT")
         db.execSQL("ALTER TABLE accounts ADD COLUMN balanceSetAt INTEGER")
         db.execSQL("UPDATE accounts SET balanceSetAt = ${System.currentTimeMillis()} WHERE balanceMinor != 0")
+    }
+}
+
+
+/**
+ * v4 -> v5: stores optional nearby split metadata on a transaction and refreshes
+ * the built-in merchant-category seeds (INSERT OR IGNORE preserves user rules).
+ */
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE txns ADD COLUMN splitPlanJson TEXT")
+        db.insertCategoryRuleSeed()
     }
 }
