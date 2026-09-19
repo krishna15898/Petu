@@ -51,6 +51,9 @@ interface SharingDao {
     @Query("UPDATE split_outbox SET nextAttemptAt = 0 WHERE status = 'PENDING'")
     suspend fun retryAll()
 
+    @Query("SELECT COUNT(*) FROM split_outbox WHERE status = 'PENDING'")
+    suspend fun pendingCount(): Int
+
     @Query("SELECT * FROM split_receipts WHERE transferId = :transferId")
     suspend fun receipt(transferId: String): ReceivedSplit?
 
