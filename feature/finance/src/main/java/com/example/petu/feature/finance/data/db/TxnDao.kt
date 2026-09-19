@@ -43,7 +43,7 @@ interface TxnDao {
      * the same real-world transaction. See ADR-005.
      */
     @Query(
-        "SELECT * FROM txns WHERE direction = :direction AND amountMinor = :amountMinor " +
+        "SELECT * FROM txns WHERE direction = :direction AND (amountMinor = :amountMinor OR originalAmountMinor = :amountMinor) " +
             "AND occurredAt BETWEEN :start AND :end " +
             "AND (:accountId IS NULL OR accountId = :accountId) " +
             "LIMIT 1",
