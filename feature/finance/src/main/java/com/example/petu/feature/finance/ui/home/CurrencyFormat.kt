@@ -1,9 +1,14 @@
 package com.example.petu.feature.finance.ui.home
 
+import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
 
-private val rupeeFormat: NumberFormat = NumberFormat.getIntegerInstance(Locale.forLanguageTag("en-IN"))
-
-/** 828000 (paise) -> "₹8,280". Whole rupees only - a personal ledger doesn't need paise precision. */
-fun formatMinorAsRupees(amountMinor: Long): String = "₹${rupeeFormat.format(amountMinor / 100)}"
+/** Preserve paise in split shares; never silently display ₹169.60 as ₹169. */
+fun formatMinorAsRupees(amountMinor: Long): String {
+    val formatter = NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN")).apply {
+        minimumFractionDigits = if (amountMinor % 100L == 0L) 0 else 2
+        maximumFractionDigits = 2
+    }
+    return "₹" + formatter.format(BigDecimal.valueOf(amountMinor, 2))
+}

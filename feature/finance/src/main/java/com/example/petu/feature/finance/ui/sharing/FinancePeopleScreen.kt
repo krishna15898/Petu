@@ -22,6 +22,13 @@ fun FinancePeopleScreen(onNavigateBack: () -> Unit, onEditProfile: () -> Unit, v
     val state by viewModel.state.collectAsState()
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var removingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSharingConsent by rememberSaveable { mutableStateOf(false) }
+    if (showSharingConsent) AlertDialog(onDismissRequest = { showSharingConsent = false }, title = { Text("Enable nearby sharing?") }, text = {
+        Text("Your profile name and photo become visible to nearby Petu devices. Only people you save may add shared expenses. " +
+            "Petu keeps a Wi-Fi connection available while off-screen and shows an ongoing notification with a Pause action. " +
+            "Use this on trusted Wi-Fi. You can turn it off at any time.")
+    }, confirmButton = { TextButton(onClick = { showSharingConsent = false; viewModel.toggleNearby(true) }) { Text("Enable sharing") } },
+        dismissButton = { TextButton(onClick = { showSharingConsent = false }) { Text("Not now") } })
     state.people.firstOrNull { it.deviceId == editingId }?.let { person ->
         var nickname by rememberSaveable(person.deviceId) { mutableStateOf(person.nickname) }
         AlertDialog(onDismissRequest = { editingId = null }, title = { Text(if (person.isSaved) "Edit saved person" else "Save person") }, text = {
@@ -66,12 +73,15 @@ fun FinancePeopleScreen(onNavigateBack: () -> Unit, onEditProfile: () -> Unit, v
                         Text("Nearby sharing", style = MaterialTheme.typography.titleMedium)
                         Text(state.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(state.profile.nearbyEnabled, onCheckedChange = viewModel::toggleNearby, enabled = !state.busy)
+                    Switch(state.profile.nearbyEnabled, onCheckedChange = { enabled ->
+                        if (enabled) showSharingConsent = true else viewModel.toggleNearby(false)
+                    }, enabled = !state.busy)
                 }
                 Text("Enable sharing and save each other on both devices once. After that, choose saved people even while they're offline. " +
-                    "Shares sync when both apps reconnect on the same Wi-Fi; background checks depend on Android scheduling.",
+                    "Shares sync when the devices reconnect to the same Wi-Fi, including off-screen while the sharing notification is active.",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp))
-                Text("Use trusted Wi-Fi. Nearby names and device IDs are local profiles, not verified accounts. Only people you've saved can add shared expenses.",
+                Text("Tap Pause in the notification or switch this off to stop. If Android force-stops or restricts Petu, reopen it to resume. " +
+                    "Use trusted Wi-Fi: these local profiles are not verified accounts.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             }
         }
