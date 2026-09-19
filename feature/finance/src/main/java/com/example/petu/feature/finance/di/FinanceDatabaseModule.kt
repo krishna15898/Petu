@@ -8,6 +8,8 @@ import com.example.petu.feature.finance.data.db.FinanceDatabase
 import com.example.petu.feature.finance.data.db.MIGRATION_1_2
 import com.example.petu.feature.finance.data.db.MIGRATION_2_3
 import com.example.petu.feature.finance.data.db.MIGRATION_3_4
+import com.example.petu.feature.finance.data.db.MIGRATION_4_5
+import com.example.petu.feature.finance.data.db.SharingDao
 import com.example.petu.feature.finance.data.db.RawMessageDao
 import com.example.petu.feature.finance.data.db.TxnDao
 import dagger.Module
@@ -29,6 +31,7 @@ object FinanceDatabaseModule {
             MIGRATION_1_2,
             MIGRATION_2_3,
             MIGRATION_3_4,
+            MIGRATION_4_5,
             callback = FinanceDatabase.onCreateCallback,
         )
 
@@ -47,4 +50,8 @@ object FinanceDatabaseModule {
     @Provides
     @Singleton
     fun provideCategoryRuleDao(db: FinanceDatabase): CategoryRuleDao = db.categoryRuleDao()
+
+    @Provides
+    @Singleton
+    fun provideSharingDao(db: FinanceDatabase): SharingDao = db.sharingDao()
 }
