@@ -1,27 +1,11 @@
 package com.example.petu.feature.finance.ui.editor
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -34,169 +18,70 @@ private const val SELF_ID = "__self__"
 
 @Composable
 fun NearbySplitDialog(
-    people: List<SavedPerson>,
-    onlineIds: Set<String>,
-    onDismiss: () -> Unit,
-    onManagePeople: () -> Unit,
-    onConfirm: (recipientIds: List<String>, percents: List<Int>?) -> Unit,
+    people: List<SavedPerson>, onlineIds: Set<String>, onDismiss: () -> Unit,
+    onManagePeople: () -> Unit, onConfirm: (recipientIds: List<String>, percents: List<Int>?) -> Unit,
 ) {
     val saved = people.filter { it.isSaved }.sortedBy { it.displayName.lowercase() }
-    var selectedIds by remember { mutableStateOf<List<String>>(emptyList()) }
-    var useCustom by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var custom by remember { mutableStateOf(false) }
     var percentages by remember { mutableStateOf(mapOf(SELF_ID to "100")) }
-
-    fun resetEqual(ids: List<String>) {
+    fun reset(ids: Set<String>) {
         val ordered = ids.sorted()
         val equal = equalSplitPercentages(ordered.size + 1)
-        percentages = buildMap {
-            put(SELF_ID, equal.first().toString())
-            ordered.forEachIndexed { index, id -> put(id, equal[index + 1].toString()) }
-        }
+        percentages = mapOf(SELF_ID to equal.first().toString()) + ordered.mapIndexed { index, id -> id to equal[index + 1].toString() }
     }
-
-    val selectedPeople = saved.filter { it.deviceId in selectedIds }.sortedBy { it.deviceId }
-    val selfPercent = percentages[SELF_ID]?.toIntOrNull() ?: 0
-    val peerPercents = selectedPeople.map { percentages[it.deviceId]?.toIntOrNull() ?: 0 }
-    val total = selfPercent + peerPercents.sum()
-    val customValid = selfPercent > 0 && peerPercents.all { it > 0 } && total == 100
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Split expense") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    "Choose saved people. Equal split is the default; offline shares stay queued until both devices reconnect to the same Wi-Fi.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !useCustom,
-                        onClick = {
-                            useCustom = false
-                            resetEqual(selectedIds)
-                        },
-                        label = { Text("Equal") },
-                    )
-                    FilterChip(
-                        selected = useCustom,
-                        onClick = {
-                            useCustom = true
-                            resetEqual(selectedIds)
-                        },
-                        label = { Text("Custom %") },
-                    )
-                }
-
-                PersonShareRow(
-                    name = "You",
-                    photo = null,
-                    subtitle = "This device",
-                    checked = true,
-                    onCheckedChange = null,
-                    percent = if (useCustom) percentages[SELF_ID].orEmpty() else null,
-                    onPercentChanged = { value ->
-                        percentages = percentages + (SELF_ID to value.filter(Char::isDigit).take(3))
-                    },
-                )
-
-                if (saved.isEmpty()) {
-                    Text(
-                        "No saved people yet. Find someone nearby once and save a private nickname for them.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = onManagePeople) { Text("Manage people") }
-                } else {
-                    saved.forEach { person ->
-                        val checked = person.deviceId in selectedIds
-                        PersonShareRow(
-                            name = person.displayName,
-                            photo = person.photoBase64,
-                            subtitle = if (person.deviceId in onlineIds) "Nearby now" else "Offline · will queue",
-                            checked = checked,
-                            onCheckedChange = { newChecked ->
-                                selectedIds = if (newChecked) {
-                                    (selectedIds + person.deviceId).distinct()
-                                } else {
-                                    selectedIds - person.deviceId
-                                }
-                                resetEqual(selectedIds)
-                            },
-                            percent = if (useCustom && checked) percentages[person.deviceId].orEmpty() else null,
-                            onPercentChanged = { value ->
-                                percentages = percentages + (person.deviceId to value.filter(Char::isDigit).take(3))
-                            },
-                        )
-                    }
-                    TextButton(onClick = onManagePeople) { Text("Manage saved people") }
-                }
-
-                if (useCustom && selectedIds.isNotEmpty()) {
-                    Text(
-                        "Total: $total%",
-                        color = if (total == 100) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-                Text(
-                    "The split is saved before delivery starts. Retries reuse the same transfer ID, so reconnecting does not duplicate a transaction.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    LaunchedEffect(saved.map { it.deviceId }) {
+        val available = selectedIds.intersect(saved.map { it.deviceId }.toSet())
+        if (available != selectedIds) { selectedIds = available; reset(available) }
+    }
+    val ordered = saved.filter { it.deviceId in selectedIds }.sortedBy { it.deviceId }
+    val self = percentages[SELF_ID]?.toIntOrNull() ?: 0
+    val peers = ordered.map { percentages[it.deviceId]?.toIntOrNull() ?: 0 }
+    val total = self + peers.sum()
+    val valid = ordered.isNotEmpty() && ordered.size <= 7 && (!custom || (self in 1..100 && peers.all { it in 1..100 } && total == 100))
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Split expense") }, text = {
+        Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Select saved people. Equal shares are calculated to the last paise. Offline shares wait for the next Wi-Fi connection.", style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!custom, onClick = { custom = false }, label = { Text("Equally") })
+                FilterChip(custom, onClick = { custom = true; reset(selectedIds) }, label = { Text("Custom %") })
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = selectedIds.isNotEmpty() && (!useCustom || customValid),
-                onClick = {
-                    val orderedIds = selectedPeople.map { it.deviceId }
-                    val values = if (useCustom) listOf(selfPercent) + peerPercents else null
-                    onConfirm(orderedIds, values)
-                },
-            ) {
-                Text("Save split")
+            ShareRow("You", null, "This device", true, null, if (custom) percentages[SELF_ID].orEmpty() else null,
+                onPercentage = { percentages = percentages + (SELF_ID to it) })
+            if (saved.isEmpty()) Text("No saved people yet. Open People to find someone nearby and save each other first.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            saved.forEach { person ->
+                val selected = person.deviceId in selectedIds
+                ShareRow(person.displayName, person.photoBase64, if (person.deviceId in onlineIds) "Nearby now" else "Offline · will queue", selected,
+                    onSelect = { checked ->
+                        if (!checked || selectedIds.size < 7) {
+                            selectedIds = if (checked) selectedIds + person.deviceId else selectedIds - person.deviceId
+                            reset(selectedIds)
+                        }
+                    }, percentage = if (custom && selected) percentages[person.deviceId].orEmpty() else null,
+                    onPercentage = { percentages = percentages + (person.deviceId to it) })
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+            TextButton(onClick = onManagePeople) { Text("Manage saved people") }
+            if (custom && ordered.isNotEmpty()) Text("Total: $total%", color = if (total == 100) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            Text("Saving sends the participant names/photos, shares and original transaction message to the selected people. " +
+                "Your private note and personal nicknames stay on this device. No money is transferred.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }, confirmButton = { TextButton(enabled = valid, onClick = { onConfirm(ordered.map { it.deviceId }, if (custom) listOf(self) + peers else null) }) { Text("Save split") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
-private fun PersonShareRow(
-    name: String,
-    photo: String?,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: ((Boolean) -> Unit)?,
-    percent: String?,
-    onPercentChanged: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-        PetuAvatar(name = name, photoBase64 = photo, size = 36.dp)
-        Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge)
+private fun ShareRow(name: String, photo: String?, subtitle: String, selected: Boolean, onSelect: ((Boolean) -> Unit)?,
+    percentage: String?, onPercentage: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(selected, onCheckedChange = onSelect)
+        PetuAvatar(name, photo, size = 32.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            Text(name, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (checked && percent != null) {
-            OutlinedTextField(
-                value = percent,
-                onValueChange = onPercentChanged,
-                suffix = { Text("%") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.widthIn(min = 86.dp, max = 104.dp),
-            )
-        }
+        if (percentage != null) OutlinedTextField(percentage, { value -> onPercentage(value.filter(Char::isDigit).take(3)) },
+            suffix = { Text("%") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(90.dp))
     }
 }

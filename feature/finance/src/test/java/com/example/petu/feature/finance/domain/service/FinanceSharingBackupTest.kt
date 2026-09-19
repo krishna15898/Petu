@@ -1,0 +1,112 @@
+package com.example.petu.feature.finance.domain.service
+
+import android.content.Context
+import androidx.room.Room
+import com.example.petu.core.datastore.profile.LocalProfile
+import com.example.petu.core.datastore.profile.ProfileStore
+import com.example.petu.core.miniapp.BackupReadContext
+import com.example.petu.core.miniapp.BackupWriteContext
+import com.example.petu.feature.finance.data.db.FinanceDatabase
+import com.example.petu.feature.finance.data.model.*
+import com.example.petu.feature.finance.data.repository.RoomFinanceRepositoryImpl
+import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
+import com.example.petu.feature.finance.domain.split.*
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.Instant
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE)
+class FinanceSharingBackupTest {
+    private val databases = mutableListOf<FinanceDatabase>()
+    private val sender = "00000000-0000-0000-0000-000000000001"
+    private val receiver = "00000000-0000-0000-0000-000000000002"
+    private val readContext = object : BackupReadContext { override suspend fun getFile(relativePath: String): File? = null }
+    private val writeContext = object : BackupWriteContext { override suspend fun putFile(relativePath: String, source: File) = Unit }
+    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor)
+
+    private suspend fun fixture(id: String): Fixture {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(context, FinanceDatabase::class.java).allowMainThreadQueries().build()
+        databases.add(db)
+        val profiles = mock<ProfileStore>()
+        whenever(profiles.ensureDeviceId()).thenReturn(id)
+        whenever(profiles.snapshot()).thenReturn(LocalProfile(id, if (id == sender) "Alice" else "Bob", null, true))
+        val consent = mock<FinanceConsentState>()
+        whenever(consent.consentGiven).thenReturn(flowOf(true))
+        val repo = RoomFinanceRepositoryImpl(db.accountDao(), db.txnDao(), db.rawMessageDao(), db.categoryRuleDao())
+        return Fixture(db, SharingRepository(db, profiles), FinanceBackupContributor(repo, consent, db, profiles))
+    }
+    private suspend fun queued(from: Fixture): SplitTransfer {
+        from.splits.remember(NearbyProfile(receiver, "Bob"))
+        from.splits.savePerson(receiver, "My private nickname")
+        from.splits.queueSplit(Txn(amountMinor = 33_920, direction = Direction.DEBIT, merchant = "Dinner", category = Category.OTHER,
+            occurredAt = Instant.parse("2026-09-19T10:00:00Z")), listOf(receiver))
+        return splitJson.decodeFromString(SplitTransfer.serializer(), from.db.sharingDao().outboxSnapshot().single().payloadJson)
+    }
+    @After fun close() { databases.forEach { it.close() } }
+
+    @Test fun `backup restores queue and personal amount together on the same device`() = runBlocking {
+        val from = fixture(sender)
+        val transfer = queued(from)
+        val exported = from.backup.export(writeContext)
+        from.db.txnDao().deleteAll()
+        from.db.sharingDao().clearOutbox()
+        from.backup.import(exported, from.backup.version, readContext)
+        assertEquals(16_960L, from.db.txnDao().getAllSnapshot().single().amountMinor)
+        val delivery = from.db.sharingDao().outboxSnapshot().single()
+        assertEquals(transfer.transferId, delivery.transferId)
+        assertEquals("PENDING", delivery.status)
+        assertEquals("My private nickname", from.db.sharingDao().person(receiver)!!.nickname)
+    }
+
+    @Test fun `new installation restores history but cannot send under old identity`() = runBlocking {
+        val from = fixture(sender)
+        queued(from)
+        val other = fixture("00000000-0000-0000-0000-000000000003")
+        other.backup.import(from.backup.export(writeContext), from.backup.version, readContext)
+        assertEquals(16_960L, other.db.txnDao().getAllSnapshot().single().amountMinor)
+        assertEquals("NEEDS_REPAIR", other.db.sharingDao().outboxSnapshot().single().status)
+        assertTrue(other.splits.dueFor(receiver).isEmpty())
+    }
+
+    @Test fun `restoring an older receiver backup keeps replay tombstones`() = runBlocking {
+        val from = fixture(sender)
+        val transfer = queued(from)
+        val to = fixture(receiver)
+        to.splits.remember(NearbyProfile(sender, "Alice")); to.splits.savePerson(sender, "Alice")
+        val before = to.backup.export(writeContext)
+        to.splits.receiveSplit(NearbyProfile(sender, "Alice"), transfer)
+        to.backup.import(before, to.backup.version, readContext)
+        assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
+        assertEquals(1, to.db.sharingDao().receiptSnapshot().size)
+        assertFalse(to.splits.receiveSplit(NearbyProfile(sender, "Alice"), transfer).created)
+        assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
+    }
+
+    @Test fun `failed import rolls back ledger and queue as one transaction`() = runBlocking {
+        val from = fixture(sender)
+        queued(from)
+        val exported = from.backup.export(writeContext)
+        val original = Json.decodeFromJsonElement<FinanceBackupPayload>(exported)
+        val changed = original.copy(txns = original.txns.map { it.copy(merchant = "Different name") }, savedPeople = emptyList())
+        from.db.openHelper.writableDatabase.execSQL("CREATE TRIGGER reject_txns BEFORE INSERT ON txns BEGIN SELECT RAISE(ABORT, 'simulated failure'); END")
+        assertTrue(runCatching { from.backup.import(Json.encodeToJsonElement(changed), from.backup.version, readContext) }.isFailure)
+        assertEquals("Dinner", from.db.txnDao().getAllSnapshot().single().merchant)
+        assertEquals(1, from.db.sharingDao().outboxSnapshot().size)
+        assertNotNull(from.db.sharingDao().person(receiver))
+    }
+}
