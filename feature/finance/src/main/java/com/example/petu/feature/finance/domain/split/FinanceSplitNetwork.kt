@@ -134,7 +134,6 @@ class FinanceSplitNetwork @Inject constructor(
     fun stopDiscovery() = Unit
 
     fun syncNow() {
-        start()
         scope.launch {
             sharing.retryPending()
             _nearbyPeers.value.forEach { peer -> flush(peer) }
