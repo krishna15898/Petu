@@ -48,7 +48,7 @@ fun PetuAvatar(
                 modifier = Modifier.size(size),
             )
         } else {
-            val initials = name.trim().split(Regex("\s+")).filter { it.isNotBlank() }
+            val initials = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                 .take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "P" }
             Text(initials, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
