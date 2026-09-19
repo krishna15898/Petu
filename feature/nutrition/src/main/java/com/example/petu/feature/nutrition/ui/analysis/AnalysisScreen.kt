@@ -245,26 +245,14 @@ fun AnalysisScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            if (isInEditMode) {
-                FloatingActionButton(
-                    onClick = { isInEditMode = false },
-                    containerColor = PetuInk,
-                    contentColor = PetuCream,
-                ) {
-                    Icon(imageVector = Icons.Default.Done, contentDescription = "Finish editing")
-                }
-            }
-        },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp)
-                    .padding(top = 4.dp, bottom = 12.dp),
+                    .padding(top = 4.dp, bottom = 8.dp),
             ) {
                 PetuTopBar(
                     title = "Nutrients",
@@ -296,18 +284,18 @@ fun AnalysisScreen(
                         painter = rememberAsyncImagePainter(imageToShow),
                         contentDescription = "Food image",
                         modifier = Modifier
-                            .height(220.dp)
+                            .heightIn(max = 180.dp)
                             .fillMaxWidth(),
                         contentScale = ContentScale.Fit,
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
 
                 if (uiState.isLoading && editableResult == null) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 28.dp),
+                            .weight(1f),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -335,16 +323,17 @@ fun AnalysisScreen(
                             text = currentResult.foodName,
                             style = MaterialTheme.typography.headlineMedium,
                             color = PetuInk,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
-                    if (!isInEditMode) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!isInEditMode) {
                             TextButton(
                                 onClick = {
                                     aiEditPrompt = ""
@@ -359,31 +348,26 @@ fun AnalysisScreen(
                                 Spacer(Modifier.width(4.dp))
                                 Text("Edit with AI")
                             }
-                            TextButton(onClick = { isInEditMode = true }) {
-                                Icon(
-                                    Icons.Default.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text("Edit")
-                            }
                         }
-                    } else {
-                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(onClick = { isInEditMode = !isInEditMode }) {
+                            Icon(
+                                imageVector = if (isInEditMode) Icons.Default.Done else Icons.Default.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isInEditMode) "Done" else "Edit")
+                        }
                     }
 
                     val listState = rememberLazyListState()
-                    val visibleRows = currentResult.nutrients.size.coerceIn(1, 5)
                     PetuOutlineCard(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height((visibleRows * 56).dp),
-                        ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier
@@ -416,23 +400,22 @@ fun AnalysisScreen(
                             }
                         }
                     }
-                }
 
-                uiState.error?.let { error ->
-                    Text(
-                        text = error,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
+                    uiState.error?.let { error ->
+                        Text(
+                            text = error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                        )
+                    }
+
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp),
-                    )
-                }
-
-                if (!isInEditMode && editableResult != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+                            .padding(top = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -464,6 +447,18 @@ fun AnalysisScreen(
                         )
                     }
                 }
+
+                if (editableResult == null && !uiState.isLoading) {
+                    uiState.error?.let { error ->
+                        Text(
+                            text = error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
 
             if (uiState.isLoading && editableResult != null) {
@@ -481,7 +476,6 @@ fun AnalysisScreen(
         }
     }
 }
-
 @Composable
 private fun InlineFoodNameEditor(
     value: String,
@@ -490,7 +484,10 @@ private fun InlineFoodNameEditor(
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        textStyle = MaterialTheme.typography.headlineMedium.copy(color = PetuInk),
+        textStyle = MaterialTheme.typography.headlineMedium.copy(
+            color = PetuInk,
+            textAlign = TextAlign.Center,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
@@ -504,7 +501,6 @@ fun NutrientRow(nutrient: NutrientDetail) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 55.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -514,9 +510,19 @@ fun NutrientRow(nutrient: NutrientDetail) {
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = "${nutrient.amount} ${nutrient.unit}",
+            text = formatNutrientAmount(nutrient.amount),
             style = MaterialTheme.typography.bodyMedium,
             color = PetuInkMuted,
+            textAlign = TextAlign.End,
+            modifier = Modifier.widthIn(min = 68.dp, max = 104.dp),
+        )
+        Text(
+            text = nutrient.unit,
+            style = MaterialTheme.typography.bodyMedium,
+            color = PetuInkMuted,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .width(40.dp),
         )
     }
 }
@@ -527,7 +533,7 @@ fun EditableNutrientRow(
     onAmountChange: (Double) -> Unit,
 ) {
     var text by remember(nutrient.name, nutrient.amount) {
-        mutableStateOf(nutrient.amount.toString())
+        mutableStateOf(formatNutrientAmount(nutrient.amount))
     }
 
     Row(
@@ -545,18 +551,24 @@ fun EditableNutrientRow(
         BasicTextField(
             value = text,
             onValueChange = { newValue ->
-                text = newValue
-                newValue.toDoubleOrNull()?.let(onAmountChange)
+                val filtered = newValue.filter { it.isDigit() || it == '.' }
+                if (filtered.count { it == '.' } <= 1 && filtered.length <= 12) {
+                    text = filtered
+                    filtered.toDoubleOrNull()?.let(onAmountChange)
+                }
             },
             textStyle = MaterialTheme.typography.bodyMedium.copy(
                 color = PetuInk,
                 textAlign = TextAlign.End,
             ),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,
             modifier = Modifier
                 .widthIn(min = 68.dp, max = 104.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                .background(
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                    RoundedCornerShape(8.dp),
+                )
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         )
         Text(
@@ -569,6 +581,9 @@ fun EditableNutrientRow(
         )
     }
 }
+
+private fun formatNutrientAmount(value: Double): String =
+    java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
 
 @Composable
 private fun NutrientScrollbar(
