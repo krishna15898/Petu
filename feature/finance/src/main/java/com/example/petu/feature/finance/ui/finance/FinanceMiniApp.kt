@@ -7,6 +7,10 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.MiniApp
@@ -16,6 +20,7 @@ import com.example.petu.core.miniapp.SettingsEntry
 import com.example.petu.core.miniapp.SpecialAccess
 import com.example.petu.core.miniapp.WorkerRegistration
 import com.example.petu.feature.finance.domain.service.FinanceBackupContributor
+import com.example.petu.feature.finance.domain.split.FinanceSplitSyncWorker
 import com.example.petu.feature.finance.ui.editor.FinanceTxnEditorScreen
 import com.example.petu.feature.finance.ui.home.FinanceHomeScreen
 import com.example.petu.feature.finance.ui.list.FinanceTransactionsScreen
@@ -28,6 +33,7 @@ import com.example.petu.feature.finance.ui.navigation.FinanceProfileRoute
 import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
 import com.example.petu.feature.finance.ui.sharing.FinancePeopleScreen
 import com.example.petu.feature.finance.ui.sharing.FinanceProfileScreen
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 class FinanceMiniApp @Inject constructor(
@@ -51,8 +57,21 @@ class FinanceMiniApp @Inject constructor(
 
     override val backupContributor: BackupContributor = financeBackupContributor
 
-    /** No backfill-capable source exists (Play-only, notification listener has no history) - nothing to schedule. */
-    override val workers: List<WorkerRegistration> = emptyList()
+    override val workers: List<WorkerRegistration> = listOf(
+        WorkerRegistration(
+            uniqueName = "finance.shared-expense-sync",
+            request = {
+                PeriodicWorkRequestBuilder<FinanceSplitSyncWorker>(15, TimeUnit.MINUTES)
+                    .setConstraints(
+                        Constraints.Builder()
+                            .setRequiredNetworkType(NetworkType.CONNECTED)
+                            .build(),
+                    )
+                    .build()
+            },
+            policy = ExistingPeriodicWorkPolicy.KEEP,
+        ),
+    )
 
     // No POST_NOTIFICATIONS here - nothing in this module ever posts a system
     // notification (it was requested for the now-removed review queue's planned
