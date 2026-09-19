@@ -14,6 +14,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -97,8 +98,13 @@ class FinanceHomeViewModel @Inject constructor(
 
     /** Gives an auto-detected account/card a friendly user-facing name. */
     fun onAccountSaved(account: Account, name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isBlank()) return
         viewModelScope.launch {
-            repository.upsertAccount(account.copy(name = name))
+            // A fresh notification can update captured balance metadata while this
+            // dialog is open; re-read the account so renaming never overwrites it.
+            val latest = repository.getActiveAccounts().first().firstOrNull { it.id == account.id } ?: return@launch
+            repository.upsertAccount(latest.copy(name = cleaned))
             feedback.show("Account name saved")
         }
     }
