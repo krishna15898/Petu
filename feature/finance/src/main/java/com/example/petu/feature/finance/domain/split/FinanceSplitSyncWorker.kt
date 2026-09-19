@@ -7,36 +7,30 @@ import androidx.work.WorkerParameters
 import com.example.petu.core.datastore.profile.ProfileStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
-/**
- * Best-effort safety net for queued shares when Petu isn't foreground.
- * WorkManager may defer this; foreground app sessions still sync immediately.
- */
+/** A bounded, opt-in background discovery window. Android may defer periodic work. */
 @HiltWorker
 class FinanceSplitSyncWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val profiles: ProfileStore,
-    private val sharing: SharingRepository,
     private val network: FinanceSplitNetwork,
 ) : CoroutineWorker(context, params) {
-
     override suspend fun doWork(): Result {
-        if (!sharing.hasPending()) return Result.success()
         if (!profiles.snapshot().nearbyEnabled) return Result.success()
-
+        // A recipient needs to listen even when it has no outgoing queue of its own.
         val owner = "worker:$id"
         network.acquire(owner)
         return try {
-            sharing.retryPending()
             network.syncNow()
-            delay(25_000)
+            delay(30_000)
             Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             Result.retry()
-        } finally {
-            network.release(owner)
-        }
+        } finally { network.release(owner) }
     }
 }
