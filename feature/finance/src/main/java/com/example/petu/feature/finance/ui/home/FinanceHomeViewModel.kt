@@ -89,11 +89,11 @@ class FinanceHomeViewModel @Inject constructor(
         if (!current.isCurrent) periodSelectionFlow.value = current.copy(offset = current.offset + 1)
     }
 
-    /** Manual correction for an account's name/balance - the only way to fix one now that it's not always trustworthy from parsed messages alone. */
-    fun onAccountSaved(account: Account, name: String, balanceMinor: Long) {
+    /** Gives an auto-detected account/card a friendly user-facing name. */
+    fun onAccountSaved(account: Account, name: String) {
         viewModelScope.launch {
-            repository.upsertAccount(account.copy(name = name, balanceMinor = balanceMinor, balanceSetAt = Instant.now()))
-            feedback.show("Account saved")
+            repository.upsertAccount(account.copy(name = name))
+            feedback.show("Account name saved")
         }
     }
 
