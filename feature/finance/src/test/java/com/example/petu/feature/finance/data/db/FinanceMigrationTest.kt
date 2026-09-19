@@ -1,0 +1,80 @@
+package com.example.petu.feature.finance.data.db
+
+import android.content.Context
+import androidx.room.Room
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE)
+class FinanceMigrationTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+
+    private fun createV4(name: String, variant: Int) {
+        val resource = "com.example.petu.feature.finance.data.db.FinanceDatabase/4.json"
+        val schema = javaClass.classLoader!!.getResourceAsStream(resource)!!.bufferedReader().use { Json.parseToJsonElement(it.readText()) }
+            .jsonObject.getValue("database").jsonObject
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
+            schema.getValue("entities").jsonArray.forEach { entity ->
+                val item = entity.jsonObject
+                val table = item.getValue("tableName").jsonPrimitive.content
+                db.execSQL(item.getValue("createSql").jsonPrimitive.content.replace("${'$'}{TABLE_NAME}", table))
+                item["indices"]?.jsonArray?.forEach { index ->
+                    db.execSQL(index.jsonObject.getValue("createSql").jsonPrimitive.content.replace("${'$'}{TABLE_NAME}", table))
+                }
+            }
+            schema.getValue("setupQueries").jsonArray.forEach { db.execSQL(it.jsonPrimitive.content) }
+            db.execSQL("INSERT INTO accounts (id,name,type,balanceMinor,balanceSetAt,isArchived,accountTail) VALUES (7,'SBI Card','BANK',10000,1234,0,'9317')")
+            db.execSQL("INSERT INTO txns (id,accountId,amountMinor,direction,merchant,category,occurredAt,sourceMessageBody) VALUES (9,7,33920,'DEBIT','Dinner','OTHER',10000,'Original message')")
+            db.execSQL("INSERT INTO category_rules VALUES ('AIRTEL','OTHER','USER')")
+            if (variant == 94) {
+                db.execSQL("ALTER TABLE txns ADD COLUMN splitPlanJson TEXT")
+                db.execSQL("UPDATE txns SET splitPlanJson = '{\"selfPercent\":50,\"peers\":[{\"peerId\":\"old-id\",\"displayName\":\"Rahul\",\"percent\":50}]}'")
+            } else if (variant == 97) {
+                db.execSQL("ALTER TABLE txns ADD COLUMN originalAmountMinor INTEGER")
+                db.execSQL("ALTER TABLE txns ADD COLUMN splitGroupId TEXT")
+                db.execSQL("ALTER TABLE txns ADD COLUMN splitInfoJson TEXT")
+                db.execSQL("CREATE UNIQUE INDEX index_txns_splitGroupId ON txns(splitGroupId)")
+                db.execSQL("CREATE TABLE saved_people (deviceId TEXT NOT NULL PRIMARY KEY,profileName TEXT NOT NULL,nickname TEXT NOT NULL,photoBase64 TEXT,isSaved INTEGER NOT NULL,lastSeenAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE split_outbox (transferId TEXT NOT NULL PRIMARY KEY,groupId TEXT NOT NULL,recipientDeviceId TEXT NOT NULL,payloadJson TEXT NOT NULL,status TEXT NOT NULL,attempts INTEGER NOT NULL,nextAttemptAt INTEGER NOT NULL,lastError TEXT)")
+                db.execSQL("CREATE INDEX index_split_outbox_recipientDeviceId ON split_outbox(recipientDeviceId)")
+                db.execSQL("CREATE INDEX index_split_outbox_groupId ON split_outbox(groupId)")
+                db.execSQL("CREATE TABLE split_receipts (transferId TEXT NOT NULL PRIMARY KEY,txnId INTEGER NOT NULL,receivedAt INTEGER NOT NULL)")
+                db.execSQL("INSERT INTO split_receipts VALUES ('existing-receipt',9,1234)")
+                db.execSQL("UPDATE txns SET amountMinor = 16960, originalAmountMinor = 33920")
+            }
+            db.version = if (variant == 0) 4 else 5
+        }
+    }
+
+    private fun checkUpgrade(variant: Int) = runBlocking {
+        val name = "finance-migration-${UUID.randomUUID()}"
+        createV4(name, variant)
+        val room = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6).allowMainThreadQueries().build()
+        try {
+            // Opening runs Room's generated schema validation in addition to our assertions.
+            val txn = room.txnDao().getById(9)!!
+            assertEquals(if (variant == 97) 16_960L else 33_920L, txn.amountMinor)
+            assertEquals("Original message", txn.sourceMessageBody)
+            assertEquals("SBI Card", room.accountDao().getAllSnapshot().single().name)
+            assertEquals("USER", room.categoryRuleDao().get("AIRTEL")!!.source.name)
+            if (variant == 94) assertTrue(txn.splitPlanJson!!.contains("Rahul"))
+            if (variant == 97) {
+                assertEquals(33_920L, txn.originalAmountMinor)
+                assertNull(room.sharingDao().receipt("existing-receipt")!!.payloadDigest)
+            }
+            assertEquals(6, room.openHelper.writableDatabase.version)
+        } finally { room.close(); context.deleteDatabase(name) }
+    }
+    @Test fun `v4 upgrade retains existing finance records`() = checkUpgrade(0)
+    @Test fun `PR 94 v5 upgrade preserves local split plan`() = checkUpgrade(94)
+    @Test fun `provisional PR 97 v5 upgrade retains shares and receipts`() = checkUpgrade(97)
+}
