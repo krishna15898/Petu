@@ -47,6 +47,9 @@ import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.feature.finance.data.model.TxnSource
+import com.example.petu.feature.finance.domain.split.splitInfoOrNull
 import com.example.petu.feature.finance.data.model.label
 
 @Composable
@@ -186,7 +189,7 @@ fun FinanceHomeScreen(
                     PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                         uiState.recentTxns.forEachIndexed { index, txn ->
                             val accountName = uiState.accounts.firstOrNull { it.id == txn.accountId }?.name
-                            TxnRow(txn, accountName = accountName, onClick = { onNavigateToEditTxn(txn.id) })
+                            TxnRow(txn, accountName = accountName, people = uiState.people, onClick = { onNavigateToEditTxn(txn.id) })
                             if (index != uiState.recentTxns.lastIndex) PetuListDivider()
                         }
                     }
@@ -216,12 +219,27 @@ fun FinanceHomeScreen(
 }
 
 @Composable
-private fun TxnRow(txn: Txn, accountName: String?, onClick: () -> Unit) {
+private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, onClick: () -> Unit) {
     val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
+    val split = txn.splitInfoOrNull()
+    val splitLabel = when {
+        split == null -> null
+        txn.source == TxnSource.NEARBY_SPLIT -> {
+            val sender = people.firstOrNull { it.deviceId == split.senderDeviceId }?.displayName ?: split.senderName
+            "From $sender"
+        }
+        else -> {
+            val names = split.participants
+                .filterNot { it.deviceId == split.senderDeviceId }
+                .map { participant -> people.firstOrNull { it.deviceId == participant.deviceId }?.displayName ?: participant.name }
+            "Split with ${names.joinToString(", ")}"
+        }
+    }
     val subtitle = buildString {
         append(txn.category.label)
         if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
+        if (splitLabel != null) append(" · $splitLabel")
     }
     PetuListRow(
         title = txn.merchant.ifBlank { "Unknown transaction" },
