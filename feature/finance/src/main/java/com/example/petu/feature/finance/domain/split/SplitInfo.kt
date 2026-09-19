@@ -1,5 +1,6 @@
 package com.example.petu.feature.finance.domain.split
 
+import com.example.petu.feature.finance.data.model.Txn
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -48,3 +49,7 @@ data class SplitTransfer(
 )
 
 internal val splitJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+
+fun Txn.splitInfoOrNull(): SplitInfo? =
+    splitInfoJson?.let { raw -> runCatching { splitJson.decodeFromString(SplitInfo.serializer(), raw) }.getOrNull() }
