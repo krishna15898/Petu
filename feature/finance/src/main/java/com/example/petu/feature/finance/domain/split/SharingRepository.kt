@@ -73,6 +73,8 @@ class SharingRepository @Inject constructor(
 
     suspend fun retryPending() = dao.retryAll()
 
+    suspend fun hasPending(): Boolean = dao.pendingCount() > 0
+
     suspend fun queueSplit(
         input: Txn,
         recipientIds: List<String>,
