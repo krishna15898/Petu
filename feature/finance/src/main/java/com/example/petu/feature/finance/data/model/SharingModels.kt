@@ -31,10 +31,13 @@ data class PendingSplit(
     val lastError: String? = null,
 )
 
+/** A receipt survives deletion of its transaction, so retries cannot resurrect it. */
 @Serializable
 @Entity(tableName = "split_receipts")
 data class ReceivedSplit(
     @PrimaryKey val transferId: String,
     val txnId: Long,
     val receivedAt: Long,
+    /** Null only for a receipt from the provisional v5 build. */
+    val payloadDigest: String? = null,
 )

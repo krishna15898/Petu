@@ -4,15 +4,11 @@ import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Txn
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.security.MessageDigest
 import java.util.UUID
 
 @Serializable
-data class SplitPerson(
-    val deviceId: String,
-    val name: String,
-    val photoBase64: String? = null,
-    val amountMinor: Long,
-)
+data class SplitPerson(val deviceId: String, val name: String, val photoBase64: String? = null, val amountMinor: Long)
 
 @Serializable
 data class SplitInfo(
@@ -24,25 +20,19 @@ data class SplitInfo(
     val participants: List<SplitPerson>,
 ) {
     fun validate() {
-        UUID.fromString(groupId)
+        require(UUID.fromString(groupId).toString() == groupId)
         require(originalAmountMinor > 0)
-        require(senderDeviceId.length in 1..80 && senderDeviceId.none(Char::isISOControl))
-        require(senderName.isNotBlank() && senderName.length <= 40 && senderName.none(Char::isISOControl))
-        require(senderPhotoBase64 == null || senderPhotoBase64.length <= 32_768)
-        require(participants.size in 2..8)
-        require(participants.map { it.deviceId }.distinct().size == participants.size)
-        require(participants.all {
-            it.amountMinor > 0 &&
-                it.deviceId.length in 1..80 &&
-                it.deviceId.none(Char::isISOControl) &&
-                it.name.isNotBlank() &&
-                it.name.length <= 40 &&
-                it.name.none(Char::isISOControl) &&
-                (it.photoBase64 == null || it.photoBase64.length <= 32_768)
-        })
-        require(participants.sumOf { it.amountMinor } == originalAmountMinor)
+        NearbyProfile(senderDeviceId, senderName, senderPhotoBase64).validate()
+        require(participants.size in 2..8 && participants.map { it.deviceId }.distinct().size == participants.size)
+        require(participants.first().deviceId == senderDeviceId)
+        var remaining = originalAmountMinor
+        participants.forEach { person ->
+            NearbyProfile(person.deviceId, person.name, person.photoBase64).validate()
+            require(person.amountMinor > 0 && person.amountMinor <= remaining)
+            remaining -= person.amountMinor
+        }
+        require(remaining == 0L) // Subtraction avoids an overflowing sum accepting a corrupt total.
     }
-
     fun amountFor(deviceId: String): Long = participants.single { it.deviceId == deviceId }.amountMinor
 }
 
@@ -61,19 +51,20 @@ data class SplitTransfer(
     fun validate() {
         require(protocolVersion == 2)
         split.validate()
-        require(recipientDeviceId.length in 1..80 && recipientDeviceId.none(Char::isISOControl))
+        require(recipientDeviceId != split.senderDeviceId)
         require(transferId == "${split.groupId}:$recipientDeviceId")
         require(split.participants.any { it.deviceId == recipientDeviceId })
         require(merchant.isNotBlank() && merchant.length <= 120 && merchant.none(Char::isISOControl))
-        require(Category.entries.any { it.name == category })
-        require(currency == "INR")
+        require(Category.entries.any { it.name == category } && currency == "INR")
         require(occurredAtEpochMs in 0..32_503_680_000_000L)
         require(sourceMessageBody == null || sourceMessageBody.length <= 20_000)
     }
+    fun digest(): String = MessageDigest.getInstance("SHA-256")
+        .digest(splitJson.encodeToString(serializer(), this).toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }
 
 internal val splitJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-
-
-fun Txn.splitInfoOrNull(): SplitInfo? =
-    splitInfoJson?.let { raw -> runCatching { splitJson.decodeFromString(SplitInfo.serializer(), raw) }.getOrNull() }
+fun Txn.splitInfoOrNull(): SplitInfo? = splitInfoJson?.let { raw ->
+    runCatching { splitJson.decodeFromString(SplitInfo.serializer(), raw).also { it.validate() } }.getOrNull()
+}
