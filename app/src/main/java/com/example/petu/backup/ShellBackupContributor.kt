@@ -2,6 +2,7 @@ package com.example.petu.backup
 
 import com.example.petu.core.ai.settings.AiSettings
 import com.example.petu.core.designsystem.theme.AccentColor
+import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.BackupReadContext
 import com.example.petu.core.miniapp.BackupWriteContext
@@ -23,6 +24,9 @@ import javax.inject.Singleton
 internal data class ShellBackupPayload(
     val accentColor: String,
     val defaultModelId: String,
+    val profileName: String = "Petu user",
+    val profilePhotoBase64: String? = null,
+    val nearbySharingEnabled: Boolean = false,
 )
 
 /**
@@ -38,17 +42,22 @@ internal data class ShellBackupPayload(
 class ShellBackupContributor @Inject constructor(
     private val themeSettings: ThemeSettings,
     private val aiSettings: AiSettings,
+    private val profileStore: ProfileStore,
 ) : BackupContributor, LegacyV1BackupImporter {
 
     override val domain: String = "shell"
-    override val version: Int = 2
+    override val version: Int = 3
 
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
+        val profile = profileStore.snapshot()
         val payload = ShellBackupPayload(
             accentColor = themeSettings.accentColor.first().name,
             defaultModelId = aiSettings.defaultModelId.first(),
+            profileName = profile.name,
+            profilePhotoBase64 = profile.photoBase64,
+            nearbySharingEnabled = profile.nearbyEnabled,
         )
         return json.encodeToJsonElement(payload)
     }
@@ -64,6 +73,8 @@ class ShellBackupContributor @Inject constructor(
         val decoded = json.decodeFromJsonElement<ShellBackupPayload>(payload)
         runCatching { AccentColor.valueOf(decoded.accentColor) }.getOrNull()?.let { themeSettings.setAccentColor(it) }
         aiSettings.setDefaultModelId(decoded.defaultModelId)
+        profileStore.saveProfile(decoded.profileName, decoded.profilePhotoBase64)
+        profileStore.setNearbyEnabled(decoded.nearbySharingEnabled)
     }
 
     /** v1's bare AppBackup JSON carried `userModelSelection` - the only shell-relevant field it had. */
