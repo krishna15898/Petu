@@ -20,7 +20,7 @@ import com.example.petu.core.designsystem.theme.PetuCardOnCream
 import com.example.petu.core.designsystem.theme.PetuHairline
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 
-/** The pill-shaped Home / Apps / Settings tab strip shown on the dashboard and apps screens. */
+/** Home / Settings on the shell; the center slot appears only as the active mini-app shortcut. */
 @Composable
 fun PetuBottomNavBar(
     selected: PetuNavTab,
@@ -29,6 +29,7 @@ fun PetuBottomNavBar(
     // The center tab shows the currently open mini-app's name once one has been
     // opened (it re-enters that app rather than the picker) - see AppNavHost.
     appsLabel: String = PetuNavTab.Apps.label,
+    showAppsTab: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -38,7 +39,7 @@ fun PetuBottomNavBar(
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        PetuNavTab.entries.forEach { tab ->
+        PetuNavTab.entries.filter { showAppsTab || it != PetuNavTab.Apps }.forEach { tab ->
             val isSelected = tab == selected
             Text(
                 text = if (tab == PetuNavTab.Apps) appsLabel else tab.label,
