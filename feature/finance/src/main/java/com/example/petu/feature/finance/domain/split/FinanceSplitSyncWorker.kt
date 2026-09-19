@@ -30,7 +30,7 @@ class FinanceSplitSyncWorker @AssistedInject constructor(
         network.acquire(owner)
         return try {
             sharing.retryPending()
-            network.retryNow()
+            network.syncNow()
             delay(25_000)
             Result.success()
         } catch (_: Exception) {
