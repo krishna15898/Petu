@@ -62,11 +62,12 @@ the local LLM (decisions #3 and #4).
 > both this case and a partially-parsed one. `Txn` also carries
 > `sourceMessageBody` (the captured text, kept on the transaction itself so
 > clearing the raw-message audit trail never removes a transaction's own
-> reference to what created it) and `Account` carries `balanceSetAt` (null =
-> balance never actually confirmed - an auto-created account with nothing
-> balance-bearing yet shows "Unknown" rather than a fabricated ₹0; manual
-> correction is back via a small `AccountEditDialog`, though there's still no
-> dedicated Accounts screen or account-creation UI). **A Week/Month toggle is
+> reference to what created it) and `Account` carries `balanceSetAt` for
+> capture-derived balance bookkeeping. Balances are intentionally not shown or
+> editable in the Accounts UI; tapping an auto-detected account/card only lets the
+> user give it a friendly name (for example, "Account •9317" → "SBI Card") while
+> retaining its parsed tail for future matching. There is still no dedicated
+> account-creation UI. **A Week/Month toggle is
 > back on Spends home** (removed once earlier this session for wrapping onto two
 > lines) with prev/next navigation into past periods, redesigned - arrows +
 > label on their own row, the granularity chips on a separate row - specifically
