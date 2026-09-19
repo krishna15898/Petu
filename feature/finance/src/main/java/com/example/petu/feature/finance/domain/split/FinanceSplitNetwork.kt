@@ -92,13 +92,15 @@ class FinanceSplitNetwork @Inject constructor(
                 if (!profile.nearbyEnabled) {
                     _status.value = "Nearby sharing is off"
                 } else {
-                    try {
-                        runSession()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        _status.value = "Nearby sharing paused · reconnect Wi-Fi or reopen Petu"
-                        delay(5_000)
+                    while (isActive) {
+                        try {
+                            runSession()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            _status.value = "Nearby sharing interrupted · retrying"
+                            delay(5_000)
+                        }
                     }
                 }
             }
