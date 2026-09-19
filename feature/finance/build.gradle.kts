@@ -4,10 +4,11 @@ plugins {
     alias(libs.plugins.kotlinx.serialization)
 }
 
-android {
+// Use AGP's public DSL, not the legacy AndroidLibrarySourceSet bridge.
+extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.example.petu.feature.finance"
     testOptions.unitTests.isIncludeAndroidResources = true
-    sourceSets["test"].resources.srcDir("schemas")
+    sourceSets.getByName("test").resources.srcDir("schemas")
 }
 
 dependencies {
