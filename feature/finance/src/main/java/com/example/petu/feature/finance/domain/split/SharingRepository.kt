@@ -25,6 +25,11 @@ data class SplitQueueResult(
     val selfAmountMinor: Long,
 )
 
+data class ReceiveSplitResult(
+    val transferId: String,
+    val created: Boolean,
+)
+
 @Singleton
 class SharingRepository @Inject constructor(
     private val db: FinanceDatabase,
@@ -148,7 +153,7 @@ class SharingRepository @Inject constructor(
         }
     }
 
-    suspend fun receiveSplit(sender: NearbyProfile, transfer: SplitTransfer): String = db.withTransaction {
+    suspend fun receiveSplit(sender: NearbyProfile, transfer: SplitTransfer): ReceiveSplitResult = db.withTransaction {
         sender.validate()
         require(transfer.protocolVersion == 2)
         val localDeviceId = profiles.snapshot().deviceId
@@ -157,12 +162,12 @@ class SharingRepository @Inject constructor(
         require(transfer.split.senderDeviceId == sender.deviceId)
         require(transfer.transferId == "${transfer.split.groupId}:${transfer.recipientDeviceId}")
         val existingReceipt = dao.receipt(transfer.transferId)
-        if (existingReceipt != null) return@withTransaction transfer.transferId
+        if (existingReceipt != null) return@withTransaction ReceiveSplitResult(transfer.transferId, false)
 
         val existingTxn = db.txnDao().getAllSnapshot().firstOrNull { it.splitGroupId == transfer.split.groupId }
         if (existingTxn != null) {
             dao.insertReceipt(ReceivedSplit(transfer.transferId, existingTxn.id, System.currentTimeMillis()))
-            return@withTransaction transfer.transferId
+            return@withTransaction ReceiveSplitResult(transfer.transferId, false)
         }
 
         val share = transfer.split.amountFor(transfer.recipientDeviceId)
@@ -188,7 +193,7 @@ class SharingRepository @Inject constructor(
             ),
         )
         dao.insertReceipt(ReceivedSplit(transfer.transferId, txnId, System.currentTimeMillis()))
-        transfer.transferId
+        ReceiveSplitResult(transfer.transferId, true)
     }
 
     suspend fun dueFor(deviceId: String): List<PendingSplit> =
