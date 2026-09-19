@@ -6,6 +6,8 @@ plugins {
 
 android {
     namespace = "com.example.petu.feature.finance"
+    testOptions.unitTests.isIncludeAndroidResources = true
+    sourceSets["test"].resources.srcDir("schemas")
 }
 
 dependencies {
@@ -16,7 +18,6 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
     implementation(project(":core:ai"))
-
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.navigation.compose)
@@ -27,4 +28,6 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.mockito.kotlin)
 }
