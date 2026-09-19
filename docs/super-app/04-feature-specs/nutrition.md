@@ -67,3 +67,16 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 Existing user flows work byte-for-byte on upgraded installs: capture→analyze→save,
 text input, edit-with-AI, favourite meals (stored as `SavedMeal`), daily log, targets (manual + AI), Fitbit
 logging, theme, backup (v1 files import; new exports are v2 zips).
+
+
+## 2026-09-19 nutrition polish
+
+- Nutrient detail/read and manual-edit modes use the same row geometry and number
+  formatting; editing only adds a subtle inline highlight.
+- The food title is centered and the nutrient list expands into the available
+  vertical space, scrolling only when necessary rather than leaving a dead area.
+- Daily-target overflow keeps each nutrient's semantic color: the normal target
+  bar remains in that color and a darker secondary bar visualizes the amount over
+  target.
+- Text-created meals render as text-only cards. A missing/nonexistent image file
+  never reserves an empty 72dp thumbnail slot.
