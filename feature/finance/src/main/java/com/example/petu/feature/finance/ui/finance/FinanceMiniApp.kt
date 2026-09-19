@@ -23,7 +23,11 @@ import com.example.petu.feature.finance.ui.navigation.FinanceHomeRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceSourcesRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTransactionsRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+import com.example.petu.feature.finance.ui.navigation.FinancePeopleRoute
+import com.example.petu.feature.finance.ui.navigation.FinanceProfileRoute
 import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
+import com.example.petu.feature.finance.ui.sharing.FinancePeopleScreen
+import com.example.petu.feature.finance.ui.sharing.FinanceProfileScreen
 import javax.inject.Inject
 
 class FinanceMiniApp @Inject constructor(
@@ -84,11 +88,25 @@ class FinanceMiniApp @Inject constructor(
             FinanceTxnEditorScreen(
                 txnId = route.txnId,
                 onNavigateBack = { navController.popBackStack() },
+                onManagePeople = { navController.navigate(FinancePeopleRoute) },
             )
         }
 
         composable<FinanceSourcesRoute> {
             FinanceSourcesScreen(
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<FinancePeopleRoute> {
+            FinancePeopleScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onEditProfile = { navController.navigate(FinanceProfileRoute) },
+            )
+        }
+
+        composable<FinanceProfileRoute> {
+            FinanceProfileScreen(
                 onNavigateBack = { navController.popBackStack() },
             )
         }
