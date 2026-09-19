@@ -1,6 +1,8 @@
 package com.example.petu.feature.finance.domain.split
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import com.example.petu.core.datastore.profile.ProfileStore
@@ -72,6 +74,7 @@ class FinanceSplitNetwork @Inject constructor(
     private val feedback: ActionFeedback,
 ) {
     private val nsd = context.getSystemService(NsdManager::class.java)
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -81,9 +84,15 @@ class FinanceSplitNetwork @Inject constructor(
     val status: StateFlow<String> = _status.asStateFlow()
 
     @Volatile private var engine: Job? = null
+    private val owners = linkedSetOf<String>()
+
+    fun start() = acquire("foreground")
+    fun stop() = release("foreground")
 
     @Synchronized
-    fun start() {
+    fun acquire(owner: String) {
+        owners.add(owner)
+
         if (engine?.isActive == true) return
         engine = scope.launch {
             profiles.ensureDeviceId()
@@ -93,6 +102,11 @@ class FinanceSplitNetwork @Inject constructor(
                     _status.value = "Nearby sharing is off"
                 } else {
                     while (isActive) {
+                        if (!isWifiConnected()) {
+                            _status.value = "Waiting for Wi-Fi · queued shares are safe"
+                            delay(5_000)
+                            continue
+                        }
                         try {
                             runSession()
                         } catch (cancelled: CancellationException) {
@@ -108,7 +122,9 @@ class FinanceSplitNetwork @Inject constructor(
     }
 
     @Synchronized
-    fun stop() {
+    fun release(owner: String) {
+        owners.remove(owner)
+        if (owners.isNotEmpty()) return
         engine?.cancel()
         engine = null
         _nearbyPeers.value = emptyList()
@@ -338,6 +354,12 @@ class FinanceSplitNetwork @Inject constructor(
             write(bytes)
             flush()
         }
+    }
+
+    private fun isWifiConnected(): Boolean {
+        val network = connectivity.activeNetwork ?: return false
+        return connectivity.getNetworkCapabilities(network)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }
 
     private companion object {
