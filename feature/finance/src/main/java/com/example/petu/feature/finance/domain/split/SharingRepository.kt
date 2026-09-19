@@ -143,7 +143,7 @@ class SharingRepository @Inject constructor(
                     category = input.category.name,
                     occurredAtEpochMs = input.occurredAt.toEpochMilli(),
                     currency = input.currency,
-                    sourceMessageBody = input.sourceMessageBody,
+                    sourceMessageBody = input.sourceMessageBody?.take(20_000),
                 )
                 PendingSplit(
                     transferId = transferId,
@@ -159,12 +159,10 @@ class SharingRepository @Inject constructor(
 
     suspend fun receiveSplit(sender: NearbyProfile, transfer: SplitTransfer): ReceiveSplitResult = db.withTransaction {
         sender.validate()
-        require(transfer.protocolVersion == 2)
+        transfer.validate()
         val localDeviceId = profiles.snapshot().deviceId
         require(transfer.recipientDeviceId == localDeviceId)
-        transfer.split.validate()
         require(transfer.split.senderDeviceId == sender.deviceId)
-        require(transfer.transferId == "${transfer.split.groupId}:${transfer.recipientDeviceId}")
         val existingReceipt = dao.receipt(transfer.transferId)
         if (existingReceipt != null) return@withTransaction ReceiveSplitResult(transfer.transferId, false)
 
