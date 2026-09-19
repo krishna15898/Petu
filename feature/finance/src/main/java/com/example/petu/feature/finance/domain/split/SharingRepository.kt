@@ -109,7 +109,9 @@ class SharingRepository @Inject constructor(
             ) + recipients.mapIndexed { index, person ->
                 SplitPerson(
                     deviceId = person.deviceId,
-                    name = person.displayName,
+                    // Nicknames are private to the sender; transmit the peer's own
+                    // profile name so another participant never receives a private alias.
+                    name = person.profileName,
                     photoBase64 = person.photoBase64,
                     amountMinor = amounts[index + 1],
                 )
