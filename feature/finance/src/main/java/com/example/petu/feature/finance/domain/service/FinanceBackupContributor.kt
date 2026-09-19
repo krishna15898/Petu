@@ -7,6 +7,8 @@ import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.CategoryRule
 import com.example.petu.feature.finance.data.model.RawMessageRecord
 import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.feature.finance.data.db.SharingDao
 import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import kotlinx.coroutines.flow.first
@@ -26,6 +28,8 @@ internal data class FinanceBackupPayload(
     val rawMessages: List<RawMessageRecord> = emptyList(),
     val categoryRules: List<CategoryRule> = emptyList(),
     val captureConsentGiven: Boolean = false,
+    /** Saved peer identities/nicknames are safe to restore; pending deliveries are intentionally not backed up. */
+    val savedPeople: List<SavedPerson> = emptyList(),
 )
 
 /** Finance's participation in `:core:backup` (see docs/super-app/02-data-and-backup.md). */
@@ -33,10 +37,11 @@ internal data class FinanceBackupPayload(
 class FinanceBackupContributor @Inject constructor(
     private val repository: FinanceRepository,
     private val consentState: FinanceConsentState,
+    private val sharingDao: SharingDao,
 ) : BackupContributor {
 
     override val domain: String = "finance"
-    override val version: Int = 3
+    override val version: Int = 4
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -47,6 +52,7 @@ class FinanceBackupContributor @Inject constructor(
             rawMessages = repository.getAllRawMessagesSnapshot(),
             categoryRules = repository.getAllCategoryRulesSnapshot(),
             captureConsentGiven = consentState.consentGiven.first(),
+            savedPeople = sharingDao.peopleSnapshot(),
         )
         return json.encodeToJsonElement(payload)
     }
@@ -58,5 +64,6 @@ class FinanceBackupContributor @Inject constructor(
         repository.replaceAllRawMessages(decoded.rawMessages)
         repository.replaceAllCategoryRules(decoded.categoryRules)
         consentState.setConsentGiven(decoded.captureConsentGiven)
+        sharingDao.replacePeople(decoded.savedPeople)
     }
 }
