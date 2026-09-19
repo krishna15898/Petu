@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
+import androidx.room.Transaction
 import com.example.petu.feature.finance.data.model.PendingSplit
 import com.example.petu.feature.finance.data.model.ReceivedSplit
 import com.example.petu.feature.finance.data.model.SavedPerson
@@ -18,6 +19,9 @@ interface SharingDao {
     @Query("SELECT * FROM saved_people WHERE deviceId = :deviceId")
     suspend fun person(deviceId: String): SavedPerson?
 
+    @Query("SELECT * FROM saved_people")
+    suspend fun peopleSnapshot(): List<SavedPerson>
+
     @Upsert
     suspend fun upsertPerson(person: SavedPerson)
 
@@ -26,6 +30,18 @@ interface SharingDao {
 
     @Query("UPDATE saved_people SET nickname = '', isSaved = 0 WHERE deviceId = :deviceId")
     suspend fun forgetPerson(deviceId: String)
+
+    @Query("DELETE FROM saved_people")
+    suspend fun deleteAllPeople()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPeople(people: List<SavedPerson>)
+
+    @Transaction
+    suspend fun replacePeople(people: List<SavedPerson>) {
+        deleteAllPeople()
+        insertPeople(people)
+    }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPending(items: List<PendingSplit>)
