@@ -6,6 +6,23 @@ mini-app/phase work has landed) or `AGENTS.md` (standing rules to follow going
 forward). Keep entries short: what changed, why, and the measured impact if
 there is one. Newest entries at the top.
 
+## Shared-expense retries must be idempotent ledger operations
+
+**What:** Reworked same-Wi-Fi expense splitting so allocation is committed to the
+sender's ledger together with durable per-recipient outbox rows *before* attempting
+network delivery. Transfer IDs are stable and receiver receipts are committed in
+the same transaction as the receiver's expense.
+
+**Why:** Treating “send to peer, then reduce my transaction” as one UI action hides
+a distributed-systems failure window: the recipient may commit while the ACK is
+lost, leaving the sender at the full amount; generating a new ID on retry can then
+duplicate the recipient. Persisting intent + amount allocation first turns retries
+into replay-safe delivery rather than re-running business logic.
+
+**Rule going forward:** any cross-device mutation must have (1) a stable operation
+ID, (2) local durable intent before I/O, (3) receiver-side idempotency/receipt, and
+(4) retries that never recalculate money.
+
 ## CI: parallel execution + build cache + combined gradlew invocation (#25)
 
 **What:** Combined `lintDebug` + `testDebugUnitTest` (+ `assembleDebug` on
