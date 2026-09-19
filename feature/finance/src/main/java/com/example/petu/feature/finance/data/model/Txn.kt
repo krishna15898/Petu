@@ -10,7 +10,7 @@ import java.time.Instant
 @Serializable
 @Entity(
     tableName = "txns",
-    indices = [Index("accountId"), Index("occurredAt"), Index("category")],
+    indices = [Index("accountId"), Index("occurredAt"), Index("category"), Index(value = ["splitGroupId"], unique = true)],
 )
 data class Txn(
     @PrimaryKey(autoGenerate = true)
@@ -62,4 +62,10 @@ data class Txn(
      * No [ColumnInfo.defaultValue] here on purpose - see [rawMessageHash]'s doc for why.
      */
     val sourceMessageBody: String? = null,
+    /** Original full payment when [amountMinor] has been reduced to this user's share. */
+    val originalAmountMinor: Long? = null,
+    /** Stable id shared by every participant; unique locally so replay cannot duplicate a split. */
+    val splitGroupId: String? = null,
+    /** JSON [com.example.petu.feature.finance.domain.split.SplitInfo] for participant attribution. */
+    val splitInfoJson: String? = null,
 )
