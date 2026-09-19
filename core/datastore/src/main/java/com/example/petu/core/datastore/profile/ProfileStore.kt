@@ -21,10 +21,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class LocalProfile(
-    val deviceId: String,
-    val name: String,
-    val photoBase64: String?,
-    val nearbyEnabled: Boolean,
+    val deviceId: String = "",
+    val name: String = "Petu user",
+    val photoBase64: String? = null,
+    val nearbyEnabled: Boolean = false,
 )
 
 @Singleton
