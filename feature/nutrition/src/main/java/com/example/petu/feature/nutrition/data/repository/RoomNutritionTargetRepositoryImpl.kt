@@ -24,5 +24,6 @@ class RoomNutritionTargetRepositoryImpl @Inject constructor(
     // Add the implementation for the new method
     override suspend fun replaceAll(targets: List<NutritionTarget>) {
         dao.replaceAll(targets)
+        autoBackupScheduler.requestBackup()
     }
 }
