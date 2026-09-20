@@ -46,8 +46,8 @@ fun AiProviderKeysScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
-        viewModel.saveEvent.collect {
-            snackbarHostState.showSnackbar("Saved")
+        viewModel.messageEvent.collect { message ->
+            snackbarHostState.showSnackbar(message)
         }
     }
 
@@ -74,8 +74,17 @@ fun AiProviderKeysScreen(
             )
 
             ApiKeyField(label = "Gemini API key", value = uiState.geminiKey, onValueChange = viewModel::onGeminiKeyChange)
+            if (uiState.geminiHasOverride) {
+                TextButton(onClick = viewModel::clearGeminiOverride) { Text("Use built-in Gemini key") }
+            }
             ApiKeyField(label = "OpenAI API key", value = uiState.openAiKey, onValueChange = viewModel::onOpenAiKeyChange)
+            if (uiState.openAiHasOverride) {
+                TextButton(onClick = viewModel::clearOpenAiOverride) { Text("Use built-in OpenAI key") }
+            }
             ApiKeyField(label = "Anthropic API key", value = uiState.anthropicKey, onValueChange = viewModel::onAnthropicKeyChange)
+            if (uiState.anthropicHasOverride) {
+                TextButton(onClick = viewModel::clearAnthropicKey) { Text("Remove Anthropic key") }
+            }
 
             HorizontalDivider(color = PetuHairline)
             Text("OpenAI-compatible (DeepSeek, Groq, Together, a local Ollama server, etc.)", style = MaterialTheme.typography.titleSmall)
@@ -93,6 +102,11 @@ fun AiProviderKeysScreen(
                 value = uiState.openAiCompatKey,
                 onValueChange = viewModel::onOpenAiCompatKeyChange,
             )
+            if (uiState.openAiCompatHasOverride || uiState.openAiCompatBaseUrl.isNotBlank()) {
+                TextButton(onClick = viewModel::clearOpenAiCompatible) {
+                    Text("Clear OpenAI-compatible settings")
+                }
+            }
 
             PetuPillButton(
                 text = "Save",
