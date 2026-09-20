@@ -1,22 +1,20 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
@@ -25,597 +23,280 @@ import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import com.example.petu.core.designsystem.components.PetuDatePickerDialog
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
-import com.example.petu.core.designsystem.theme.PetuCream
-import com.example.petu.core.designsystem.theme.PetuInk
-import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
-import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
+import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun AnalysisScreen(
-    imageUriToAnalyze: Uri?,
-    onNavigateToLog: () -> Unit,
-    textAnalysisResultJson: String?,
-    onNavigateBack: () -> Unit,
-    viewModel: AnalysisViewModel = hiltViewModel(),
+    imageUriToAnalyze: Uri?, onNavigateToLog: () -> Unit, textAnalysisResultJson: String?,
+    onNavigateBack: () -> Unit, viewModel: AnalysisViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val uiState by viewModel.uiState.collectAsState()
-    var bitmapToSave by remember { mutableStateOf<Bitmap?>(null) }
-    var editableResult by remember { mutableStateOf<ParsedNutritionResponse?>(null) }
-    var isInEditMode by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var showFavouriteMealDialog by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val state by viewModel.uiState.collectAsState()
+    var draftJson by rememberSaveable { mutableStateOf<String?>(null) }
+    var sourceStamp by rememberSaveable { mutableStateOf<String?>(null) }
+    var wasLoading by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var showAi by rememberSaveable { mutableStateOf(false) }
+    var showFavourite by rememberSaveable { mutableStateOf(false) }
+    var showDelete by rememberSaveable { mutableStateOf(false) }
+    var showDate by rememberSaveable { mutableStateOf(false) }
+    var prompt by rememberSaveable { mutableStateOf("") }
+    var loadError by rememberSaveable { mutableStateOf<String?>(null) }
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var readingImage by remember { mutableStateOf(false) }
+    val draft = remember(draftJson) { draftJson?.let { runCatching { Json.decodeFromString(NutritionDraft.serializer(), it) }.getOrNull() } }
+    val parsed = draft?.parsedOrNull()
+    val busy = state.isLoading || readingImage
+    fun updateDraft(value: NutritionDraft) { draftJson = Json.encodeToString(NutritionDraft.serializer(), value) }
 
-    var showDatePicker by remember { mutableStateOf(false) }
-
-    var showAiEditDialog by remember { mutableStateOf(false) }
-    var aiEditPrompt by remember { mutableStateOf("") }
-    val aiEditFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(showAiEditDialog) {
-        if (showAiEditDialog) {
-            delay(100)
-            aiEditFocusRequester.requestFocus()
-            keyboardController?.show()
+    LaunchedEffect(state.analysisResult, state.isLoading) {
+        val result = state.analysisResult
+        if (!state.isLoading && result != null) {
+            val stamp = Json.encodeToString(ParsedNutritionResponse.serializer(), result)
+            if (stamp != sourceStamp || wasLoading) { updateDraft(NutritionDraft.from(result)); sourceStamp = stamp }
         }
+        wasLoading = state.isLoading
     }
-
-    if (showAiEditDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                keyboardController?.hide()
-                showAiEditDialog = false
-            },
-            title = { Text("Edit with AI") },
-            text = {
-                OutlinedTextField(
-                    value = aiEditPrompt,
-                    onValueChange = { aiEditPrompt = it },
-                    placeholder = { Text("Describe the change…") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(aiEditFocusRequester),
-                    minLines = 3,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        editableResult?.let { viewModel.editWithAi(aiEditPrompt, it) }
-                        keyboardController?.hide()
-                        showAiEditDialog = false
-                    },
-                    enabled = aiEditPrompt.isNotBlank(),
-                ) {
-                    Text("Submit")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        keyboardController?.hide()
-                        showAiEditDialog = false
-                    },
-                ) {
-                    Text("Cancel")
-                }
-            },
-        )
-    }
-
-    if (showDatePicker) {
-        val initialDate = uiState.selectedDate
-            ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
-            ?: LocalDate.now()
-        PetuDatePickerDialog(
-            initialDate = initialDate,
-            onDismiss = { showDatePicker = false },
-            onDateSelected = { date ->
-                showDatePicker = false
-                viewModel.setSelectedDate(date.year, date.monthValue - 1, date.dayOfMonth)
-            },
-        )
-    }
-
-    if (showFavouriteMealDialog) {
-        var mealName by remember(editableResult?.foodName) {
-            mutableStateOf(editableResult?.foodName.orEmpty())
-        }
-        AlertDialog(
-            onDismissRequest = { showFavouriteMealDialog = false },
-            title = { Text("Favourite meal") },
-            text = {
-                OutlinedTextField(
-                    value = mealName,
-                    onValueChange = { mealName = it },
-                    label = { Text("Meal name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        editableResult?.let { viewModel.saveMealAsPreset(mealName.trim(), it) }
-                        showFavouriteMealDialog = false
-                    },
-                    enabled = mealName.isNotBlank(),
-                ) {
-                    Text("Save favourite")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showFavouriteMealDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-        )
-    }
-
-    LaunchedEffect(uiState.analysisResult) {
-        editableResult = uiState.analysisResult
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.feedbackEvent.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.navigationEvent.collect { onNavigateToLog() }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.navigateBackEvent.collect { onNavigateBack() }
-    }
-
     LaunchedEffect(imageUriToAnalyze, textAnalysisResultJson) {
         if (imageUriToAnalyze != null) {
-            val bitmap = uriToBitmap(context, imageUriToAnalyze)
-            bitmapToSave = bitmap
-            bitmap?.let { viewModel.analyzeImage(it, imageUriToAnalyze) }
-        } else if (textAnalysisResultJson != null) {
+            readingImage = true
+            try {
+                bitmap = withContext(Dispatchers.IO) { decodeMealBitmap(context, imageUriToAnalyze) }
+                if (draftJson == null && state.analysisResult == null && !state.isLoading) {
+                    bitmap?.let { viewModel.analyzeImage(it, imageUriToAnalyze) }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { loadError = "Couldn't read this photo. Go back and choose it again." }
+            finally { readingImage = false }
+        } else if (textAnalysisResultJson != null && draftJson == null) {
             runCatching {
-                val decodedJson = URLDecoder.decode(textAnalysisResultJson, StandardCharsets.UTF_8.name())
-                Json.decodeFromString<ParsedNutritionResponse>(decodedJson)
-            }.onSuccess { editableResult = it }
+                Json.decodeFromString(ParsedNutritionResponse.serializer(), URLDecoder.decode(textAnalysisResultJson, StandardCharsets.UTF_8.name()))
+            }.onSuccess { updateDraft(NutritionDraft.from(it)) }
+                .onFailure { loadError = "Couldn't read this meal. Go back and try again." }
         }
     }
+    LaunchedEffect(viewModel) { viewModel.feedbackEvent.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    LaunchedEffect(viewModel) { viewModel.navigationEvent.collect { onNavigateToLog() } }
+    LaunchedEffect(viewModel) { viewModel.navigateBackEvent.collect { onNavigateBack() } }
 
-    val imageToShow = uiState.imageUri ?: imageUriToAnalyze
+    if (showAi) {
+        val requester = remember { FocusRequester() }
+        AlertDialog(onDismissRequest = { showAi = false; keyboard?.hide() }, title = { Text("Edit with AI") }, text = {
+            OutlinedTextField(prompt, { prompt = it }, placeholder = { Text("Describe the change…") }, minLines = 3,
+                modifier = Modifier.fillMaxWidth().focusRequester(requester))
+            LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus(); keyboard?.show() }
+        }, confirmButton = {
+            TextButton(enabled = prompt.isNotBlank() && parsed != null && !busy, onClick = {
+                parsed?.let { viewModel.editWithAi(prompt.trim(), it) }; showAi = false; keyboard?.hide()
+            }) { Text("Apply") }
+        }, dismissButton = { TextButton(onClick = { showAi = false; keyboard?.hide() }) { Text("Cancel") } })
+    }
+    if (showFavourite) {
+        var name by rememberSaveable { mutableStateOf(draft?.name.orEmpty()) }
+        AlertDialog(onDismissRequest = { showFavourite = false }, title = { Text("Favourite meal") },
+            text = { OutlinedTextField(name, { name = it }, label = { Text("Meal name") }, singleLine = true) },
+            confirmButton = { TextButton(enabled = name.isNotBlank() && parsed != null, onClick = {
+                parsed?.let { viewModel.saveMealAsPreset(name.trim(), it) }; showFavourite = false
+            }) { Text("Save favourite") } }, dismissButton = { TextButton(onClick = { showFavourite = false }) { Text("Cancel") } })
+    }
+    if (showDelete) AlertDialog(onDismissRequest = { showDelete = false }, title = { Text("Delete meal?") },
+        text = { Text("This removes the meal from your log.") },
+        confirmButton = { TextButton(onClick = { showDelete = false; viewModel.deleteMeal() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { showDelete = false }) { Text("Cancel") } })
+    if (showDate) {
+        val initial = (state.selectedDate ?: state.timestamp)?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() } ?: LocalDate.now()
+        PetuDatePickerDialog(initialDate = initial, onDismiss = { showDate = false }, onDateSelected = {
+            viewModel.setSelectedDate(it.year, it.monthValue - 1, it.dayOfMonth); showDate = false
+        })
+    }
 
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete meal") },
-            text = { Text("Are you sure you want to permanently delete this meal log?") },
-            confirmButton = {
-                Button(
+    val configuration = LocalConfiguration.current
+    // A short landscape window or large accessibility font needs page scrolling, not a zero-height inner list.
+    val pageScroll = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.fontScale >= 1.4f
+    val listState = rememberLazyListState()
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding().padding(horizontal = 18.dp).padding(top = 4.dp, bottom = 8.dp)) {
+        val photoHeight = minOf(180.dp, maxHeight * 0.22f)
+        val header: @Composable () -> Unit = {
+            PetuTopBar(title = "Nutrients", onNavigateBack = onNavigateBack, actions = {
+                if (draft != null) IconButton(onClick = { showFavourite = true }, enabled = parsed != null && !busy) {
+                    Icon(Icons.Default.Bookmark, contentDescription = "Favourite meal")
+                }
+                if (state.isEditingLoggedMeal) IconButton(onClick = { showDelete = true }, enabled = !busy) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete meal", tint = MaterialTheme.colorScheme.error)
+                }
+            })
+            val uri = state.imageUri ?: imageUriToAnalyze
+            if (uri != null) {
+                val painter = rememberAsyncImagePainter(uri)
+                if (painter.state !is AsyncImagePainter.State.Error) Image(painter, contentDescription = "Meal photo", contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().height(photoHeight).clip(RoundedCornerShape(16.dp)))
+            }
+            if (draft != null) {
+                BasicTextField(draft.name, { updateDraft(draft.copy(name = it.take(200))) }, readOnly = !editing || busy,
+                    textStyle = MaterialTheme.typography.headlineMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center),
+                    maxLines = 3, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                        .background(if (editing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.background,
+                            RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp).semantics { contentDescription = "Meal name" })
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { prompt = ""; showAi = true }, enabled = !editing && parsed != null && !busy) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp)); Text("Edit with AI")
+                    }
+                    TextButton(enabled = !busy && (!editing || parsed != null), onClick = {
+                        editing = !editing
+                        if (!editing) { focus.clearFocus(); keyboard?.hide() }
+                    }) {
+                        Icon(if (editing) Icons.Default.Done else Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp)); Text(if (editing) "Done" else "Edit")
+                    }
+                }
+            }
+        }
+        val footer: @Composable () -> Unit = {
+            val error = state.error ?: loadError
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+            if (editing && parsed == null) Text("Enter a meal name and a valid, non-negative amount for every nutrient.",
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+            if (draft != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { showDate = true }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                    val date = (state.selectedDate ?: state.timestamp)?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+                    Text(date?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) ?: "Change date")
+                }
+                PetuPillButton(text = if (state.isEditingLoggedMeal) "Update meal" else "Save meal", enabled = parsed != null && !busy,
                     onClick = {
-                        viewModel.deleteMeal()
-                        showDeleteDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-        )
-    }
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            if (isInEditMode) {
-                FloatingActionButton(
-                    onClick = { isInEditMode = false },
-                    containerColor = PetuInk,
-                    contentColor = PetuCream,
-                ) {
-                    Icon(imageVector = Icons.Default.Done, contentDescription = "Finish editing")
-                }
-            }
-        },
-    ) { padding ->
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp)
-                    .padding(top = 4.dp, bottom = 12.dp),
-            ) {
-                PetuTopBar(
-                    title = "Nutrients",
-                    onNavigateBack = onNavigateBack,
-                    actions = {
-                        if (editableResult != null) {
-                            IconButton(onClick = { showFavouriteMealDialog = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.Bookmark,
-                                    contentDescription = "Favourite meal",
-                                    tint = PetuInkMuted,
-                                )
-                            }
+                        focus.clearFocus(); keyboard?.hide()
+                        parsed?.let { response ->
+                            if (state.isEditingLoggedMeal) viewModel.updateMeal(response)
+                            else bitmap?.let { viewModel.saveMeal(response, it) } ?: viewModel.saveMeal(response)
                         }
-                        if (uiState.isEditingLoggedMeal) {
-                            IconButton(onClick = { showDeleteDialog = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Delete meal",
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                    },
-                )
-
-                if (imageToShow != null) {
-                    Image(
-                        painter = rememberAsyncImagePainter(imageToShow),
-                        contentDescription = "Food image",
-                        modifier = Modifier
-                            .height(220.dp)
-                            .fillMaxWidth(),
-                        contentScale = ContentScale.Fit,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                if (uiState.isLoading && editableResult == null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 28.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator()
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                "Analyzing…",
-                                color = PetuInkMuted,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
-
-                editableResult?.let { currentResult ->
-                    if (isInEditMode) {
-                        InlineFoodNameEditor(
-                            value = currentResult.foodName,
-                            onValueChange = { newName ->
-                                editableResult = currentResult.copy(foodName = newName)
-                            },
-                        )
-                    } else {
-                        Text(
-                            text = currentResult.foodName,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = PetuInk,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    if (!isInEditMode) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    aiEditPrompt = ""
-                                    showAiEditDialog = true
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text("Edit with AI")
-                            }
-                            TextButton(onClick = { isInEditMode = true }) {
-                                Icon(
-                                    Icons.Default.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text("Edit")
-                            }
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-
-                    val listState = rememberLazyListState()
-                    val visibleRows = currentResult.nutrients.size.coerceIn(1, 5)
-                    PetuOutlineCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height((visibleRows * 56).dp),
-                        ) {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(end = if (currentResult.nutrients.size > 5) 8.dp else 0.dp),
-                            ) {
-                                items(currentResult.nutrients.size) { index ->
-                                    val nutrient = currentResult.nutrients[index]
-                                    if (isInEditMode) {
-                                        EditableNutrientRow(
-                                            nutrient = nutrient,
-                                            onAmountChange = { newAmount ->
-                                                val updatedNutrients = currentResult.nutrients.toMutableList()
-                                                updatedNutrients[index] = updatedNutrients[index].copy(amount = newAmount)
-                                                editableResult = currentResult.copy(nutrients = updatedNutrients)
-                                            },
-                                        )
-                                    } else {
-                                        NutrientRow(nutrient = nutrient)
-                                    }
-                                    if (index != currentResult.nutrients.lastIndex) PetuListDivider()
-                                }
-                            }
-                            if (currentResult.nutrients.size > 5) {
-                                NutrientScrollbar(
-                                    state = listState,
-                                    itemCount = currentResult.nutrients.size,
-                                    modifier = Modifier.align(Alignment.CenterEnd),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                uiState.error?.let { error ->
-                    Text(
-                        text = error,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                    )
-                }
-
-                if (!isInEditMode && editableResult != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(onClick = { showDatePicker = true }) {
-                            val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-                            val dateString = uiState.selectedDate?.let {
-                                dateFormat.format(Date(it))
-                            } ?: "Change Date"
-                            Text(dateString)
-                        }
-                        PetuPillButton(
-                            text = if (uiState.isEditingLoggedMeal) "Update Meal" else "Save Meal",
-                            onClick = {
-                                val result = editableResult
-                                if (result != null) {
-                                    if (uiState.isEditingLoggedMeal) {
-                                        viewModel.updateMeal(result)
-                                    } else {
-                                        val image = bitmapToSave
-                                        if (image != null) {
-                                            viewModel.saveMeal(result, image)
-                                        } else {
-                                            viewModel.saveMeal(result)
-                                        }
-                                    }
-                                }
-                            },
-                            enabled = editableResult != null && !uiState.isLoading,
-                        )
-                    }
-                }
-            }
-
-            if (uiState.isLoading && editableResult != null) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(enabled = false) {},
-                    color = Color.Black.copy(alpha = 0.5f),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                }
+                    })
             }
         }
+        val row: @Composable (Int) -> Unit = { index ->
+            val entry = draft!!.rows[index]
+            NutrientValueRow(entry.name, entry.text, entry.unit, editing && !busy, onValueChange = { text ->
+                updateDraft(draft.copy(rows = draft.rows.mapIndexed { i, value -> if (i == index) value.copy(text = text) else value }))
+            })
+            if (index != draft.rows.lastIndex) PetuListDivider()
+        }
+        if (pageScroll) {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                item { header() }
+                if (draft != null) items(draft.rows.size) { row(it) }
+                item { footer() }
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                header()
+                if (draft != null) PetuOutlineCard(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                    Box(Modifier.fillMaxSize()) {
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = 10.dp)) {
+                            items(draft.rows.size) { row(it) }
+                        }
+                        NutrientScrollbar(listState, Modifier.align(Alignment.CenterEnd))
+                    }
+                } else Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (busy) CircularProgressIndicator()
+                }
+                footer()
+            }
+        }
+        if (busy && draft != null) LinearProgressIndicator(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth())
     }
+}
+
+/** One component in read and edit modes: identical fonts, widths, baselines and padding. */
+@Composable
+private fun NutrientValueRow(name: String, value: String, unit: String, editing: Boolean, onValueChange: (String) -> Unit,
+    onFocusChanged: (Boolean) -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 55.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
+        BasicTextField(value, { if (it.length <= 18) onValueChange(it) }, readOnly = !editing, singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.width(92.dp).background(
+                if (editing && parseNutrientAmount(value) == null) MaterialTheme.colorScheme.errorContainer
+                else if (editing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface,
+                RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 8.dp)
+                .onFocusChanged { onFocusChanged(it.isFocused) }.semantics { contentDescription = "$name amount in $unit" })
+        Text(unit, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp).width(40.dp))
+    }
+}
+@Composable
+fun NutrientRow(nutrient: NutrientDetail) = NutrientValueRow(nutrient.name, formatNutrientAmount(nutrient.amount), nutrient.unit, false, {})
+
+/** Used by target editors too. External updates don't reset the cursor during a decimal edit. */
+@Composable
+fun EditableNutrientRow(nutrient: NutrientDetail, onAmountChange: (Double) -> Unit) {
+    var text by rememberSaveable(nutrient.name) { mutableStateOf(formatNutrientAmount(nutrient.amount)) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(nutrient.amount, focused) { if (!focused) text = formatNutrientAmount(nutrient.amount) }
+    NutrientValueRow(nutrient.name, text, nutrient.unit, true, { raw ->
+        text = raw; parseNutrientAmount(raw)?.let(onAmountChange)
+    }, onFocusChanged = { focused = it })
 }
 
 @Composable
-private fun InlineFoodNameEditor(
-    value: String,
-    onValueChange: (String) -> Unit,
-) {
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        textStyle = MaterialTheme.typography.headlineMedium.copy(color = PetuInk),
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-    )
-}
-
-@Composable
-fun NutrientRow(nutrient: NutrientDetail) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 55.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = nutrient.name,
-            style = MaterialTheme.typography.bodyLarge,
-            color = PetuInk,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = "${nutrient.amount} ${nutrient.unit}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = PetuInkMuted,
-        )
+private fun NutrientScrollbar(state: LazyListState, modifier: Modifier) {
+    if (!state.canScrollForward && !state.canScrollBackward) return
+    val layout = state.layoutInfo
+    val average = layout.visibleItemsInfo.map { it.size }.average().takeIf { it.isFinite() && it > 0 } ?: 55.0
+    val total = (average * layout.totalItemsCount).coerceAtLeast(1.0)
+    val viewport = (layout.viewportEndOffset - layout.viewportStartOffset).coerceAtLeast(1)
+    val fraction = (viewport / total).toFloat().coerceIn(0.08f, 1f)
+    val offset = (state.firstVisibleItemIndex * average + state.firstVisibleItemScrollOffset) / (total - viewport).coerceAtLeast(1.0)
+    BoxWithConstraints(modifier.fillMaxHeight().width(4.dp).padding(vertical = 6.dp)
+        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(2.dp))) {
+        val thumb = maxHeight * fraction
+        Box(Modifier.offset(y = (maxHeight - thumb) * offset.toFloat().coerceIn(0f, 1f)).width(4.dp).height(thumb)
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(2.dp)))
     }
 }
 
-@Composable
-fun EditableNutrientRow(
-    nutrient: NutrientDetail,
-    onAmountChange: (Double) -> Unit,
-) {
-    var text by remember(nutrient.name, nutrient.amount) {
-        mutableStateOf(nutrient.amount.toString())
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 55.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = nutrient.name,
-            style = MaterialTheme.typography.bodyLarge,
-            color = PetuInk,
-            modifier = Modifier.weight(1f),
-        )
-        BasicTextField(
-            value = text,
-            onValueChange = { newValue ->
-                text = newValue
-                newValue.toDoubleOrNull()?.let(onAmountChange)
-            },
-            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                color = PetuInk,
-                textAlign = TextAlign.End,
-            ),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            modifier = Modifier
-                .widthIn(min = 68.dp, max = 104.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-        )
-        Text(
-            text = nutrient.unit,
-            style = MaterialTheme.typography.bodyMedium,
-            color = PetuInkMuted,
-            modifier = Modifier
-                .padding(start = 8.dp)
-                .width(40.dp),
-        )
-    }
-}
-
-@Composable
-private fun NutrientScrollbar(
-    state: LazyListState,
-    itemCount: Int,
-    modifier: Modifier = Modifier,
-) {
-    val visibleItems = state.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
-    if (itemCount <= visibleItems) return
-
-    val firstVisible = state.firstVisibleItemIndex
-    val denominator = (itemCount - visibleItems).coerceAtLeast(1)
-    val scrollFraction = (firstVisible.toFloat() / denominator).coerceIn(0f, 1f)
-    val thumbFraction = (visibleItems.toFloat() / itemCount).coerceIn(0.18f, 1f)
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxHeight()
-            .width(4.dp)
-            .padding(vertical = 8.dp),
-    ) {
-        val thumbHeight = maxHeight * thumbFraction
-        val travel = maxHeight - thumbHeight
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    RoundedCornerShape(2.dp),
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .offset(y = travel * scrollFraction)
-                .width(4.dp)
-                .height(thumbHeight)
-                .background(PetuInkMuted.copy(alpha = 0.65f), RoundedCornerShape(2.dp)),
-        )
-    }
-}
-
-private fun uriToBitmap(context: Context, uri: Uri): Bitmap? {
-    return try {
-        val source = ImageDecoder.createSource(context.contentResolver, uri)
-        ImageDecoder.decodeBitmap(source)
-    } catch (e: Exception) {
-        e.printStackTrace()
-        null
+private fun decodeMealBitmap(context: Context, uri: Uri): Bitmap {
+    return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+        val scale = minOf(1f, 1600f / maxOf(info.size.width, info.size.height).coerceAtLeast(1))
+        decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
     }
 }

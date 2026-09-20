@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.petu.core.designsystem.components.PetuAvatar
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
@@ -28,6 +29,7 @@ import com.example.petu.core.designsystem.theme.AccentColor
 import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.ui.profile.ProfileSummaryViewModel
 
 @Composable
 fun SettingsScreen(
@@ -37,10 +39,14 @@ fun SettingsScreen(
     onNavigateToBackupRestore: () -> Unit,
     miniAppSettingsEntries: List<SettingsEntry>,
     onNavigateToEntry: (Any) -> Unit,
+    onNavigateToProfile: () -> Unit,
+    onNavigateToPeople: () -> Unit,
     themeViewModel: ThemeViewModel = hiltViewModel(),
+    profileViewModel: ProfileSummaryViewModel = hiltViewModel(),
 ) {
     val themeUiState by themeViewModel.state.collectAsState()
     val currentAccent = themeUiState.accentColor
+    val profileState by profileViewModel.state.collectAsState()
     var showThemeDialog by remember { mutableStateOf(false) }
 
     if (showThemeDialog) {
@@ -51,20 +57,50 @@ fun SettingsScreen(
         )
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(horizontal = 18.dp)
-                .padding(top = 14.dp, bottom = 16.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
         ) {
             PetuTopBar(title = "Settings", onNavigateBack = onNavigateBack)
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            PetuOutlineCard(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onNavigateToProfile),
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PetuAvatar(
+                        name = profileState.profile.name,
+                        photoBase64 = profileState.profile.photoBase64,
+                        size = 52.dp,
+                    )
+                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(profileState.profile.name, style = MaterialTheme.typography.titleMedium)
+                        Text("Your profile · name and photo", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+                    }
+                    RowChevron()
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                PetuListRow(
+                    title = "People & sharing",
+                    subtitle = "${profileState.savedPeople} saved · ${profileState.pendingShares} queued",
+                    onClick = onNavigateToPeople,
+                    trailing = { RowChevron() },
+                )
+                PetuListDivider()
                 PetuListRow(
                     title = "Theme",
                     subtitle = "Accent colour: ${currentAccent.label}",

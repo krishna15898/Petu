@@ -6,12 +6,15 @@ import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.db.CategoryTotal
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import com.example.petu.feature.finance.domain.split.SharingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -35,6 +38,7 @@ data class FinanceHomeUiState(
     val periodSpendMinor: Long = 0,
     val categoryTotals: List<CategoryTotal> = emptyList(),
     val recentTxns: List<Txn> = emptyList(),
+    val people: List<SavedPerson> = emptyList(),
 )
 
 private data class PeriodCategoryTotals(val selection: PeriodSelection, val totals: List<CategoryTotal>)
@@ -44,6 +48,7 @@ private data class PeriodCategoryTotals(val selection: PeriodSelection, val tota
 class FinanceHomeViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val feedback: ActionFeedback,
+    private val sharing: SharingRepository,
 ) : PetuViewModel<FinanceHomeUiState, Nothing>(FinanceHomeUiState()) {
 
     private val zone = ZoneId.systemDefault()
@@ -60,7 +65,8 @@ class FinanceHomeViewModel @Inject constructor(
                 repository.getActiveAccounts(),
                 repository.getAllTxns(),
                 periodTotalsFlow,
-            ) { accounts, allTxns, periodTotals ->
+                sharing.people,
+            ) { accounts, allTxns, periodTotals, people ->
                 FinanceHomeUiState(
                     accounts = accounts,
                     periodSelection = periodTotals.selection,
@@ -68,6 +74,7 @@ class FinanceHomeViewModel @Inject constructor(
                     periodSpendMinor = periodTotals.totals.sumOf { it.total },
                     categoryTotals = periodTotals.totals,
                     recentTxns = allTxns.take(5),
+                    people = people,
                 )
             }.collect { newState -> setState { newState } }
         }
@@ -91,8 +98,13 @@ class FinanceHomeViewModel @Inject constructor(
 
     /** Gives an auto-detected account/card a friendly user-facing name. */
     fun onAccountSaved(account: Account, name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isBlank()) return
         viewModelScope.launch {
-            repository.upsertAccount(account.copy(name = name))
+            // A fresh notification can update captured balance metadata while this
+            // dialog is open; re-read the account so renaming never overwrites it.
+            val latest = repository.getActiveAccounts().first().firstOrNull { it.id == account.id } ?: return@launch
+            repository.upsertAccount(latest.copy(name = cleaned))
             feedback.show("Account name saved")
         }
     }

@@ -1,306 +1,333 @@
 package com.example.petu.feature.finance.domain.split
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkAddress
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
-import android.os.Build
+import android.net.wifi.WifiManager
+import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.ui.feedback.ActionFeedback
-import com.example.petu.feature.finance.data.model.Category
-import com.example.petu.feature.finance.data.model.CategorySource
-import com.example.petu.feature.finance.data.model.Direction
-import com.example.petu.feature.finance.data.model.Txn
-import com.example.petu.feature.finance.data.model.TxnSource
-import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
-import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.SocketException
-import java.time.Instant
-import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
 
-data class NearbyPeer(
-    val id: String,
-    val name: String,
-    val host: String,
-    val port: Int,
-)
-
-data class PeerSplitShare(
-    val peer: NearbyPeer,
-    val percent: Int,
-)
-
+data class NearbyPeer(val id: String, val name: String, val photoBase64: String?, val host: String, val port: Int)
 @Serializable
-data class NearbySplitTransfer(
-    val protocolVersion: Int = 1,
-    val transferId: String = UUID.randomUUID().toString(),
-    val senderName: String,
-    val amountMinor: Long,
-    val merchant: String,
-    val category: String,
-    val occurredAtEpochMs: Long,
-    val note: String? = null,
-)
+private data class NearbyRequest(val protocolVersion: Int = 2, val type: String, val sender: NearbyProfile, val transfer: SplitTransfer? = null)
+@Serializable
+private data class NearbyReply(val protocolVersion: Int = 2, val ok: Boolean, val profile: NearbyProfile,
+    val transferId: String? = null, val digest: String? = null, val waitingForApproval: Boolean = false)
+private data class WifiLink(val network: Network, val addresses: List<LinkAddress>)
+private data class Candidate(val serviceName: String, val address: InetAddress, val port: Int)
 
 /**
- * Same-Wi-Fi peer discovery + tiny TCP transfer protocol for expense splitting.
- *
- * There is deliberately no cloud account/contact system here: while Petu is open it
- * advertises a DNS-SD service on the LAN. A sender discovers other foreground Petu
- * devices and sends only the split transaction payload the user explicitly confirms.
+ * Local, opt-in Wi-Fi sharing. Saved UUIDs are app identities, not verified accounts.
+ * The ledger/outbox/receipts live in Room; losing a connection never changes a share.
+ * Use a trusted Wi-Fi network. This protocol does not claim Internet authentication.
  */
 @Singleton
 class FinanceSplitNetwork @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val repository: FinanceRepository,
+    private val profiles: ProfileStore,
+    private val sharing: SharingRepository,
     private val feedback: ActionFeedback,
 ) {
-    private val nsdManager = context.getSystemService(NsdManager::class.java)
+    private val nsd = context.getSystemService(NsdManager::class.java)
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val json = Json { ignoreUnknownKeys = true }
+    private val owners = linkedSetOf<String>()
+    private var engine: Job? = null
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val deliveryLock = Mutex()
+    private val nearby = MutableStateFlow<List<NearbyPeer>>(emptyList())
+    val nearbyPeers: StateFlow<List<NearbyPeer>> = nearby.asStateFlow()
+    private val connectionStatus = MutableStateFlow("Nearby sharing is off")
+    val status: StateFlow<String> = connectionStatus.asStateFlow()
 
-    private val _nearbyPeers = MutableStateFlow<List<NearbyPeer>>(emptyList())
-    val nearbyPeers: StateFlow<List<NearbyPeer>> = _nearbyPeers.asStateFlow()
-
-    val localDisplayName: String =
-        Build.MODEL.trim().takeIf { it.isNotEmpty() } ?: "Android device"
-
-    private var serverSocket: ServerSocket? = null
-    private var serverJob: Job? = null
-    private var registrationListener: NsdManager.RegistrationListener? = null
-    private var discoveryListener: NsdManager.DiscoveryListener? = null
-    private var registeredServiceName: String? = null
-    private val resolving = mutableSetOf<String>()
-
+    fun start() = acquire("foreground")
+    fun stop() = release("foreground")
+    fun startDiscovery() = start()
+    fun stopDiscovery() = Unit
     @Synchronized
-    fun start() {
-        if (serverSocket != null) return
-        val server = runCatching { ServerSocket(0) }.getOrNull() ?: return
-        server.reuseAddress = true
-        serverSocket = server
-        registerService(server.localPort)
-        serverJob = scope.launch {
-            while (isActive) {
-                val socket = try {
-                    server.accept()
-                } catch (_: SocketException) {
-                    break
-                } catch (_: Exception) {
-                    continue
+    fun acquire(owner: String) {
+        owners.add(owner)
+        if (engine?.isActive == true) return
+        engine = scope.launch {
+            profiles.ensureDeviceId()
+            combine(profiles.profile, wifiLinks()) { profile, link -> profile to link }.collectLatest { (profile, link) ->
+                nearby.value = emptyList()
+                when {
+                    !profile.nearbyEnabled -> connectionStatus.value = "Nearby sharing is off"
+                    link == null -> connectionStatus.value = "Waiting for Wi-Fi · queued shares are safe"
+                    else -> while (isActive) {
+                        try { session(link, profile.toNearbyProfile()) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { connectionStatus.value = "Nearby connection interrupted · retrying"; delay(5_000) }
+                    }
                 }
-                launch { handleIncoming(socket) }
             }
         }
     }
-
     @Synchronized
-    fun stop() {
-        stopDiscovery()
-        registrationListener?.let { listener ->
-            runCatching { nsdManager.unregisterService(listener) }
-        }
-        registrationListener = null
-        registeredServiceName = null
-        runCatching { serverSocket?.close() }
-        serverSocket = null
-        serverJob?.cancel()
-        serverJob = null
-        _nearbyPeers.value = emptyList()
+    fun release(owner: String) {
+        owners.remove(owner)
+        if (owners.isNotEmpty()) return
+        engine?.cancel()
+        engine = null
+        nearby.value = emptyList()
     }
+    fun syncNow() { scope.launch { sharing.retryPending(); wake.trySend(Unit) } }
 
-    fun startDiscovery() {
-        start()
-        if (discoveryListener != null) return
+    private fun wifiLinks(): Flow<WifiLink?> = callbackFlow {
+        fun snapshot(excluded: Network? = null): WifiLink? {
+            val network = connectivity.allNetworks.firstOrNull {
+                it != excluded && connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            } ?: return null
+            val addresses = connectivity.getLinkProperties(network)?.linkAddresses.orEmpty()
+            return if (addresses.isEmpty()) null else WifiLink(network, addresses)
+        }
+        trySend(snapshot())
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { trySend(snapshot()) }
+            override fun onLost(network: Network) { trySend(snapshot(network)) }
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) { trySend(snapshot()) }
+        }
+        connectivity.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), callback)
+        awaitClose { runCatching { connectivity.unregisterNetworkCallback(callback) } }
+    }.distinctUntilChanged()
 
-        val listener = object : NsdManager.DiscoveryListener {
+    private suspend fun session(link: WifiLink, local: NearbyProfile): Unit = coroutineScope {
+        local.validate()
+        val sessionScope = this
+        val server = ServerSocket(0)
+        val sockets = ConcurrentHashMap.newKeySet<Socket>()
+        val closed = AtomicBoolean(false)
+        val failed = AtomicBoolean(false)
+        val services = ConcurrentHashMap<String, NsdServiceInfo>()
+        val serviceIds = ConcurrentHashMap<String, String>()
+        val lastSeen = ConcurrentHashMap<String, Long>()
+        val queued = ConcurrentHashMap.newKeySet<String>()
+        val resolutions = Channel<NsdServiceInfo>(32)
+        val inbound = Semaphore(4)
+        val outbound = Semaphore(4)
+        val multicast = context.applicationContext.getSystemService(WifiManager::class.java)
+            .createMulticastLock("petu-nearby-sharing").apply { setReferenceCounted(false) }
+        fun allowed(address: InetAddress): Boolean = !address.isLoopbackAddress && !address.isAnyLocalAddress && !address.isMulticastAddress &&
+            link.addresses.any { sameSubnet(address.address, it.address.address, it.prefixLength) }
+        fun queue(info: NsdServiceInfo) {
+            if (!closed.get() && queued.add(info.serviceName) && resolutions.trySend(info).isFailure) queued.remove(info.serviceName)
+        }
+        fun offline(id: String) { nearby.update { peers -> peers.filterNot { it.id == id } } }
+        suspend fun exchange(address: InetAddress, port: Int, request: NearbyRequest): NearbyReply = outbound.withPermit {
+            require(allowed(address) && port in 1..65535)
+            link.network.socketFactory.createSocket().use { socket ->
+                sockets.add(socket)
+                try {
+                    socket.connect(InetSocketAddress(address, port), 4_000)
+                    socket.soTimeout = 6_000
+                    writeFrame(socket, splitJson.encodeToString(NearbyRequest.serializer(), request))
+                    splitJson.decodeFromString(NearbyReply.serializer(), readFrame(socket)).also {
+                        require(it.protocolVersion == 2)
+                        it.profile.validate()
+                    }
+                } finally { sockets.remove(socket) }
+            }
+        }
+        suspend fun flush() = deliveryLock.withLock {
+            for (peer in nearby.value.toList()) {
+                for (item in sharing.dueFor(peer.id)) {
+                    try {
+                        val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson).also { it.validate() }
+                        if (transfer.split.senderDeviceId != local.deviceId) { sharing.blockForeignDelivery(item); continue }
+                        val reply = exchange(InetAddress.getByName(peer.host), peer.port, NearbyRequest(type = "split", sender = local, transfer = transfer))
+                        require(reply.profile.deviceId == peer.id && reply.transferId == item.transferId && reply.digest == transfer.digest())
+                        if (reply.ok) sharing.markDelivered(item.transferId)
+                        else sharing.markFailed(item.transferId, reply.waitingForApproval)
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) {
+                        sharing.markFailed(item.transferId)
+                        offline(peer.id)
+                        break // Keep the service candidate: periodic re-probes reconnect without a new NSD event.
+                    }
+                }
+            }
+        }
+        val registration = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(info: NsdServiceInfo) { if (closed.get()) runCatching { nsd.unregisterService(this) } }
+            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) { failed.set(true) }
+            override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
+            override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
+        }
+        val discovery = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) = Unit
             override fun onDiscoveryStopped(serviceType: String) = Unit
-
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                runCatching { nsdManager.stopServiceDiscovery(this) }
-                discoveryListener = null
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) { failed.set(true) }
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
+            override fun onServiceFound(info: NsdServiceInfo) {
+                if (closed.get() || services.size >= 32 || info.serviceName.startsWith("Petu-${local.deviceId}")) return
+                services[info.serviceName] = info
+                queue(info)
             }
-
-            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
-                discoveryListener = null
+            override fun onServiceLost(info: NsdServiceInfo) {
+                services.remove(info.serviceName)
+                serviceIds.remove(info.serviceName)?.let { lastSeen.remove(it); offline(it) }
             }
-
-            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                val serviceName = serviceInfo.serviceName ?: return
-                if (serviceName == registeredServiceName) return
-                synchronized(resolving) {
-                    if (!resolving.add(serviceName)) return
+        }
+        try {
+            multicast.acquire()
+            nsd.registerService(NsdServiceInfo().apply {
+                serviceName = "Petu-${local.deviceId}"
+                serviceType = SERVICE_TYPE
+                port = server.localPort
+            }, NsdManager.PROTOCOL_DNS_SD, registration)
+            nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discovery)
+            launch {
+                while (isActive) {
+                    val socket = try { server.accept() } catch (_: Exception) { break }
+                    if (!allowed(socket.inetAddress) || !inbound.tryAcquire()) { socket.close(); continue }
+                    sockets.add(socket)
+                    launch {
+                        try { socket.use { handleIncoming(it, local) } }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { /* A malformed peer cannot terminate the server or another delivery. */ }
+                        finally { sockets.remove(socket); inbound.release() }
+                    }
                 }
-                @Suppress("DEPRECATION")
-                nsdManager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-                        synchronized(resolving) { resolving.remove(serviceName) }
-                    }
+            }
+            // Android 10/11 NSD resolution is serialized; failed resolves remain candidates for later probes.
+            launch {
+                for (info in resolutions) {
+                    try {
+                        val resolved = resolve(info) ?: continue
+                        @Suppress("DEPRECATION") val address = resolved.host ?: continue
+                        if (!allowed(address) || resolved.port !in 1..65535) continue
+                        val reply = exchange(address, resolved.port, NearbyRequest(type = "hello", sender = local))
+                        val profile = reply.profile
+                        if (!reply.ok || profile.deviceId == local.deviceId || closed.get() || !services.containsKey(info.serviceName)) continue
+                        sharing.remember(profile)
+                        serviceIds[info.serviceName] = profile.deviceId
+                        lastSeen[profile.deviceId] = System.currentTimeMillis()
+                        val peer = NearbyPeer(profile.deviceId, profile.name, profile.photoBase64, address.hostAddress ?: continue, resolved.port)
+                        nearby.update { peers -> (peers.filterNot { it.id == peer.id } + peer).sortedBy { it.name.lowercase() } }
+                        wake.trySend(Unit)
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { serviceIds[info.serviceName]?.let(::offline) }
+                    finally { queued.remove(info.serviceName) }
+                }
+            }
+            launch {
+                while (isActive) {
+                    delay(15_000)
+                    services.values.toList().forEach(::queue)
+                    wake.trySend(Unit)
+                }
+            }
+            launch { sharing.outbox.collect { wake.trySend(Unit) } }
+            while (isActive) {
+                check(!failed.get()) { "NSD discovery failed" }
+                nearby.update { peers -> peers.filter { System.currentTimeMillis() - (lastSeen[it.id] ?: 0L) < 60_000L } }
+                flush()
+                connectionStatus.value = if (nearby.value.isEmpty()) "Ready on Wi-Fi · looking for people" else "${nearby.value.size} people nearby · shares sync automatically"
+                withTimeoutOrNull(10_000) { wake.receive() }
+            }
+        } finally {
+            closed.set(true)
+            resolutions.close()
+            runCatching { nsd.stopServiceDiscovery(discovery) }
+            runCatching { nsd.unregisterService(registration) }
+            runCatching { server.close() }
+            sockets.forEach { runCatching { it.close() } }
+            if (multicast.isHeld) multicast.release()
+            nearby.value = emptyList()
+        }
+    }
 
-                    override fun onServiceResolved(resolved: NsdServiceInfo) {
-                        synchronized(resolving) { resolving.remove(serviceName) }
-                        val resolvedName = resolved.serviceName ?: return
-                        if (resolvedName == registeredServiceName) return
-                        @Suppress("DEPRECATION")
-                        val host = resolved.host?.hostAddress ?: return
-                        val port = resolved.port
-                        if (port <= 0) return
-                        val peer = NearbyPeer(
-                            id = resolvedName,
-                            name = resolvedName.removePrefix(SERVICE_NAME_PREFIX).ifBlank { "Petu device" },
-                            host = host,
-                            port = port,
-                        )
-                        _nearbyPeers.update { peers ->
-                            (peers.filterNot { it.id == peer.id } + peer).sortedBy { it.name.lowercase() }
-                        }
-                    }
+    private suspend fun handleIncoming(socket: Socket, local: NearbyProfile) {
+        socket.soTimeout = 6_000
+        val request = splitJson.decodeFromString(NearbyRequest.serializer(), readFrame(socket))
+        require(request.protocolVersion == 2 && request.sender.deviceId != local.deviceId)
+        request.sender.validate()
+        sharing.remember(request.sender)
+        val reply = when (request.type) {
+            "hello" -> NearbyReply(ok = true, profile = local)
+            "split" -> {
+                val transfer = checkNotNull(request.transfer)
+                val result = sharing.receiveSplit(request.sender, transfer)
+                if (result.created) feedback.show("Shared expense received from ${transfer.split.senderName}")
+                NearbyReply(ok = result.accepted, profile = local, transferId = result.transferId,
+                    digest = transfer.digest(), waitingForApproval = !result.accepted)
+            }
+            else -> NearbyReply(ok = false, profile = local)
+        }
+        writeFrame(socket, splitJson.encodeToString(NearbyReply.serializer(), reply))
+    }
+    @Suppress("DEPRECATION")
+    private suspend fun resolve(info: NsdServiceInfo): NsdServiceInfo? = withTimeoutOrNull(5_000) {
+        suspendCancellableCoroutine { continuation ->
+            try {
+                nsd.resolveService(info, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) { if (continuation.isActive) continuation.resume(null) }
+                    override fun onServiceResolved(serviceInfo: NsdServiceInfo) { if (continuation.isActive) continuation.resume(serviceInfo) }
                 })
-            }
-
-            override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                val serviceName = serviceInfo.serviceName ?: return
-                _nearbyPeers.update { peers -> peers.filterNot { it.id == serviceName } }
-            }
-        }
-        discoveryListener = listener
-        runCatching {
-            nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
-        }.onFailure {
-            discoveryListener = null
+            } catch (_: Exception) { if (continuation.isActive) continuation.resume(null) }
         }
     }
-
-    fun stopDiscovery() {
-        val listener = discoveryListener ?: return
-        runCatching { nsdManager.stopServiceDiscovery(listener) }
-        discoveryListener = null
-        synchronized(resolving) { resolving.clear() }
-        _nearbyPeers.value = emptyList()
+    private fun readFrame(socket: Socket): String {
+        val input = DataInputStream(socket.getInputStream())
+        val size = input.readInt()
+        require(size in 1..MAX_FRAME_BYTES)
+        return String(ByteArray(size).also(input::readFully), Charsets.UTF_8)
     }
-
-    suspend fun sendSplit(peer: NearbyPeer, transfer: NearbySplitTransfer): Boolean =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                Socket().use { socket ->
-                    socket.connect(InetSocketAddress(peer.host, peer.port), CONNECT_TIMEOUT_MS)
-                    socket.soTimeout = READ_TIMEOUT_MS
-                    val out = DataOutputStream(socket.getOutputStream())
-                    val input = DataInputStream(socket.getInputStream())
-                    out.writeUTF(json.encodeToString(NearbySplitTransfer.serializer(), transfer))
-                    out.flush()
-                    input.readUTF() == ACK
-                }
-            }.getOrDefault(false)
-        }
-
-    private fun registerService(port: Int) {
-        val advertised = SERVICE_NAME_PREFIX + localDisplayName
-            .replace(Regex("[^A-Za-z0-9 _.-]"), "")
-            .take(32)
-
-        val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
-                registeredServiceName = serviceInfo.serviceName
-                _nearbyPeers.update { peers -> peers.filterNot { it.id == registeredServiceName } }
-            }
-
-            override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
-            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) = Unit
-            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
-        }
-        registrationListener = listener
-        val serviceInfo = NsdServiceInfo().apply {
-            serviceName = advertised
-            serviceType = SERVICE_TYPE
-            this.port = port
-        }
-        runCatching {
-            nsdManager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
-        }
+    private fun writeFrame(socket: Socket, value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        require(bytes.size in 1..MAX_FRAME_BYTES)
+        DataOutputStream(socket.getOutputStream()).apply { writeInt(bytes.size); write(bytes); flush() }
     }
-
-    private suspend fun handleIncoming(socket: Socket) {
-        socket.use {
-            it.soTimeout = READ_TIMEOUT_MS
-            val input = DataInputStream(it.getInputStream())
-            val out = DataOutputStream(it.getOutputStream())
-            val accepted = runCatching {
-                val wire = input.readUTF()
-                if (wire.length > MAX_WIRE_CHARS) return@runCatching false
-                val transfer = json.decodeFromString(NearbySplitTransfer.serializer(), wire)
-                acceptTransfer(transfer)
-            }.getOrDefault(false)
-            runCatching {
-                out.writeUTF(if (accepted) ACK else NACK)
-                out.flush()
-            }
-        }
-    }
-
-    private suspend fun acceptTransfer(transfer: NearbySplitTransfer): Boolean {
-        if (transfer.protocolVersion != PROTOCOL_VERSION) return false
-        if (transfer.amountMinor <= 0 || transfer.merchant.isBlank()) return false
-        val category = Category.entries.firstOrNull { it.name == transfer.category } ?: return false
-        val marker = SPLIT_HASH_PREFIX + transfer.transferId
-
-        // A sender may retry after a socket timeout; acknowledge an already-created
-        // split instead of duplicating it.
-        if (repository.getAllTxnsSnapshot().any { it.rawMessageHash == marker }) return true
-
-        val splitNote = listOfNotNull(
-            transfer.note?.trim()?.takeIf { it.isNotEmpty() },
-            "Split from ${transfer.senderName.take(40)}",
-        ).joinToString(" · ")
-
-        repository.upsertTxn(
-            Txn(
-                amountMinor = transfer.amountMinor,
-                direction = Direction.DEBIT,
-                merchant = transfer.merchant.trim().take(120),
-                merchantNormalized = MerchantNormalizer.normalize(transfer.merchant),
-                category = category,
-                categorySource = CategorySource.USER,
-                occurredAt = Instant.ofEpochMilli(transfer.occurredAtEpochMs),
-                note = splitNote,
-                source = TxnSource.NEARBY_SPLIT,
-                sourceApp = transfer.senderName.take(80),
-                rawMessageHash = marker,
-                needsReview = false,
-            ),
-        )
-        feedback.show("Split received from ${transfer.senderName.take(40)}")
-        return true
-    }
-
     private companion object {
-        const val SERVICE_TYPE = "_petu-split._tcp."
-        const val SERVICE_NAME_PREFIX = "Petu-"
-        const val PROTOCOL_VERSION = 1
-        const val ACK = "OK"
-        const val NACK = "ERROR"
-        const val SPLIT_HASH_PREFIX = "nearby-split:"
-        const val CONNECT_TIMEOUT_MS = 4_000
-        const val READ_TIMEOUT_MS = 5_000
-        const val MAX_WIRE_CHARS = 60_000
+        const val SERVICE_TYPE = "_petu-split2._tcp."
+        const val MAX_FRAME_BYTES = 512 * 1024
     }
+}
+
+internal fun sameSubnet(address: ByteArray, network: ByteArray, prefixLength: Int): Boolean {
+    if (address.size != network.size || prefixLength !in 0..address.size * 8) return false
+    val full = prefixLength / 8
+    if ((0 until full).any { address[it] != network[it] }) return false
+    val remaining = prefixLength % 8
+    if (remaining == 0) return true
+    val mask = (0xff shl (8 - remaining)) and 0xff
+    return (address[full].toInt() and mask) == (network[full].toInt() and mask)
 }

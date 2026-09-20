@@ -44,4 +44,24 @@ class RelevanceFilterTest {
     fun `a message with none of the transaction keywords is not relevant`() {
         assertFalse(RelevanceFilter.isLikelyTransactional("Your account statement for July is now available."))
     }
+    @Test
+    fun `a generated telecom bill is not a completed transaction`() {
+        assertFalse(
+            RelevanceFilter.isLikelyTransactional(
+                "AD-AIRBIL-S: Bill for your Airtel Black plan has been generated. " +
+                    "Current Month Payable Amount: Rs. 2567.72 (Inclusive of tax). " +
+                    "Due By: 28-Sep-26. Bill Summary: Plan Rental Rs. 2176.04 Tax Rs. 391.68.",
+            ),
+        )
+    }
+
+    @Test
+    fun `a real utility payment remains relevant`() {
+        assertTrue(
+            RelevanceFilter.isLikelyTransactional(
+                "Rs.2567.72 paid to Airtel for broadband bill from A/c XX1234.",
+            ),
+        )
+    }
 }
+

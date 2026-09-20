@@ -100,10 +100,32 @@ and were removed (ADR-009) - two APKs to maintain plus Google Play Protect block
 the sideloaded build on-device (independent of Play Store review) cost more than
 the historical-backfill capability delivered.
 
-### Nearby split (same Wi-Fi)
+### Shared expenses with saved people (same Wi-Fi)
 
-A transaction editor can split a **spent** transaction with other foreground Petu devices on the same LAN without accounts, contacts, or a cloud service. Petu advertises a DNS-SD service only while the app is open; the sender discovers peers, selects one or more, starts with an equal percentage split, and can edit percentages as long as they total 100%. Integer-paise allocation preserves the original total exactly. Each reachable peer receives a normal local Spends transaction tagged `TxnSource.NEARBY_SPLIT`; the sender keeps the unsent share if a peer disappears mid-send, so a partial network failure never loses money. The transfer protocol is LAN-local convenience, not an authenticated identity system, so users should only split on a trusted Wi-Fi network.
+Spends can split a **debit** with Petu users without accounts, phone contacts, or a
+cloud service. Each installation owns a random app-generated device ID (never a
+phone model or MAC address) plus an optional local username/profile thumbnail. A
+nearby encounter is remembered in `saved_people`; the user can assign a private
+nickname such as “Rahul's iPhone”. Changing Wi-Fi/IP, username, or profile photo
+does not change the saved installation ID.
 
+A split is a durable ledger operation, not a best-effort network copy. The sender
+allocates the original amount into integer-paise shares (equal by default, or
+user-entered percentages totaling 100) and commits **its reduced transaction plus
+one fixed-ID outbox delivery per recipient in the same Room transaction**. Saved
+people remain selectable while offline. Delivery retries reuse the same transfer
+ID, and the receiver commits its transaction and a receipt atomically; losing an
+ACK therefore causes a replay/ACK, not a duplicate transaction. A later bank
+notification still deduplicates against `Txn.originalAmountMinor`, while period
+summaries use the personal `amountMinor` share.
+
+The wire payload carries participant profile names/photos and the original captured
+message so a recipient can see “Shared by …” and the source message. Private
+nicknames stay local to the person who created them, and free-form notes are not
+used as attribution. Networking is DNS-SD/TCP on Wi-Fi; foreground app sessions
+sync immediately and a periodic WorkManager pass provides best-effort retry while
+the app is backgrounded. Android may defer background work, so same-Wi-Fi delivery
+is eventual rather than real-time when both apps are closed.
 
 ## 2. Parsing pipeline (deterministic first, LLM fallback)
 
