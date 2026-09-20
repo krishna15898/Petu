@@ -35,13 +35,13 @@ class AutoBackupWorker @AssistedInject constructor(
             ?: return Result.failure()
         if (!dir.canWrite()) return Result.failure()
 
-        val fileName = if (preferences.shouldOverride.first()) {
-            "petu_auto_backup.petu"
-        } else {
-            "petu_backup_${SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(Date())}.petu"
-        }
-        dir.findFile(fileName)?.delete()
-        val file = dir.createFile("application/octet-stream", fileName) ?: return Result.failure()
+        val override = preferences.shouldOverride.first()
+        val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.getDefault()).format(Date())
+        val finalName = if (override) "petu_auto_backup.petu" else "petu_backup_$timestamp.petu"
+        // Never stream into/delete the last known-good override file. A complete
+        // timestamped replacement is written first; only then is the old file retired.
+        val writeName = if (override) "petu_auto_backup_$timestamp.petu" else finalName
+        val file = dir.createFile("application/octet-stream", writeName) ?: return Result.failure()
 
         val appVersionCode = applicationContext.packageManager
             .getPackageInfo(applicationContext.packageName, 0)
@@ -49,7 +49,10 @@ class AutoBackupWorker @AssistedInject constructor(
             .toInt()
 
         val rawOutput = applicationContext.contentResolver.openOutputStream(file.uri)
-            ?: return Result.failure()
+            ?: run {
+                file.delete()
+                return Result.failure()
+            }
 
         val exportResult = rawOutput.use { raw ->
             backupEngine.export(
@@ -59,9 +62,23 @@ class AutoBackupWorker @AssistedInject constructor(
             )
         }
 
-        return when (exportResult) {
-            is AppResult.Success -> Result.success()
-            is AppResult.Failure -> Result.retry()
+        if (exportResult is AppResult.Failure) {
+            file.delete()
+            return Result.retry()
         }
+
+        if (!override) return Result.success()
+
+        val previous = dir.findFile(finalName)
+        if (previous != null && !previous.delete()) {
+            // Keep the newly-created timestamped file: it is a valid recovery point
+            // even though the old override file could not be replaced.
+            return Result.success()
+        }
+
+        // A provider may not support rename. In that case leave the complete
+        // timestamped backup in place instead of deleting a valid recovery point.
+        file.renameTo(finalName)
+        return Result.success()
     }
 }
