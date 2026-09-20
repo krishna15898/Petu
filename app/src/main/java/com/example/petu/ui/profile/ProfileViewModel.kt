@@ -45,7 +45,10 @@ class ProfileViewModel @Inject constructor(
         if (state.value.busy) return
         setState { copy(busy = true, error = null) }
         viewModelScope.launch {
-            try { setState { copy(photoDraft = profiles.preparePhoto(uri)) } }
+            try {
+                val photo = profiles.preparePhoto(uri)
+                setState { copy(photoDraft = photo) }
+            }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { setState { copy(error = "Couldn't use that photo. Choose another image.") } }
             finally { setState { copy(busy = false) } }
