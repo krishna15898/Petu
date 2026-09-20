@@ -88,3 +88,24 @@ tasks.register("verifySourceHygiene") {
         }
     }
 }
+
+
+val verify = tasks.register("verify") {
+    group = "verification"
+    description = "Runs Petu's architecture, hygiene, lint, unit-test, debug-build, and androidTest compile gates."
+    dependsOn("verifyModuleBoundaries", "verifySourceHygiene")
+}
+
+gradle.projectsEvaluated {
+    val moduleChecks = subprojects.flatMap { subproject ->
+        listOfNotNull(
+            subproject.tasks.findByName("lintDebug"),
+            subproject.tasks.findByName("testDebugUnitTest"),
+        )
+    }
+    verify.configure {
+        dependsOn(moduleChecks)
+        dependsOn(project(":app").tasks.getByName("assembleDebug"))
+        dependsOn(project(":app").tasks.getByName("compileDebugAndroidTestKotlin"))
+    }
+}
