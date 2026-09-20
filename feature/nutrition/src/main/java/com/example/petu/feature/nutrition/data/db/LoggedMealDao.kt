@@ -19,6 +19,9 @@ interface LoggedMealDao {
     @Query("SELECT * FROM logged_meals WHERE id = :mealId")
     fun getLoggedMealById(mealId: Long): Flow<LoggedMeal?>
 
+    @Query("SELECT * FROM logged_meals WHERE id = :mealId LIMIT 1")
+    suspend fun getLoggedMealByIdOnce(mealId: Long): LoggedMeal?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLoggedMeal(loggedMeal: LoggedMeal): Long
 
