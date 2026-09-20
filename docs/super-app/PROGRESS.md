@@ -36,9 +36,10 @@ Landed on the branch:
 - PR CI builds/tests the synthetic merge ref once, including the unsigned release/R8
   candidate. The merged event promotes/signs that artifact when its Git tree exactly
   matches final `main`; any mismatch or direct-main push falls back to a full build;
-- CI builds have monotonic run-number version codes and are published as prereleases;
-  Dependabot, README/CONTRIBUTING/SECURITY/CODEOWNERS/PR template, repository cleanup,
-  migration coverage, and recursive reports are included.
+- CI builds have monotonic run-number version codes; merged-main builds are signed
+  workflow artifacts and only explicit `v*` tags create GitHub Releases. Dependabot,
+  README/CONTRIBUTING/SECURITY/CODEOWNERS/PR template, repository cleanup, migration
+  coverage, and recursive reports are included.
 
 **Explicitly not changed in #99:** build-baked Gemini/OpenAI credentials for
 owner-produced builds; Finance's current "selected model is the model that runs"
@@ -47,9 +48,9 @@ privacy/default-model behavior.
 **Still genuinely remaining after #99:** final `com.petu.*` package/application-id
 rename (owner must choose the final id first); physical-device acceptance for nearby
 sharing/foreground behavior, local LiteRT-LM inference, OAuth/navigation and release
-installation; AGP's built-in-Kotlin/new-DSL migration before AGP 10 removes the
-temporary opt-out; and any future general backend/sync work (still intentionally out of scope for a local-first
-personal app unless a concrete requirement appears).
+installation; the two owner-deferred AI policy changes; roadmap P13 onboarding tours;
+and any future general backend/sync work (still intentionally out of scope for a
+local-first personal app unless a concrete requirement appears).
 
 Living document — update this whenever a phase or PR lands. See `05-roadmap.md` for
 what each phase means and `00-overview.md` for the overall architecture.
@@ -91,8 +92,9 @@ all followed in the same run. Both CI-confirmed green for compilation
 (`lintDebug`+`testDebugUnitTest` against the real Android SDK, not just this
 sandbox's SDK-less config-phase check) - actual on-device inference (the roadmap's
 airplane-mode smoke test) is still unverified, no sandbox here can download a
-~1.5GB model or run one. Enum-label/JSON-repair output strategies remain open
-follow-ups (see the `P8` Completed row and `03-shared-infra.md`'s Layer 2).
+~1.5GB model or run one. The old enum-label speculation was removed and same-model local JSON repair is now
+implemented in #99; real-device airplane-mode inference remains the outstanding P8
+acceptance check.
 
 **Why the loop paused here (historical - P8 is now unblocked and code-complete,
 see above):** every remaining roadmap item is blocked on something this session
