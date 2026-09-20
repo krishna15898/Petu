@@ -80,6 +80,7 @@ class BackupEngine @Inject constructor(
         contributors: List<BackupContributor>,
     ): AppResult<Unit> {
         val rollbackFile = File(context.cacheDir, "backup_rollback_${System.nanoTime()}.zip")
+        val state = ImportState()
         return try {
             requireUniqueContributors(contributors)
 
@@ -98,16 +99,16 @@ class BackupEngine @Inject constructor(
                 )
             }
 
-            val result = importWithoutRollback(source, contributors)
-            if (result is AppResult.Failure) {
+            val result = importWithoutRollback(source, contributors, state)
+            if (result is AppResult.Failure && state.mutationStarted) {
                 restoreRollback(rollbackFile, contributors, null)
             }
             result
         } catch (e: IllegalArgumentException) {
-            restoreRollback(rollbackFile, contributors, e)
+            if (state.mutationStarted) restoreRollback(rollbackFile, contributors, e)
             AppResult.Failure(AppError.Parsing(e.message))
         } catch (e: Exception) {
-            restoreRollback(rollbackFile, contributors, e)
+            if (state.mutationStarted) restoreRollback(rollbackFile, contributors, e)
             AppResult.Failure(AppError.Unexpected(e))
         } finally {
             rollbackFile.delete()
@@ -117,15 +118,16 @@ class BackupEngine @Inject constructor(
     private suspend fun importWithoutRollback(
         source: InputStream,
         contributors: List<BackupContributor>,
+        state: ImportState,
     ): AppResult<Unit> {
         val input = PushbackInputStream(BufferedInputStream(source), ZIP_MAGIC.size)
         val prefix = ByteArray(ZIP_MAGIC.size)
         val count = input.read(prefix)
         if (count > 0) input.unread(prefix, 0, count)
         return if (count == ZIP_MAGIC.size && prefix.contentEquals(ZIP_MAGIC)) {
-            importV2(input, contributors)
+            importV2(input, contributors, state)
         } else {
-            importLegacyV1(readLimited(input, MAX_LEGACY_JSON_BYTES), contributors)
+            importLegacyV1(readLimited(input, MAX_LEGACY_JSON_BYTES), contributors, state)
         }
     }
 
@@ -142,7 +144,11 @@ class BackupEngine @Inject constructor(
         }
     }
 
-    private suspend fun importV2(source: InputStream, contributors: List<BackupContributor>): AppResult<Unit> {
+    private suspend fun importV2(
+        source: InputStream,
+        contributors: List<BackupContributor>,
+        state: ImportState = ImportState(),
+    ): AppResult<Unit> {
         val tempDir = File(context.cacheDir, "backup_import_${System.nanoTime()}").apply {
             require(mkdirs() || isDirectory) { "Could not create backup staging directory." }
         }
@@ -204,6 +210,7 @@ class BackupEngine @Inject constructor(
             for (contributor in contributors) {
                 val block = envelope.domains[contributor.domain] ?: continue
                 val scopedContext = ScopedBackupReadContext(readContext, contributor.domain)
+                state.mutationStarted = true
                 contributor.import(block.data, block.version, scopedContext)
             }
             AppResult.Success(Unit)
@@ -229,14 +236,18 @@ class BackupEngine @Inject constructor(
         }
     }
 
-    private suspend fun importLegacyV1(bytes: ByteArray, contributors: List<BackupContributor>): AppResult<Unit> {
+    private suspend fun importLegacyV1(
+        bytes: ByteArray,
+        contributors: List<BackupContributor>,
+        state: ImportState,
+    ): AppResult<Unit> {
         val root = json.parseToJsonElement(bytes.decodeToString())
         if (root !is JsonObject) {
             return AppResult.Failure(AppError.Parsing("Legacy backup file is not a JSON object."))
         }
-        val imported = contributors
-            .filterIsInstance<LegacyV1BackupImporter>()
-            .any { it.tryImportLegacyV1(root, NoFilesBackupReadContext) }
+        val legacyImporters = contributors.filterIsInstance<LegacyV1BackupImporter>()
+        if (legacyImporters.isNotEmpty()) state.mutationStarted = true
+        val imported = legacyImporters.any { it.tryImportLegacyV1(root, NoFilesBackupReadContext) }
         return if (imported) {
             AppResult.Success(Unit)
         } else {
@@ -281,6 +292,8 @@ class BackupEngine @Inject constructor(
     private object NoFilesBackupReadContext : BackupReadContext {
         override suspend fun getFile(relativePath: String): File? = null
     }
+
+    private data class ImportState(var mutationStarted: Boolean = false)
 
     private companion object {
         const val ENVELOPE_ENTRY_NAME = "backup.json"
