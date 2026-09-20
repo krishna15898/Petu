@@ -42,10 +42,10 @@ isn't among them at any size, see that update for why.
 - Local structured output is best-effort: the LiteRT-LM Kotlin API has no
   native response-schema parameter the way Gemini/OpenAI's HTTP APIs do, so
   `LocalLlmProvider` asks for JSON via the system instruction instead. A
-  JSON-repair retry (reprompt with the invalid output and an error, one retry
-  before falling through to the review queue) and a dedicated enum-label mode for
-  classification tasks are still-open follow-ups, not built in the first
-  `LocalLlmProvider` implementation.
+  JSON-repair retry is now implemented centrally in `LlmService`: one bounded
+  repair turn uses the same selected local model when typed JSON fails to decode.
+  Dedicated enum-label decoding is no longer carried as speculative task plumbing;
+  classification tasks use the same typed JSON path.
 - Model files are large; download is explicit (`ModelManager.requestDownload`,
   never automatic), user-managed from Settings > AI Models' "Local models
   (offline)" section. Not Wi-Fi-restricted (`NetworkType.CONNECTED`, any
@@ -137,3 +137,17 @@ fallback, unused by any shipped task today but real logic) picked the first
 `ProviderId.LOCAL` catalog entry unconditionally, regardless of whether it was
 actually downloaded. Fixed to prefer a downloaded local model, falling back to
 the first entry only if none are downloaded yet.
+
+
+## Update (2026-09-20): resumable downloads and task capabilities
+
+PR #99 closes two hardening gaps:
+
+- `ModelDownloadWorker` keeps a `.part` file across cancellation/transient
+  failures and resumes with HTTP Range when the host supports it (falling back to a
+  safe overwrite when it does not). It checks free space before starting and verifies
+  the final SHA-256 before rename.
+- `LlmTask` declares required capabilities. `nutrition.analyze_image` requires
+  vision, and `LlmService` refuses a text-only selected model with a clear
+  `UnsupportedCapability` error instead of sending an image into a provider that
+  cannot consume it. This does **not** silently route to an online provider.
