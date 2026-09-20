@@ -164,3 +164,17 @@ Engine behavior:
   coroutines.
 - Fitbit OAuth tokens are deliberately **excluded** from backups (they're
   device-scoped secrets; re-auth after restore).
+
+
+## 2026-09-20 migration + backup hardening
+
+PR #99 reconstructed Nutrition's historical database transitions from repository
+history and now supplies explicit v1→2→3→4→5 migrations. Robolectric opens each
+historical shape through Room's generated v5 validation, so Nutrition no longer
+needs destructive fallback.
+
+Backup import is also bounded/path-safe and validates envelope/domain versions
+before feature mutation (ADR-006 update). The current v2 archive is still plaintext:
+because Finance/Period/Nutrition payloads can be sensitive, passphrase-encrypted
+cross-device backups remain an explicit follow-up rather than pretending SAF
+ownership is encryption.
