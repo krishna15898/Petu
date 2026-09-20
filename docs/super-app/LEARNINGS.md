@@ -6,8 +6,9 @@
 Release directly from the already-verified release candidate. PR CI resolves the
 planned version before building; merge promotion recomputes it and refuses artifact
 reuse if another release changed the expected tag in the meantime. GitHub-generated
-release notes start from the previous semantic tag (or the latest legacy
-`build-*` release for the first semantic release).
+release notes start from the most recently published release tag, while the next
+version number still bumps from the highest semantic `vX.Y.Z` tag. This keeps notes
+focused even when an older semantic tag predates newer legacy `build-*` releases.
 
 Dependabot now uses one weekly multi-ecosystem group for all Gradle and GitHub
 Actions version updates instead of separate PRs per dependency/ecosystem.
