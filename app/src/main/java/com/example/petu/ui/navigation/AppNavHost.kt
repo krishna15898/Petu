@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuBottomNavBar
@@ -53,7 +53,9 @@ fun AppNavHost() {
         }
     }
 
-    val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+    val currentRoute = navController.currentBackStackEntryFlow
+        .collectAsStateWithLifecycle(initialValue = navController.currentBackStackEntry)
+        .value?.destination?.route
     LaunchedEffect(currentRoute) {
         if (currentRoute == HomeRoute::class.qualifiedName) {
             activeTab = PetuNavTab.Home
