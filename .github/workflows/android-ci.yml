@@ -71,6 +71,26 @@ jobs:
       - name: Verify merge result and build release candidate
         run: ./gradlew verify :app:assembleRelease --stacktrace
 
+      - name: Verify R8 kept type-safe navigation routes
+        run: |
+          set -euo pipefail
+          MAPPING="app/build/outputs/mapping/release/mapping.txt"
+          test -f "$MAPPING"
+          while IFS= read -r class_name; do
+            grep -Fqx "$class_name -> $class_name:" "$MAPPING" || {
+              echo "::error::R8 changed or removed type-safe navigation route $class_name"
+              exit 1
+            }
+          done <<'EOF'
+          com.example.petu.ui.navigation.HomeRoute
+          com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute
+          com.example.petu.feature.todo.ui.navigation.TodoEditorRoute
+          com.example.petu.feature.notes.ui.navigation.NoteEditorRoute
+          com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
+          com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+          com.example.petu.feature.investments.ui.navigation.InstrumentEditorRoute
+          EOF
+
       - name: Package reusable release candidate
         if: steps.release-inputs.outputs.candidate_ready == 'true'
         run: |
