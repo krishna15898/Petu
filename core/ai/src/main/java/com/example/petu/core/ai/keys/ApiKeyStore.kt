@@ -1,12 +1,11 @@
 package com.example.petu.core.ai.keys
 
-import android.util.Log
+import com.example.petu.core.common.PetuDiagnostics
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.security.KeyVault
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val TAG = "ApiKeyStore"
 private const val NAMESPACE = "ai_provider_keys"
 private const val KEY_OPENAI_COMPAT_BASE_URL = "openai_compat_base_url"
 
@@ -43,7 +42,7 @@ class ApiKeyStore @Inject constructor(
             if (hasUserOverride(provider)) return
             prefs.edit().putString(provider.name, buildKey).apply()
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to seed $provider key into the encrypted key store", e)
+            PetuDiagnostics.failure("ai.key_store", "seed_failed", e)
         }
     }
 

@@ -2,7 +2,7 @@ package com.example.petu.core.security
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Log
+import com.example.petu.core.common.PetuDiagnostics
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -10,7 +10,6 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val TAG = "KeyVault"
 
 @Singleton
 class KeyVault @Inject constructor(
@@ -32,7 +31,7 @@ class KeyVault @Inject constructor(
         try {
             createEncryptedPrefs(name)
         } catch (e: Exception) {
-            Log.e(TAG, "Encrypted prefs '$name' unreadable, resetting", e)
+            PetuDiagnostics.failure("security.keyvault", "encrypted_prefs_reset", e)
             context.deleteSharedPreferences(name)
             createEncryptedPrefs(name)
         }

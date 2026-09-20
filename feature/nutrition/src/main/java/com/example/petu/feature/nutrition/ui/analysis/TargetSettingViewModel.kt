@@ -1,6 +1,6 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
-import android.util.Log
+import com.example.petu.core.common.PetuDiagnostics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.provider.LlmPart
@@ -125,7 +125,7 @@ class TargetSettingViewModel @Inject constructor(
             when (result) {
                 is AppResult.Success -> {
                     val targetsResponse = result.value
-                    Log.d("TargetSettingViewModel", "Targets: $targetsResponse")
+                    PetuDiagnostics.event("nutrition.targets", "generated")
                     val nutritionTargets = targetsResponse.targets.map {
                         NutritionTarget(name = it.name, targetAmount = it.amount)
                     }
