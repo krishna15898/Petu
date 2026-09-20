@@ -239,10 +239,10 @@ fun FinanceHomeScreen(
                                 title = transfer?.merchant?.ifBlank { "Shared expense" } ?: "Shared expense",
                                 subtitle = "To ${person?.displayName ?: "saved person"} · " +
                                     if (item.status == "NEEDS_REPAIR") "Delivery paused" else "Waiting to reconnect",
-                                trailing = amount?.let { value ->
-                                    {
+                                trailing = {
+                                    if (amount != null) {
                                         Text(
-                                            text = formatMinorAsRupees(value),
+                                            text = formatMinorAsRupees(amount),
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
                                     }
