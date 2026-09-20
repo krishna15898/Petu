@@ -10,9 +10,11 @@ import com.example.petu.feature.finance.data.model.RawMessageStatus
 
 @Dao
 interface RawMessageDao {
-    /** Returns -1 (Room's documented sentinel) when [record.contentHash] already exists - the dedup path. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(record: RawMessageRecord): Long
+
+    @Query("SELECT * FROM raw_message_records WHERE contentHash = :contentHash LIMIT 1")
+    suspend fun getByHash(contentHash: String): RawMessageRecord?
 
     @Query("UPDATE raw_message_records SET status = :status, resultingTxnId = :resultingTxnId WHERE id = :id")
     suspend fun updateResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?)
@@ -20,14 +22,12 @@ interface RawMessageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(records: List<RawMessageRecord>)
 
-    /** Unfiltered - used by backup export. */
     @Query("SELECT * FROM raw_message_records")
     suspend fun getAllSnapshot(): List<RawMessageRecord>
 
     @Query("DELETE FROM raw_message_records")
     suspend fun deleteAll()
 
-    /** Used by backup import to restore a full snapshot. */
     @Transaction
     suspend fun replaceAll(records: List<RawMessageRecord>) {
         deleteAll()

@@ -18,12 +18,13 @@ import com.example.petu.feature.finance.domain.parsing.ParsedTxn
 import com.example.petu.feature.finance.domain.parsing.RelevanceFilter
 import com.example.petu.feature.finance.domain.parsing.TemplateParser
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
 
-/** Outcome of running one [RawMessage] through the pipeline - mainly for logging/tests. */
 sealed interface IngestOutcome {
     data object NotRelevant : IngestOutcome
     data object Duplicate : IngestOutcome
@@ -34,16 +35,11 @@ sealed interface IngestOutcome {
 private data class Categorization(val category: Category, val source: CategorySource)
 
 /**
- * Orchestrates one [RawMessage] through relevance filtering, dedupe, template parsing,
- * account resolution (matching an existing account by tail, or auto-creating one - see
- * [resolveAccount]), title extraction ([FinanceTitleExtractor]), and categorization
- * (merchant-rule dictionary first, [FinanceCategorizer] LLM fallback for an unseen
- * merchant) - creating (or matching to an existing) [Txn]. There's no separate review
- * queue: a message that doesn't parse at all still becomes a `needsReview` [Txn] (see
- * [ingestUnparsed]) rather than a dead-end [RawMessageRecord] with nowhere to act on
- * it - the transaction editor *is* the review surface, for both this case and a
- * partially-parsed one. Amount/direction/account-tail stay deterministic regex
- * (`TemplateParser`) - only the title and category go through `:core:ai`.
+ * One message at a time is claimed and processed. Serializing claims prevents two
+ * concurrent notification callbacks for the same content from both treating a
+ * PROCESSING row as abandoned. A caught failure is explicitly marked retryable, so
+ * the next delivery of the same content resumes instead of being permanently
+ * suppressed by the dedupe record.
  */
 class IngestPipeline @Inject constructor(
     private val repository: FinanceRepository,
@@ -51,41 +47,43 @@ class IngestPipeline @Inject constructor(
     private val titleExtractor: FinanceTitleExtractor,
 ) {
     private val dedupeWindow: Duration = Duration.ofMinutes(3)
+    private val processingMutex = Mutex()
 
-    suspend fun process(message: RawMessage): IngestOutcome {
-        if (!RelevanceFilter.isLikelyTransactional(message.body)) {
-            return IngestOutcome.NotRelevant
-        }
+    suspend fun process(message: RawMessage): IngestOutcome = processingMutex.withLock {
+        if (!RelevanceFilter.isLikelyTransactional(message.body)) return@withLock IngestOutcome.NotRelevant
 
         val hash = MessageHasher.hash(message)
         val parsed = TemplateParser.parse(message)
-
-        val recordId = repository.insertRawMessageIfNew(
+        val insertedId = repository.insertRawMessageIfNew(
             RawMessageRecord(
                 sourceId = message.sourceId,
                 sender = message.sender,
                 body = message.body,
                 postedAt = message.postedAt,
                 contentHash = hash,
-                status = RawMessageStatus.AUTO_MATCHED,
+                status = RawMessageStatus.PROCESSING,
             ),
-        ) ?: return IngestOutcome.Duplicate
+        )
+        val recordId = insertedId ?: run {
+            val existing = repository.getRawMessageByHash(hash) ?: return@withLock IngestOutcome.Duplicate
+            if (existing.resultingTxnId != null ||
+                existing.status !in setOf(RawMessageStatus.PROCESSING, RawMessageStatus.FAILED_RETRYABLE)
+            ) {
+                return@withLock IngestOutcome.Duplicate
+            }
+            repository.updateRawMessageResult(existing.id, RawMessageStatus.PROCESSING, null)
+            existing.id
+        }
 
-        if (parsed == null) return ingestUnparsed(recordId, hash, message)
-
-        return ingestParsed(recordId, hash, message, parsed)
+        try {
+            if (parsed == null) ingestUnparsed(recordId, hash, message)
+            else ingestParsed(recordId, hash, message, parsed)
+        } catch (e: Exception) {
+            repository.updateRawMessageResult(recordId, RawMessageStatus.FAILED_RETRYABLE, null)
+            throw e
+        }
     }
 
-    /**
-     * Nothing could be confidently extracted at all - not even an amount. Still creates
-     * a `needsReview` transaction (amount 0, direction defaulted to DEBIT) rather than
-     * leaving the message as an invisible dead-end record, with the raw text attached
-     * ([Txn.sourceMessageBody]) so the user has something to read off while fixing it up.
-     * Deliberately skipped from [ingestParsed]'s cross-source dedupe/nearby-match check -
-     * every message that lands here shares the exact same placeholder (amount 0, DEBIT,
-     * no account) signature, so matching on those fields would incorrectly collapse two
-     * genuinely different unparseable messages arriving close together into one.
-     */
     private suspend fun ingestUnparsed(recordId: Long, hash: String, message: RawMessage): IngestOutcome {
         val title = titleExtractor.extractTitle(message.body, null).orEmpty()
         val txnId = repository.upsertTxn(
@@ -113,41 +111,27 @@ class IngestPipeline @Inject constructor(
         parsed: ParsedTxn,
     ): IngestOutcome {
         val accountId = resolveAccount(parsed)
+        val merchantRaw = parsed.merchantRaw
+        val merchantNormalized = merchantRaw?.let { MerchantNormalizer.normalize(it) }.orEmpty()
 
-        val windowStart = message.postedAt.minus(dedupeWindow)
-        val windowEnd = message.postedAt.plus(dedupeWindow)
         val existing = repository.findNearbyTxn(
             direction = parsed.direction,
             amountMinor = parsed.amountMinor,
             accountId = accountId,
-            start = windowStart,
-            end = windowEnd,
+            merchantNormalized = merchantNormalized,
+            start = message.postedAt.minus(dedupeWindow),
+            end = message.postedAt.plus(dedupeWindow),
         )
         if (existing != null) {
             repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, existing.id)
             return IngestOutcome.MatchedExisting(existing.id)
         }
 
-        val merchantRaw = parsed.merchantRaw
-        val merchantNormalized = merchantRaw?.let { MerchantNormalizer.normalize(it) }.orEmpty()
-        // Nothing meaningful to categorize without a merchant - skip the LLM call rather
-        // than ask it to categorize an empty string, and leave the txn as OTHER/needsReview
-        // for the user to both name and categorize when they fill it in.
         val categorization = inferPurposeCategory(message.body)
-            ?: if (merchantRaw != null) {
-                categorize(merchantRaw, merchantNormalized, message.body)
-            } else {
-                Categorization(Category.OTHER, CategorySource.RULE)
-            }
+            ?: if (merchantRaw != null) categorize(merchantRaw, merchantNormalized, message.body)
+            else Categorization(Category.OTHER, CategorySource.RULE)
 
-        // The regex merchant (if any) is still the categorization key above - it's a
-        // stable literal token real merchants normalize consistently, unlike a title
-        // whose phrasing can vary transaction to transaction. The title itself is a
-        // separate, always-attempted AI call over the full message so it can name a
-        // salary/refund/self-transfer sensibly even when there's no regex merchant at
-        // all - falling back to the (possibly empty or wrong) regex guess on failure.
         val title = titleExtractor.extractTitle(message.body, merchantRaw) ?: merchantRaw.orEmpty()
-
         val txnId = repository.upsertTxn(
             Txn(
                 accountId = accountId,
@@ -169,17 +153,6 @@ class IngestPipeline @Inject constructor(
         return IngestOutcome.Created(txnId)
     }
 
-    /**
-     * [ParsedTxn.statedDate], when the message wrote one out explicitly (e.g. "on
-     * 14-07-2025"), combined with the notification's own time-of-day - most bank/UPI
-     * messages state a date but not a time, so the notification's arrival time is the
-     * best available stand-in for "what time that day". Falls back to the notification's
-     * own timestamp untouched when no date was found in the text, which is correct for
-     * the overwhelming majority of real (same-day) notifications - this mostly matters
-     * for a backdated/delayed message. The dedupe window below intentionally keeps using
-     * [RawMessage.postedAt] regardless - that's about two notifications arriving close
-     * together in real wall-clock time, not about what date either one claims.
-     */
     private fun resolveOccurredAt(message: RawMessage, parsed: ParsedTxn): Instant {
         val statedDate = parsed.statedDate ?: return message.postedAt
         val zone = ZoneId.systemDefault()
@@ -187,14 +160,6 @@ class IngestPipeline @Inject constructor(
         return statedDate.atTime(postedAtZoned.toLocalTime()).atZone(zone).toInstant()
     }
 
-    /**
-     * Matches [ParsedTxn.accountTail] to an existing [Account], auto-creating one when
-     * no account with that tail exists yet - manual account management is gone (see
-     * `FinanceHomeScreen`), so this is now the only way an account comes into being.
-     * Opportunistically writes [ParsedTxn.balanceMinor] (when the message included one)
-     * onto the account, since that's otherwise the only source of a non-zero balance
-     * now that there's no manual balance field either.
-     */
     private suspend fun resolveAccount(parsed: ParsedTxn): Long? {
         val tail = parsed.accountTail ?: return null
         val existing = repository.findAccountByTail(tail)
@@ -209,9 +174,6 @@ class IngestPipeline @Inject constructor(
                 name = "Account •$tail",
                 type = AccountType.BANK,
                 balanceMinor = parsed.balanceMinor ?: 0,
-                // Only "confirmed" if this message actually stated a balance - an account
-                // auto-created without one starts unset (see Account.balanceSetAt), not
-                // fabricated-zero.
                 balanceSetAt = parsed.balanceMinor?.let { Instant.now() },
                 accountTail = tail,
             ),
@@ -227,20 +189,14 @@ class IngestPipeline @Inject constructor(
         )
         return if (utilitySignals.any { upper.contains(it) }) {
             Categorization(Category.UTILITIES, CategorySource.RULE)
-        } else {
-            null
-        }
+        } else null
     }
 
-    /**
-     * Exact dictionary match first, then a contains-fallback for messy suffixes/prefixes
-     * real bank text rarely normalizes away cleanly, then - only for a genuinely unseen
-     * merchant - one LLM call (given the full message too, since the regex merchant
-     * alone is sometimes just an uninformative wallet/account descriptor) whose result
-     * is written back as a new rule, so it's a one-time cost per merchant rather than
-     * per transaction.
-     */
-    private suspend fun categorize(merchantRaw: String, merchantNormalized: String, messageBody: String): Categorization {
+    private suspend fun categorize(
+        merchantRaw: String,
+        merchantNormalized: String,
+        messageBody: String,
+    ): Categorization {
         repository.getCategoryRule(merchantNormalized)?.let { return Categorization(it.category, it.source) }
         repository.getAllCategoryRulesSnapshot()
             .firstOrNull { rule -> merchantNormalized.contains(rule.merchantNormalized) }
