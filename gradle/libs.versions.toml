@@ -14,7 +14,7 @@ kotlinxSerialization = "1.6.3"
 kotlinxCoroutines = "1.8.1"
 litertlm = "0.14.0"
 documentfile = "1.1.0"
-robolectric = "4.16.1"
+robolectric = "4.17"
 
 # Android SDK levels (single source of truth for convention plugins)
 compileSdk = "36"
