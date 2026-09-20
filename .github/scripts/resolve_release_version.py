@@ -134,17 +134,21 @@ def main() -> None:
     tags = release_tags()
     kind, reason = bump_type()
 
+    newest_published_release = latest_release_tag()
+
     if not tags:
-        # Petu is pre-launch and CI already uses 0.1.0-* version names. The first
-        # semantic release establishes that baseline rather than inventing v0.0.1.
+        # Generic safety fallback for a repo with no semantic history. Petu itself
+        # already has vX.Y.Z releases, so normal operation resumes from that lineage.
         next_version = Version(0, 1, 0)
         previous_tag = ""
-        notes_start_tag = latest_release_tag()
+        notes_start_tag = newest_published_release
         kind = "initial"
-        reason = "first semantic Petu release"
+        reason = "no existing semantic tag"
     else:
         current_version, previous_tag = tags[0]
-        notes_start_tag = previous_tag
+        # Release-note range follows the newest published installable release, which
+        # may be a legacy build-* tag newer than the last semantic tag.
+        notes_start_tag = newest_published_release or previous_tag
         next_version = bump(current_version, kind)
 
     print(f"version={next_version.name()}")
