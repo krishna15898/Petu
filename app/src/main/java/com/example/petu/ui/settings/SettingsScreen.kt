@@ -47,7 +47,10 @@ fun SettingsScreen(
             .padding(horizontal = 18.dp).padding(top = 4.dp, bottom = 16.dp)) {
             PetuTopBar(title = "Settings", onNavigateBack = onNavigateBack)
             Spacer(Modifier.height(12.dp))
-            PetuOutlineCard(Modifier.fillMaxWidth().clickable(onClick = onNavigateToProfile), PaddingValues(16.dp)) {
+            PetuOutlineCard(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onNavigateToProfile),
+                contentPadding = PaddingValues(16.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PetuAvatar(profileState.profile.name, profileState.profile.photoBase64, size = 52.dp)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -58,7 +61,10 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            PetuOutlineCard(Modifier.fillMaxWidth(), PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+            PetuOutlineCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            ) {
                 PetuListRow(title = "Theme", subtitle = "Accent colour: ${currentAccent.label}", onClick = { showThemeDialog = true }, trailing = { RowChevron() })
                 PetuListDivider()
                 PetuListRow(title = "AI Model Settings", subtitle = "Choose between online and local models", onClick = onNavigateToModelSelection, trailing = { RowChevron() })
