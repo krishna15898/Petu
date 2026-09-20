@@ -28,7 +28,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.petu.core.designsystem.components.PetuAvatar
 import com.example.petu.core.designsystem.components.PetuDatePickerDialog
 import com.example.petu.core.designsystem.components.PetuListDivider
@@ -79,8 +79,8 @@ fun FinanceTxnEditorScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var showSplitDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var editingSharedNote by remember(state.txnId, state.isLoaded) { mutableStateOf(false) }
-    var sharedNoteDraft by remember(state.txnId, state.isLoaded) { mutableStateOf(state.note) }
+    var editingNote by remember(state.txnId, state.isLoaded) { mutableStateOf(false) }
+    var noteDraft by remember(state.txnId, state.isLoaded) { mutableStateOf(state.note) }
 
     if (showDatePicker) {
         PetuDatePickerDialog(
@@ -136,6 +136,8 @@ fun FinanceTxnEditorScreen(
         )
     }
 
+    val fieldsEditable = !state.isShared && !state.isSaving
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -146,11 +148,7 @@ fun FinanceTxnEditorScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         PetuTopBar(
-            title = when {
-                state.isShared -> "Shared expense"
-                state.isEditingExisting -> "Edit transaction"
-                else -> "New transaction"
-            },
+            title = if (state.isEditingExisting) "Edit transaction" else "New transaction",
             onNavigateBack = onNavigateBack,
             actions = {
                 if (state.isEditingExisting) {
@@ -167,167 +165,132 @@ fun FinanceTxnEditorScreen(
 
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
-        if (state.isShared) {
-            state.splitInfo?.let { split ->
-                SharedExpenseSummary(
-                    split = split,
-                    localDeviceId = state.profile.deviceId,
-                    people = state.people,
-                    outbox = state.outbox,
-                )
-            }
-
-            if (editingSharedNote) {
-                OutlinedTextField(
-                    value = sharedNoteDraft,
-                    onValueChange = { sharedNoteDraft = it.take(1000) },
-                    label = { Text("Private note (optional)") },
-                    supportingText = { Text("Only stored on this device.") },
-                    enabled = !state.isSaving,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                PetuPillButton(
-                    text = if (state.isSaving) "Saving…" else "Save note",
-                    onClick = {
-                        viewModel.onNoteChanged(sharedNoteDraft)
-                        viewModel.onSave()
-                    },
-                    enabled = state.canSave &&
-                        sharedNoteDraft.trim() != state.note.trim(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    onClick = {
-                        sharedNoteDraft = state.note
-                        editingSharedNote = false
-                    },
-                    enabled = !state.isSaving,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                ) {
-                    Text("Cancel")
-                }
-            } else {
-                if (state.note.isNotBlank()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionLabel(text = "Private note")
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        ) {
-                            Text(
-                                text = state.note,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                            )
-                        }
-                    }
-                }
-
-                PetuOutlinedPillButton(
-                    text = if (state.note.isBlank()) "Add note" else "Edit note",
-                    onClick = {
-                        sharedNoteDraft = state.note
-                        editingSharedNote = true
-                    },
-                    enabled = !state.isSaving,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        } else {
-            state.reviewMessage?.let { reviewMessage ->
-                PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        reviewMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = state.direction == Direction.DEBIT,
-                    onClick = { viewModel.onDirectionSelected(Direction.DEBIT) },
-                    enabled = !state.isSaving,
-                    label = { Text("Spent") },
-                )
-                FilterChip(
-                    selected = state.direction == Direction.CREDIT,
-                    onClick = { viewModel.onDirectionSelected(Direction.CREDIT) },
-                    enabled = !state.isSaving,
-                    label = { Text("Received") },
-                )
-            }
-
-            OutlinedTextField(
-                value = state.amountText,
-                onValueChange = viewModel::onAmountChanged,
-                label = { Text("Amount (₹)") },
-                singleLine = true,
-                enabled = !state.isSaving,
-                isError = state.needsReview && state.parsedAmountMinor == null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            OutlinedTextField(
-                value = state.merchant,
-                onValueChange = viewModel::onMerchantChanged,
-                label = { Text("Title") },
-                singleLine = true,
-                enabled = !state.isSaving,
-                isError = state.needsReview && state.merchant.isBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel(text = "Category")
-                CategoryDropdownField(
-                    selected = state.category,
-                    enabled = !state.isSaving,
-                    onSelected = viewModel::onCategorySelected,
-                )
-            }
-
-            if (state.accounts.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel(text = "Account")
-                    AccountDropdownField(
-                        accounts = state.accounts,
-                        selectedId = state.accountId,
-                        enabled = !state.isSaving,
-                        onSelected = viewModel::onAccountSelected,
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel(text = "Date")
-                PetuPillButton(
-                    text = EDITOR_DATE_FORMAT.format(state.occurredAt.atZone(ZoneId.systemDefault())),
-                    onClick = { showDatePicker = true },
-                    enabled = !state.isSaving,
-                )
-            }
-
-            if (state.direction == Direction.DEBIT && state.source != TxnSource.NEARBY_SPLIT) {
-                PetuOutlinedPillButton(
-                    text = "Split with people",
-                    onClick = {
-                        if (state.people.none { it.isSaved }) onManagePeople() else showSplitDialog = true
-                    },
-                    enabled = state.canSplit,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        state.reviewMessage?.takeIf { !state.isShared }?.let { reviewMessage ->
+            PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    "Saved people remain available even when they are offline. Their share syncs when Petu reconnects on the same Wi-Fi.",
-                    style = MaterialTheme.typography.labelSmall,
+                    reviewMessage,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
 
+        state.splitInfo?.let { split ->
+            SharedExpenseSummary(
+                split = split,
+                localDeviceId = state.profile.deviceId,
+                isSender = state.source != TxnSource.NEARBY_SPLIT,
+                people = state.people,
+                outbox = state.outbox,
+                occurredAtLabel = EDITOR_DATE_FORMAT.format(state.occurredAt.atZone(ZoneId.systemDefault())),
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = state.direction == Direction.DEBIT,
+                onClick = { viewModel.onDirectionSelected(Direction.DEBIT) },
+                enabled = fieldsEditable,
+                label = { Text("Spent") },
+            )
+            FilterChip(
+                selected = state.direction == Direction.CREDIT,
+                onClick = { viewModel.onDirectionSelected(Direction.CREDIT) },
+                enabled = fieldsEditable,
+                label = { Text("Received") },
+            )
+        }
+
+        OutlinedTextField(
+            value = state.amountText,
+            onValueChange = viewModel::onAmountChanged,
+            label = { Text(if (state.isShared) "Amount — your share (₹)" else "Amount (₹)") },
+            singleLine = true,
+            readOnly = state.isShared,
+            enabled = !state.isSaving,
+            isError = !state.isShared && state.needsReview && state.parsedAmountMinor == null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = state.merchant,
+            onValueChange = viewModel::onMerchantChanged,
+            label = { Text("Title") },
+            singleLine = true,
+            readOnly = state.isShared,
+            enabled = !state.isSaving,
+            isError = !state.isShared && state.needsReview && state.merchant.isBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel(text = "Category")
+            CategoryDropdownField(
+                selected = state.category,
+                enabled = fieldsEditable,
+                onSelected = viewModel::onCategorySelected,
+            )
+        }
+
+        if (state.accounts.isNotEmpty() || state.isShared) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(text = "Account")
+                AccountDropdownField(
+                    accounts = state.accounts,
+                    selectedId = state.accountId,
+                    enabled = fieldsEditable,
+                    onSelected = viewModel::onAccountSelected,
+                )
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel(text = "Date")
+            PetuPillButton(
+                text = EDITOR_DATE_FORMAT.format(state.occurredAt.atZone(ZoneId.systemDefault())),
+                onClick = { showDatePicker = true },
+                enabled = fieldsEditable,
+            )
+        }
+
+        if (!state.isShared && state.direction == Direction.DEBIT && state.source != TxnSource.NEARBY_SPLIT) {
+            PetuOutlinedPillButton(
+                text = "Split with people",
+                onClick = {
+                    if (state.people.none { it.isSaved }) onManagePeople() else showSplitDialog = true
+                },
+                enabled = state.canSplit,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "Saved people remain available even when they are offline. Their share syncs when Petu reconnects on the same Wi-Fi.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (state.isEditingExisting) {
+            TransactionNoteSection(
+                note = state.note,
+                draft = noteDraft,
+                editing = editingNote,
+                saving = state.isSaving,
+                onStartEditing = {
+                    noteDraft = state.note
+                    editingNote = true
+                },
+                onDraftChanged = { noteDraft = it.take(1000) },
+                onCancel = {
+                    noteDraft = state.note
+                    editingNote = false
+                },
+                onSave = {
+                    viewModel.onNoteChanged(noteDraft)
+                    viewModel.onSave()
+                },
+            )
+        } else {
             OutlinedTextField(
                 value = state.note,
                 onValueChange = viewModel::onNoteChanged,
@@ -335,7 +298,9 @@ fun FinanceTxnEditorScreen(
                 enabled = !state.isSaving,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
 
+        if (!state.isShared) {
             PetuPillButton(
                 text = if (state.isSaving) "Saving…" else if (state.isEditingExisting) "Save transaction" else "Add transaction",
                 onClick = viewModel::onSave,
@@ -360,18 +325,80 @@ fun FinanceTxnEditorScreen(
 }
 
 @Composable
+private fun TransactionNoteSection(
+    note: String,
+    draft: String,
+    editing: Boolean,
+    saving: Boolean,
+    onStartEditing: () -> Unit,
+    onDraftChanged: (String) -> Unit,
+    onCancel: () -> Unit,
+    onSave: () -> Unit,
+) {
+    if (editing) {
+        OutlinedTextField(
+            value = draft,
+            onValueChange = onDraftChanged,
+            label = { Text("Private note (optional)") },
+            supportingText = { Text("Only stored on this device.") },
+            enabled = !saving,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        PetuPillButton(
+            text = if (saving) "Saving…" else "Save note",
+            onClick = onSave,
+            enabled = !saving && draft.trim() != note.trim(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(
+            onClick = onCancel,
+            enabled = !saving,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Cancel")
+        }
+    } else {
+        if (note.isNotBlank()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(text = "Private note")
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                ) {
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    )
+                }
+            }
+        }
+        PetuOutlinedPillButton(
+            text = if (note.isBlank()) "Add note" else "Edit note",
+            onClick = onStartEditing,
+            enabled = !saving,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
 private fun SharedExpenseSummary(
     split: SplitInfo,
     localDeviceId: String,
+    isSender: Boolean,
     people: List<SavedPerson>,
     outbox: List<com.example.petu.feature.finance.data.model.PendingSplit>,
+    occurredAtLabel: String,
 ) {
-    val isSender = split.senderDeviceId == localDeviceId
+    val selfDeviceId = if (isSender) split.senderDeviceId else localDeviceId
     val counterpartyNames = split.participants
-        .filterNot { it.deviceId == localDeviceId }
+        .filterNot { it.deviceId == selfDeviceId }
         .map { participant ->
             people.firstOrNull { it.deviceId == participant.deviceId }?.displayName ?: participant.name
         }
+
     PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = if (isSender) {
@@ -383,14 +410,15 @@ private fun SharedExpenseSummary(
             color = MaterialTheme.colorScheme.primary,
         )
         Text(
-            "Original total ${formatMinorAsRupees(split.originalAmountMinor)}",
+            "Original total ${formatMinorAsRupees(split.originalAmountMinor)} · $occurredAtLabel",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
         )
+
         split.participants.forEachIndexed { index, participant ->
             val person = people.firstOrNull { it.deviceId == participant.deviceId }
-            val name = if (participant.deviceId == localDeviceId) "You" else person?.displayName ?: participant.name
+            val name = if (participant.deviceId == selfDeviceId) "You" else person?.displayName ?: participant.name
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -398,12 +426,16 @@ private fun SharedExpenseSummary(
                 PetuAvatar(name, person?.photoBase64 ?: participant.photoBase64, size = 34.dp)
                 Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(name, style = MaterialTheme.typography.bodyMedium)
-                    if (isSender && participant.deviceId != localDeviceId) {
+                    if (isSender && participant.deviceId != selfDeviceId) {
                         val delivery = outbox.firstOrNull {
                             it.groupId == split.groupId && it.recipientDeviceId == participant.deviceId
                         }
                         Text(
-                            if (delivery?.status == "DELIVERED") "Delivered" else delivery?.lastError ?: "Queued for delivery",
+                            when (delivery?.status) {
+                                "DELIVERED" -> "Delivered"
+                                "NEEDS_REPAIR" -> "Delivery paused after restore"
+                                else -> delivery?.lastError ?: "Queued for delivery"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -436,29 +468,33 @@ private fun AccountDropdownField(
             value = selectedName,
             onValueChange = {},
             readOnly = true,
-            enabled = enabled,
+            enabled = true,
             label = { Text("Account") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            trailingIcon = if (enabled) {
+                { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }
+            } else null,
             modifier = Modifier
-                .menuAnchor(MenuAnchorType.Companion.PrimaryNotEditable, true)
+                .menuAnchor(MenuAnchorType.Companion.PrimaryNotEditable, enabled)
                 .fillMaxWidth(),
         )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text("No account") },
-                onClick = {
-                    onSelected(null)
-                    expanded = false
-                },
-            )
-            accounts.forEach { account ->
+        if (enabled) {
+            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 DropdownMenuItem(
-                    text = { Text(account.name) },
+                    text = { Text("No account") },
                     onClick = {
-                        onSelected(account.id)
+                        onSelected(null)
                         expanded = false
                     },
                 )
+                accounts.forEach { account ->
+                    DropdownMenuItem(
+                        text = { Text(account.name) },
+                        onClick = {
+                            onSelected(account.id)
+                            expanded = false
+                        },
+                    )
+                }
             }
         }
     }
@@ -485,33 +521,40 @@ private fun CategoryDropdownField(
         OutlinedTextField(
             value = if (expanded) query else selected.label,
             onValueChange = {
-                query = it
-                expanded = true
+                if (enabled) {
+                    query = it
+                    expanded = true
+                }
             },
-            enabled = enabled,
+            readOnly = !enabled,
+            enabled = true,
             label = { Text("Category") },
             singleLine = true,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            trailingIcon = if (enabled) {
+                { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }
+            } else null,
             modifier = Modifier
-                .menuAnchor(MenuAnchorType.Companion.PrimaryEditable, true)
+                .menuAnchor(MenuAnchorType.Companion.PrimaryEditable, enabled)
                 .fillMaxWidth(),
         )
-        ExposedDropdownMenu(
-            expanded = expanded && filtered.isNotEmpty(),
-            onDismissRequest = {
-                expanded = false
-                query = ""
-            },
-        ) {
-            filtered.forEach { category ->
-                DropdownMenuItem(
-                    text = { Text(category.label) },
-                    onClick = {
-                        onSelected(category)
-                        query = ""
-                        expanded = false
-                    },
-                )
+        if (enabled) {
+            ExposedDropdownMenu(
+                expanded = expanded && filtered.isNotEmpty(),
+                onDismissRequest = {
+                    expanded = false
+                    query = ""
+                },
+            ) {
+                filtered.forEach { category ->
+                    DropdownMenuItem(
+                        text = { Text(category.label) },
+                        onClick = {
+                            onSelected(category)
+                            query = ""
+                            expanded = false
+                        },
+                    )
+                }
             }
         }
     }
