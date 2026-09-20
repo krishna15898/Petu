@@ -221,6 +221,32 @@ queue as the fallback for anything not confidently parsed).
 phase per ADR-010 after the owner chose full module independence over the
 lower-cost same-module alternative.
 
+## P13 — Welcome tour & per-mini-app onboarding
+
+**Scope:** deferred product work; do not mix into the repo-hardening PR.
+
+- One first-run Petu welcome tour explaining the shell, local-first data model,
+  backup/recovery, Settings, and what the surfaced mini-apps are for.
+- A separate first-open tour owned by each mini-app, focused only on that feature's
+  concepts/workflow (for example Nutrition capture/analyze/save, Spends automatic
+  capture/review/sharing, Period logging/calendar/predictions).
+- Completion state is per tour, not one global boolean: dismissing the app tour must
+  not suppress a mini-app's own first-open explanation.
+- Tours are skippable, concise, and available to replay from Settings/Help later.
+  "Reset onboarding" should clear only onboarding state, never feature data.
+- Hidden/disabled mini-apps do not surface onboarding until they become visible/open.
+- Keep onboarding copy/configuration close to the owning feature; the shell may own
+  the generic tour host/persistence contract if real reuse justifies it.
+
+**Exit:** a fresh install can reach Home with a clear mental model of Petu, and the
+first entry into every surfaced mini-app explains its main workflow without blocking
+normal use.
+
+**Status:** noted 2026-09-20 at owner request; intentionally deferred until after
+the current hardening/device-verification work.
+
+---
+
 ## Verification strategy (applies to every phase)
 
 - **Unit/JVM:** parsing pipeline fixtures (finance), AI routing/capability/repair
