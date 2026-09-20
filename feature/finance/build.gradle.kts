@@ -18,6 +18,7 @@ dependencies {
     implementation(project(":core:miniapp"))
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
+    implementation(project(":core:security"))
     implementation(project(":core:ai"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.navigation.compose)

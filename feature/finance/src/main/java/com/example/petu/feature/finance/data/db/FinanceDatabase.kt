@@ -14,7 +14,7 @@ import com.example.petu.feature.finance.data.model.PendingSplit
 import com.example.petu.feature.finance.data.model.ReceivedSplit
 
 @Database(entities = [Account::class, Txn::class, RawMessageRecord::class, CategoryRule::class,
-    SavedPerson::class, PendingSplit::class, ReceivedSplit::class], version = 6, exportSchema = true)
+    SavedPerson::class, PendingSplit::class, ReceivedSplit::class], version = 7, exportSchema = true)
 @TypeConverters(FinanceConverters::class)
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
@@ -83,6 +83,12 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
         db.execSQL("CREATE TABLE IF NOT EXISTS split_receipts (transferId TEXT NOT NULL PRIMARY KEY, txnId INTEGER NOT NULL, receivedAt INTEGER NOT NULL, payloadDigest TEXT)")
         db.addColumnIfMissing("split_receipts", "payloadDigest", "TEXT")
         db.insertCategoryRuleSeed()
+    }
+}
+
+val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE saved_people ADD COLUMN publicKey TEXT")
     }
 }
 
