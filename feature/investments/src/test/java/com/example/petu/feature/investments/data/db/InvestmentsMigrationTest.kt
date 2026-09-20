@@ -43,7 +43,7 @@ class InvestmentsMigrationTest {
                 }
             db.execSQL(
                 "INSERT INTO instruments (id,type,name,currentValueMinor,totalInvestedMinor,isArchived,lastUpdatedAt,lastUpdateSource) " +
-                    "VALUES (7,'BANK_BALANCE','Savings',123400,0,0,1000,'USER')",
+                    "VALUES (7,'BANK_BALANCE','Savings',123400,0,0,1000,'MANUAL')",
             )
             db.version = 1
         }
