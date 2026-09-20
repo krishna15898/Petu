@@ -63,6 +63,21 @@ class BackupEngineRoundTripTest {
         }
     }
 
+    private class StatefulContributor(
+        override val domain: String,
+        var current: String,
+        private val failOnImport: Boolean = false,
+    ) : BackupContributor {
+        override val version: Int = 1
+        override suspend fun export(ctx: BackupWriteContext): JsonElement =
+            JsonObject(mapOf("value" to JsonPrimitive(current)))
+
+        override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
+            if (failOnImport) error("simulated contributor failure")
+            current = (payload as JsonObject).getValue("value").jsonPrimitive.content
+        }
+    }
+
     @Test
     fun `export then import restores the same JSON payload, version, and file for each domain`() = runBlocking {
         val exportSide = listOf(
@@ -90,6 +105,28 @@ class BackupEngineRoundTripTest {
         val archive = ByteArrayOutputStream()
         engine.export(archive, listOf(FakeContributor("todo", 1, "n", "f")), 1)
         assertTrue(engine.import(ByteArrayInputStream(archive.toByteArray()), emptyList()) is AppResult.Success)
+    }
+
+    @Test
+    fun `a later contributor failure rolls earlier domains back to their pre-import state`() = runBlocking {
+        val archive = ByteArrayOutputStream()
+        engine.export(
+            archive,
+            listOf(
+                StatefulContributor("first", "incoming-first"),
+                StatefulContributor("second", "incoming-second"),
+            ),
+            appVersionCode = 1,
+        )
+
+        val first = StatefulContributor("first", "original-first")
+        val second = StatefulContributor("second", "original-second", failOnImport = true)
+
+        val result = engine.import(ByteArrayInputStream(archive.toByteArray()), listOf(first, second))
+
+        assertTrue(result is AppResult.Failure)
+        assertEquals("original-first", first.current)
+        assertEquals("original-second", second.current)
     }
 
     @Test
