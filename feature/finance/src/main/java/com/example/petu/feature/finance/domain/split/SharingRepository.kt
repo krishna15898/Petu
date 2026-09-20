@@ -1,6 +1,7 @@
 package com.example.petu.feature.finance.domain.split
 
 import androidx.room.withTransaction
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.feature.finance.data.db.FinanceDatabase
@@ -19,6 +20,7 @@ data class ReceiveSplitResult(val transferId: String, val created: Boolean, val 
 class SharingRepository @Inject constructor(
     private val db: FinanceDatabase,
     private val profiles: ProfileStore,
+    private val autoBackupScheduler: AutoBackupScheduler,
 ) {
     private val dao get() = db.sharingDao()
     val people: Flow<List<SavedPerson>> = dao.observePeople()
@@ -28,6 +30,7 @@ class SharingRepository @Inject constructor(
         profile.validate()
         val selfId = profiles.ensureDeviceId()
         if (profile.deviceId == selfId) return
+        var savedPersonChanged = false
         db.withTransaction {
             val old = dao.person(profile.deviceId)
             if (old == null && dao.peopleCount() >= 200) return@withTransaction
@@ -35,8 +38,7 @@ class SharingRepository @Inject constructor(
             // A saved person's pinned public key is the identity. A legacy row with
             // no key, or a device that reappears with a different key after reinstall,
             // must never inherit trust automatically from the stable deviceId/name.
-            // Demote it to "seen nearby" and require an explicit save after the user
-            // compares the newly-presented security fingerprint.
+            // Demote it to "seen nearby" and require an explicit save again.
             val stillApproved =
                 old?.isSaved == true &&
                     old.publicKey != null &&
@@ -56,7 +58,9 @@ class SharingRepository @Inject constructor(
                     publicKey = profile.publicKey,
                 ),
             )
+            savedPersonChanged = old?.isSaved == true
         }
+        if (savedPersonChanged) autoBackupScheduler.requestBackup()
     }
 
     suspend fun savedPerson(deviceId: String): SavedPerson? = dao.person(deviceId)?.takeIf { it.isSaved }
@@ -66,12 +70,20 @@ class SharingRepository @Inject constructor(
         require(name.length <= 40 && name.none(Char::isISOControl))
         check(deviceId != profiles.ensureDeviceId()) { "This is your own device." }
         val person = checkNotNull(dao.person(deviceId)) { "Find this person nearby before saving." }
-        check(!person.publicKey.isNullOrBlank()) { "This device must reconnect before it can be paired securely." }
+        check(!person.publicKey.isNullOrBlank()) { "This device must reconnect before it can be saved." }
         check(dao.savePerson(deviceId, name) == 1) { "Find this person nearby before saving." }
+        autoBackupScheduler.requestBackup()
     }
 
-    suspend fun forgetPerson(deviceId: String) = dao.forgetPerson(deviceId)
-    suspend fun retryPending() = dao.retryAll()
+    suspend fun forgetPerson(deviceId: String) {
+        dao.forgetPerson(deviceId)
+        autoBackupScheduler.requestBackup()
+    }
+
+    suspend fun retryPending() {
+        dao.retryAll()
+        autoBackupScheduler.requestBackup()
+    }
     suspend fun hasPending(): Boolean = dao.pendingCount() > 0
     suspend fun findSplit(groupId: String): Txn? = dao.txnForGroup(groupId)
 
@@ -86,7 +98,7 @@ class SharingRepository @Inject constructor(
         val self = profiles.snapshot()
         require(self.deviceId !in recipientIds)
         require(UUID.fromString(operationId).toString() == operationId)
-        return db.withTransaction {
+        val result = db.withTransaction {
             val existingOperation = dao.txnForGroup(operationId)
             if (existingOperation != null) {
                 val info = checkNotNull(existingOperation.splitInfoOrNull())
@@ -155,6 +167,8 @@ class SharingRepository @Inject constructor(
             dao.insertPending(pending)
             SplitQueueResult(txnId, operationId, amounts.first())
         }
+        autoBackupScheduler.requestBackup()
+        return result
     }
 
     suspend fun receiveSplit(sender: NearbyProfile, transfer: SplitTransfer): ReceiveSplitResult {
@@ -164,7 +178,7 @@ class SharingRepository @Inject constructor(
         require(local.nearbyEnabled && transfer.recipientDeviceId == local.deviceId)
         require(sender.deviceId == transfer.split.senderDeviceId && sender.deviceId != local.deviceId)
         val digest = transfer.digest()
-        return db.withTransaction {
+        val result = db.withTransaction {
             dao.receipt(transfer.transferId)?.let { receipt ->
                 require(receipt.payloadDigest == null || receipt.payloadDigest == digest) { "Conflicting replay." }
                 if (receipt.payloadDigest == null) dao.updateReceipt(receipt.copy(payloadDigest = digest))
@@ -209,10 +223,16 @@ class SharingRepository @Inject constructor(
             dao.insertReceipt(ReceivedSplit(transfer.transferId, txnId, System.currentTimeMillis(), digest))
             ReceiveSplitResult(transfer.transferId, created = true)
         }
+        if (result.accepted) autoBackupScheduler.requestBackup()
+        return result
     }
 
     suspend fun dueFor(deviceId: String): List<PendingSplit> = dao.due(deviceId, System.currentTimeMillis())
-    suspend fun markDelivered(transferId: String) = dao.markDelivered(transferId)
+    suspend fun markDelivered(transferId: String) {
+        dao.markDelivered(transferId)
+        autoBackupScheduler.requestBackup()
+    }
+
     suspend fun markFailed(transferId: String, waitingForApproval: Boolean = false) {
         val current = dao.pending(transferId) ?: return
         val delay = minOf(300_000L, 5_000L * (1L shl current.attempts.coerceIn(0, 6)))
@@ -220,18 +240,20 @@ class SharingRepository @Inject constructor(
         dao.markFailed(
             transferId,
             System.currentTimeMillis() + delay,
-            if (waitingForApproval) "Ask $name to reconnect and approve your current security code, then retry."
+            if (waitingForApproval) "Ask $name to reconnect and save your profile again, then retry."
             else "Waiting for $name to reconnect",
         )
+        autoBackupScheduler.requestBackup()
     }
 
     suspend fun blockForeignDelivery(item: PendingSplit) {
         dao.upsertPending(
             item.copy(
                 status = "NEEDS_REPAIR",
-                lastError = "Restored from another device. Delivery remains paused to avoid impersonating it.",
+                lastError = "Restored from another device. Reconnect and save each other again to resume delivery.",
             ),
         )
+        autoBackupScheduler.requestBackup()
     }
 }
 
