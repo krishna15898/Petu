@@ -3,6 +3,7 @@ package com.example.petu.feature.nutrition.data.repository
 import android.content.Context
 import android.graphics.Bitmap
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
+import com.example.petu.core.common.PetuDiagnostics
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,7 +33,7 @@ class InternalStorageImagePersistorImpl @Inject constructor(
                 outputStream.close()
                 filename // Return the filename on success
             } catch (e: Exception) {
-                e.printStackTrace()
+                PetuDiagnostics.failure("nutrition.images", "save_failed", e)
                 null // Return null on failure
             }
         }
