@@ -42,10 +42,6 @@ fun FinancePeopleScreen(onNavigateBack: () -> Unit, viewModel: PeopleViewModel =
                             "Security code ${com.example.petu.core.security.DeviceIdentityCrypto.fingerprint(person.publicKey)}",
                             style = MaterialTheme.typography.labelSmall,
                         )
-                        Text(
-                            "Security code ${com.example.petu.core.security.DeviceIdentityCrypto.fingerprint(person.publicKey)}",
-                            style = MaterialTheme.typography.labelSmall,
-                        )
                     }
                 }
                 OutlinedTextField(nickname, { nickname = it.filterNot(Char::isISOControl).take(40) }, label = { Text("Name on your device") },
