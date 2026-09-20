@@ -3,99 +3,318 @@ name: Android CI
 on:
   pull_request:
     branches: [ main ]
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [ main ]
 
-# Cancel obsolete PR builds, never a release already being published from main.
+# Obsolete PR verification runs are wasted dev-loop time. Promotion and direct-main
+# publication must never be cancelled halfway through signing/publishing.
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' }}
 
 jobs:
-  build:
+  verify-pr:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
-      contents: write
+      contents: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout tested merge result
+        uses: actions/checkout@v5
+
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Verify the installable debug package as well as every module's lint and tests.
-      - name: Lint, unit tests and debug APK
-        run: ./gradlew lintDebug testDebugUnitTest :app:assembleDebug --stacktrace
-
-      - name: Write local.properties from secrets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      # The repository is private and normal Petu feature branches live in this same
+      # repository. Keep the existing baked-key release behavior for now, but never
+      # expose these inputs to fork PRs. The release signing key is intentionally NOT
+      # available here; the candidate stays unsigned until after merge.
+      - name: Prepare existing release inputs
+        id: release-inputs
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
-          cat <<EOF > local.properties
-          FITBIT_CLIENT_ID=${{ secrets.FITBIT_CLIENT_ID }}
-          GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY=${{ secrets.OPENAI_API_KEY }}
+          if [[ -n "$FITBIT_CLIENT_ID" && -n "$GEMINI_API_KEY" && -n "$OPENAI_API_KEY" ]]; then
+            cat > local.properties <<EOF
+          FITBIT_CLIENT_ID=$FITBIT_CLIENT_ID
+          GEMINI_API_KEY=$GEMINI_API_KEY
+          OPENAI_API_KEY=$OPENAI_API_KEY
           EOF
-      - name: Decode Keystore Secret
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+            echo "candidate_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "candidate_ready=false" >> "$GITHUB_OUTPUT"
+          fi
 
-      # Release assembly/publication remains main-only. PR builds never receive secrets.
-      - name: Assemble release APK
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: ./gradlew :app:assembleRelease --no-build-cache --stacktrace
-        env:
-          KEYSTORE_FILE: release.keystore
-          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-      - name: Publish installable APK to a GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
+      # actions/checkout uses refs/pull/<n>/merge for pull_request events, so this
+      # verifies the synthetic merged result rather than only the feature-branch tip.
+      # Build the unsigned release candidate here too: R8/resource shrinking are now a
+      # pre-merge gate, and normal merges can promote these exact bytes without paying
+      # Gradle's compilation cost a second time.
+      - name: Lint, unit tests, debug APK and unsigned release candidate
+        run: ./gradlew lintDebug testDebugUnitTest :app:assembleDebug :app:assembleRelease --stacktrace
+
+      - name: Package reusable release candidate
+        if: steps.release-inputs.outputs.candidate_ready == 'true'
+        run: |
+          mkdir -p release-candidate
+          CANDIDATE="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          test -n "$CANDIDATE"
+          cp "$CANDIDATE" release-candidate/petu-release-unsigned.apk
+          git rev-parse 'HEAD^{tree}' > release-candidate/source-tree.txt
+          printf '%s\n' "$GITHUB_SHA" > release-candidate/tested-merge-sha.txt
+          (cd release-candidate && sha256sum petu-release-unsigned.apk > sha256.txt)
+
+      - name: Upload reusable release candidate
+        if: steps.release-inputs.outputs.candidate_ready == 'true'
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: build-${{ github.run_number }}
-          name: "Release build #${{ github.run_number }} (${{ github.sha }})"
-          body: |
-            Auto-built from ${{ github.sha }} after merge to main.
-            Notification-listener capture only; no historical SMS backfill.
-          files: app/build/outputs/apk/**/release/*.apk
-          generate_release_notes: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: release-candidate-pr-${{ github.event.pull_request.number }}
+          path: release-candidate/
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lint-reports
+          name: lint-reports-pr-${{ github.event.pull_request.number }}
           path: '**/build/reports/lint-results-*'
+          retention-days: 14
           if-no-files-found: warn
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-results
+          name: unit-test-results-pr-${{ github.event.pull_request.number }}
           path: |
             **/build/reports/tests/test*UnitTest/**
             **/build/test-results/test*UnitTest/TEST-*.xml
+          retention-days: 14
           if-no-files-found: warn
+
       - name: Upload Room schemas
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: room-schemas
+          name: room-schemas-pr-${{ github.event.pull_request.number }}
           path: '**/schemas/**/*.json'
+          retention-days: 14
           if-no-files-found: warn
+
       - name: Upload PR debug APK
-        if: github.event_name == 'pull_request' && success()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: petu-debug-pr-${{ github.event.pull_request.number }}
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
           if-no-files-found: error
+
+  promote-merged-pr:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Checkout final merged commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 1
+
+      # Find the successful verification for this exact PR head. If its tested merge
+      # tree equals the final main tree, the candidate is precisely the source state
+      # that landed. If main moved underneath it, reuse is refused and the safe full
+      # build fallback below runs instead.
+      - name: Find and validate PR release candidate
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          FINAL_TREE="$(git rev-parse 'HEAD^{tree}')"
+          RUN_ID="$(gh api             "repos/$GITHUB_REPOSITORY/actions/workflows/android-ci.yml/runs?event=pull_request&status=success&head_sha=$PR_HEAD_SHA&per_page=20"             --jq '.workflow_runs | sort_by(.run_number) | reverse | .[0].id // empty')"
+
+          if [[ -z "$RUN_ID" ]]; then
+            echo "reuse=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          DEST="$RUNNER_TEMP/release-candidate"
+          mkdir -p "$DEST"
+          if ! gh run download "$RUN_ID" -n "release-candidate-pr-$PR_NUMBER" -D "$DEST"; then
+            echo "reuse=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CANDIDATE_TREE="$(cat "$DEST/source-tree.txt")"
+          if [[ "$CANDIDATE_TREE" != "$FINAL_TREE" ]]; then
+            echo "PR candidate tree $CANDIDATE_TREE does not match final main tree $FINAL_TREE; rebuilding."
+            echo "reuse=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          (cd "$DEST" && sha256sum -c sha256.txt)
+          echo "reuse=true" >> "$GITHUB_OUTPUT"
+          echo "path=$DEST/petu-release-unsigned.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Decode release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
+
+      - name: Sign promoted release candidate
+        if: steps.candidate.outputs.reuse == 'true'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/zipalign" -f -p 4 "${{ steps.candidate.outputs.path }}" "$RUNNER_TEMP/petu-release-aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign             --ks release.keystore             --ks-key-alias "$KEY_ALIAS"             --ks-pass env:KEYSTORE_PASSWORD             --key-pass env:KEY_PASSWORD             --out dist/petu-release.apk             "$RUNNER_TEMP/petu-release-aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify --verbose dist/petu-release.apk
+
+      - name: Set up JDK 17 for fallback build
+        if: steps.candidate.outputs.reuse != 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle for fallback build
+        if: steps.candidate.outputs.reuse != 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare release inputs for fallback build
+        if: steps.candidate.outputs.reuse != 'true'
+        env:
+          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          cat > local.properties <<EOF
+          FITBIT_CLIENT_ID=$FITBIT_CLIENT_ID
+          GEMINI_API_KEY=$GEMINI_API_KEY
+          OPENAI_API_KEY=$OPENAI_API_KEY
+          EOF
+          chmod +x gradlew
+
+      - name: Full verification fallback
+        if: steps.candidate.outputs.reuse != 'true'
+        env:
+          KEYSTORE_FILE: release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          ./gradlew lintDebug testDebugUnitTest :app:assembleRelease --no-build-cache --stacktrace
+          mkdir -p dist
+          cp "$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)" dist/petu-release.apk
+
+      - name: Publish installable APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "Release build #${{ github.run_number }} (${{ github.event.pull_request.merge_commit_sha }})"
+          body: |
+            Promoted from PR #${{ github.event.pull_request.number }} after successful pre-merge verification.
+            If the tested PR merge tree differed from final main, CI rebuilt and re-verified it before publication.
+          files: dist/petu-release.apk
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  direct-main-fallback:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Detect whether this push came from a merged PR
+        id: origin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COUNT="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls"             --jq 'map(select(.merged_at != null)) | length')"
+          if [[ "$COUNT" -gt 0 ]]; then
+            echo "pr_merge=true" >> "$GITHUB_OUTPUT"
+            echo "PR merge detected; the pull_request closed promotion run owns publication."
+          else
+            echo "pr_merge=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout direct main push
+        if: steps.origin.outputs.pr_merge != 'true'
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        if: steps.origin.outputs.pr_merge != 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        if: steps.origin.outputs.pr_merge != 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare release inputs
+        if: steps.origin.outputs.pr_merge != 'true'
+        env:
+          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          cat > local.properties <<EOF
+          FITBIT_CLIENT_ID=$FITBIT_CLIENT_ID
+          GEMINI_API_KEY=$GEMINI_API_KEY
+          OPENAI_API_KEY=$OPENAI_API_KEY
+          EOF
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          chmod +x gradlew
+
+      - name: Verify and assemble direct main push
+        if: steps.origin.outputs.pr_merge != 'true'
+        env:
+          KEYSTORE_FILE: release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew lintDebug testDebugUnitTest :app:assembleRelease --no-build-cache --stacktrace
+
+      - name: Publish direct main build
+        if: steps.origin.outputs.pr_merge != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "Release build #${{ github.run_number }} ($GITHUB_SHA)"
+          body: "Direct main push; fully rebuilt and verified because no reusable PR candidate exists."
+          files: app/build/outputs/apk/release/*.apk
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
