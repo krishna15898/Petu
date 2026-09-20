@@ -4,9 +4,15 @@ on:
   pull_request:
     branches: [ main ]
     types: [opened, synchronize, reopened, closed]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
 
 # Obsolete PR verification runs are wasted dev-loop time. Promotion, direct-main
 # verification, and explicit tagged releases must never be cancelled halfway through.
