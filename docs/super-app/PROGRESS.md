@@ -14,6 +14,13 @@ is explicitly deferred to roadmap P14, and the repo's standing UI-copy rule now 
 routine implementation jargon out of user-facing screens. CI plus an on-device
 visual/navigation pass are still required before merging this UX batch.
 
+**Additional device feedback folded into PR #110:** primary pill CTAs/date buttons
+and FABs now use the selected theme accent instead of hardcoded dark ink, so controls
+such as Nutrition's Today/+ and Spends' date/save actions follow the same theme as
+the shell. Shared-expense private notes are read-only in a soft surface by default;
+Add note/Edit note explicitly enters editing instead of always showing a text field.
+The split-dialog equal participant indentation fix remains part of this PR.
+
 **2026-09-20 release/dependency workflow follow-up:** #99's artifact-only
 post-merge publication is being corrected so merged PRs again create discoverable
 GitHub Releases without restoring the duplicate Gradle build. PR CI resolves and
