@@ -78,21 +78,68 @@ class BackupEngine @Inject constructor(
     suspend fun import(
         source: InputStream,
         contributors: List<BackupContributor>,
-    ): AppResult<Unit> = try {
-        requireUniqueContributors(contributors)
+    ): AppResult<Unit> {
+        val rollbackFile = File(context.cacheDir, "backup_rollback_${System.nanoTime()}.zip")
+        return try {
+            requireUniqueContributors(contributors)
+
+            // Refuse to mutate live data unless Petu can first snapshot the complete
+            // current state. If a later contributor fails, this archive is replayed
+            // to return every already-imported domain (and its files) to the state
+            // it had before the restore began.
+            val rollbackResult = rollbackFile.outputStream().use {
+                export(it, contributors, appVersionCode = 0)
+            }
+            if (rollbackResult is AppResult.Failure) {
+                return AppResult.Failure(
+                    AppError.Unexpected(
+                        IllegalStateException("Could not stage current data before restore: ${rollbackResult.error}"),
+                    ),
+                )
+            }
+
+            val result = importWithoutRollback(source, contributors)
+            if (result is AppResult.Failure) {
+                restoreRollback(rollbackFile, contributors, null)
+            }
+            result
+        } catch (e: IllegalArgumentException) {
+            restoreRollback(rollbackFile, contributors, e)
+            AppResult.Failure(AppError.Parsing(e.message))
+        } catch (e: Exception) {
+            restoreRollback(rollbackFile, contributors, e)
+            AppResult.Failure(AppError.Unexpected(e))
+        } finally {
+            rollbackFile.delete()
+        }
+    }
+
+    private suspend fun importWithoutRollback(
+        source: InputStream,
+        contributors: List<BackupContributor>,
+    ): AppResult<Unit> {
         val input = PushbackInputStream(BufferedInputStream(source), ZIP_MAGIC.size)
         val prefix = ByteArray(ZIP_MAGIC.size)
         val count = input.read(prefix)
         if (count > 0) input.unread(prefix, 0, count)
-        if (count == ZIP_MAGIC.size && prefix.contentEquals(ZIP_MAGIC)) {
+        return if (count == ZIP_MAGIC.size && prefix.contentEquals(ZIP_MAGIC)) {
             importV2(input, contributors)
         } else {
             importLegacyV1(readLimited(input, MAX_LEGACY_JSON_BYTES), contributors)
         }
-    } catch (e: IllegalArgumentException) {
-        AppResult.Failure(AppError.Parsing(e.message))
-    } catch (e: Exception) {
-        AppResult.Failure(AppError.Unexpected(e))
+    }
+
+    private suspend fun restoreRollback(
+        rollbackFile: File,
+        contributors: List<BackupContributor>,
+        originalFailure: Throwable?,
+    ) {
+        if (!rollbackFile.isFile) return
+        runCatching {
+            rollbackFile.inputStream().use { importV2(it, contributors) }
+        }.onFailure { rollbackFailure ->
+            originalFailure?.addSuppressed(rollbackFailure)
+        }
     }
 
     private suspend fun importV2(source: InputStream, contributors: List<BackupContributor>): AppResult<Unit> {
