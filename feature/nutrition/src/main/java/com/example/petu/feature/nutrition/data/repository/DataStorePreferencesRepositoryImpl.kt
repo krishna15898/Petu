@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.feature.nutrition.domain.repository.UserPreferences
 import com.example.petu.feature.nutrition.domain.repository.UserPreferencesRepository
 import kotlinx.coroutines.flow.Flow
@@ -11,7 +12,8 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 class DataStorePreferencesRepositoryImpl @Inject constructor(
-    private val dataStore: DataStore<Preferences>
+    private val dataStore: DataStore<Preferences>,
+    private val autoBackupScheduler: AutoBackupScheduler,
 ) : UserPreferencesRepository {
 
     private object Keys {
@@ -51,5 +53,6 @@ class DataStorePreferencesRepositoryImpl @Inject constructor(
             preferences[Keys.ACTIVITY_LEVEL] = activityLevel
             preferences[Keys.GOAL] = goal
         }
+        autoBackupScheduler.requestBackup()
     }
 }
