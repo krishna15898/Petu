@@ -2,6 +2,7 @@ package com.example.petu.ui.profile
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -36,8 +37,11 @@ fun ProfileScreen(onNavigateBack: () -> Unit, viewModel: ProfileViewModel = hilt
                 }
                 if (state.photoDraft != null) TextButton(onClick = viewModel::removePhoto, enabled = !state.busy) { Text("Remove") }
             }
-            Text("Used to identify you on shared expenses. No account or sign-in.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Shown to people you share expenses with.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         OutlinedTextField(
@@ -50,21 +54,25 @@ fun ProfileScreen(onNavigateBack: () -> Unit, viewModel: ProfileViewModel = hilt
             modifier = Modifier.fillMaxWidth(),
         )
 
-        if (state.profile.deviceId.isNotBlank()) {
-            PetuOutlineCard(Modifier.fillMaxWidth()) {
-                Text("This Petu installation", style = MaterialTheme.typography.titleSmall)
-                Text("${state.profile.deviceId.take(8)}…${state.profile.deviceId.takeLast(4)}",
-                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
-                Text("Security code ${state.securityCode}", style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 6.dp))
-                Text("Compare this code when pairing in People & sharing. Saved devices pin the underlying cryptographic key.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp))
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+        val canSave = state.loaded && !state.busy && state.nameDraft.isNotBlank() && state.hasChanges
+        Box(Modifier.fillMaxWidth()) {
+            PetuPillButton(
+                text = if (state.busy) "Saving…" else "Save profile",
+                onClick = viewModel::save,
+                enabled = canSave,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (state.loaded && !state.busy && state.nameDraft.isNotBlank() && !state.hasChanges) {
+                // Keep the button visually disabled while still explaining a tap on the
+                // no-op state, as requested by the profile UX.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .clickable(onClick = viewModel::save),
+                )
             }
         }
-
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        PetuPillButton(text = if (state.busy) "Saving…" else "Save profile", onClick = viewModel::save,
-            enabled = state.loaded && !state.busy && state.nameDraft.isNotBlank(), modifier = Modifier.fillMaxWidth())
     }
 }
