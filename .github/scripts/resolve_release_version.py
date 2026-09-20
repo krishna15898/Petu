@@ -56,6 +56,29 @@ def release_tags() -> list[tuple[Version, str]]:
     return sorted(result, reverse=True)
 
 
+def latest_release_tag() -> str:
+    repo = os.environ["GITHUB_REPOSITORY"]
+    try:
+        return subprocess.check_output(
+            [
+                "gh",
+                "release",
+                "list",
+                "--repo",
+                repo,
+                "--limit",
+                "1",
+                "--json",
+                "tagName",
+                "--jq",
+                ".[0].tagName // \"\"",
+            ],
+            text=True,
+        ).strip()
+    except subprocess.CalledProcessError:
+        return ""
+
+
 def labels() -> set[str]:
     raw = os.environ.get("PR_LABELS_JSON", "[]")
     try:
@@ -111,16 +134,19 @@ def main() -> None:
         # semantic release establishes that baseline rather than inventing v0.0.1.
         next_version = Version(0, 1, 0)
         previous_tag = ""
+        notes_start_tag = latest_release_tag()
         kind = "initial"
         reason = "first semantic Petu release"
     else:
         current_version, previous_tag = tags[0]
+        notes_start_tag = previous_tag
         next_version = bump(current_version, kind)
 
     print(f"version={next_version.name()}")
     print(f"tag={next_version.tag()}")
     print(f"bump={kind}")
     print(f"previous_tag={previous_tag}")
+    print(f"notes_start_tag={notes_start_tag}")
     print(f"reason={reason}")
 
 
