@@ -1,6 +1,7 @@
 package com.example.petu.feature.finance.ui.sharing
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.ui.feedback.ActionFeedback
@@ -28,6 +29,7 @@ class PeopleViewModel @Inject constructor(
     private val profiles: ProfileStore,
     private val sharing: SharingRepository,
     private val network: FinanceSplitNetwork,
+    private val autoBackupScheduler: AutoBackupScheduler,
     private val feedback: ActionFeedback,
 ) : PetuViewModel<PeopleUiState, Nothing>(PeopleUiState()) {
     init {
@@ -47,6 +49,7 @@ class PeopleViewModel @Inject constructor(
 
     fun toggleNearby(enabled: Boolean) = action {
         profiles.setNearbyEnabled(enabled)
+        autoBackupScheduler.requestBackup()
         if (enabled) network.syncNow()
         feedback.show(if (enabled) "Nearby sharing enabled" else "Nearby sharing paused")
     }
