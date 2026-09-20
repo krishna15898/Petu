@@ -5,13 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.keys.ApiKeyStore
 import com.example.petu.core.ai.provider.ProviderId
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class AiProviderKeysUiState(
     val geminiKey: String = "",
@@ -19,6 +19,10 @@ data class AiProviderKeysUiState(
     val anthropicKey: String = "",
     val openAiCompatBaseUrl: String = "",
     val openAiCompatKey: String = "",
+    val geminiHasOverride: Boolean = false,
+    val openAiHasOverride: Boolean = false,
+    val anthropicHasOverride: Boolean = false,
+    val openAiCompatHasOverride: Boolean = false,
 )
 
 @HiltViewModel
@@ -26,19 +30,11 @@ class AiProviderKeysViewModel @Inject constructor(
     private val apiKeyStore: ApiKeyStore,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        AiProviderKeysUiState(
-            geminiKey = apiKeyStore.getKey(ProviderId.GEMINI) ?: "",
-            openAiKey = apiKeyStore.getKey(ProviderId.OPENAI) ?: "",
-            anthropicKey = apiKeyStore.getKey(ProviderId.ANTHROPIC) ?: "",
-            openAiCompatBaseUrl = apiKeyStore.getOpenAiCompatBaseUrl() ?: "",
-            openAiCompatKey = apiKeyStore.getKey(ProviderId.OPENAI_COMPAT) ?: "",
-        )
-    )
+    private val _uiState = MutableStateFlow(readState())
     val uiState = _uiState.asStateFlow()
 
-    private val _saveEvent = Channel<Unit>()
-    val saveEvent = _saveEvent.receiveAsFlow()
+    private val _messageEvent = Channel<String>(Channel.BUFFERED)
+    val messageEvent = _messageEvent.receiveAsFlow()
 
     fun onGeminiKeyChange(value: String) = _uiState.update { it.copy(geminiKey = value) }
     fun onOpenAiKeyChange(value: String) = _uiState.update { it.copy(openAiKey = value) }
@@ -46,16 +42,52 @@ class AiProviderKeysViewModel @Inject constructor(
     fun onOpenAiCompatBaseUrlChange(value: String) = _uiState.update { it.copy(openAiCompatBaseUrl = value) }
     fun onOpenAiCompatKeyChange(value: String) = _uiState.update { it.copy(openAiCompatKey = value) }
 
-    /** Blank fields are left untouched - saving one key never clears another. Setting a key
-     * here always marks it as a user override (see ApiKeyStore.setKey), so it persists across
-     * app restarts and future builds even if the app also ships its own built-in key. */
+    /** Blank fields are left untouched so saving one provider never clears another. */
     fun save() {
         val state = _uiState.value
-        state.geminiKey.trim().takeIf { it.isNotEmpty() }?.let { apiKeyStore.setKey(ProviderId.GEMINI, it) }
-        state.openAiKey.trim().takeIf { it.isNotEmpty() }?.let { apiKeyStore.setKey(ProviderId.OPENAI, it) }
-        state.anthropicKey.trim().takeIf { it.isNotEmpty() }?.let { apiKeyStore.setKey(ProviderId.ANTHROPIC, it) }
-        state.openAiCompatBaseUrl.trim().takeIf { it.isNotEmpty() }?.let { apiKeyStore.setOpenAiCompatBaseUrl(it) }
-        state.openAiCompatKey.trim().takeIf { it.isNotEmpty() }?.let { apiKeyStore.setKey(ProviderId.OPENAI_COMPAT, it) }
-        viewModelScope.launch { _saveEvent.send(Unit) }
+        state.geminiKey.trim().takeIf(String::isNotEmpty)?.let { apiKeyStore.setKey(ProviderId.GEMINI, it) }
+        state.openAiKey.trim().takeIf(String::isNotEmpty)?.let { apiKeyStore.setKey(ProviderId.OPENAI, it) }
+        state.anthropicKey.trim().takeIf(String::isNotEmpty)?.let { apiKeyStore.setKey(ProviderId.ANTHROPIC, it) }
+        state.openAiCompatBaseUrl.trim().takeIf(String::isNotEmpty)?.let(apiKeyStore::setOpenAiCompatBaseUrl)
+        state.openAiCompatKey.trim().takeIf(String::isNotEmpty)?.let { apiKeyStore.setKey(ProviderId.OPENAI_COMPAT, it) }
+        refresh()
+        message("Saved")
+    }
+
+    fun clearGeminiOverride() = clearProvider(ProviderId.GEMINI, "Gemini override removed")
+    fun clearOpenAiOverride() = clearProvider(ProviderId.OPENAI, "OpenAI override removed")
+    fun clearAnthropicKey() = clearProvider(ProviderId.ANTHROPIC, "Anthropic key removed")
+
+    fun clearOpenAiCompatible() {
+        apiKeyStore.clearUserOverride(ProviderId.OPENAI_COMPAT)
+        apiKeyStore.clearOpenAiCompatBaseUrl()
+        refresh()
+        message("OpenAI-compatible settings cleared")
+    }
+
+    private fun clearProvider(provider: ProviderId, message: String) {
+        apiKeyStore.clearUserOverride(provider)
+        refresh()
+        message(message)
+    }
+
+    private fun refresh() {
+        _uiState.value = readState()
+    }
+
+    private fun readState() = AiProviderKeysUiState(
+        geminiKey = apiKeyStore.getKey(ProviderId.GEMINI) ?: "",
+        openAiKey = apiKeyStore.getKey(ProviderId.OPENAI) ?: "",
+        anthropicKey = apiKeyStore.getKey(ProviderId.ANTHROPIC) ?: "",
+        openAiCompatBaseUrl = apiKeyStore.getOpenAiCompatBaseUrl() ?: "",
+        openAiCompatKey = apiKeyStore.getKey(ProviderId.OPENAI_COMPAT) ?: "",
+        geminiHasOverride = apiKeyStore.hasUserOverride(ProviderId.GEMINI),
+        openAiHasOverride = apiKeyStore.hasUserOverride(ProviderId.OPENAI),
+        anthropicHasOverride = apiKeyStore.hasUserOverride(ProviderId.ANTHROPIC),
+        openAiCompatHasOverride = apiKeyStore.hasUserOverride(ProviderId.OPENAI_COMPAT),
+    )
+
+    private fun message(value: String) {
+        viewModelScope.launch { _messageEvent.send(value) }
     }
 }
