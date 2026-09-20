@@ -29,13 +29,11 @@ import com.example.petu.feature.finance.ui.home.FinanceHomeScreen
 import com.example.petu.feature.finance.ui.list.FinanceTransactionsScreen
 import com.example.petu.feature.finance.ui.navigation.FinanceHomeRoute
 import com.example.petu.feature.finance.ui.navigation.FinancePeopleRoute
-import com.example.petu.feature.finance.ui.navigation.FinanceProfileRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceSourcesRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTransactionsRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
 import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
 import com.example.petu.feature.finance.ui.sharing.FinancePeopleScreen
-import com.example.petu.feature.finance.ui.sharing.FinanceProfileScreen
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -120,11 +118,7 @@ class FinanceMiniApp @Inject constructor(
         }
         composable<FinanceSourcesRoute> { FinanceSourcesScreen(onNavigateBack = { navController.popBackStack() }) }
         composable<FinancePeopleRoute> {
-            FinancePeopleScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onEditProfile = { navController.navigate(FinanceProfileRoute) },
-            )
+            FinancePeopleScreen(onNavigateBack = { navController.popBackStack() })
         }
-        composable<FinanceProfileRoute> { FinanceProfileScreen(onNavigateBack = { navController.popBackStack() }) }
     }
 }
