@@ -84,8 +84,23 @@ class RoomInvestmentsRepositoryImpl @Inject constructor(
     override suspend fun getAllValuationSnapshots(): List<ValuationSnapshot> = valuationSnapshotDao.getAllSnapshot()
     override suspend fun getAllCapturedMessagesSnapshot(): List<CapturedMessageRecord> = capturedMessageDao.getAllSnapshot()
 
-    override suspend fun replaceAllInstruments(instruments: List<Instrument>) = instrumentDao.replaceAll(instruments)
-    override suspend fun replaceAllLiabilities(liabilities: List<Liability>) = liabilityDao.replaceAll(liabilities)
-    override suspend fun replaceAllValuationSnapshots(snapshots: List<ValuationSnapshot>) = valuationSnapshotDao.replaceAll(snapshots)
-    override suspend fun replaceAllCapturedMessages(records: List<CapturedMessageRecord>) = capturedMessageDao.replaceAll(records)
+    override suspend fun replaceAllInstruments(instruments: List<Instrument>) {
+        instrumentDao.replaceAll(instruments)
+        autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun replaceAllLiabilities(liabilities: List<Liability>) {
+        liabilityDao.replaceAll(liabilities)
+        autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun replaceAllValuationSnapshots(snapshots: List<ValuationSnapshot>) {
+        valuationSnapshotDao.replaceAll(snapshots)
+        autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun replaceAllCapturedMessages(records: List<CapturedMessageRecord>) {
+        capturedMessageDao.replaceAll(records)
+        autoBackupScheduler.requestBackup()
+    }
 }
