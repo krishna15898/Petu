@@ -108,8 +108,8 @@ Version bump rules:
   marker is major.
 - `feat:` is minor.
 - Everything else (fix/refactor/test/docs/build/ci/dependency maintenance) is patch.
-- The first semantic release establishes `v0.1.0`; later releases bump from the
-  highest existing `vX.Y.Z` tag.
+- Bump from the highest existing `vX.Y.Z` tag. Only a repository with no semantic
+  history at all falls back to `v0.1.0`; never reset Petu's existing version line.
 - Do not use changed-line counts as a SemVer signal: compatibility/product impact is
   what determines major/minor/patch.
 
