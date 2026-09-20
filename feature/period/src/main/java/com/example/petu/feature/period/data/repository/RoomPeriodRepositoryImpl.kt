@@ -1,5 +1,6 @@
 package com.example.petu.feature.period.data.repository
 
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.feature.period.data.db.CycleEntryDao
 import com.example.petu.feature.period.data.db.SymptomLogDao
 import com.example.petu.feature.period.data.model.CycleEntry
@@ -20,19 +21,30 @@ class RoomPeriodRepositoryImpl @Inject constructor(
     private val cycleEntryDao: CycleEntryDao,
     private val symptomLogDao: SymptomLogDao,
     private val preferences: PeriodPreferences,
+    private val autoBackupScheduler: AutoBackupScheduler,
 ) : PeriodRepository {
 
     override fun getAllCycleEntries(): Flow<List<CycleEntry>> = cycleEntryDao.getAll()
     override suspend fun getCycleEntryById(id: Long): CycleEntry? = cycleEntryDao.getById(id)
-    override suspend fun upsertCycleEntry(entry: CycleEntry): Long = cycleEntryDao.upsert(entry)
-    override suspend fun deleteCycleEntry(id: Long) = cycleEntryDao.deleteById(id)
+    override suspend fun upsertCycleEntry(entry: CycleEntry): Long =
+        cycleEntryDao.upsert(entry).also { autoBackupScheduler.requestBackup() }
+
+    override suspend fun deleteCycleEntry(id: Long) {
+        cycleEntryDao.deleteById(id)
+        autoBackupScheduler.requestBackup()
+    }
 
     override fun getSymptomLogsForDate(date: LocalDate): Flow<List<SymptomLog>> = symptomLogDao.getForDate(date)
     override fun getAllSymptomLogs(): Flow<List<SymptomLog>> = symptomLogDao.getAll()
     override suspend fun getSymptomLogForDateAndTag(date: LocalDate, tag: SymptomTag): SymptomLog? =
         symptomLogDao.getForDateAndTag(date, tag)
-    override suspend fun upsertSymptomLog(log: SymptomLog): Long = symptomLogDao.upsert(log)
-    override suspend fun deleteSymptomLog(id: Long) = symptomLogDao.deleteById(id)
+    override suspend fun upsertSymptomLog(log: SymptomLog): Long =
+        symptomLogDao.upsert(log).also { autoBackupScheduler.requestBackup() }
+
+    override suspend fun deleteSymptomLog(id: Long) {
+        symptomLogDao.deleteById(id)
+        autoBackupScheduler.requestBackup()
+    }
 
     override fun getCycleStats(today: LocalDate): Flow<CycleStats> =
         combine(
@@ -58,11 +70,15 @@ class RoomPeriodRepositoryImpl @Inject constructor(
     override val averageCycleLengthOverrideDays: Flow<Int?> = preferences.averageCycleLengthOverrideDays
     override val averagePeriodLengthOverrideDays: Flow<Int?> = preferences.averagePeriodLengthOverrideDays
 
-    override suspend fun setAverageCycleLengthOverrideDays(days: Int?) =
+    override suspend fun setAverageCycleLengthOverrideDays(days: Int?) {
         preferences.setAverageCycleLengthOverrideDays(days)
+        autoBackupScheduler.requestBackup()
+    }
 
-    override suspend fun setAveragePeriodLengthOverrideDays(days: Int?) =
+    override suspend fun setAveragePeriodLengthOverrideDays(days: Int?) {
         preferences.setAveragePeriodLengthOverrideDays(days)
+        autoBackupScheduler.requestBackup()
+    }
 
     override suspend fun getAllCycleEntriesSnapshot(): List<CycleEntry> = cycleEntryDao.getAllSnapshot()
     override suspend fun getAllSymptomLogsSnapshot(): List<SymptomLog> = symptomLogDao.getAllSnapshot()
