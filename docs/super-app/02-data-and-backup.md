@@ -173,8 +173,9 @@ history and now supplies explicit v1→2→3→4→5 migrations. Robolectric ope
 historical shape through Room's generated v5 validation, so Nutrition no longer
 needs destructive fallback.
 
-Backup import is also bounded/path-safe and validates envelope/domain versions
-before feature mutation (ADR-006 update). The current v2 archive is still plaintext:
-because Finance/Period/Nutrition payloads can be sensitive, passphrase-encrypted
-cross-device backups remain an explicit follow-up rather than pretending SAF
-ownership is encryption.
+Backup import is bounded/path-safe and validates envelope/domain versions before
+feature mutation (ADR-006 update). New manual and automatic backups wrap the v2 ZIP
+stream in a password-derived AES-256-GCM envelope (`.petu`): PBKDF2-HMAC-SHA256
+uses a per-file salt, the password is never embedded in the archive, and the
+automatic-backup copy is stored through `:core:security`/KeyVault. Historical
+plaintext ZIP/JSON backups remain importable for migration compatibility.

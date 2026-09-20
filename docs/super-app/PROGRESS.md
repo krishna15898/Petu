@@ -9,7 +9,9 @@ policies documented in root `AGENTS.md`.
 Landed on the branch:
 
 - backup import is streamed/bounded, path-safe, duplicate-entry checked and rejects
-  unsupported future envelope/domain versions before mutating feature data;
+  unsupported future envelope/domain versions before mutating feature data; new
+  manual/automatic backups are password-encrypted PBKDF2 + AES-256-GCM `.petu`
+  files while historical plaintext ZIP/JSON imports remain compatible;
 - Nutrition's real Room v1→v5 migration history was reconstructed from Git, covered
   by Robolectric upgrade tests, and `fallbackToDestructiveMigration()` was removed;
 - Finance capture marks failed work retryable instead of poisoning dedupe state, and
@@ -40,8 +42,7 @@ privacy/default-model behavior.
 rename (owner must choose the final id first); physical-device acceptance for nearby
 sharing/foreground behavior, local LiteRT-LM inference, OAuth/navigation and release
 installation; AGP's built-in-Kotlin/new-DSL migration before AGP 10 removes the
-temporary opt-out; user-controlled encrypted backup format/passphrase UX; and any
-future general backend/sync work (still intentionally out of scope for a local-first
+temporary opt-out; and any future general backend/sync work (still intentionally out of scope for a local-first
 personal app unless a concrete requirement appears).
 
 Living document — update this whenever a phase or PR lands. See `05-roadmap.md` for

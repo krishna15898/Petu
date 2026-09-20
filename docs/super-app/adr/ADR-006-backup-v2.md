@@ -58,8 +58,10 @@ Feature contributors still own domain-specific validation/transactions (Finance,
 example, restores its related Room tables atomically and preserves sharing replay
 tombstones).
 
-Backup files are still **plaintext user-held archives** in #99. They can contain
-finance notification bodies, cycle data, nutrition profile information and images,
-so UI/docs must treat them as sensitive. A user-controlled passphrase-encrypted
-backup wrapper remains a separate follow-up because it requires recovery UX and
-auto-backup key handling, not just a cryptography helper.
+PR #99 also wraps new user-held backups in an authenticated encrypted outer format:
+`PETUENC1` + per-file salt + GCM nonce + AES-256-GCM ciphertext. The key is derived
+from the user password with PBKDF2-HMAC-SHA256; the password is never written into
+the file. Automatic backups keep their password in KeyVault so WorkManager can run
+without prompting, but cross-device recovery still requires the user to know the
+password. Historical plaintext ZIP/JSON backups remain readable for backward
+compatibility.
