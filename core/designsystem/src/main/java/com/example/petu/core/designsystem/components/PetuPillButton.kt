@@ -1,5 +1,6 @@
 package com.example.petu.core.designsystem.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -45,11 +46,20 @@ fun PetuOutlinedPillButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val colors = MaterialTheme.colorScheme
     OutlinedButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
         shape = RoundedCornerShape(100),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = colors.primary,
+            disabledContentColor = colors.primary.copy(alpha = 0.45f),
+        ),
+        border = BorderStroke(
+            1.dp,
+            if (enabled) colors.primary else colors.primary.copy(alpha = 0.35f),
+        ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge)
