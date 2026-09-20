@@ -66,11 +66,17 @@ private class FakeFinanceRepository : FinanceRepository {
         direction: Direction,
         amountMinor: Long,
         accountId: Long?,
+        merchantNormalized: String,
         start: Instant,
         end: Instant,
     ): Txn? = txns.firstOrNull {
-        it.direction == direction && it.amountMinor == amountMinor &&
-            (accountId == null || it.accountId == accountId) &&
+        val identityMatches = if (accountId != null) {
+            it.accountId == accountId
+        } else {
+            merchantNormalized.isNotBlank() && it.merchantNormalized.isNotBlank() &&
+                (it.merchantNormalized.contains(merchantNormalized) || merchantNormalized.contains(it.merchantNormalized))
+        }
+        it.direction == direction && it.amountMinor == amountMinor && identityMatches &&
             !it.occurredAt.isBefore(start) && !it.occurredAt.isAfter(end)
     }
 
@@ -88,6 +94,9 @@ private class FakeFinanceRepository : FinanceRepository {
         rawMessages.add(record.copy(id = id))
         return id
     }
+    override suspend fun getRawMessageByHash(contentHash: String): RawMessageRecord? =
+        rawMessages.firstOrNull { it.contentHash == contentHash }
+
     override suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?) {
         val index = rawMessages.indexOfFirst { it.id == id }
         if (index >= 0) rawMessages[index] = rawMessages[index].copy(status = status, resultingTxnId = resultingTxnId)
@@ -119,7 +128,10 @@ private class FakeFinanceCategorizer(private val result: Category? = null) : Fin
 }
 
 /** Never calls a real LLM - defaults to null (simulating an unavailable model), which exercises the regex-merchant fallback in most tests. */
-private class FakeFinanceTitleExtractor(private val result: String? = null) : FinanceTitleExtractor {
+private class FakeFinanceTitleExtractor(
+    private val result: String? = null,
+    private var failuresRemaining: Int = 0,
+) : FinanceTitleExtractor {
     var callCount = 0
         private set
     var lastMessageBody: String? = null
@@ -127,6 +139,10 @@ private class FakeFinanceTitleExtractor(private val result: String? = null) : Fi
 
     override suspend fun extractTitle(messageBody: String, merchantHint: String?): String? {
         callCount++
+        if (failuresRemaining > 0) {
+            failuresRemaining--
+            error("simulated title extraction failure")
+        }
         lastMessageBody = messageBody
         return result
     }
@@ -413,6 +429,36 @@ class IngestPipelineTest {
 
         assertEquals(IngestOutcome.Duplicate, secondOutcome)
         assertEquals(1, repo.txns.size)
+    }
+
+    @Test
+    fun `a failed ingest is marked retryable and the same captured message can succeed later`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val extractor = FakeFinanceTitleExtractor(result = "Recovered title", failuresRemaining = 1)
+        val ingest = pipeline(repo, titleExtractor = extractor)
+        val message = sms("Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 515")
+
+        runCatching { ingest.process(message) }
+        assertEquals(RawMessageStatus.FAILED_RETRYABLE, repo.rawMessages.single().status)
+        assertTrue(repo.txns.isEmpty())
+
+        val retry = ingest.process(message)
+        assertTrue(retry is IngestOutcome.Created)
+        assertEquals(RawMessageStatus.AUTO_MATCHED, repo.rawMessages.single().status)
+        assertEquals("Recovered title", repo.txns.single().merchant)
+    }
+
+    @Test
+    fun `same amount without account or matching merchant is not fuzzy-deduped`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val ingest = pipeline(repo)
+        val t0 = Instant.parse("2026-07-22T10:00:00Z")
+
+        ingest.process(sms("Rs.500.00 debited to UBER. Ref No 516", postedAt = t0))
+        val second = ingest.process(sms("Rs.500.00 debited to SWIGGY. Ref No 517", postedAt = t0.plusSeconds(30)))
+
+        assertTrue(second is IngestOutcome.Created)
+        assertEquals(2, repo.txns.size)
     }
 
     @Test
