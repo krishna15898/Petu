@@ -9,8 +9,6 @@ import org.gradle.kotlin.dsl.dependencies
 class PetuAndroidLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         target.pluginManager.apply("com.android.library")
-        target.pluginManager.apply("org.jetbrains.kotlin.android")
-
         target.extensions.configure<LibraryExtension> {
             target.configureAndroidCommon(this)
         }

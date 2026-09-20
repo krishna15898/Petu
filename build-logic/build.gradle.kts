@@ -10,7 +10,6 @@ dependencies {
     // descriptors) on build-logic's own runtime classpath, not just available for
     // this module's own compilation.
     implementation(libs.android.gradlePlugin)
-    implementation(libs.kotlin.gradlePlugin)
     implementation(libs.compose.compiler.gradlePlugin)
     implementation(libs.ksp.gradlePlugin)
     implementation(libs.hilt.gradlePlugin)
