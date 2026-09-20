@@ -85,6 +85,19 @@ Other audit follow-ups that genuinely need external evidence or an owner decisio
 belong in `PROGRESS.md` rather than being guessed (notably the final package-id
 rename and physical-device acceptance).
 
+## User-facing copy and controls
+
+Keep normal product UI focused on what a feature does, what the user needs to do,
+and the visible consequence. Avoid exposing implementation details such as install
+IDs, cryptographic keys/fingerprints, storage formats, queue mechanics, parser
+internals, or similar jargon unless the user needs that detail for a concrete
+decision or troubleshooting step. Technical detail belongs in engineering docs and
+logs, not routine screen copy.
+
+Spends home is intentionally **monthly-only in the visible UI for now**. Weekly
+aggregation may remain dormant in the range logic, but do not re-add a Week/Month
+control until the deferred roadmap follow-up is picked up.
+
 ## CI artifact promotion
 
 PR verification builds the synthetic merge result and produces the unsigned
