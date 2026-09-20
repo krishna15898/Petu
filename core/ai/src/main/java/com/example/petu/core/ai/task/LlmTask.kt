@@ -9,10 +9,14 @@ enum class RoutingPolicy {
     ONLINE_ONLY,
 }
 
+enum class LlmCapability {
+    VISION,
+}
+
 data class LlmTask<T>(
     val id: String,
     val routing: RoutingPolicy = RoutingPolicy.DEFAULT,
     val serializer: KSerializer<T>,
     val jsonSchema: JsonObject? = null,
-    val outputLabels: List<String>? = null,
+    val requiredCapabilities: Set<LlmCapability> = emptySet(),
 )
