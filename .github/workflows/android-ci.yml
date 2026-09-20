@@ -65,7 +65,7 @@ jobs:
       # pre-merge gate, and normal merges can promote these exact bytes without paying
       # Gradle's compilation cost a second time.
       - name: Lint, unit tests, debug APK and unsigned release candidate
-        run: ./gradlew lintDebug testDebugUnitTest :app:assembleDebug :app:assembleRelease --stacktrace
+        run: ./gradlew verifyModuleBoundaries lintDebug testDebugUnitTest :app:assembleDebug :app:assembleRelease --stacktrace
 
       - name: Package reusable release candidate
         if: steps.release-inputs.outputs.candidate_ready == 'true'
@@ -229,7 +229,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          ./gradlew lintDebug testDebugUnitTest :app:assembleRelease --no-build-cache --stacktrace
+          ./gradlew verifyModuleBoundaries lintDebug testDebugUnitTest :app:assembleRelease --no-build-cache --stacktrace
           mkdir -p dist
           cp "$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)" dist/petu-release.apk
 
@@ -305,7 +305,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew lintDebug testDebugUnitTest :app:assembleRelease --no-build-cache --stacktrace
+        run: ./gradlew verifyModuleBoundaries lintDebug testDebugUnitTest :app:assembleRelease --no-build-cache --stacktrace
 
       - name: Publish direct main build
         if: steps.origin.outputs.pr_merge != 'true'
