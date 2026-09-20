@@ -23,26 +23,24 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.onDownload
+import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.isSuccess
 import io.ktor.utils.io.jvm.javaio.toInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
- * Downloads one [ModelCatalog] local model to app-private storage, verifying its
- * SHA-256 before the file is considered usable. Streams straight to disk (models
- * are ~1.5GB, too big to buffer in memory) and reports progress via [setProgress]
- * so [ModelManager.downloadState] can surface it.
- *
- * Runs as a foreground service (`setForeground`) for the whole download: a ~1.5GB
- * transfer over a real connection routinely takes well past WorkManager's ~10-minute
- * background-execution window, so without this the download would get killed (and,
- * since there's no partial-resume support, restart from 0%) the moment the app
- * leaves the foreground. `POST_NOTIFICATIONS` not being granted doesn't fail
- * `setForeground` - the service just runs without a visible notification.
+ * Resumable, checksum-verified local-model download. A network failure or user
+ * cancellation deliberately leaves the .part file in app-private storage; retrying
+ * sends an HTTP Range request and continues when the host supports it.
  */
 @HiltWorker
 class ModelDownloadWorker @AssistedInject constructor(
@@ -63,66 +61,92 @@ class ModelDownloadWorker @AssistedInject constructor(
         val downloadUrl = localSpec.downloadUrl
             ?: return failure("No download URL is configured", modelInfo.displayName)
 
-        setForeground(foregroundInfo(0, modelInfo.displayName))
-
         val targetFile = ModelManager.fileFor(applicationContext, modelId)
         targetFile.parentFile?.mkdirs()
-        val tmpFile = File(targetFile.parentFile, "${targetFile.name}.part")
+        val tmpFile = ModelManager.partFileFor(applicationContext, modelId)
+
+        val expected = expectedModelBytes(localSpec.sizeMb)
+        if (expected != null && tmpFile.length() > expected + DOWNLOAD_FREE_SPACE_HEADROOM_BYTES) {
+            // A stale/corrupt partial from a prior catalog entry must not poison resume.
+            tmpFile.delete()
+        }
+        val remaining = remainingDownloadBytes(localSpec.sizeMb, tmpFile.length())
+        val usable = targetFile.parentFile?.usableSpace ?: 0L
+        if (!hasEnoughDownloadSpace(usable, remaining)) {
+            return failure(
+                "Not enough free storage for this model. Free some space and retry.",
+                modelInfo.displayName,
+            )
+        }
+
+        val initialPercent = expected?.takeIf { it > 0 }
+            ?.let { ((tmpFile.length() * 100) / it).toInt().coerceIn(0, 99) }
+            ?: 0
+        setForeground(foregroundInfo(initialPercent, modelInfo.displayName))
 
         return try {
-            downloadToFile(downloadUrl, tmpFile)
+            downloadToFile(downloadUrl, tmpFile, modelInfo.displayName)
 
-            val expectedSha256 = localSpec.sha256
-            if (expectedSha256 != null) {
-                val actualSha256 = ChecksumVerifier.sha256Hex(tmpFile)
-                if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
+            localSpec.sha256?.let { expectedSha ->
+                val actual = ChecksumVerifier.sha256Hex(tmpFile)
+                if (!actual.equals(expectedSha, ignoreCase = true)) {
                     tmpFile.delete()
-                    return failure("Checksum mismatch after download", modelInfo.displayName)
+                    return failure("Checksum mismatch after download; partial file was discarded.", modelInfo.displayName)
                 }
             }
 
+            if (targetFile.exists() && !targetFile.delete()) {
+                return failure("Could not replace the previous model file", modelInfo.displayName)
+            }
             if (!tmpFile.renameTo(targetFile)) {
-                tmpFile.delete()
                 return failure("Could not finalize downloaded model file", modelInfo.displayName)
             }
-            showTerminalNotification(
-                title = "Model downloaded",
-                text = "${modelInfo.displayName} is ready to use.",
-                success = true,
-            )
+
+            showTerminalNotification("Model downloaded", "${modelInfo.displayName} is ready to use.", true)
             Result.success()
-        } catch (e: CancellationException) {
-            tmpFile.delete()
-            throw e
+        } catch (cancelled: CancellationException) {
+            // Keep the partial for a user-initiated retry.
+            throw cancelled
         } catch (e: Exception) {
-            tmpFile.delete()
-            failure(e.message ?: "Download failed", modelInfo.displayName)
+            failure(
+                "Download paused. Retry will resume it. ${e.message ?: "Network error"}",
+                modelInfo.displayName,
+            )
         }
     }
 
-    private suspend fun downloadToFile(url: String, target: File) {
+    private suspend fun downloadToFile(url: String, target: File, modelName: String) {
+        var resumeFrom = target.length().coerceAtLeast(0L)
         var lastReportedPercent = -1
+
         httpClient.prepareGet(url) {
-            onDownload { bytesSentTotal, contentLength ->
-                if (contentLength != null && contentLength > 0) {
-                    val percent = ((bytesSentTotal * 100) / contentLength).toInt().coerceIn(0, 100)
+            if (resumeFrom > 0) header(HttpHeaders.Range, "bytes=$resumeFrom-")
+            onDownload { receivedForResponse, responseLength ->
+                val total = resumeFrom + receivedForResponse
+                val expectedTotal = responseLength?.takeIf { it > 0 }?.plus(resumeFrom)
+                if (expectedTotal != null && expectedTotal > 0) {
+                    val percent = ((total * 100) / expectedTotal).toInt().coerceIn(0, 100)
                     if (percent != lastReportedPercent) {
                         lastReportedPercent = percent
                         setProgress(workDataOf(KEY_PROGRESS_PERCENT to percent))
-                        val modelName = inputData.getString(KEY_MODEL_ID)
-                            ?.let(ModelCatalog::find)
-                            ?.displayName
-                            ?: "Local AI model"
                         setForeground(foregroundInfo(percent, modelName))
                     }
                 }
             }
         }.execute { response ->
-            // ByteReadChannel -> blocking InputStream so a plain stdlib copyTo can
-            // stream straight to disk without buffering the ~1.5GB body in memory.
+            if (!response.status.isSuccess()) {
+                throw IOException("HTTP ${response.status.value}")
+            }
+
+            val append = resumeFrom > 0 && response.status == HttpStatusCode.PartialContent
+            if (resumeFrom > 0 && !append) {
+                // Host ignored Range; overwrite safely rather than appending a full file.
+                resumeFrom = 0L
+            }
+
             withContext(Dispatchers.IO) {
                 response.bodyAsChannel().toInputStream().use { input ->
-                    target.outputStream().use { out -> input.copyTo(out) }
+                    FileOutputStream(target, append).use { out -> input.copyTo(out) }
                 }
             }
         }
@@ -153,11 +177,7 @@ class ModelDownloadWorker @AssistedInject constructor(
         )
 
     private fun failure(message: String, modelName: String): Result {
-        showTerminalNotification(
-            title = "Model download failed",
-            text = "$modelName: $message",
-            success = false,
-        )
+        showTerminalNotification("Model download failed", "$modelName: $message", false)
         return Result.failure(workDataOf(KEY_ERROR_MESSAGE to message))
     }
 
@@ -165,23 +185,16 @@ class ModelDownloadWorker @AssistedInject constructor(
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
-            .setSmallIcon(
-                if (success) android.R.drawable.stat_sys_download_done
-                else android.R.drawable.stat_notify_error,
-            )
+            .setSmallIcon(if (success) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error)
             .setAutoCancel(true)
             .setOngoing(false)
             .build()
-        val canPostNotification =
+        val canPost =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(
-                    applicationContext,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                ) == PackageManager.PERMISSION_GRANTED
-        if (canPostNotification) {
-            runCatching {
-                NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, notification)
-            }
+                ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        if (canPost) {
+            runCatching { NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, notification) }
         }
     }
 
