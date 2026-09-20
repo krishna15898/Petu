@@ -1,5 +1,14 @@
 # Super-App Progress Tracker
 
+**2026-09-20 release/dependency workflow follow-up:** #99's artifact-only
+post-merge publication is being corrected so merged PRs again create discoverable
+GitHub Releases without restoring the duplicate Gradle build. PR CI resolves and
+builds the intended SemVer; merge promotion signs/reuses that candidate and creates
+the `vX.Y.Z` tag + generated release notes. The first semantic baseline is
+`v0.1.0`. Dependabot is also moving to one weekly Gradle + GitHub Actions
+multi-ecosystem roll-up PR; the existing #100–#107 PRs predate that config and will
+need closing/superseding after the roll-up config lands.
+
 **Deferred product follow-up (2026-09-20):** add a first-run Petu welcome
 tour plus independent first-open tours for each mini-app. Each tour should be
 skippable, replayable/resettable from Settings without touching feature data, and
@@ -36,10 +45,12 @@ Landed on the branch:
 - PR CI builds/tests the synthetic merge ref once, including the unsigned release/R8
   candidate. The merged event promotes/signs that artifact when its Git tree exactly
   matches final `main`; any mismatch or direct-main push falls back to a full build;
-- CI builds have monotonic run-number version codes; merged-main builds are signed
-  workflow artifacts and only explicit `v*` tags create GitHub Releases. Dependabot,
-  README/CONTRIBUTING/SECURITY/CODEOWNERS/PR template, repository cleanup, migration
-  coverage, and recursive reports are included.
+- CI builds have monotonic run-number version codes. #99 initially published
+  merged-main builds only as signed workflow artifacts; the 2026-09-20 follow-up
+  restores automatic semantic GitHub Releases from those already-verified candidates
+  without a duplicate build. Dependabot is consolidated into one weekly Gradle +
+  GitHub Actions roll-up PR. README/CONTRIBUTING/SECURITY/CODEOWNERS/PR template,
+  repository cleanup, migration coverage, and recursive reports are included.
 
 **Explicitly not changed in #99:** build-baked Gemini/OpenAI credentials for
 owner-produced builds; Finance's current "selected model is the model that runs"
