@@ -58,17 +58,17 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(12.dp))
             PetuOutlineCard(Modifier.fillMaxWidth(), PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                PetuListRow("Theme", "Accent colour: ${currentAccent.label}", { showThemeDialog = true }, trailing = { RowChevron() })
+                PetuListRow(title = "Theme", subtitle = "Accent colour: ${currentAccent.label}", onClick = { showThemeDialog = true }, trailing = { RowChevron() })
                 PetuListDivider()
-                PetuListRow("AI Model Settings", "Choose between online and local models", onNavigateToModelSelection, trailing = { RowChevron() })
+                PetuListRow(title = "AI Model Settings", subtitle = "Choose between online and local models", onClick = onNavigateToModelSelection, trailing = { RowChevron() })
                 PetuListDivider()
-                PetuListRow("AI Provider Keys", "Add your Gemini, OpenAI, Anthropic, or other API keys", onNavigateToAiProviderKeys, trailing = { RowChevron() })
+                PetuListRow(title = "AI Provider Keys", subtitle = "Add your Gemini, OpenAI, Anthropic, or other API keys", onClick = onNavigateToAiProviderKeys, trailing = { RowChevron() })
                 miniAppSettingsEntries.forEach { entry ->
                     PetuListDivider()
-                    PetuListRow(entry.title, entry.subtitle ?: "", { onNavigateToEntry(entry.route) }, trailing = { RowChevron() })
+                    PetuListRow(title = entry.title, subtitle = entry.subtitle ?: "", onClick = { onNavigateToEntry(entry.route) }, trailing = { RowChevron() })
                 }
                 PetuListDivider()
-                PetuListRow("Backup & Restore", "Save a backup or restore from a file", onNavigateToBackupRestore, trailing = { RowChevron() })
+                PetuListRow(title = "Backup & Restore", subtitle = "Save a backup or restore from a file", onClick = onNavigateToBackupRestore, trailing = { RowChevron() })
             }
         }
     }

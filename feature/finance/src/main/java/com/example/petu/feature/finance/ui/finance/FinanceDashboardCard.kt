@@ -22,20 +22,16 @@ fun FinanceDashboardCard(
     modifier: Modifier = Modifier,
     viewModel: FinanceDashboardViewModel = hiltViewModel(),
 ) {
-    val summary by viewModel.summary.collectAsState()
-
+    val summary by viewModel.state.collectAsState()
     PetuOutlineCard(modifier = modifier.fillMaxWidth().clickable(onClick = onOpenApp)) {
         SectionLabel(text = "Spends", color = MaterialTheme.colorScheme.primary)
-        Text(
-            text = "This month's spend",
-            style = MaterialTheme.typography.labelSmall,
-            color = PetuInkMuted,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        Text(
-            text = formatMinorAsRupees(summary.monthSpendMinor),
-            style = MaterialTheme.typography.headlineLarge,
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        )
+        Text("This month's spend", style = MaterialTheme.typography.labelSmall, color = PetuInkMuted,
+            modifier = Modifier.padding(top = 12.dp))
+        Text(formatMinorAsRupees(summary.monthSpendMinor), style = MaterialTheme.typography.headlineLarge,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+        if (summary.pendingShares > 0) {
+            Text("${summary.pendingShares} shared expense${if (summary.pendingShares == 1) "" else "s"} waiting to sync",
+                style = MaterialTheme.typography.bodySmall, color = PetuInkMuted, modifier = Modifier.padding(top = 8.dp))
+        }
     }
 }
