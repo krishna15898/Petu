@@ -250,6 +250,13 @@ Pipeline per transaction:
 | ~~Investments~~ | Superseded - now `:feature:investments`'s own home screen, see `investments.md` §5 |
 | Finance settings (via `settingsEntries`) | Sources (enable listener / SMS scan, sender allowlist), Categories & rules editor, Data (delete-all). Which model runs categorization/extraction is set once, app-wide, in Settings > AI Models - no finance-specific AI toggle |
 
+Current Spends home intentionally exposes **monthly aggregation only**. Category
+rows are drill-down controls into the transaction list with that category preselected.
+The existing weekly range capability is dormant until roadmap P14; do not show a
+Week/Month selector before that follow-up. Pending shared-expense delivery belongs on
+Spends home, while People & sharing stays focused on profile, pairing, and saved
+people.
+
 Dashboard card: current-month spend + tiny category sparkline; tap → finance home.
 
 ## 6. MiniApp wiring
