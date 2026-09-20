@@ -38,7 +38,7 @@ fun NutritionDashboardCard(
 ) {
     val summary by viewModel.summary.collectAsStateWithLifecycle()
 
-    PetuOutlineCard(modifier = modifier.fillMaxWidth().clickable(onClick = onOpenApp)) {
+    PetuOutlineCard(modifier = modifier.fillMaxWidth().fillMaxHeight().clickable(onClick = onOpenApp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             CategoryDot(color = AppTints.Nutrition.accent)
             SectionLabel(text = "Nutrition")
