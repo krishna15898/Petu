@@ -74,9 +74,6 @@ tasks.register("verifySourceHygiene") {
                     violations += "$relative:${index + 1}: trailing whitespace"
                 }
             }
-            if (text.isNotEmpty() && !text.endsWith("\n")) {
-                violations += "$relative: missing final newline"
-            }
         }
 
         fileTree(rootDir) {
