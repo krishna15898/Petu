@@ -80,6 +80,24 @@ jobs:
           cp "$CANDIDATE" release-candidate/petu-release-unsigned.apk
           git rev-parse 'HEAD^{tree}' > release-candidate/source-tree.txt
           printf '%s\n' "$GITHUB_SHA" > release-candidate/tested-merge-sha.txt
+          python3 - <<'PY' > release-candidate/build-input-hash.txt
+          import hashlib
+          import subprocess
+
+          digest = hashlib.sha256()
+          files = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\\0")
+          for raw in files:
+              if not raw:
+                  continue
+              path = raw.decode()
+              if path.startswith("docs/") or path.endswith(".md"):
+                  continue
+              digest.update(raw)
+              digest.update(b"\\0")
+              digest.update(subprocess.check_output(["git", "hash-object", path]).strip())
+              digest.update(b"\\0")
+          print(digest.hexdigest())
+          PY
           (cd release-candidate && sha256sum petu-release-unsigned.apk > sha256.txt)
 
       - name: Upload reusable release candidate
@@ -143,18 +161,19 @@ jobs:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 1
 
-      # Reuse is allowed only when the successful PR artifact came from the same PR
-      # head and the tested synthetic-merge tree exactly equals final main.
+      # Reuse is allowed only when the successful artifact belongs to this PR and
+      # build-relevant tracked files still match. Markdown/docs-only follow-ups do
+      # not invalidate APK bytes; any code/build/workflow change does.
       - name: Find and validate PR release candidate
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          FINAL_TREE="$(git rev-parse 'HEAD^{tree}')"
-          RUN_ID="$(gh api             "repos/$GITHUB_REPOSITORY/actions/workflows/android-ci.yml/runs?event=pull_request&status=success&head_sha=$PR_HEAD_SHA&per_page=20"             --jq '.workflow_runs | sort_by(.run_number) | reverse | .[0].id // empty')"
+          RUN_ID="$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/artifacts?name=release-candidate-pr-$PR_NUMBER&per_page=20" \
+            --jq '.artifacts | map(select(.expired == false)) | sort_by(.created_at) | reverse | .[0].workflow_run.id // empty')"
 
           if [[ -z "$RUN_ID" ]]; then
             echo "reuse=false" >> "$GITHUB_OUTPUT"
@@ -168,9 +187,28 @@ jobs:
             exit 0
           fi
 
-          CANDIDATE_TREE="$(cat "$DEST/source-tree.txt")"
-          if [[ "$CANDIDATE_TREE" != "$FINAL_TREE" ]]; then
-            echo "PR candidate tree $CANDIDATE_TREE does not match final main tree $FINAL_TREE; rebuilding."
+          FINAL_BUILD_HASH="$(python3 - <<'PY'
+          import hashlib
+          import subprocess
+
+          digest = hashlib.sha256()
+          files = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\\0")
+          for raw in files:
+              if not raw:
+                  continue
+              path = raw.decode()
+              if path.startswith("docs/") or path.endswith(".md"):
+                  continue
+              digest.update(raw)
+              digest.update(b"\\0")
+              digest.update(subprocess.check_output(["git", "hash-object", path]).strip())
+              digest.update(b"\\0")
+          print(digest.hexdigest())
+          PY
+          )"
+          CANDIDATE_BUILD_HASH="$(cat "$DEST/build-input-hash.txt")"
+          if [[ "$CANDIDATE_BUILD_HASH" != "$FINAL_BUILD_HASH" ]]; then
+            echo "PR candidate build inputs do not match final main; rebuilding."
             echo "reuse=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
