@@ -1,7 +1,6 @@
 # Super-App Progress Tracker
 
-**2026-09-20 device-UI feedback follow-up (branch
-`fix/ux-feedback-spends-sharing-backup`, PR pending):** applies the latest annotated
+**2026-09-20 device-UI feedback follow-up (PR #110):** applies the latest annotated
 phone screenshots across Spends, sharing, profile, and backup/restore. Spends is
 monthly-only in the visible UI, centers the period total, makes category rows open
 the filtered transaction list, keeps Recent transactions/View all aligned, and now
