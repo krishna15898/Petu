@@ -27,6 +27,9 @@ class RoomMealLoggerImpl @Inject constructor(
         return loggedMealDao.getAllLoggedMeals()
     }
 
+    override suspend fun getMealById(mealId: Long): LoggedMeal? =
+        loggedMealDao.getLoggedMealByIdOnce(mealId)
+
     override fun getMealsForDate(date: LocalDate): Flow<List<LoggedMeal>> {
         val startOfDay = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val endOfDay = date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
