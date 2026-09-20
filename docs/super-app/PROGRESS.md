@@ -1,5 +1,11 @@
 # Super-App Progress Tracker
 
+**Deferred product follow-up (2026-09-20):** add a first-run Petu welcome
+tour plus independent first-open tours for each mini-app. Each tour should be
+skippable, replayable/resettable from Settings without touching feature data, and
+persist completion separately so seeing the shell tour does not suppress feature
+onboarding. Tracked as roadmap P13; intentionally not part of PR #99.
+
 ## 2026-09-20 repo-audit hardening — PR #99
 
 PR #99 rebases the repo-wide architecture/SDLC audit onto the post-#97 `main` and
