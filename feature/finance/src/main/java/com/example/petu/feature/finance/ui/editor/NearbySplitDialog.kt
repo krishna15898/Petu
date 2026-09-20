@@ -41,18 +41,18 @@ fun NearbySplitDialog(
     val valid = ordered.isNotEmpty() && ordered.size <= 7 && (!custom || (self in 1..100 && peers.all { it in 1..100 } && total == 100))
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Split expense") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Select saved people. Equal shares are calculated to the last paise. Offline shares wait for the next Wi-Fi connection.", style = MaterialTheme.typography.bodyMedium)
+            Text("Choose saved people to split with. Offline shares send when you reconnect to the same Wi-Fi.", style = MaterialTheme.typography.bodyMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!custom, onClick = { custom = false }, label = { Text("Equally") })
                 FilterChip(custom, onClick = { custom = true; reset(selectedIds) }, label = { Text("Custom %") })
             }
             ShareRow("You", null, "This device", true, null, if (custom) percentages[SELF_ID].orEmpty() else null,
                 onPercentage = { percentages = percentages + (SELF_ID to it) })
-            if (saved.isEmpty()) Text("No saved people yet. Open People to find someone nearby and save each other first.",
+            if (saved.isEmpty()) Text("No saved people yet. Open People & sharing to pair with someone first.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             saved.forEach { person ->
                 val selected = person.deviceId in selectedIds
-                ShareRow(person.displayName, person.photoBase64, if (person.deviceId in onlineIds) "Nearby now" else "Offline · will queue", selected,
+                ShareRow(person.displayName, person.photoBase64, if (person.deviceId in onlineIds) "Nearby now" else "Offline · will send later", selected,
                     onSelect = { checked ->
                         if (!checked || selectedIds.size < 7) {
                             selectedIds = if (checked) selectedIds + person.deviceId else selectedIds - person.deviceId
@@ -63,9 +63,11 @@ fun NearbySplitDialog(
             }
             TextButton(onClick = onManagePeople) { Text("Manage saved people") }
             if (custom && ordered.isNotEmpty()) Text("Total: $total%", color = if (total == 100) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-            Text("Saving sends the participant names/photos, shares and original transaction message to the selected people. " +
-                "Your private note and personal nicknames stay on this device. No money is transferred.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Selected people will see the split details and original transaction message. Your note and saved nicknames stay private. Petu does not transfer money.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }, confirmButton = { TextButton(enabled = valid, onClick = { onConfirm(ordered.map { it.deviceId }, if (custom) listOf(self) + peers else null) }) { Text("Save split") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
@@ -75,7 +77,12 @@ fun NearbySplitDialog(
 private fun ShareRow(name: String, photo: String?, subtitle: String, selected: Boolean, onSelect: ((Boolean) -> Unit)?,
     percentage: String?, onPercentage: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(selected, onCheckedChange = onSelect)
+        // Checkbox with no click handler is visually smaller than an interactive checkbox unless
+        // we reserve the same touch-target slot. Keeping the slot fixed makes "You" and every
+        // saved person line up exactly.
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Checkbox(selected, onCheckedChange = onSelect)
+        }
         PetuAvatar(name, photo, size = 32.dp)
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
             Text(name, style = MaterialTheme.typography.titleSmall)

@@ -1,5 +1,6 @@
 package com.example.petu.core.designsystem.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -10,10 +11,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.petu.core.designsystem.theme.PetuCream
-import com.example.petu.core.designsystem.theme.PetuInk
 
-/** The dark, fully-rounded call-to-action pill used across mini-app cards ("Log a meal"). */
+/** The fully-rounded primary CTA used across mini-apps. */
 @Composable
 fun PetuPillButton(
     text: String,
@@ -21,16 +20,17 @@ fun PetuPillButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val colors = MaterialTheme.colorScheme
     TextButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
         shape = RoundedCornerShape(100),
         colors = ButtonDefaults.textButtonColors(
-            containerColor = PetuInk,
-            contentColor = PetuCream,
-            disabledContainerColor = PetuInk.copy(alpha = 0.35f),
-            disabledContentColor = PetuCream.copy(alpha = 0.7f),
+            containerColor = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
+            disabledContainerColor = colors.primaryContainer.copy(alpha = 0.45f),
+            disabledContentColor = colors.onPrimaryContainer.copy(alpha = 0.45f),
         ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
     ) {
@@ -46,11 +46,20 @@ fun PetuOutlinedPillButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val colors = MaterialTheme.colorScheme
     OutlinedButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
         shape = RoundedCornerShape(100),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = colors.primary,
+            disabledContentColor = colors.primary.copy(alpha = 0.45f),
+        ),
+        border = BorderStroke(
+            1.dp,
+            if (enabled) colors.primary else colors.primary.copy(alpha = 0.35f),
+        ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge)
