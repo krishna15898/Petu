@@ -301,3 +301,18 @@ access) get a guided settings-redirect flow.
 | Finance | Nothing by default. Transaction text to an online LLM **only** if the off-by-default toggle is enabled |
 | Todo / Notes | Nothing |
 | Shell | Nothing (no analytics; API calls only to user-configured providers) |
+
+
+## 2026-09-20 audit update
+
+- `LlmTask` now declares required capabilities. Image-bearing tasks require vision,
+  and a text-only selected model fails with `UnsupportedCapability` rather than
+  silently routing elsewhere.
+- Local structured JSON gets one bounded repair turn on the **same** local model.
+  The unused speculative `outputLabels` field/enum-label branch was removed; add a
+  new strategy only when a real task needs it.
+- Local model downloads are resumable through `.part` files + HTTP Range, check
+  free space before transfer, and keep checksum verification as the final trust
+  boundary.
+- Finance routing/privacy remains the ADR-003 2026-07-26 policy by explicit owner
+  decision: the app-wide selected model runs; PR #99 does not change that policy.
