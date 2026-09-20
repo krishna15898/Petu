@@ -9,8 +9,13 @@ Semantic versioning is automatic from the PR title:
 - `type!:` / `BREAKING CHANGE:` → major
 - fixes/refactors/docs/tests/build/dependency work → patch
 
-Add a `release:major`, `release:minor`, or `release:patch` label only when the
-semantic impact differs from the title-derived default.
+When the semantic impact differs from the title-derived default, either add a
+`release:major`, `release:minor`, or `release:patch` label, or uncomment one
+override line below.
+
+<!-- Release-Bump: major -->
+<!-- Release-Bump: minor -->
+<!-- Release-Bump: patch -->
 
 ## Verification
 
