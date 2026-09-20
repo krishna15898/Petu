@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -22,7 +22,7 @@ fun FinanceDashboardCard(
     modifier: Modifier = Modifier,
     viewModel: FinanceDashboardViewModel = hiltViewModel(),
 ) {
-    val summary by viewModel.state.collectAsState()
+    val summary by viewModel.state.collectAsStateWithLifecycle()
     PetuOutlineCard(modifier = modifier.fillMaxWidth().clickable(onClick = onOpenApp)) {
         SectionLabel(text = "Spends", color = MaterialTheme.colorScheme.primary)
         Text("This month's spend", style = MaterialTheme.typography.labelSmall, color = PetuInkMuted,
