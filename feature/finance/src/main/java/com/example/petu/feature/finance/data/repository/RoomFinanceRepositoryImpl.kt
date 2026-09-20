@@ -82,8 +82,23 @@ class RoomFinanceRepositoryImpl @Inject constructor(
     override suspend fun getAllRawMessagesSnapshot(): List<RawMessageRecord> = rawMessageDao.getAllSnapshot()
     override suspend fun getAllCategoryRulesSnapshot(): List<CategoryRule> = categoryRuleDao.getAllSnapshot()
 
-    override suspend fun replaceAllAccounts(accounts: List<Account>) = accountDao.replaceAll(accounts)
-    override suspend fun replaceAllTxns(txns: List<Txn>) = txnDao.replaceAll(txns)
-    override suspend fun replaceAllRawMessages(records: List<RawMessageRecord>) = rawMessageDao.replaceAll(records)
-    override suspend fun replaceAllCategoryRules(rules: List<CategoryRule>) = categoryRuleDao.replaceAll(rules)
+    override suspend fun replaceAllAccounts(accounts: List<Account>) {
+        accountDao.replaceAll(accounts)
+        autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun replaceAllTxns(txns: List<Txn>) {
+        txnDao.replaceAll(txns)
+        autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun replaceAllRawMessages(records: List<RawMessageRecord>) {
+        rawMessageDao.replaceAll(records)
+        autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun replaceAllCategoryRules(rules: List<CategoryRule>) {
+        categoryRuleDao.replaceAll(rules)
+        autoBackupScheduler.requestBackup()
+    }
 }
