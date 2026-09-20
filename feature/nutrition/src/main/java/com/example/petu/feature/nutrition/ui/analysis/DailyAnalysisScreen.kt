@@ -37,8 +37,6 @@ import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.FinanceAccent
 import com.example.petu.core.designsystem.theme.NotesOnContainer
 import com.example.petu.core.designsystem.theme.NutritionAccent
-import com.example.petu.core.designsystem.theme.PetuCream
-import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.designsystem.theme.TodoAccent
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
@@ -71,8 +69,8 @@ fun DailyAnalysisScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onNavigateToCapture,
-                containerColor = PetuInk,
-                contentColor = PetuCream,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Add New Meal")
             }
