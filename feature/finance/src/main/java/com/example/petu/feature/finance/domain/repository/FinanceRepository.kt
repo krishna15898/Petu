@@ -23,25 +23,32 @@ interface FinanceRepository {
     suspend fun upsertTxn(txn: Txn): Long
     suspend fun deleteTxn(id: Long)
 
-    /** An existing txn matching amount+direction (+account, when known) within [start, end] - cross-source dedupe (ADR-005). */
-    suspend fun findNearbyTxn(direction: Direction, amountMinor: Long, accountId: Long?, start: Instant, end: Instant): Txn?
+    /**
+     * Cross-source dedupe candidate. If the account is unknown, merchant identity
+     * must also match so two same-value purchases close together are not collapsed.
+     */
+    suspend fun findNearbyTxn(
+        direction: Direction,
+        amountMinor: Long,
+        accountId: Long?,
+        merchantNormalized: String,
+        start: Instant,
+        end: Instant,
+    ): Txn?
 
-    /** Merchant -> category dictionary. */
     suspend fun getCategoryRule(merchantNormalized: String): CategoryRule?
     suspend fun upsertCategoryRule(rule: CategoryRule)
     fun getAllCategoryRules(): Flow<List<CategoryRule>>
 
-    /** Returns null if [record.contentHash] already exists (dedup on rescans), else the new row's id. */
     suspend fun insertRawMessageIfNew(record: RawMessageRecord): Long?
+    suspend fun getRawMessageByHash(contentHash: String): RawMessageRecord?
     suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?)
 
-    /** Unfiltered snapshots - used by backup export. */
     suspend fun getAllAccountsSnapshot(): List<Account>
     suspend fun getAllTxnsSnapshot(): List<Txn>
     suspend fun getAllRawMessagesSnapshot(): List<RawMessageRecord>
     suspend fun getAllCategoryRulesSnapshot(): List<CategoryRule>
 
-    /** Used by backup import to restore a full snapshot. */
     suspend fun replaceAllAccounts(accounts: List<Account>)
     suspend fun replaceAllTxns(txns: List<Txn>)
     suspend fun replaceAllRawMessages(records: List<RawMessageRecord>)

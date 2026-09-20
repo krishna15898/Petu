@@ -40,9 +40,10 @@ class RoomFinanceRepositoryImpl @Inject constructor(
         direction: Direction,
         amountMinor: Long,
         accountId: Long?,
+        merchantNormalized: String,
         start: Instant,
         end: Instant,
-    ): Txn? = txnDao.findNearby(direction, amountMinor, accountId, start, end)
+    ): Txn? = txnDao.findNearby(direction, amountMinor, accountId, merchantNormalized, start, end)
 
     override suspend fun getCategoryRule(merchantNormalized: String): CategoryRule? =
         categoryRuleDao.get(merchantNormalized)
@@ -51,6 +52,8 @@ class RoomFinanceRepositoryImpl @Inject constructor(
 
     override suspend fun insertRawMessageIfNew(record: RawMessageRecord): Long? =
         rawMessageDao.insert(record).takeIf { it != -1L }
+    override suspend fun getRawMessageByHash(contentHash: String): RawMessageRecord? =
+        rawMessageDao.getByHash(contentHash)
     override suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?) =
         rawMessageDao.updateResult(id, status, resultingTxnId)
 

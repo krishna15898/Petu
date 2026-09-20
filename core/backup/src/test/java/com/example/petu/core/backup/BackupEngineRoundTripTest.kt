@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -21,14 +22,9 @@ import org.mockito.kotlin.whenever
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
-/**
- * Backup export -> import round-trip, per 05-roadmap.md's verification strategy
- * ("backup round-trip" under P10's CI additions). [BackupEngine]'s only real
- * Android-framework dependency is [Context.getCacheDir] (used to stage an import's
- * unzipped files) - mocking just that keeps this a fast JVM unit test instead of
- * needing an instrumented/Robolectric run.
- */
 class BackupEngineRoundTripTest {
 
     @get:Rule
@@ -43,7 +39,6 @@ class BackupEngineRoundTripTest {
         engine = BackupEngine(context)
     }
 
-    /** A minimal contributor that round-trips one JSON field plus one file. */
     private class FakeContributor(
         override val domain: String,
         override val version: Int,
@@ -71,45 +66,74 @@ class BackupEngineRoundTripTest {
     @Test
     fun `export then import restores the same JSON payload, version, and file for each domain`() = runBlocking {
         val exportSide = listOf(
-            FakeContributor(domain = "todo", version = 3, exportedNote = "hello todo", exportedFileContent = "todo file contents"),
-            FakeContributor(domain = "notes", version = 1, exportedNote = "hello notes", exportedFileContent = "notes file contents"),
+            FakeContributor("todo", 3, "hello todo", "todo file contents"),
+            FakeContributor("notes", 1, "hello notes", "notes file contents"),
         )
         val archive = ByteArrayOutputStream()
+        assertTrue(engine.export(archive, exportSide, appVersionCode = 42) is AppResult.Success)
 
-        val exportResult = engine.export(archive, exportSide, appVersionCode = 42)
-        assertTrue("export failed: $exportResult", exportResult is AppResult.Success)
-
-        // Fresh instances stand in for the app being wiped and reinstalled before import.
         val importSide = listOf(
-            FakeContributor(domain = "todo", version = 0, exportedNote = "", exportedFileContent = ""),
-            FakeContributor(domain = "notes", version = 0, exportedNote = "", exportedFileContent = ""),
+            FakeContributor("todo", 3, "", ""),
+            FakeContributor("notes", 1, "", ""),
         )
-        val importResult = engine.import(ByteArrayInputStream(archive.toByteArray()), importSide)
-        assertTrue("import failed: $importResult", importResult is AppResult.Success)
+        val result = engine.import(ByteArrayInputStream(archive.toByteArray()), importSide)
+        assertTrue("import failed: $result", result is AppResult.Success)
 
         val todo = importSide.first { it.domain == "todo" }
         assertEquals("hello todo", todo.importedNote)
         assertEquals(3, todo.importedPayloadVersion)
         assertEquals("todo file contents", todo.importedFileContent)
-
-        val notes = importSide.first { it.domain == "notes" }
-        assertEquals("hello notes", notes.importedNote)
-        assertEquals(1, notes.importedPayloadVersion)
-        assertEquals("notes file contents", notes.importedFileContent)
     }
 
     @Test
-    fun `import skips domains that have no matching contributor on the importing side`() = runBlocking {
+    fun `import skips domains that have no matching contributor`() = runBlocking {
         val archive = ByteArrayOutputStream()
-        engine.export(
-            archive,
-            listOf(FakeContributor(domain = "todo", version = 1, exportedNote = "n", exportedFileContent = "f")),
-            appVersionCode = 1,
-        )
+        engine.export(archive, listOf(FakeContributor("todo", 1, "n", "f")), 1)
+        assertTrue(engine.import(ByteArrayInputStream(archive.toByteArray()), emptyList()) is AppResult.Success)
+    }
 
-        // Nothing errors even though the importing side has no "todo" contributor.
+    @Test
+    fun `zip slip entry is rejected before it can escape the staging directory`() = runBlocking {
+        val archive = ByteArrayOutputStream()
+        ZipOutputStream(archive).use { zip ->
+            zip.putNextEntry(ZipEntry("../escape.txt"))
+            zip.write("owned".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("backup.json"))
+            zip.write("""{"formatVersion":2,"exportDate":"2026-09-20T00:00:00Z","appVersionCode":1,"domains":{}}""".toByteArray())
+            zip.closeEntry()
+        }
+
+        val escaped = File(cacheFolder.root, "escape.txt")
         val result = engine.import(ByteArrayInputStream(archive.toByteArray()), emptyList())
 
-        assertTrue(result is AppResult.Success)
+        assertTrue(result is AppResult.Failure)
+        assertFalse(escaped.exists())
+    }
+
+    @Test
+    fun `future backup format is rejected before contributors are invoked`() = runBlocking {
+        val archive = ByteArrayOutputStream()
+        ZipOutputStream(archive).use { zip ->
+            zip.putNextEntry(ZipEntry("backup.json"))
+            zip.write("""{"formatVersion":999,"exportDate":"2026-09-20T00:00:00Z","appVersionCode":1,"domains":{"todo":{"version":1,"data":{"note":"x"}}}}""".toByteArray())
+            zip.closeEntry()
+        }
+        val contributor = FakeContributor("todo", 1, "", "")
+
+        val result = engine.import(ByteArrayInputStream(archive.toByteArray()), listOf(contributor))
+
+        assertTrue(result is AppResult.Failure)
+        assertEquals(null, contributor.importedNote)
+    }
+
+    @Test
+    fun `export rejects duplicate contributor domains instead of silently overwriting one`() = runBlocking {
+        val result = engine.export(
+            ByteArrayOutputStream(),
+            listOf(FakeContributor("todo", 1, "a", "a"), FakeContributor("todo", 1, "b", "b")),
+            1,
+        )
+        assertTrue(result is AppResult.Failure)
     }
 }

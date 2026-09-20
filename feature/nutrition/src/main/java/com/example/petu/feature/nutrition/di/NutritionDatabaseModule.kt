@@ -4,6 +4,10 @@ import android.content.Context
 import com.example.petu.core.database.buildPetuDatabase
 import com.example.petu.feature.nutrition.data.db.AppDatabase
 import com.example.petu.feature.nutrition.data.db.LoggedMealDao
+import com.example.petu.feature.nutrition.data.db.MIGRATION_1_2
+import com.example.petu.feature.nutrition.data.db.MIGRATION_2_3
+import com.example.petu.feature.nutrition.data.db.MIGRATION_3_4
+import com.example.petu.feature.nutrition.data.db.MIGRATION_4_5
 import com.example.petu.feature.nutrition.data.db.NutritionTargetDao
 import com.example.petu.feature.nutrition.data.db.SavedMealDao
 import dagger.Module
@@ -21,25 +25,22 @@ object NutritionDatabaseModule {
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
         context.buildPetuDatabase(
-            name = "petu_database",
-            fallbackToDestructiveMigration = true,
+            "petu_database",
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
         )
 
     @Provides
     @Singleton
-    fun provideLoggedMealDao(appDatabase: AppDatabase): LoggedMealDao {
-        return appDatabase.loggedMealDao()
-    }
+    fun provideLoggedMealDao(appDatabase: AppDatabase): LoggedMealDao = appDatabase.loggedMealDao()
 
     @Provides
     @Singleton
-    fun provideSavedMealDao(appDatabase: AppDatabase): SavedMealDao {
-        return appDatabase.savedMealDao()
-    }
+    fun provideSavedMealDao(appDatabase: AppDatabase): SavedMealDao = appDatabase.savedMealDao()
 
     @Provides
     @Singleton
-    fun provideNutritionTargetDao(appDatabase: AppDatabase): NutritionTargetDao {
-        return appDatabase.nutritionTargetDao()
-    }
+    fun provideNutritionTargetDao(appDatabase: AppDatabase): NutritionTargetDao = appDatabase.nutritionTargetDao()
 }

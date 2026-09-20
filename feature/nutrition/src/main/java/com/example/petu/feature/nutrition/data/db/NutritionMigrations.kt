@@ -1,0 +1,54 @@
+package com.example.petu.feature.nutrition.data.db
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/**
+ * Reconstructed from Petu's own Git history (2025-06 through 2025-08), rather
+ * than guessed from the current schema. These migrations replace the legacy
+ * destructive fallback and preserve meals/targets across every historical DB
+ * version that shipped in this repository.
+ */
+val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS nutrition_targets (" +
+                "name TEXT NOT NULL, targetAmount REAL NOT NULL, PRIMARY KEY(name))",
+        )
+    }
+}
+
+val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // v3 made imageFileName nullable. SQLite cannot relax NOT NULL in place,
+        // so preserve rows through the standard Room table-rebuild pattern.
+        db.execSQL(
+            "CREATE TABLE logged_meals_new (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "foodName TEXT NOT NULL, imageFileName TEXT, timestamp INTEGER NOT NULL, nutrients TEXT NOT NULL)",
+        )
+        db.execSQL(
+            "INSERT INTO logged_meals_new (id,foodName,imageFileName,timestamp,nutrients) " +
+                "SELECT id,foodName,imageFileName,timestamp,nutrients FROM logged_meals",
+        )
+        db.execSQL("DROP TABLE logged_meals")
+        db.execSQL("ALTER TABLE logged_meals_new RENAME TO logged_meals")
+    }
+}
+
+val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN fitbitLogId INTEGER")
+    }
+}
+
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS saved_meals (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "name TEXT NOT NULL, imageUrl TEXT, nutrients TEXT NOT NULL, " +
+                "calories REAL NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL)",
+        )
+    }
+}

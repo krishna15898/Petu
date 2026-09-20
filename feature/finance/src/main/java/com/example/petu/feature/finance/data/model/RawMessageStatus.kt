@@ -2,6 +2,12 @@ package com.example.petu.feature.finance.data.model
 
 /** Lifecycle of a captured [RawMessageRecord] through the ingestion pipeline. */
 enum class RawMessageStatus {
+    /** Claimed by the ingestion pipeline; a duplicate may retry this after a prior failed attempt. */
+    PROCESSING,
+
+    /** The last attempt failed before a transaction could be committed; safe to retry. */
+    FAILED_RETRYABLE,
+
     /** Didn't parse (or parsed with low confidence) - waiting on the review queue. */
     PENDING_REVIEW,
 
