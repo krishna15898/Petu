@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,7 +31,7 @@ fun NutritionTargetsScreen(
     onNavigateToTargetSetting: () -> Unit,
     viewModel: NutritionTargetsViewModel = hiltViewModel()
 ) {
-    val savedTargets by viewModel.targets.collectAsState()
+    val savedTargets by viewModel.targets.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var localTargets by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
