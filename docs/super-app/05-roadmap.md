@@ -162,7 +162,8 @@ scaffolding.
 - Room schema export everywhere, Finance/Investments migration regression coverage,
   and reconstructed Nutrition v1→v5 migrations; Nutrition's destructive fallback is
   removed.
-- Backup round-trip tests plus hostile-input bounds/path/version validation.
+- Backup round-trip tests plus hostile-input bounds/path/version validation and
+  password-encrypted manual/automatic backup files with legacy plaintext import.
 - R8/resource shrinking and release-signing configuration.
 - PR CI verifies the synthetic merge result, module boundaries, lint, unit tests,
   debug APK and unsigned release candidate. A merge promotes/signs the verified
@@ -182,8 +183,6 @@ scaffolding.
 - **AGP built-in Kotlin/new DSL:** PR #99 does not mix this migration into app
   hardening. The current AGP 9 opt-outs remain temporary and must be removed before
   AGP 10.
-- **Encrypted backup UX:** the archive parser is hardened, but user-controlled
-  passphrase encryption/recovery remains a separate product slice.
 - **Owner-deferred audit policies:** build-baked AI provider credentials and
   Finance's current selected-model privacy/default behavior are intentionally
   unchanged (root `AGENTS.md`).
