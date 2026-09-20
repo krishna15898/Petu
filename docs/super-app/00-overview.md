@@ -26,10 +26,10 @@ blueprint for the refactor on branch `claude/super-app-refactor-arch-gp34ek`.
 |---|---|---|
 | 1 | Platform | **Native Kotlin/Compose.** The React Native study under `docs/migration/` is archived as reference only. |
 | 2 | Databases | **One Room database per mini-app** (`petu_database` stays as nutrition's DB to preserve existing data). |
-| 3 | Finance + AI | **Local-first.** Spend categorization runs on an on-device LLM by default; an off-by-default settings toggle permits online fallback for financial text. |
+| 3 | Finance + AI | **Honor the selected app-wide model.** Finance categorization/title extraction run exactly once against whichever model the user selected; there is no finance-only privacy gate or cross-provider fallback (ADR-003's 2026-07-26 update). |
 | 4 | Distribution | **Play Store, one build.** Transaction ingestion runs entirely on `NotificationListenerService` (Play-compliant); the sideload-only `READ_SMS`/`SmsInboxSource` flavor was tried (ADR-005) and removed (ADR-009) - two APKs plus Google Play Protect blocking the sideloaded one on-device cost more than the historical-backfill capability delivered. |
-| 5 | Shell UX | **Dashboard home + app grid.** One summary card per mini-app plus a grid of apps; both are fed by the mini-app contract, so the shell never changes when apps are added. |
-| 6 | App identity | **Full rename** (namespace *and* applicationId — currently mismatched `com.example.petu` / `com.example.nutritrack`) to a `com.petu.*` tree, executed in the hardening phase *after* backup v2 exists so data round-trips the one-time reinstall. Final applicationId to be confirmed before that PR. |
+| 5 | Shell UX | **Registry-driven dashboard.** Home renders the mini-apps whose manifests set `visibleInShell=true`; hidden apps remain registered for routes/data/backups. The standalone Apps grid was retired after the surfaced set narrowed to Nutrition, Spends and Period. |
+| 6 | App identity | **Full rename still pending.** Namespace is `com.example.petu` and applicationId is `com.srikrishna.petu`; the final `com.petu.*` id/package tree must be confirmed by the owner before the one-time reinstall/migration PR. |
 | 7 | Fitbit | **Shared integration module** (`:core:integrations:fitbit`), abstracted like the AI module so a future fitness mini-app can reuse it. |
 
 An additional requirement cuts across everything: **all AI usage goes through one
@@ -128,9 +128,10 @@ graph TD
 5. `:core:ai` knows nothing about nutrition, finance, or any feature. Features hand it
    prompts, schemas, and routing policies; it hands back typed results.
 
-The `petu.android.feature` convention plugin bakes rules 1–2 in by declaring the
-allowed `:core:*` dependencies and *not* exposing a way to add feature-to-feature
-edges without an obvious, reviewable build-file change.
+The root `verifyModuleBoundaries` task makes rules 1–2 executable in CI: feature →
+feature and core → feature project dependencies fail the build. Convention plugins
+still provide common Android/Compose/Hilt configuration, but architecture does not
+depend on reviewers noticing a suspicious Gradle line.
 
 ## "Add mini-app #5" checklist (the invariant this refactor must achieve)
 
@@ -146,11 +147,9 @@ edits. Nav graph, settings entries, backup participation, and background workers
 flow from the contract (`01-mini-app-contract.md`) - confirmed generic by reading
 `AppNavHost.kt`/`BackupContributorRegistry.kt`/`MiniAppInitializer.kt` directly.
 
-**Correction found while adding `:feature:investments` (P12)**: the dashboard card
-and the Apps-grid tile are *not* generic despite the claim above - `AppNavHost.kt`,
-`DashboardScreen.kt`, and `AppsScreen.kt` each hand-wire every mini-app by name
-(`registry.byId("...")`, a named `onNavigateToX`/`xDashboardCard` parameter per app,
-an explicit `AppIconTile` per app). Adding a mini-app that wants a dashboard card or
-an Apps-grid entry currently needs a small, mechanical edit to all three files,
-following the existing per-app pattern exactly. Only `notificationChannels`/
-`workers`/`backupContributor`/`settingsEntries` are genuinely registry-driven.
+**2026-09-20 audit correction:** PR #99 removed the hard-wired shell
+composition described in the older correction below. `AppNavHost` and
+`DashboardScreen` now iterate `MiniAppRegistry`; shell visibility lives in
+`MiniAppManifest.visibleInShell`, and feature foreground work uses
+`MiniApp.onAppForegroundChanged`. Adding a visible mini-app no longer requires a
+named Home callback/card parameter or shell import.
