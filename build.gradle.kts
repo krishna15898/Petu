@@ -7,12 +7,12 @@ tasks.register("verifyModuleBoundaries") {
 
     doLast {
         subprojects.forEach { project ->
-            val projectDependencies = project.configurations
-                .flatMap { configuration ->
-                    configuration.dependencies.withType(ProjectDependency::class.java)
-                        .map { dependency -> dependency.dependencyProject.path }
-                }
-                .toSet()
+            val projectDependencies = mutableSetOf<String>()
+            project.configurations.forEach { configuration ->
+                configuration.dependencies
+                    .withType(ProjectDependency::class.java)
+                    .forEach { dependency -> projectDependencies += dependency.path }
+            }
 
             when {
                 project.path.startsWith(":feature:") -> {
