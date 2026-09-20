@@ -243,6 +243,7 @@ jobs:
             If the tested PR merge tree differed from final main, CI rebuilt and re-verified it before publication.
           files: dist/petu-release.apk
           generate_release_notes: false
+          prerelease: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -316,5 +317,6 @@ jobs:
           body: "Direct main push; fully rebuilt and verified because no reusable PR candidate exists."
           files: app/build/outputs/apk/release/*.apk
           generate_release_notes: false
+          prerelease: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
