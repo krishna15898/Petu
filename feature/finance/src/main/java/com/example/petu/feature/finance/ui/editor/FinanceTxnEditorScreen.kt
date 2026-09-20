@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -77,6 +79,8 @@ fun FinanceTxnEditorScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var showSplitDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var editingSharedNote by remember(state.txnId, state.isLoaded) { mutableStateOf(false) }
+    var sharedNoteDraft by remember(state.txnId, state.isLoaded) { mutableStateOf(state.note) }
 
     if (showDatePicker) {
         PetuDatePickerDialog(
@@ -173,21 +177,64 @@ fun FinanceTxnEditorScreen(
                 )
             }
 
-            OutlinedTextField(
-                value = state.note,
-                onValueChange = viewModel::onNoteChanged,
-                label = { Text("Private note (optional)") },
-                supportingText = { Text("Only stored on this device.") },
-                enabled = !state.isSaving,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (editingSharedNote) {
+                OutlinedTextField(
+                    value = sharedNoteDraft,
+                    onValueChange = { sharedNoteDraft = it.take(1000) },
+                    label = { Text("Private note (optional)") },
+                    supportingText = { Text("Only stored on this device.") },
+                    enabled = !state.isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
-            PetuPillButton(
-                text = if (state.isSaving) "Saving…" else "Save note",
-                onClick = viewModel::onSave,
-                enabled = state.canSave,
-                modifier = Modifier.fillMaxWidth(),
-            )
+                PetuPillButton(
+                    text = if (state.isSaving) "Saving…" else "Save note",
+                    onClick = {
+                        viewModel.onNoteChanged(sharedNoteDraft)
+                        viewModel.onSave()
+                    },
+                    enabled = state.canSave &&
+                        sharedNoteDraft.trim() != state.note.trim(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(
+                    onClick = {
+                        sharedNoteDraft = state.note
+                        editingSharedNote = false
+                    },
+                    enabled = !state.isSaving,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Text("Cancel")
+                }
+            } else {
+                if (state.note.isNotBlank()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel(text = "Private note")
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        ) {
+                            Text(
+                                text = state.note,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            )
+                        }
+                    }
+                }
+
+                PetuOutlinedPillButton(
+                    text = if (state.note.isBlank()) "Add note" else "Edit note",
+                    onClick = {
+                        sharedNoteDraft = state.note
+                        editingSharedNote = true
+                    },
+                    enabled = !state.isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         } else {
             state.reviewMessage?.let { reviewMessage ->
                 PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
