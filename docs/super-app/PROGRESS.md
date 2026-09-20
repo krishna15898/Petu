@@ -1,5 +1,49 @@
 # Super-App Progress Tracker
 
+## 2026-09-20 repo-audit hardening — PR #99
+
+PR #99 rebases the repo-wide architecture/SDLC audit onto the post-#97 `main` and
+implements the accepted recommendations without changing the two owner-deferred AI
+policies documented in root `AGENTS.md`.
+
+Landed on the branch:
+
+- backup import is streamed/bounded, path-safe, duplicate-entry checked and rejects
+  unsupported future envelope/domain versions before mutating feature data;
+- Nutrition's real Room v1→v5 migration history was reconstructed from Git, covered
+  by Robolectric upgrade tests, and `fallbackToDestructiveMigration()` was removed;
+- Finance capture marks failed work retryable instead of poisoning dedupe state, and
+  fuzzy dedupe requires merchant identity when no account tail exists;
+- same-Wi-Fi shared expenses pin a persistent cryptographic install public key,
+  encrypt split payloads with ECDH-derived AES-GCM, and authenticate acknowledgements;
+- the shell no longer imports Finance services/routes for global lifecycle/home
+  composition; visibility and foreground hooks live on the `MiniApp` contract and
+  `verifyModuleBoundaries` makes feature/core dependency rules executable in CI;
+- AI tasks declare capabilities, image tasks fail clearly against text-only models,
+  and malformed local structured output receives one bounded repair turn on the same
+  local model (never an online fallback);
+- local-model downloads preserve `.part` files for HTTP range resume, check free
+  storage before starting, and discard corrupt partials only when needed;
+- Compose state collection is lifecycle-aware across app/feature screens;
+- PR CI builds/tests the synthetic merge ref once, including the unsigned release/R8
+  candidate. The merged event promotes/signs that artifact when its Git tree exactly
+  matches final `main`; any mismatch or direct-main push falls back to a full build;
+- CI builds have monotonic run-number version codes and are published as prereleases;
+  Dependabot, README/CONTRIBUTING/SECURITY/CODEOWNERS/PR template, repository cleanup,
+  migration coverage, and recursive reports are included.
+
+**Explicitly not changed in #99:** build-baked Gemini/OpenAI credentials for
+owner-produced builds; Finance's current "selected model is the model that runs"
+privacy/default-model behavior.
+
+**Still genuinely remaining after #99:** final `com.petu.*` package/application-id
+rename (owner must choose the final id first); physical-device acceptance for nearby
+sharing/foreground behavior, local LiteRT-LM inference, OAuth/navigation and release
+installation; AGP's built-in-Kotlin/new-DSL migration before AGP 10 removes the
+temporary opt-out; user-controlled encrypted backup format/passphrase UX; and any
+future general backend/sync work (still intentionally out of scope for a local-first
+personal app unless a concrete requirement appears).
+
 Living document — update this whenever a phase or PR lands. See `05-roadmap.md` for
 what each phase means and `00-overview.md` for the overall architecture.
 
@@ -12,7 +56,7 @@ what each phase means and `00-overview.md` for the overall architecture.
 
 **2026-09-19 account UI naming-only follow-up (PR pending):** the Spends Accounts list no longer shows parsed/unknown balances, and the account dialog no longer lets users edit a balance. Tapping an auto-detected account/card is now solely for giving it a friendly name (e.g. `Account •9317` → `SBI Card`); the detected tail remains visible in the row subtitle and continues to drive future auto-matching. Parsed balance fields remain in storage for ingestion compatibility but are not part of the user-facing account UI.
 
-**2026-09-19 reliable shared-expense/profile follow-up (PR #97, draft):** replaces the initial one-shot nearby split with a durable sender-share + outbox + receiver-receipt design; exact paise shares are committed before network delivery and fixed transfer IDs make reconnect/ACK-loss replay idempotent. Adds app-install IDs, editable local username/photo, saved people with private nicknames, offline recipient selection, delivery status, split attribution/original-message display, and best-effort WorkManager retries. Home now surfaces only Nutrition/Spends/Period, the standalone Apps page is a compatibility redirect, and the Home Spends card is monthly-total-only. PR #94's utility rules, generated-bill regressions and user category-learning behavior are incorporated while its older transient split-plan implementation is superseded. The same PR polishes Nutrition nutrient detail/edit parity, elastic list height, nutrient-specific overflow bars and text-only meal cards. CI and two-device Wi-Fi verification remain the release gates.
+**2026-09-19 reliable shared-expense/profile follow-up (PR #97, merged):** replaces the initial one-shot nearby split with a durable sender-share + outbox + receiver-receipt design; exact paise shares are committed before network delivery and fixed transfer IDs make reconnect/ACK-loss replay idempotent. Adds app-install IDs, editable local username/photo, saved people with private nicknames, offline recipient selection, delivery status, split attribution/original-message display, and best-effort WorkManager retries. Home now surfaces only Nutrition/Spends/Period, the standalone Apps page is a compatibility redirect, and the Home Spends card is monthly-total-only. PR #94's utility rules, generated-bill regressions and user category-learning behavior are incorporated while its older transient split-plan implementation is superseded. The same PR polishes Nutrition nutrient detail/edit parity, elastic list height, nutrient-specific overflow bars and text-only meal cards. CI and two-device Wi-Fi verification remain the release gates.
 
 **Current phase:** none, and the autonomous loop has reached a natural pause point
 (see below). P9a (`:feature:finance` ledger slice) and P11.6 (period backfill +
