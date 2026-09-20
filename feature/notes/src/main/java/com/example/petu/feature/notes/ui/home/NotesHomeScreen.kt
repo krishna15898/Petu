@@ -47,7 +47,11 @@ fun NotesHomeScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            FloatingActionButton(onClick = onNavigateToNewNote) {
+            FloatingActionButton(
+                onClick = onNavigateToNewNote,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
                 Icon(Icons.Filled.Add, contentDescription = "New note")
             }
         },
