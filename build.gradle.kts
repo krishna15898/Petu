@@ -11,7 +11,9 @@ tasks.register("verifyModuleBoundaries") {
             project.configurations.forEach { configuration ->
                 configuration.dependencies
                     .withType(ProjectDependency::class.java)
-                    .forEach { dependency -> projectDependencies += dependency.path }
+                    .forEach { dependency ->
+                        if (dependency.path != project.path) projectDependencies += dependency.path
+                    }
             }
 
             when {
