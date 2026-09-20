@@ -1,5 +1,28 @@
 # SDLC / Workflow Learnings
 
+## CI: verify once, promote the exact candidate after merge (#99)
+
+**What:** PR CI now tests the synthetic GitHub merge ref and builds both debug and
+the unsigned release/R8 candidate. It records the candidate's Git tree + SHA-256.
+On PR merge, the workflow downloads that successful PR artifact, compares its tree
+to final `main`, signs it with the release key and publishes it. If the trees do
+not match—or the change was pushed directly to `main`—the workflow automatically
+falls back to a full verification/release build.
+
+**Why:** The old workflow paid the Android compile/R8 cost before review and then
+again after merge even when the merged source tree was exactly what CI had already
+validated. Gradle cache helps but does not make the second build free and it creates
+a second opportunity for environment drift.
+
+**Safety invariant:** artifact reuse is allowed only on exact Git-tree equality and
+successful artifact checksum verification. Signing material remains post-merge
+only. Never replace that comparison with "same PR number" or "same branch head."
+
+**Impact:** expected normal-merge savings are approximately one full post-merge
+Gradle verification/build invocation. Record measured before/after wall-clock data
+once #99 itself has a successful verification + promotion run.
+
+
 A running log of improvements made to *how* this project gets built — CI/build
 performance, dev-loop workflow, tooling — as opposed to `PROGRESS.md` (what
 mini-app/phase work has landed) or `AGENTS.md` (standing rules to follow going

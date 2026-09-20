@@ -20,9 +20,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,12 +43,12 @@ fun AiProviderKeysScreen(
     onNavigateBack: () -> Unit,
     viewModel: AiProviderKeysViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
-        viewModel.saveEvent.collect {
-            snackbarHostState.showSnackbar("Saved")
+        viewModel.messageEvent.collect { message ->
+            snackbarHostState.showSnackbar(message)
         }
     }
 
@@ -74,8 +75,17 @@ fun AiProviderKeysScreen(
             )
 
             ApiKeyField(label = "Gemini API key", value = uiState.geminiKey, onValueChange = viewModel::onGeminiKeyChange)
+            if (uiState.geminiHasOverride) {
+                TextButton(onClick = viewModel::clearGeminiOverride) { Text("Use built-in Gemini key") }
+            }
             ApiKeyField(label = "OpenAI API key", value = uiState.openAiKey, onValueChange = viewModel::onOpenAiKeyChange)
+            if (uiState.openAiHasOverride) {
+                TextButton(onClick = viewModel::clearOpenAiOverride) { Text("Use built-in OpenAI key") }
+            }
             ApiKeyField(label = "Anthropic API key", value = uiState.anthropicKey, onValueChange = viewModel::onAnthropicKeyChange)
+            if (uiState.anthropicHasOverride) {
+                TextButton(onClick = viewModel::clearAnthropicKey) { Text("Remove Anthropic key") }
+            }
 
             HorizontalDivider(color = PetuHairline)
             Text("OpenAI-compatible (DeepSeek, Groq, Together, a local Ollama server, etc.)", style = MaterialTheme.typography.titleSmall)
@@ -93,6 +103,11 @@ fun AiProviderKeysScreen(
                 value = uiState.openAiCompatKey,
                 onValueChange = viewModel::onOpenAiCompatKeyChange,
             )
+            if (uiState.openAiCompatHasOverride || uiState.openAiCompatBaseUrl.isNotBlank()) {
+                TextButton(onClick = viewModel::clearOpenAiCompatible) {
+                    Text("Clear OpenAI-compatible settings")
+                }
+            }
 
             PetuPillButton(
                 text = "Save",

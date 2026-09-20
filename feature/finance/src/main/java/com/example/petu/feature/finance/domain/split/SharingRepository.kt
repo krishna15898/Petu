@@ -15,9 +15,11 @@ import javax.inject.Singleton
 data class SplitQueueResult(val txnId: Long, val groupId: String, val selfAmountMinor: Long)
 data class ReceiveSplitResult(val transferId: String, val created: Boolean, val accepted: Boolean = true)
 
-/** The ledger and its delivery intent are one local transaction; transport never reallocates shares. */
 @Singleton
-class SharingRepository @Inject constructor(private val db: FinanceDatabase, private val profiles: ProfileStore) {
+class SharingRepository @Inject constructor(
+    private val db: FinanceDatabase,
+    private val profiles: ProfileStore,
+) {
     private val dao get() = db.sharingDao()
     val people: Flow<List<SavedPerson>> = dao.observePeople()
     val outbox: Flow<List<PendingSplit>> = dao.observeOutbox()
@@ -29,36 +31,70 @@ class SharingRepository @Inject constructor(private val db: FinanceDatabase, pri
         db.withTransaction {
             val old = dao.person(profile.deviceId)
             if (old == null && dao.peopleCount() >= 200) return@withTransaction
-            dao.upsertPerson(old?.copy(profileName = profile.name, photoBase64 = profile.photoBase64, lastSeenAt = System.currentTimeMillis())
-                ?: SavedPerson(profile.deviceId, profile.name, photoBase64 = profile.photoBase64, lastSeenAt = System.currentTimeMillis()))
+
+            // A saved person's pinned public key is the identity. A legacy row with
+            // no key, or a device that reappears with a different key after reinstall,
+            // must never inherit trust automatically from the stable deviceId/name.
+            // Demote it to "seen nearby" and require an explicit save after the user
+            // compares the newly-presented security fingerprint.
+            val stillApproved =
+                old?.isSaved == true &&
+                    old.publicKey != null &&
+                    old.publicKey == profile.publicKey
+            dao.upsertPerson(
+                old?.copy(
+                    profileName = profile.name,
+                    photoBase64 = profile.photoBase64,
+                    lastSeenAt = System.currentTimeMillis(),
+                    publicKey = profile.publicKey,
+                    isSaved = stillApproved,
+                ) ?: SavedPerson(
+                    deviceId = profile.deviceId,
+                    profileName = profile.name,
+                    photoBase64 = profile.photoBase64,
+                    lastSeenAt = System.currentTimeMillis(),
+                    publicKey = profile.publicKey,
+                ),
+            )
         }
     }
+
+    suspend fun savedPerson(deviceId: String): SavedPerson? = dao.person(deviceId)?.takeIf { it.isSaved }
+
     suspend fun savePerson(deviceId: String, nickname: String) {
         val name = nickname.trim()
         require(name.length <= 40 && name.none(Char::isISOControl))
         check(deviceId != profiles.ensureDeviceId()) { "This is your own device." }
+        val person = checkNotNull(dao.person(deviceId)) { "Find this person nearby before saving." }
+        check(!person.publicKey.isNullOrBlank()) { "This device must reconnect before it can be paired securely." }
         check(dao.savePerson(deviceId, name) == 1) { "Find this person nearby before saving." }
     }
+
     suspend fun forgetPerson(deviceId: String) = dao.forgetPerson(deviceId)
     suspend fun retryPending() = dao.retryAll()
     suspend fun hasPending(): Boolean = dao.pendingCount() > 0
     suspend fun findSplit(groupId: String): Txn? = dao.txnForGroup(groupId)
 
     suspend fun queueSplit(
-        input: Txn, recipientIds: List<String>, customPercents: List<Int>? = null,
+        input: Txn,
+        recipientIds: List<String>,
+        customPercents: List<Int>? = null,
         operationId: String = UUID.randomUUID().toString(),
     ): SplitQueueResult {
         require(input.direction == Direction.DEBIT && input.currency == "INR" && input.source != TxnSource.NEARBY_SPLIT)
         require(input.splitGroupId == null && recipientIds.size in 1..7 && recipientIds.distinct().size == recipientIds.size)
-        val self = profiles.snapshot().toNearbyProfile().also { it.validate() }
+        val self = profiles.snapshot()
         require(self.deviceId !in recipientIds)
         require(UUID.fromString(operationId).toString() == operationId)
         return db.withTransaction {
             val existingOperation = dao.txnForGroup(operationId)
             if (existingOperation != null) {
                 val info = checkNotNull(existingOperation.splitInfoOrNull())
-                check(info.senderDeviceId == self.deviceId && info.originalAmountMinor == input.amountMinor &&
-                    info.participants.drop(1).map { it.deviceId } == recipientIds) { "Conflicting split operation." }
+                check(
+                    info.senderDeviceId == self.deviceId &&
+                        info.originalAmountMinor == input.amountMinor &&
+                        info.participants.drop(1).map { it.deviceId } == recipientIds,
+                ) { "Conflicting split operation." }
                 return@withTransaction SplitQueueResult(existingOperation.id, operationId, existingOperation.amountMinor)
             }
             if (input.id != 0L) {
@@ -66,27 +102,56 @@ class SharingRepository @Inject constructor(private val db: FinanceDatabase, pri
                 check(latest.splitGroupId == null) { "This transaction is already split." }
             }
             val recipients = recipientIds.map { id ->
-                checkNotNull(dao.person(id)).also { check(it.isSaved) { "Save this person before splitting." } }
+                checkNotNull(dao.person(id)).also {
+                    check(it.isSaved) { "Save this person before splitting." }
+                    check(!it.publicKey.isNullOrBlank()) { "Reconnect and re-save this person to enable secure sharing." }
+                }
             }
-            val amounts = if (customPercents == null) equalSplitAmounts(input.amountMinor, recipients.size + 1) else {
+            val amounts = if (customPercents == null) {
+                equalSplitAmounts(input.amountMinor, recipients.size + 1)
+            } else {
                 require(customPercents.size == recipients.size + 1 && customPercents.all { it in 1..100 } && customPercents.sum() == 100)
                 allocateWeightedAmounts(input.amountMinor, customPercents)
             }
-            val info = SplitInfo(operationId, input.amountMinor, self.deviceId, self.name, self.photoBase64,
-                listOf(SplitPerson(self.deviceId, self.name, self.photoBase64, amounts.first())) + recipients.mapIndexed { index, person ->
-                    // Private nicknames never leave their owner's device.
-                    SplitPerson(person.deviceId, person.profileName, person.photoBase64, amounts[index + 1])
-                })
+            val info = SplitInfo(
+                groupId = operationId,
+                originalAmountMinor = input.amountMinor,
+                senderDeviceId = self.deviceId,
+                senderName = self.name,
+                senderPhotoBase64 = self.photoBase64,
+                participants = listOf(SplitPerson(self.deviceId, self.name, self.photoBase64, amounts.first())) +
+                    recipients.mapIndexed { index, person ->
+                        SplitPerson(person.deviceId, person.profileName, person.photoBase64, amounts[index + 1])
+                    },
+            )
             info.validate()
             val pending = recipients.map { person ->
-                val transfer = SplitTransfer(transferId = "$operationId:${person.deviceId}", recipientDeviceId = person.deviceId,
-                    split = info, merchant = input.merchant.trim(), category = input.category.name,
-                    occurredAtEpochMs = input.occurredAt.toEpochMilli(), currency = input.currency,
-                    sourceMessageBody = input.sourceMessageBody?.take(20_000)).also { it.validate() }
-                PendingSplit(transfer.transferId, operationId, person.deviceId, splitJson.encodeToString(SplitTransfer.serializer(), transfer))
+                val transfer = SplitTransfer(
+                    transferId = "$operationId:${person.deviceId}",
+                    recipientDeviceId = person.deviceId,
+                    split = info,
+                    merchant = input.merchant.trim(),
+                    category = input.category.name,
+                    occurredAtEpochMs = input.occurredAt.toEpochMilli(),
+                    currency = input.currency,
+                    sourceMessageBody = input.sourceMessageBody?.take(20_000),
+                ).also { it.validate() }
+                PendingSplit(
+                    transfer.transferId,
+                    operationId,
+                    person.deviceId,
+                    splitJson.encodeToString(SplitTransfer.serializer(), transfer),
+                )
             }
-            val txnId = db.txnDao().upsert(input.copy(amountMinor = amounts.first(), originalAmountMinor = input.amountMinor,
-                splitGroupId = operationId, splitInfoJson = splitJson.encodeToString(SplitInfo.serializer(), info), needsReview = false))
+            val txnId = db.txnDao().upsert(
+                input.copy(
+                    amountMinor = amounts.first(),
+                    originalAmountMinor = input.amountMinor,
+                    splitGroupId = operationId,
+                    splitInfoJson = splitJson.encodeToString(SplitInfo.serializer(), info),
+                    needsReview = false,
+                ),
+            )
             dao.insertPending(pending)
             SplitQueueResult(txnId, operationId, amounts.first())
         }
@@ -105,25 +170,42 @@ class SharingRepository @Inject constructor(private val db: FinanceDatabase, pri
                 if (receipt.payloadDigest == null) dao.updateReceipt(receipt.copy(payloadDigest = digest))
                 return@withTransaction ReceiveSplitResult(transfer.transferId, created = false)
             }
-            // Opting into discovery is not consent for arbitrary people to write to the ledger.
-            if (dao.person(sender.deviceId)?.isSaved != true) {
+
+            val approved = dao.person(sender.deviceId)
+            if (approved?.isSaved != true || approved.publicKey == null || approved.publicKey != sender.publicKey) {
                 return@withTransaction ReceiveSplitResult(transfer.transferId, created = false, accepted = false)
             }
+
             val existing = dao.txnForGroup(transfer.split.groupId)
             val infoJson = splitJson.encodeToString(SplitInfo.serializer(), transfer.split)
             if (existing != null) {
-                require(existing.source == TxnSource.NEARBY_SPLIT && existing.amountMinor == transfer.split.amountFor(local.deviceId) &&
-                    existing.splitInfoJson == infoJson) { "Conflicting expense." }
+                require(
+                    existing.source == TxnSource.NEARBY_SPLIT &&
+                        existing.amountMinor == transfer.split.amountFor(local.deviceId) &&
+                        existing.splitInfoJson == infoJson,
+                ) { "Conflicting expense." }
                 dao.insertReceipt(ReceivedSplit(transfer.transferId, existing.id, System.currentTimeMillis(), digest))
                 return@withTransaction ReceiveSplitResult(transfer.transferId, created = false)
             }
-            val txnId = db.txnDao().upsert(Txn(amountMinor = transfer.split.amountFor(local.deviceId),
-                originalAmountMinor = transfer.split.originalAmountMinor, splitGroupId = transfer.split.groupId, splitInfoJson = infoJson,
-                direction = Direction.DEBIT, merchant = transfer.merchant.trim(), merchantNormalized = MerchantNormalizer.normalize(transfer.merchant),
-                category = Category.valueOf(transfer.category), categorySource = CategorySource.USER,
-                occurredAt = Instant.ofEpochMilli(transfer.occurredAtEpochMs), currency = transfer.currency,
-                source = TxnSource.NEARBY_SPLIT, sourceApp = transfer.split.senderName,
-                rawMessageHash = "nearby-split:${transfer.transferId}", sourceMessageBody = transfer.sourceMessageBody))
+            val txnId = db.txnDao().upsert(
+                Txn(
+                    amountMinor = transfer.split.amountFor(local.deviceId),
+                    originalAmountMinor = transfer.split.originalAmountMinor,
+                    splitGroupId = transfer.split.groupId,
+                    splitInfoJson = infoJson,
+                    direction = Direction.DEBIT,
+                    merchant = transfer.merchant.trim(),
+                    merchantNormalized = MerchantNormalizer.normalize(transfer.merchant),
+                    category = Category.valueOf(transfer.category),
+                    categorySource = CategorySource.USER,
+                    occurredAt = Instant.ofEpochMilli(transfer.occurredAtEpochMs),
+                    currency = transfer.currency,
+                    source = TxnSource.NEARBY_SPLIT,
+                    sourceApp = transfer.split.senderName,
+                    rawMessageHash = "nearby-split:${transfer.transferId}",
+                    sourceMessageBody = transfer.sourceMessageBody,
+                ),
+            )
             dao.insertReceipt(ReceivedSplit(transfer.transferId, txnId, System.currentTimeMillis(), digest))
             ReceiveSplitResult(transfer.transferId, created = true)
         }
@@ -135,21 +217,38 @@ class SharingRepository @Inject constructor(private val db: FinanceDatabase, pri
         val current = dao.pending(transferId) ?: return
         val delay = minOf(300_000L, 5_000L * (1L shl current.attempts.coerceIn(0, 6)))
         val name = dao.person(current.recipientDeviceId)?.displayName ?: "saved person"
-        dao.markFailed(transferId, System.currentTimeMillis() + delay,
-            if (waitingForApproval) "Ask $name to save you in Settings > People, then retry."
-            else "Waiting for $name to reconnect")
+        dao.markFailed(
+            transferId,
+            System.currentTimeMillis() + delay,
+            if (waitingForApproval) "Ask $name to reconnect and approve your current security code, then retry."
+            else "Waiting for $name to reconnect",
+        )
     }
+
     suspend fun blockForeignDelivery(item: PendingSplit) {
-        dao.upsertPending(item.copy(status = "NEEDS_REPAIR", lastError = "Restored from another device. Delivery remains paused to avoid impersonating it."))
+        dao.upsertPending(
+            item.copy(
+                status = "NEEDS_REPAIR",
+                lastError = "Restored from another device. Delivery remains paused to avoid impersonating it.",
+            ),
+        )
     }
 }
 
 @kotlinx.serialization.Serializable
-data class NearbyProfile(val deviceId: String, val name: String, val photoBase64: String? = null) {
+data class NearbyProfile(
+    val deviceId: String,
+    val name: String,
+    val photoBase64: String? = null,
+    val publicKey: String,
+) {
     fun validate() {
         require(UUID.fromString(deviceId).toString() == deviceId)
         require(name.isNotBlank() && name.length <= 40 && name.none(Char::isISOControl))
         require(photoBase64 == null || photoBase64.length <= ProfileStore.MAX_PHOTO_BASE64)
+        require(com.example.petu.core.security.DeviceIdentityCrypto.isPlausiblePublicKey(publicKey))
     }
 }
-fun LocalProfile.toNearbyProfile() = NearbyProfile(deviceId, name, photoBase64)
+
+fun LocalProfile.toNearbyProfile(publicKey: String) =
+    NearbyProfile(deviceId = deviceId, name = name, photoBase64 = photoBase64, publicKey = publicKey)

@@ -29,3 +29,15 @@
 # no-op logger when it's absent (its normal behavior off Android) - it's not
 # actually missing anything.
 -dontwarn org.slf4j.impl.StaticLoggerBinder
+
+# Navigation Compose type-safe routes obtain kotlinx.serialization serializers from
+# route KClass/KType metadata at runtime. R8 may otherwise rename/strip the generated
+# serializer/Companion classes even though the app compiles and assembleRelease
+# succeeds, causing an immediate startup crash such as:
+# "Serializer for class '<obfuscated>' is not found."
+#
+# Keep this deliberately narrow to route packages; domain/data payload classes keep
+# normal R8 optimization/obfuscation.
+-keep,allowoptimization class com.example.petu.ui.navigation.** { *; }
+-keep,allowoptimization class com.example.petu.feature.**.ui.navigation.** { *; }
+-keepattributes RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations,AnnotationDefault,InnerClasses,EnclosingMethod,Signature

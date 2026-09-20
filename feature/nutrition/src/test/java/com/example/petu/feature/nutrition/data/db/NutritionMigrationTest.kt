@@ -1,0 +1,92 @@
+package com.example.petu.feature.nutrition.data.db
+
+import android.content.Context
+import androidx.room.Room
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE)
+class NutritionMigrationTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+
+    private fun createHistoricalDatabase(name: String, version: Int) {
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
+            val imageColumn = if (version >= 3) "imageFileName TEXT" else "imageFileName TEXT NOT NULL"
+            val fitbitColumn = if (version >= 4) ", fitbitLogId INTEGER" else ""
+            db.execSQL(
+                "CREATE TABLE logged_meals (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, foodName TEXT NOT NULL, " +
+                    "$imageColumn, timestamp INTEGER NOT NULL, nutrients TEXT NOT NULL$fitbitColumn)",
+            )
+            if (version >= 2) {
+                db.execSQL("CREATE TABLE nutrition_targets (name TEXT NOT NULL PRIMARY KEY, targetAmount REAL NOT NULL)")
+                db.execSQL("INSERT INTO nutrition_targets VALUES ('Calories', 2200.0)")
+            }
+            if (version >= 5) {
+                db.execSQL(
+                    "CREATE TABLE saved_meals (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, " +
+                        "imageUrl TEXT, nutrients TEXT NOT NULL, calories REAL NOT NULL, protein REAL NOT NULL, " +
+                        "carbs REAL NOT NULL, fat REAL NOT NULL)",
+                )
+            }
+            val fitbitValue = if (version >= 4) ", 77" else ""
+            val columns = if (version >= 4) "(id,foodName,imageFileName,timestamp,nutrients,fitbitLogId)" else
+                "(id,foodName,imageFileName,timestamp,nutrients)"
+            db.execSQL("INSERT INTO logged_meals $columns VALUES (1,'Breakfast','meal.jpg',1234,'[]'$fitbitValue)")
+            db.version = version
+        }
+    }
+
+    private fun assertUpgradeFrom(origin: Int) {
+        val name = "nutrition-migration-$origin-${UUID.randomUUID()}"
+        createHistoricalDatabase(name, origin)
+        val room = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val db = room.openHelper.writableDatabase
+            db.query("SELECT foodName,imageFileName,fitbitLogId FROM logged_meals WHERE id=1").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Breakfast", cursor.getString(0))
+                assertEquals("meal.jpg", cursor.getString(1))
+                if (origin >= 4) assertEquals(77L, cursor.getLong(2)) else assertTrue(cursor.isNull(2))
+            }
+            if (origin >= 2) {
+                db.query("SELECT targetAmount FROM nutrition_targets WHERE name='Calories'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(2200.0, cursor.getDouble(0), 0.0)
+                }
+            }
+            db.query("PRAGMA table_info(logged_meals)").use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow("name")
+                val notNullIndex = cursor.getColumnIndexOrThrow("notnull")
+                var imageNullable = false
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameIndex) == "imageFileName") imageNullable = cursor.getInt(notNullIndex) == 0
+                }
+                assertTrue(imageNullable)
+            }
+            assertEquals(5, db.version)
+            db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='saved_meals'").use { cursor ->
+                assertFalse("saved_meals missing", !cursor.moveToFirst())
+            }
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun `v1 upgrades to v5 without losing meals`() = assertUpgradeFrom(1)
+    @Test fun `v2 upgrades to v5 without losing targets`() = assertUpgradeFrom(2)
+    @Test fun `v3 upgrades to v5 after nullable image transition`() = assertUpgradeFrom(3)
+    @Test fun `v4 upgrades to v5 preserving Fitbit ids`() = assertUpgradeFrom(4)
+}

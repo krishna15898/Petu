@@ -129,10 +129,10 @@ landed as `litertlm-android`/LiteRT-LM, not MediaPipe `tasks-genai`; see
 ADR-004's 2026-07-25 update for why); `LocalLlmProvider` real implementation
 (done); `ModelManager` (WorkManager download, SHA-256 verify, delete, state flow
 — done); Settings > AI local-model management UI (done, folded into the existing
-`ModelSelectionScreen`); enum-label + JSON-repair output strategies (still open —
-see `03-shared-infra.md`'s Layer 2).
-**Exit:** a downloaded Gemma model answers `nutrition.analyze_text` and a synthetic
-categorization task fully offline (airplane-mode smoke test).
+`ModelSelectionScreen`); one-turn local JSON repair + task capability checks
+(**done in #99**); resumable/range downloads + free-space checks (**done in #99**).
+**Exit:** a downloaded catalog model answers `nutrition.analyze_text` and a
+synthetic categorization task fully offline (airplane-mode smoke test).
 **Risk:** device memory/perf variance — the catalog's 1B default keeps the floor
 low; inference behind its own dispatcher with a watchdog timeout.
 
@@ -154,45 +154,41 @@ mitigation; fixtures grow with every resolution.
 
 ## P10 — Hardening
 
-**Scope:**
-- **Identity rename** (decision #6): packages to `com.petu.*`, namespace +
-  applicationId unified (final id confirmed with the owner first). Data path for the
-  owner's device: v2 zip export → install renamed build → import. Only after P5's
-  round-trip test has proven itself.
-- Room: `exportSchema = true` everywhere (**done** — wired centrally in
-  `petu.room`'s KSP `room.schemaLocation` arg, schema JSON committed under each
-  module's `schemas/`), migration tests, drop `fallbackToDestructiveMigration()`
-  (**not yet** — nutrition's DB entered this repo's history already at version 5
-  with no schema-diff trail, so there's no evidence yet of whether real installed
-  devices are on a matching schema; removing the flag blind would trade today's
-  silent-data-loss risk for a hard launch crash, not obviously an improvement —
-  needs verifying against a real device before it comes off).
-- Release config: minify + resource shrinking + signing config (**done** — release
-  build type now runs R8 with resource shrinking, signed with the same committed
-  debug keystore used for the debug build type since this app is sideloaded
-  directly, not Play-published, so there's no separate release identity to manage
-  yet; verified `:app:assembleRelease` succeeds, two `-dontwarn` rules needed for
-  Tink/slf4j's optional-dependency references — see `proguard-rules.pro`. CI still
-  only builds/publishes the debug variant, so this doesn't change what gets
-  shipped yet — it's unexercised on a real device until CI is deliberately pointed
-  at `assembleRelease`, which needs its own on-device confidence pass first);
-  baseline profile nice-to-have.
-- CI additions: per-module unit tests (**more added** — `CycleCalculatorTest`/
-  `RecurrenceTest` (`:feature:period`/`:feature:todo`), `PkceGeneratorTest`
-  (`:core:integrations:fitbit`, RFC 7636 known-answer test), `NoteTest`
-  (`:feature:notes`), `CurrencyFormatTest` (`:feature:finance`), `LlmRouterTest`
-  (`:core:ai`, the router/privacy-gate table tests this section itself calls
-  out) — every module with meaningfully-testable pure logic now has a suite;
-  what's left (providers, DTOs, DAOs) is thinner/more coupled to Ktor or Room
-  and lower-value to unit test in isolation), contract tests (**done** —
-  `MiniAppRegistry`'s own invariants; testing the real Hilt-provided app set
-  needs an instrumented test, out of scope for JVM-only CI), backup round-trip
-  (**done** — `BackupEngineRoundTripTest`, `:core:backup`), lint on all modules
-  (already runs — `lintDebug` at the root aggregates every module's lint task,
-  not just `:app`'s).
+**Status after PR #99:** almost all repository-side hardening is implemented; the
+remaining blockers are explicit owner/device/toolchain follow-ups, not missing
+scaffolding.
 
-**Exit:** installable release build under the final id with data migrated; CI covers
-every module.
+**Done:**
+- Room schema export everywhere, Finance/Investments migration regression coverage,
+  and reconstructed Nutrition v1→v5 migrations; Nutrition's destructive fallback is
+  removed.
+- Backup round-trip tests plus hostile-input bounds/path/version validation and
+  password-encrypted manual/automatic backup files with legacy plaintext import.
+- R8/resource shrinking and release-signing configuration.
+- PR CI verifies the synthetic merge result, module boundaries, lint, unit tests,
+  debug APK and unsigned release candidate. A merge promotes/signs the verified
+  candidate when the final Git tree matches; mismatch/direct-main pushes run a full
+  verification rebuild. CI run number supplies monotonic Android version codes and
+  continuous builds are GitHub prereleases.
+- Registry-driven shell composition, executable feature/core dependency rules,
+  lifecycle-aware Compose Flow collection, repository hygiene/docs, Dependabot,
+  local-model resume/storage checks, and AI capability/local-repair tests.
+
+**Intentionally deferred / externally blocked:**
+- **Identity rename:** unify namespace/applicationId into the final `com.petu.*`
+  tree only after the owner chooses the final id; do not invent it.
+- **Physical acceptance:** nearby encrypted sharing/foreground service, local
+  LiteRT-LM inference, OAuth/navigation and signed release update need real-device
+  smoke tests.
+- **AGP built-in Kotlin/new DSL:** PR #99 does not mix this migration into app
+  hardening. The current AGP 9 opt-outs remain temporary and must be removed before
+  AGP 10.
+- **Owner-deferred audit policies:** build-baked AI provider credentials and
+  Finance's current selected-model privacy/default behavior are intentionally
+  unchanged (root `AGENTS.md`).
+
+**Exit:** installable release build under the final id with device acceptance
+complete and AGP's temporary Kotlin/DSL opt-outs retired.
 
 ## P11 — `:feature:period`
 
@@ -225,12 +221,41 @@ queue as the fallback for anything not confidently parsed).
 phase per ADR-010 after the owner chose full module independence over the
 lower-cost same-module alternative.
 
+## P13 — Welcome tour & per-mini-app onboarding
+
+**Scope:** deferred product work; do not mix into the repo-hardening PR.
+
+- One first-run Petu welcome tour explaining the shell, local-first data model,
+  backup/recovery, Settings, and what the surfaced mini-apps are for.
+- A separate first-open tour owned by each mini-app, focused only on that feature's
+  concepts/workflow (for example Nutrition capture/analyze/save, Spends automatic
+  capture/review/sharing, Period logging/calendar/predictions).
+- Completion state is per tour, not one global boolean: dismissing the app tour must
+  not suppress a mini-app's own first-open explanation.
+- Tours are skippable, concise, and available to replay from Settings/Help later.
+  "Reset onboarding" should clear only onboarding state, never feature data.
+- Hidden/disabled mini-apps do not surface onboarding until they become visible/open.
+- Keep onboarding copy/configuration close to the owning feature; the shell may own
+  the generic tour host/persistence contract if real reuse justifies it.
+
+**Exit:** a fresh install can reach Home with a clear mental model of Petu, and the
+first entry into every surfaced mini-app explains its main workflow without blocking
+normal use.
+
+**Status:** noted 2026-09-20 at owner request; intentionally deferred until after
+the current hardening/device-verification work.
+
+---
+
 ## Verification strategy (applies to every phase)
 
-- **Unit:** parsing pipeline fixtures (finance), router/privacy-gate table tests,
-  backup round-trips, recurrence math (todo), FTS queries (notes).
+- **Unit/JVM:** parsing pipeline fixtures (finance), AI routing/capability/repair
+  tests, backup round-trips + malicious-archive cases, recurrence math, pure feature
+  logic and download sizing.
 - **Contract:** `:core:miniapp` invariants against every registered app.
-- **Instrumented (small set):** Room migrations per DB; one nav smoke test that
-  walks every `manifest.entryRoute`.
+- **Android-backed JVM / instrumented:** Room migrations for every DB transition
+  that has historical state; keep a small real-device/navigation smoke rather than
+  default-template instrumentation. Finance/Investments/Nutrition migration paths
+  have Robolectric coverage in #97/#99.
 - **Manual smoke per phase:** capture→analyze→save on a real device, plus the
   phase's new surface.

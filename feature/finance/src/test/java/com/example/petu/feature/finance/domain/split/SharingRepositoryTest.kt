@@ -26,12 +26,14 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class SharingRepositoryTest {
+    private fun testPublicKey(seed: Int): String =
+        java.util.Base64.getEncoder().encodeToString(ByteArray(91) { (it + seed).toByte() })
     private val databases = mutableListOf<FinanceDatabase>()
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val senderId = "00000000-0000-0000-0000-000000000001"
     private val receiverId = "00000000-0000-0000-0000-000000000002"
-    private val sender = NearbyProfile(senderId, "Krishna")
-    private val receiver = NearbyProfile(receiverId, "Rahul")
+    private val sender = NearbyProfile(senderId, "Krishna", publicKey = testPublicKey(1))
+    private val receiver = NearbyProfile(receiverId, "Rahul", publicKey = testPublicKey(2))
 
     private suspend fun store(id: String, name: String): Pair<FinanceDatabase, SharingRepository> {
         val db = Room.inMemoryDatabaseBuilder(context, FinanceDatabase::class.java).allowMainThreadQueries().build()
@@ -109,6 +111,49 @@ class SharingRepositoryTest {
         assertEquals(33_920L, unchanged.amountMinor)
         assertNull(unchanged.splitGroupId)
         assertTrue(db.sharingDao().outboxSnapshot().isEmpty())
+    }
+
+
+    @Test fun `legacy saved person without a pinned key must be reapproved`() = runBlocking {
+        val (db, repo) = store(receiverId, receiver.name)
+        db.sharingDao().upsertPerson(
+            SavedPerson(
+                deviceId = senderId,
+                profileName = sender.name,
+                nickname = "Old saved friend",
+                isSaved = true,
+                publicKey = null,
+            ),
+        )
+
+        repo.remember(sender)
+
+        val seen = db.sharingDao().person(senderId)!!
+        assertFalse(seen.isSaved)
+        assertEquals(sender.publicKey, seen.publicKey)
+        assertEquals("Old saved friend", seen.nickname)
+    }
+
+    @Test fun `changed pinned key demotes saved person until explicit reapproval`() = runBlocking {
+        val (db, repo) = store(receiverId, receiver.name)
+        db.sharingDao().upsertPerson(
+            SavedPerson(
+                deviceId = senderId,
+                profileName = sender.name,
+                nickname = "Friend",
+                isSaved = true,
+                publicKey = testPublicKey(9),
+            ),
+        )
+
+        repo.remember(sender)
+
+        val seen = db.sharingDao().person(senderId)!!
+        assertFalse(seen.isSaved)
+        assertEquals(sender.publicKey, seen.publicKey)
+
+        repo.savePerson(senderId, "Friend")
+        assertTrue(db.sharingDao().person(senderId)!!.isSaved)
     }
 
     @Test fun `unknown sender requires approval and conflicting replay is rejected`() = runBlocking {

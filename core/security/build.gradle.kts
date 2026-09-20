@@ -8,5 +8,6 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:common"))
     api(libs.androidx.security.crypto)
 }

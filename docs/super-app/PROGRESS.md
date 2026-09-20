@@ -1,5 +1,57 @@
 # Super-App Progress Tracker
 
+**Deferred product follow-up (2026-09-20):** add a first-run Petu welcome
+tour plus independent first-open tours for each mini-app. Each tour should be
+skippable, replayable/resettable from Settings without touching feature data, and
+persist completion separately so seeing the shell tour does not suppress feature
+onboarding. Tracked as roadmap P13; intentionally not part of PR #99.
+
+## 2026-09-20 repo-audit hardening — PR #99
+
+PR #99 rebases the repo-wide architecture/SDLC audit onto the post-#97 `main` and
+implements the accepted recommendations without changing the two owner-deferred AI
+policies documented in root `AGENTS.md`.
+
+Landed on the branch:
+
+- backup import is streamed/bounded, path-safe, duplicate-entry checked and rejects
+  unsupported future envelope/domain versions before mutating feature data; new
+  manual/automatic backups are password-encrypted PBKDF2 + AES-256-GCM `.petu`
+  files while historical plaintext ZIP/JSON imports remain compatible;
+- Nutrition's real Room v1→v5 migration history was reconstructed from Git, covered
+  by Robolectric upgrade tests, and `fallbackToDestructiveMigration()` was removed;
+- Finance capture marks failed work retryable instead of poisoning dedupe state, and
+  fuzzy dedupe requires merchant identity when no account tail exists;
+- same-Wi-Fi shared expenses pin a persistent cryptographic install public key,
+  encrypt split payloads with ECDH-derived AES-GCM, and authenticate acknowledgements;
+- the shell no longer imports Finance services/routes for global lifecycle/home
+  composition; visibility and foreground hooks live on the `MiniApp` contract and
+  `verifyModuleBoundaries` makes feature/core dependency rules executable in CI;
+- AI tasks declare capabilities, image tasks fail clearly against text-only models,
+  and malformed local structured output receives one bounded repair turn on the same
+  local model (never an online fallback);
+- local-model downloads preserve `.part` files for HTTP range resume, check free
+  storage before starting, and discard corrupt partials only when needed;
+- Compose state collection is lifecycle-aware across app/feature screens;
+- PR CI builds/tests the synthetic merge ref once, including the unsigned release/R8
+  candidate. The merged event promotes/signs that artifact when its Git tree exactly
+  matches final `main`; any mismatch or direct-main push falls back to a full build;
+- CI builds have monotonic run-number version codes; merged-main builds are signed
+  workflow artifacts and only explicit `v*` tags create GitHub Releases. Dependabot,
+  README/CONTRIBUTING/SECURITY/CODEOWNERS/PR template, repository cleanup, migration
+  coverage, and recursive reports are included.
+
+**Explicitly not changed in #99:** build-baked Gemini/OpenAI credentials for
+owner-produced builds; Finance's current "selected model is the model that runs"
+privacy/default-model behavior.
+
+**Still genuinely remaining after #99:** final `com.petu.*` package/application-id
+rename (owner must choose the final id first); physical-device acceptance for nearby
+sharing/foreground behavior, local LiteRT-LM inference, OAuth/navigation and release
+installation; the two owner-deferred AI policy changes; roadmap P13 onboarding tours;
+and any future general backend/sync work (still intentionally out of scope for a
+local-first personal app unless a concrete requirement appears).
+
 Living document — update this whenever a phase or PR lands. See `05-roadmap.md` for
 what each phase means and `00-overview.md` for the overall architecture.
 
@@ -12,7 +64,7 @@ what each phase means and `00-overview.md` for the overall architecture.
 
 **2026-09-19 account UI naming-only follow-up (PR pending):** the Spends Accounts list no longer shows parsed/unknown balances, and the account dialog no longer lets users edit a balance. Tapping an auto-detected account/card is now solely for giving it a friendly name (e.g. `Account •9317` → `SBI Card`); the detected tail remains visible in the row subtitle and continues to drive future auto-matching. Parsed balance fields remain in storage for ingestion compatibility but are not part of the user-facing account UI.
 
-**2026-09-19 reliable shared-expense/profile follow-up (PR #97, draft):** replaces the initial one-shot nearby split with a durable sender-share + outbox + receiver-receipt design; exact paise shares are committed before network delivery and fixed transfer IDs make reconnect/ACK-loss replay idempotent. Adds app-install IDs, editable local username/photo, saved people with private nicknames, offline recipient selection, delivery status, split attribution/original-message display, and best-effort WorkManager retries. Home now surfaces only Nutrition/Spends/Period, the standalone Apps page is a compatibility redirect, and the Home Spends card is monthly-total-only. PR #94's utility rules, generated-bill regressions and user category-learning behavior are incorporated while its older transient split-plan implementation is superseded. The same PR polishes Nutrition nutrient detail/edit parity, elastic list height, nutrient-specific overflow bars and text-only meal cards. CI and two-device Wi-Fi verification remain the release gates.
+**2026-09-19 reliable shared-expense/profile follow-up (PR #97, merged):** replaces the initial one-shot nearby split with a durable sender-share + outbox + receiver-receipt design; exact paise shares are committed before network delivery and fixed transfer IDs make reconnect/ACK-loss replay idempotent. Adds app-install IDs, editable local username/photo, saved people with private nicknames, offline recipient selection, delivery status, split attribution/original-message display, and best-effort WorkManager retries. Home now surfaces only Nutrition/Spends/Period, the standalone Apps page is a compatibility redirect, and the Home Spends card is monthly-total-only. PR #94's utility rules, generated-bill regressions and user category-learning behavior are incorporated while its older transient split-plan implementation is superseded. The same PR polishes Nutrition nutrient detail/edit parity, elastic list height, nutrient-specific overflow bars and text-only meal cards. CI and two-device Wi-Fi verification remain the release gates.
 
 **Current phase:** none, and the autonomous loop has reached a natural pause point
 (see below). P9a (`:feature:finance` ledger slice) and P11.6 (period backfill +
@@ -40,8 +92,9 @@ all followed in the same run. Both CI-confirmed green for compilation
 (`lintDebug`+`testDebugUnitTest` against the real Android SDK, not just this
 sandbox's SDK-less config-phase check) - actual on-device inference (the roadmap's
 airplane-mode smoke test) is still unverified, no sandbox here can download a
-~1.5GB model or run one. Enum-label/JSON-repair output strategies remain open
-follow-ups (see the `P8` Completed row and `03-shared-infra.md`'s Layer 2).
+~1.5GB model or run one. The old enum-label speculation was removed and same-model local JSON repair is now
+implemented in #99; real-device airplane-mode inference remains the outstanding P8
+acceptance check.
 
 **Why the loop paused here (historical - P8 is now unblocked and code-complete,
 see above):** every remaining roadmap item is blocked on something this session
@@ -301,44 +354,39 @@ PR description — it's just not blocking the merge during this run.
 
 ## Remaining
 
-- **P8 — Local LLM engine**: code-complete for the roadmap's core scope (toolchain #63; dependency/`ModelManager`/`LocalLlmProvider`/Settings UI #65) and **now on-device-confirmed working** (see the "In progress" entry above - real phone, Qwen2.5 downloaded + selected + a live `nutrition.analyze_text` call succeeded). Not yet done: enum-label + JSON-repair output strategies (`03-shared-infra.md` Layer 2), and a literal airplane-mode pass (confirmed working with network available, not specifically confirmed offline yet, though local inference has no network dependency once the model is downloaded).
-- **P9 — `:feature:finance`**: ledger (9a) **done** (#46). Ingestion/categorization
-  (9b)'s deterministic core — notification-listener capture (the only source; see
-  ADR-009), regex template-bank parsing, merchant-rule categorization with a
-  contains-fallback, exact+fuzzy dedupe, review queue, consent flow, and week/month
-  rollup UI — is **done, merged to `main` (#66)**, but **not yet on-device-verified**
-  (see "In progress" above). `finance.categorize` (the LLM categorization fallback)
-  is now also wired up, and the `petuFull`/`SmsInboxSource` flavor split #66 shipped
-  has been **removed again** (ADR-009, Play-only permanently) - both merged to
-  `main` (#67), but not yet on-device-verified, see "In progress" above.
-  `finance.extract_title` (LLM-based title extraction, run once per ingested
-  transaction) is now also wired up - see "In progress" above, not yet in a PR.
-  `LlmExtractor`'s originally fuller scope (amount/direction/merchant/accountTail
-  all via one LLM call, as `finance.md`/ADR-005 describe) remains unbuilt - those
-  three fields still come exclusively from the deterministic template parser.
-  Investments (9c) remains entirely unbuilt - no longer blocked on P8, just not yet
-  scheduled.
+After PR #99, remaining work is intentionally narrow:
 
-  Five deliberate deviations from `04-feature-specs/finance.md`/ADR-005/ADR-009, not
-  (yet) reflected in those docs: the regex template bank is compiled-in Kotlin
-  (`BankSmsTemplates`), not a DB-backed `MessageTemplate` table — the spec's
-  "generalize a template from a review-queue resolution" UI is real regex-generation
-  complexity that hasn't been designed yet; `ReviewItem` is folded into
-  `RawMessageRecord.status` rather than a separate table; the Sources/Review-queue
-  screens are reached via Finance home's top-bar icons (mirroring `PeriodMiniApp`),
-  not `MiniApp.settingsEntries`, which still has no shell-side consumer;
-  `finance.categorize` uses JSON-schema mode, not the enum-label mode `finance.md`
-  describes; and the mini-app displays as **"Spends"** (user request) while every
-  code identifier (module `:feature:finance`, package, class names, the
-  `finance_database` Room DB name, `FinanceBackupContributor`'s `"finance"`
-  backup-domain key, `MiniAppManifest.id`, the `forFeature("finance")` DataStore
-  name) deliberately stays `finance` - those are persisted identifiers that would
-  silently orphan on-disk data or break restoring an already-exported backup if
-  renamed, for no user-facing benefit, mirroring why this repo already tolerates the
-  app-wide `com.example.petu`/`nutritrack` mismatch (see P10 below) rather than
-  renaming opportunistically.
--- **P10 — Hardening**: `exportSchema = true` **done**, release build config (minify/shrink/signing) **done**, CI coverage (contract tests, backup round-trip, per-module unit tests) **done**, app identity unified (`com.srikrishna.petu`) **done**. Left: identity rename (`com.petu.*` — blocked on the owner's package-id decision) and dropping `fallbackToDestructiveMigration` (blocked on real-device schema evidence for nutrition). **This is where standard production rigor (strict lint, full test coverage, security review) actually gets applied — deliberately deferred until here; see `AGENTS.md`.**
-- **P12 — `:feature:investments`**: net worth tracking, split out from the old P9c sketch into its own fully independent mini-app (ADR-010) - see the "In progress" entry above for the full scope decisions. **All six planned PRs are done** (schema/repository, manual UI, FD-accrual worker, parsing pipeline, notification-listener ingestion, Pending Matches + Sources screens) - the mini-app is live in the running app with a full manual-or-automatic net-worth loop, not yet in a PR. What's left is entirely verification, not code: no on-device pass exists yet (notification access grant, a real bank/AMC/broker message actually applying or filing a pending match, the v1->v2 migration), and the template bank's regex shapes are still illustrative rather than calibrated against real redacted messages - see `04-feature-specs/investments.md`'s Implementation status and Risks for specifics. Needed only P4 (no `:core:ai` dependency, unlike P9).
+- **CI gate for #99:** keep iterating until the latest synthetic-merge run is fully
+  green. Do not treat earlier green runs as evidence for a later head.
+- **Physical-device acceptance:** verify encrypted two-phone shared expenses
+  (pairing-code comparison, background service, reconnect/replay), encrypted backup
+  export/import/recovery password, local LiteRT-LM in airplane mode, Fitbit OAuth,
+  shell navigation/layout, and installing/updating the signed release artifact.
+- **Final package/namespace rename:** `applicationId` is
+  `com.srikrishna.petu` while source namespaces remain under `com.example.petu`.
+  A final `com.petu.*` tree is blocked on the owner choosing the permanent id;
+  never invent it in an unrelated PR.
+- **Formatting baseline:** #99 adds `.editorconfig` plus
+  `verifySourceHygiene` (privacy-safe logging, whitespace/final-newline and
+  placeholder checks). A full Spotless/ktfmt baseline should be its own mechanical
+  PR so formatter churn does not obscure behavioral hardening.
+- **Dependency verification:** Dependabot, the centralized version catalog, Gradle
+  wrapper checksum/validation and tagged dependency-graph submission are in place.
+  Full Gradle dependency-verification metadata/locking remains a focused follow-up;
+  GitHub dependency-review enforcement is unavailable for this private repo unless
+  GitHub Code Security/Advanced Security is enabled.
+- **P13 onboarding:** app-level first-run welcome tour plus independent first-open
+  mini-app tours, replayable/resettable without touching feature data. Explicitly
+  deferred by the owner until after hardening/device verification.
+
+**Owner-deferred audit choices (not accidental TODOs):** do not remove build-baked
+Gemini/OpenAI credentials from owner-produced builds, and do not reintroduce a
+Finance-only online-AI privacy/default-model gate, unless the owner explicitly
+revisits those decisions.
+
+**Still intentionally out of scope:** a general Petu backend/cloud sync. Add one
+only for a concrete requirement such as account recovery, true remote multi-device
+sync, centrally funded AI, or non-LAN group expenses.
 
 ## Release checklist (rough — refine when P10 starts)
 

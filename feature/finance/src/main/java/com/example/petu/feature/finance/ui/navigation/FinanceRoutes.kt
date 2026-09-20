@@ -12,4 +12,3 @@ import kotlinx.serialization.Serializable
 
 @Serializable object FinancePeopleRoute
 
-@Serializable object FinanceProfileRoute

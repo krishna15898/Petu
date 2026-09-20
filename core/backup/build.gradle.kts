@@ -12,11 +12,11 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:miniapp"))
     implementation(project(":core:datastore"))
+    implementation(project(":core:security"))
 
     api(libs.kotlinx.serialization.json)
     implementation(libs.androidx.documentfile)
 
-    // AutoBackupScheduler/AutoBackupWorker
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)

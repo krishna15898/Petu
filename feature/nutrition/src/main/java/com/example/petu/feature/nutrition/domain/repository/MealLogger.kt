@@ -9,10 +9,11 @@ interface MealLogger {
     suspend fun logMeal(meal: LoggedMeal): Long
     suspend fun updateMeal(meal: LoggedMeal)
     fun getAllMeals(): Flow<List<LoggedMeal>>
+    suspend fun getMealById(mealId: Long): LoggedMeal?
     fun getMealsForDate(date: LocalDate): Flow<List<LoggedMeal>>
     suspend fun replaceAll(meals: List<LoggedMeal>)
     suspend fun insertAll(meals: List<LoggedMeal>)
-    suspend fun deleteMealById(mealId: Long) // Add this method
+    suspend fun deleteMealById(mealId: Long)
 
     suspend fun insertSavedMeal(savedMeal: SavedMeal)
     fun getAllSavedMeals(): Flow<List<SavedMeal>>

@@ -1,11 +1,11 @@
 package com.example.petu.feature.finance.ui.sharing
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,8 +18,8 @@ import com.example.petu.feature.finance.domain.split.splitJson
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
 
 @Composable
-fun FinancePeopleScreen(onNavigateBack: () -> Unit, onEditProfile: () -> Unit, viewModel: PeopleViewModel = hiltViewModel()) {
-    val state by viewModel.state.collectAsState()
+fun FinancePeopleScreen(onNavigateBack: () -> Unit, viewModel: PeopleViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var removingId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSharingConsent by rememberSaveable { mutableStateOf(false) }
@@ -38,12 +38,18 @@ fun FinancePeopleScreen(onNavigateBack: () -> Unit, onEditProfile: () -> Unit, v
                     Column {
                         Text(person.profileName, style = MaterialTheme.typography.titleMedium)
                         Text("${person.deviceId.take(8)}…${person.deviceId.takeLast(4)}", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            "Security code ${com.example.petu.core.security.DeviceIdentityCrypto.fingerprint(person.publicKey)}",
+                            style = MaterialTheme.typography.labelSmall,
+                        )
                     }
                 }
                 OutlinedTextField(nickname, { nickname = it.filterNot(Char::isISOControl).take(40) }, label = { Text("Name on your device") },
                     placeholder = { Text("e.g. Rahul's phone") }, singleLine = true, supportingText = { Text("This nickname is private to you.") })
-                Text("Saving this person allows their shared expenses to appear in your ledger. Confirm their name and device code in person first.",
-                    style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Saving this person pins this installation's security key and allows its shared expenses to appear in your ledger. Compare the security code on both phones first.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }, confirmButton = { TextButton(enabled = !state.busy, onClick = { viewModel.savePerson(person.deviceId, nickname); editingId = null }) { Text("Save person") } },
             dismissButton = { TextButton(onClick = { editingId = null }) { Text("Cancel") } })
@@ -58,11 +64,11 @@ fun FinancePeopleScreen(onNavigateBack: () -> Unit, onEditProfile: () -> Unit, v
         contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { PetuTopBar(title = "People & sharing", onNavigateBack = onNavigateBack) }
         item {
-            PetuOutlineCard(Modifier.fillMaxWidth().clickable(onClick = onEditProfile)) {
+            PetuOutlineCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PetuAvatar(state.profile.name, state.profile.photoBase64, size = 52.dp)
                     Column { Text(state.profile.name, style = MaterialTheme.typography.titleLarge)
-                        Text("Your profile · tap to edit", style = MaterialTheme.typography.bodySmall) }
+                        Text("Your profile · edit it from Settings", style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }
