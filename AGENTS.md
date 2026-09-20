@@ -102,6 +102,8 @@ still match.
 
 Version bump rules:
 - `release:major`, `release:minor`, or `release:patch` labels explicitly override.
+  A PR-body line `Release-Bump: major|minor|patch` is the equivalent override when
+  those labels are not present.
 - Otherwise a conventional breaking title (`type!:`) or `BREAKING CHANGE:` body
   marker is major.
 - `feat:` is minor.
