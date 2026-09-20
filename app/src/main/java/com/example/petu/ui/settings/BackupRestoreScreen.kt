@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -29,8 +30,8 @@ fun BackupRestoreScreen(
     onNavigateBack: () -> Unit,
     viewModel: BackupRestoreViewModel = hiltViewModel()
 ) {
-    val autoBackupState by viewModel.autoBackupState.collectAsState()
-    val uiState by viewModel.uiState.collectAsState()
+    val autoBackupState by viewModel.autoBackupState.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 

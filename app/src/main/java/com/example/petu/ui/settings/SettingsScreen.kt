@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,9 +35,9 @@ fun SettingsScreen(
     themeViewModel: ThemeViewModel = hiltViewModel(),
     profileViewModel: ProfileSummaryViewModel = hiltViewModel(),
 ) {
-    val themeUiState by themeViewModel.state.collectAsState()
+    val themeUiState by themeViewModel.state.collectAsStateWithLifecycle()
     val currentAccent = themeUiState.accentColor
-    val profileState by profileViewModel.state.collectAsState()
+    val profileState by profileViewModel.state.collectAsStateWithLifecycle()
     var showThemeDialog by remember { mutableStateOf(false) }
 
     if (showThemeDialog) ThemeSelectionDialog(currentAccent, { themeViewModel.setAccentColor(it) }) { showThemeDialog = false }

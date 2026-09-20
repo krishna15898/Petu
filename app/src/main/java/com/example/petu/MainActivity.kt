@@ -1,12 +1,13 @@
 package com.example.petu
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
 import com.example.petu.core.ai.keys.ApiKeyStore
@@ -50,7 +51,7 @@ class MainActivity : ComponentActivity() {
         apiKeyStore.seedFromBuild(ProviderId.GEMINI, BuildConfig.GEMINI_API_KEY)
         apiKeyStore.seedFromBuild(ProviderId.OPENAI, BuildConfig.OPENAI_API_KEY)
         setContent {
-            val theme by themeViewModel.state.collectAsState()
+            val theme by themeViewModel.state.collectAsStateWithLifecycle()
             PetuTheme(accentColor = theme.accentColor) { AppNavHost() }
         }
     }
