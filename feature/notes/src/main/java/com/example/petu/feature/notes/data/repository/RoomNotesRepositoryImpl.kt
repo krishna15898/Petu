@@ -42,7 +42,10 @@ class RoomNotesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getAllNotesSnapshot(): List<Note> = noteDao.getAll()
-    override suspend fun replaceAllNotes(notes: List<Note>) = noteDao.replaceAll(notes)
+    override suspend fun replaceAllNotes(notes: List<Note>) {
+        noteDao.replaceAll(notes)
+        autoBackupScheduler.requestBackup()
+    }
 
     /** Each whitespace-separated term becomes a prefix match, ANDed together (FTS4 default). */
     private fun toFtsPrefixQuery(rawQuery: String): String =
