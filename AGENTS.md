@@ -98,10 +98,10 @@ Spends home is intentionally **monthly-only in the visible UI for now**. Weekly
 aggregation may remain dormant in the range logic, but do not re-add a Week/Month
 control until the deferred roadmap follow-up is picked up.
 
-Primary clickable controls inside Petu mini-apps (filled pill CTAs, date/action
-pills, and floating action buttons) use the current theme accent rather than a
-hardcoded dark ink fill. Destructive/back/navigation controls keep their semantic
-or neutral treatment.
+Primary clickable controls inside Petu mini-apps (filled/outlined pill CTAs,
+date/action pills, and floating action buttons) use the current theme accent rather
+than hardcoded dark/neutral styling. Destructive/back/navigation controls keep their
+semantic or neutral treatment.
 
 ## CI artifact promotion
 
