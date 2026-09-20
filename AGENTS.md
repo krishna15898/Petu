@@ -32,9 +32,9 @@ standing rules to follow (those still go here, in `AGENTS.md`).
 ## The one build-verification oracle: CI
 
 There is no local Android SDK in most agent sandboxes here. **You cannot compile or
-run this app locally.** Push your branch and check GitHub Actions (`lintDebug`,
-`testDebugUnitTest`, `assembleDebug`, all run in one `./gradlew` invocation) — that's
-the only way to know if something actually compiles. Don't claim something builds
+run this app locally.** Push your branch and check GitHub Actions (`verifyModuleBoundaries`, `lintDebug`,
+`testDebugUnitTest`, `:app:assembleDebug`, and the unsigned release/R8 candidate
+all run before merge) — that's the only way to know if something actually compiles. Don't claim something builds
 without having seen a green CI run.
 
 Gradle parallel execution + build caching are on (`gradle.properties`) specifically
@@ -55,14 +55,43 @@ below.
 - **Never hardcode a dependency coordinate or version.** Everything goes through
   `gradle/libs.versions.toml`.
 - Dependency direction is one-way: `:feature:*` → `:core:*`, never the reverse;
-  `:feature:*` never depends on another `:feature:*` (see `00-overview.md`'s
-  numbered dependency rules — they're enforced by convention, not just convention).
+  `:feature:*` never depends on another `:feature:*`. The root
+  `verifyModuleBoundaries` task enforces this in CI; do not weaken it to make a
+  dependency convenient.
 - Cross-module return types use `AppResult`/`AppError` (`:core:common`). Plain
   `kotlin.Result` is fine *inside* a single module.
 - New screens/features use `PetuViewModel<State, Effect>` (`:core:ui`), not a bespoke
-  ViewModel base.
+  ViewModel base. Compose screens collect long-lived state with
+  `collectAsStateWithLifecycle()`.
+- Package names such as `domain` and `data` are organizational inside one feature,
+  not a promise of a multi-layer Clean Architecture boundary. Do not create DTO/entity
+  mapping layers just to satisfy folder names; enforce the boundaries that matter at
+  Gradle-module and external-I/O seams.
 - Routes are type-safe `@Serializable` classes/objects (`ui/navigation/NavRoutes.kt`),
   not string constants.
+
+## Audit decisions that are intentionally deferred
+
+The 2026-09 repository audit is being implemented on PR #99. Two recommendations
+were explicitly declined for this pass and must not be reintroduced opportunistically:
+
+- **AI provider secrets in owner-produced builds:** keep the current baked-key
+  behavior plus per-device overrides unless the owner explicitly revisits it.
+- **Finance online-AI privacy/default-model policy:** keep "the selected model is the
+  model that runs"; do not add a finance-only privacy gate or change the fresh-install
+  model choice as part of unrelated work.
+
+Other audit follow-ups that genuinely need external evidence or an owner decision
+belong in `PROGRESS.md` rather than being guessed (notably the final package-id
+rename and physical-device acceptance).
+
+## CI artifact promotion
+
+PR verification builds the synthetic merge result and produces the unsigned
+release/R8 candidate. When a PR merges, CI should promote/sign those exact bytes
+only when the recorded Git tree equals final `main`; otherwise it must fall back
+to a full rebuild and verification. Do not restore an unconditional duplicate
+post-merge Gradle build.
 
 ## Working the roadmap
 

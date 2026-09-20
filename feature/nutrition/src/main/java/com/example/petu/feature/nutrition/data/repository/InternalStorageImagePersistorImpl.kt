@@ -2,39 +2,39 @@ package com.example.petu.feature.nutrition.data.repository
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.example.petu.core.common.PetuDiagnostics
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.*
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class InternalStorageImagePersistorImpl @Inject constructor(
-    @param:ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context,
 ) : ImagePersistor {
 
-    override suspend fun saveImage(imageBitmap: Bitmap): String? {
-        // All file operations should happen on the IO dispatcher
-        return withContext(Dispatchers.IO) {
-            val filename = "meal_${System.currentTimeMillis()}.jpg"
-            try {
-                val imagesDir = File(context.filesDir, "images")
-                if (!imagesDir.exists()) {
-                    imagesDir.mkdir()
-                }
-                val file = File(imagesDir, filename)
-                val outputStream = FileOutputStream(file)
-                imageBitmap.compress(Bitmap.CompressFormat.JPEG, 90, outputStream)
-                outputStream.flush()
-                outputStream.close()
-                filename // Return the filename on success
-            } catch (e: Exception) {
-                e.printStackTrace()
-                null // Return null on failure
+    override suspend fun saveImage(imageBitmap: Bitmap): String? = withContext(Dispatchers.IO) {
+        val filename = "meal_${System.currentTimeMillis()}.jpg"
+        try {
+            val imagesDir = imagesDir().apply { mkdirs() }
+            val file = File(imagesDir, filename)
+            FileOutputStream(file).use { output ->
+                imageBitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)
+                output.flush()
             }
+            filename
+        } catch (e: Exception) {
+            PetuDiagnostics.failure("nutrition.images", "save_failed", e)
+            null
         }
     }
+
+    override fun getImageFile(filename: String): File? {
+        if (filename.isBlank() || filename != File(filename).name) return null
+        return File(imagesDir(), filename).takeIf { it.isFile }
+    }
+
+    private fun imagesDir(): File = File(context.filesDir, "images")
 }

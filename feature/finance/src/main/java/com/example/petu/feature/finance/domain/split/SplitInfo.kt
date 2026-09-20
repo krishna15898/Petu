@@ -22,12 +22,12 @@ data class SplitInfo(
     fun validate() {
         require(UUID.fromString(groupId).toString() == groupId)
         require(originalAmountMinor > 0)
-        NearbyProfile(senderDeviceId, senderName, senderPhotoBase64).validate()
+        validateSplitPerson(senderDeviceId, senderName, senderPhotoBase64)
         require(participants.size in 2..8 && participants.map { it.deviceId }.distinct().size == participants.size)
         require(participants.first().deviceId == senderDeviceId)
         var remaining = originalAmountMinor
         participants.forEach { person ->
-            NearbyProfile(person.deviceId, person.name, person.photoBase64).validate()
+            validateSplitPerson(person.deviceId, person.name, person.photoBase64)
             require(person.amountMinor > 0 && person.amountMinor <= remaining)
             remaining -= person.amountMinor
         }
@@ -62,6 +62,12 @@ data class SplitTransfer(
     fun digest(): String = MessageDigest.getInstance("SHA-256")
         .digest(splitJson.encodeToString(serializer(), this).toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}
+
+private fun validateSplitPerson(deviceId: String, name: String, photoBase64: String?) {
+    require(UUID.fromString(deviceId).toString() == deviceId)
+    require(name.isNotBlank() && name.length <= 40 && name.none(Char::isISOControl))
+    require(photoBase64 == null || photoBase64.length <= com.example.petu.core.datastore.profile.ProfileStore.MAX_PHOTO_BASE64)
 }
 
 internal val splitJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }

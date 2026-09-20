@@ -82,3 +82,22 @@ gone, superseded by "whatever you picked, that's what runs." A local-model failu
 no result (`Category.OTHER` for `finance.categorize`) rather than silently
 retrying online - callers already treat any failure this way, so no fallback logic
 was needed to preserve that.
+
+
+## Update (2026-09-20): audit scope and capability validation
+
+The repo audit re-confirmed the 2026-07-26 routing decision: Finance continues to
+honor the app-wide selected model exactly. PR #99 does not reintroduce a
+finance-specific privacy gate, change the default model, or add cross-provider
+fallback. This is an explicit owner decision for this audit pass.
+
+PR #99 does add model/task capability validation and a same-model local JSON repair
+turn. An image-bearing task cannot run on a text-only local model; the service
+returns a typed `UnsupportedCapability` failure and asks the user to choose a
+compatible model rather than silently switching online.
+
+The original consequence above saying key-management UI "fixes the keys-in-APK
+problem" is no longer a statement of current release policy. Petu has encrypted
+per-device key overrides, but owner-produced builds still seed Gemini/OpenAI keys
+from `BuildConfig` by explicit owner choice. Removing build-baked provider
+credentials remains intentionally deferred until that decision is revisited.

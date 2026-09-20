@@ -1,7 +1,7 @@
 package com.example.petu.core.integrations.fitbit
 
 import android.content.SharedPreferences
-import android.util.Log
+import com.example.petu.core.common.PetuDiagnostics
 import androidx.core.content.edit
 import com.example.petu.core.integrations.fitbit.dto.FitbitFoodLogResponse
 import com.example.petu.core.integrations.fitbit.dto.FitbitTokenResponse
@@ -41,7 +41,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             saveTokens(response)
             Result.success(Unit)
         } catch (e: Exception) {
-            e.printStackTrace()
+            PetuDiagnostics.failure("fitbit", "operation_failed", e)
             if (e is UnknownHostException || e.cause is UnknownHostException) {
                 return Result.failure(Exception("Could not connect to Fitbit. Please check your internet connection and try again."))
             }
@@ -54,13 +54,13 @@ class FitbitAuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun refreshTokenOnAppStart() {
-        Log.d(TAG, "Checking for Fitbit token refresh on app start.")
+        PetuDiagnostics.event("fitbit.auth", "startup_refresh_check")
         val refreshToken = encryptedPrefs.getString("fitbit_refresh_token", null)
         if (refreshToken != null) {
-            Log.d(TAG, "Refresh token found, attempting to refresh access token.")
+            PetuDiagnostics.event("fitbit.auth", "refresh_requested")
             refreshAccessToken()
         } else {
-            Log.d(TAG, "No refresh token found, skipping refresh.")
+            PetuDiagnostics.event("fitbit.auth", "refresh_not_needed")
         }
     }
 
@@ -98,7 +98,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                 }
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            PetuDiagnostics.failure("fitbit", "operation_failed", e)
             Result.failure(e)
         }
     }
@@ -114,19 +114,18 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                 if (response.status == HttpStatusCode.NoContent) {
                     Result.success(Unit)
                 } else {
-                    val errorBody = response.bodyAsText()
-                    Log.e(TAG, "Fitbit Delete Error Response: $errorBody")
-                    Result.failure(Exception("Failed to delete Fitbit log: ${response.status} - $errorBody"))
+                    PetuDiagnostics.status("fitbit.food", "delete_failed", response.status.value)
+                    Result.failure(Exception("Failed to delete Fitbit log: ${response.status}"))
                 }
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            PetuDiagnostics.failure("fitbit", "operation_failed", e)
             Result.failure(e)
         }
     }
 
     override suspend fun updateFoodLog(foodLogId: Long, entry: FitbitFoodLogEntry): Result<Unit> {
-        Log.d(TAG, "Updating Fitbit log $foodLogId")
+        PetuDiagnostics.event("fitbit.food", "update_started")
 
         return try {
             withTokenRefresh { accessToken ->
@@ -148,7 +147,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                     }))
                 }
 
-                Log.d(TAG, "Fitbit update response status: ${response.status}")
+                PetuDiagnostics.status("fitbit.food", "update_response", response.status.value)
 
                 if (response.status.isSuccess()) {
                     Result.success(Unit)
@@ -157,7 +156,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                 }
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            PetuDiagnostics.failure("fitbit", "operation_failed", e)
             Result.failure(e)
         }
     }
@@ -193,11 +192,11 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             }.body()
 
             saveTokens(response)
-            Log.d(TAG, "Fitbit token refresh successful.")
+            PetuDiagnostics.event("fitbit.auth", "refresh_succeeded")
             Result.success(Unit)
         } catch (e: Exception) {
-            e.printStackTrace()
-            Log.e(TAG, "Fitbit token refresh failed.", e)
+            PetuDiagnostics.failure("fitbit", "operation_failed", e)
+            PetuDiagnostics.failure("fitbit.auth", "refresh_failed", e)
             clearTokens()
             Result.failure(Exception("Your Fitbit session has expired. Please reconnect in settings.", e))
         }
@@ -212,7 +211,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             return apiCall(accessToken)
         } catch (e: ClientRequestException) {
             if (e.response.status == HttpStatusCode.Unauthorized) {
-                Log.d(TAG, "Fitbit token expired, attempting to refresh...")
+                PetuDiagnostics.event("fitbit.auth", "access_token_expired")
                 refreshAccessToken().getOrThrow()
                 val newAccessToken = getAccessToken() ?: throw Exception("Failed to get new access token after refresh.")
                 return apiCall(newAccessToken)
@@ -235,7 +234,6 @@ class FitbitAuthRepositoryImpl @Inject constructor(
     }
 
     companion object {
-        private const val TAG = "FitbitAuthRepo"
         internal const val REDIRECT_URI = "petuapp://logincallback"
     }
 }

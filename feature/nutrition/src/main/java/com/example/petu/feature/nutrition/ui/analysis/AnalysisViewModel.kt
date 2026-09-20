@@ -1,8 +1,7 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
-import android.content.Context
 import android.graphics.Bitmap
-import android.util.Log
+import com.example.petu.core.common.PetuDiagnostics
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,17 +22,14 @@ import com.example.petu.feature.nutrition.domain.service.FitbitLogService
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.io.File
 import java.util.Calendar
 import javax.inject.Inject
 
@@ -44,7 +40,6 @@ class AnalysisViewModel @Inject constructor(
     private val imagePersistor: ImagePersistor,
     private val autoBackupScheduler: AutoBackupScheduler,
     private val fitbitLogService: FitbitLogService,
-    @param:ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalysisUiState())
@@ -72,10 +67,10 @@ class AnalysisViewModel @Inject constructor(
     fun loadLoggedMealById(mealId: Long) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            val meal = mealLogger.getAllMeals().first().find { it.id == mealId }
+            val meal = mealLogger.getMealById(mealId)
 
             if (meal != null) {
-                val imageFile = meal.imageFileName?.let { File(context.filesDir, "images/$it") }
+                val imageFile = meal.imageFileName?.let(imagePersistor::getImageFile)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -103,7 +98,7 @@ class AnalysisViewModel @Inject constructor(
                 _uiState.update { it.copy(isLoading = true) }
                 val savedMeal = mealLogger.getSavedMealById(savedMealId)
                     ?: return@launch _uiState.update { it.copy(isLoading = false, error = "Saved meal not found.") }
-                val imageFile = savedMeal.imageUrl?.let { File(context.filesDir, "images/$it") }
+                val imageFile = savedMeal.imageUrl?.let(imagePersistor::getImageFile)
 
                 _uiState.update {
                     it.copy(
@@ -141,13 +136,13 @@ class AnalysisViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null, imageUri = imageUri) }
 
-            Log.d("AnalysisViewModel", "requesting")
+            PetuDiagnostics.event("nutrition.analysis", "image_request_started")
             val result = llmService.execute(
                 task = NutritionTasks.analyzeImage,
                 system = NutritionPrompts.analyzeImageSystem(),
                 parts = listOf(LlmPart.Image(imageBitmap.toJpegBytes())),
             )
-            Log.d("AnalysisViewModel", "received response")
+            PetuDiagnostics.event("nutrition.analysis", "image_request_finished")
 
             when (result) {
                 is AppResult.Success -> {
@@ -184,36 +179,21 @@ class AnalysisViewModel @Inject constructor(
         }
     }
 
-    // Helper function to handle saving logic
-    private fun processMealSave(meal: LoggedMeal) {
-        viewModelScope.launch {
-            // First, save the meal to the local DB. This returns the meal with its new auto-generated ID.
-            val savedMealId = mealLogger.logMeal(meal)
-            val savedMeal = meal.copy(id = savedMealId)
-
-            // Now, log this meal (with its ID) to Fitbit
-            fitbitLogService.logMealToFitbitIfConnected(savedMeal)
-            autoBackupScheduler.requestBackup()
-
-            _feedbackEvent.send("Meal saved")
-            // Navigate only after all operations are complete
-            _navigationEvent.send(Unit)
-        }
+    private suspend fun processMealSave(meal: LoggedMeal) {
+        val savedMealId = mealLogger.logMeal(meal)
+        val savedMeal = meal.copy(id = savedMealId)
+        fitbitLogService.logMealToFitbitIfConnected(savedMeal)
+        autoBackupScheduler.requestBackup()
+        _feedbackEvent.send("Meal saved")
+        _navigationEvent.send(Unit)
     }
 
-    private fun processMealUpdate(meal: LoggedMeal) {
-        viewModelScope.launch {
-            // First, save the meal to the local DB.
-            mealLogger.updateMeal(meal)
-
-            // Now, log this meal to Fitbit
-            fitbitLogService.logMealToFitbitIfConnected(meal)
-            autoBackupScheduler.requestBackup()
-
-            _feedbackEvent.send("Meal updated")
-            // Navigate only after all operations are complete
-            _navigationEvent.send(Unit)
-        }
+    private suspend fun processMealUpdate(meal: LoggedMeal) {
+        mealLogger.updateMeal(meal)
+        fitbitLogService.logMealToFitbitIfConnected(meal)
+        autoBackupScheduler.requestBackup()
+        _feedbackEvent.send("Meal updated")
+        _navigationEvent.send(Unit)
     }
 
     fun updateMeal(updatedResult: ParsedNutritionResponse) {
@@ -229,7 +209,6 @@ class AnalysisViewModel @Inject constructor(
                     timestamp = currentState.selectedDate ?: currentState.timestamp,
                     fitbitLogId = currentState.fitbitLogId
                 )
-                // Use the new update process
                 processMealUpdate(mealToUpdate)
             }
         }
@@ -269,8 +248,7 @@ class AnalysisViewModel @Inject constructor(
         viewModelScope.launch {
             val mealIdToDelete = _uiState.value.mealId
             if (mealIdToDelete != null) {
-                // Find the full meal object to get its fitbitLogId
-                val mealToDelete = mealLogger.getAllMeals().first().find { it.id == mealIdToDelete }
+                val mealToDelete = mealLogger.getMealById(mealIdToDelete)
                 if (mealToDelete != null) {
                     fitbitLogService.deleteLogFromFitbitIfConnected(mealToDelete)
                 }

@@ -7,10 +7,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.AutoBackupPreferences
 import com.example.petu.core.backup.BackupContributorRegistry
+import com.example.petu.core.backup.BackupCrypto
 import com.example.petu.core.backup.BackupEngine
+import com.example.petu.core.backup.BackupPassphraseStore
+import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 sealed interface BackupRestoreUiState {
     data object Idle : BackupRestoreUiState
@@ -31,11 +34,14 @@ data class AutoBackupUiState(
     val isEnabled: Boolean = false,
     val shouldOverride: Boolean = true,
     val folderUri: String? = null,
+    val hasPassword: Boolean = false,
 )
 
 @HiltViewModel
 class BackupRestoreViewModel @Inject constructor(
     private val backupEngine: BackupEngine,
+    private val backupCrypto: BackupCrypto,
+    private val passphraseStore: BackupPassphraseStore,
     private val contributorRegistry: BackupContributorRegistry,
     private val autoBackupPreferences: AutoBackupPreferences,
     @param:ApplicationContext private val context: Context,
@@ -48,54 +54,83 @@ class BackupRestoreViewModel @Inject constructor(
         autoBackupPreferences.isEnabled,
         autoBackupPreferences.shouldOverride,
         autoBackupPreferences.folderUri,
-    ) { isEnabled, shouldOverride, folderUri ->
-        AutoBackupUiState(isEnabled, shouldOverride, folderUri)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AutoBackupUiState())
+        passphraseStore.hasPassphrase,
+    ) { isEnabled, shouldOverride, folderUri, hasPassword ->
+        AutoBackupUiState(isEnabled, shouldOverride, folderUri, hasPassword)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AutoBackupUiState())
 
-    fun exportData(uri: Uri) {
+    fun exportData(uri: Uri, passphrase: String) {
         viewModelScope.launch {
             _uiState.value = BackupRestoreUiState.InProgress
             try {
+                BackupCrypto.validatePassphrase(passphrase)
                 val appVersionCode = context.packageManager
                     .getPackageInfo(context.packageName, 0)
                     .longVersionCode
                     .toInt()
-                val outputStream = context.contentResolver.openOutputStream(uri)
-                if (outputStream == null) {
-                    _uiState.value = BackupRestoreUiState.Error("Could not open the selected file.")
-                    return@launch
-                }
-                val result = outputStream.use {
-                    backupEngine.export(it, contributorRegistry.all, appVersionCode)
+                val rawOutput = context.contentResolver.openOutputStream(uri)
+                    ?: return@launch fail("Could not open the selected file.")
+                val result = rawOutput.use { raw ->
+                    backupEngine.export(
+                        backupCrypto.encryptingStream(raw, passphrase),
+                        contributorRegistry.all,
+                        appVersionCode,
+                    )
                 }
                 _uiState.value = when (result) {
-                    is AppResult.Success -> BackupRestoreUiState.Success("Export successful!")
-                    is AppResult.Failure -> BackupRestoreUiState.Error("Export failed: ${result.error}")
+                    is AppResult.Success -> BackupRestoreUiState.Success("Encrypted backup exported.")
+                    is AppResult.Failure -> BackupRestoreUiState.Error("Export failed: ${friendlyError(result)}")
                 }
             } catch (e: Exception) {
-                _uiState.value = BackupRestoreUiState.Error("Export failed: ${e.message}")
+                _uiState.value = BackupRestoreUiState.Error("Export failed: ${friendlyThrowable(e)}")
             }
         }
     }
 
-    fun importData(uri: Uri) {
+    fun importData(uri: Uri, passphrase: String) {
         viewModelScope.launch {
             _uiState.value = BackupRestoreUiState.InProgress
             try {
-                val inputStream = context.contentResolver.openInputStream(uri)
-                if (inputStream == null) {
-                    _uiState.value = BackupRestoreUiState.Error("Could not read from the selected file.")
-                    return@launch
-                }
-                val result = inputStream.use {
-                    backupEngine.import(it, contributorRegistry.all)
+                val rawInput = context.contentResolver.openInputStream(uri)
+                    ?: return@launch fail("Could not read from the selected file.")
+                val result = rawInput.use { raw ->
+                    backupCrypto.decryptingOrPlain(raw, passphrase.ifBlank { null }).use { decoded ->
+                        backupEngine.import(decoded, contributorRegistry.all)
+                    }
                 }
                 _uiState.value = when (result) {
                     is AppResult.Success -> BackupRestoreUiState.Success("Import successful! All data has been replaced.")
-                    is AppResult.Failure -> BackupRestoreUiState.Error("Import failed: ${result.error}")
+                    is AppResult.Failure -> BackupRestoreUiState.Error("Import failed: ${friendlyError(result)}")
                 }
             } catch (e: Exception) {
-                _uiState.value = BackupRestoreUiState.Error("Import failed: ${e.message}")
+                _uiState.value = BackupRestoreUiState.Error("Import failed: ${friendlyThrowable(e)}")
+            }
+        }
+    }
+
+    fun saveAutoBackupPassword(passphrase: String) {
+        viewModelScope.launch {
+            try {
+                passphraseStore.setPassphrase(passphrase)
+                _uiState.value = BackupRestoreUiState.Success(
+                    "Automatic backups will use this password. Keep it somewhere safe.",
+                )
+            } catch (e: Exception) {
+                _uiState.value = BackupRestoreUiState.Error(friendlyThrowable(e))
+            }
+        }
+    }
+
+    fun enableAutoBackup(passphrase: String) {
+        viewModelScope.launch {
+            try {
+                if (passphrase.isNotBlank()) passphraseStore.setPassphrase(passphrase)
+                if (passphraseStore.getPassphrase().isNullOrBlank()) {
+                    return@launch fail("Set an automatic-backup password first.")
+                }
+                autoBackupPreferences.setEnabled(true)
+            } catch (e: Exception) {
+                fail(friendlyThrowable(e))
             }
         }
     }
@@ -116,5 +151,33 @@ class BackupRestoreViewModel @Inject constructor(
         val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         context.contentResolver.takePersistableUriPermission(uri, takeFlags)
         viewModelScope.launch { autoBackupPreferences.setFolderUri(uri.toString()) }
+    }
+
+    private fun fail(message: String) {
+        _uiState.value = BackupRestoreUiState.Error(message)
+    }
+
+    private fun friendlyError(result: AppResult.Failure): String {
+        val cause = (result.error as? AppError.Unexpected)?.cause
+        return if (cause != null) friendlyThrowable(cause) else result.error.toString()
+    }
+
+    private fun friendlyThrowable(error: Throwable?): String {
+        val text = buildString {
+            append(error?.javaClass?.name.orEmpty())
+            append(' ')
+            append(error?.message.orEmpty())
+            append(' ')
+            append(error?.cause?.javaClass?.name.orEmpty())
+            append(' ')
+            append(error?.cause?.message.orEmpty())
+        }.lowercase()
+        return when {
+            "backup password" in text -> error?.message ?: "Enter the backup password."
+            "aeadbadtagexception" in text || "tag mismatch" in text || "mac check" in text ->
+                "Wrong backup password or corrupted encrypted backup."
+            error?.message?.isNotBlank() == true -> error.message!!
+            else -> "Something went wrong."
+        }
     }
 }

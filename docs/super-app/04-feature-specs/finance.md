@@ -76,6 +76,29 @@ the local LLM (decisions #3 and #4).
 > **On-device filtering refinement (2026-09-18):** notification ingestion is intentionally high-precision. Bare financial product words such as “credit”, “transfer”, “balance transfer”, or EMI marketing do not count as transactions by themselves. A strong completed-event verb (debited/credited/spent/paid/etc.) or a weak financial verb paired with a concrete currency amount is required before parsing/AI runs.
 
 
+## 2026-09-20 hardening update (PR #99)
+
+The durable #97 split model remains, but transport/pairing is hardened:
+
+- every installation now owns a persistent P-256 identity key protected through
+  `:core:security`;
+- discovery advertises the public key; saving a person pins that key, and a later
+  device-id/name collision cannot silently replace it;
+- users can compare a short security fingerprint while pairing;
+- split payloads are AES-GCM encrypted with an ECDH-derived key and bind sender,
+  recipient and transfer id as authenticated associated data;
+- successful acknowledgements carry an HMAC proof derived from the same peer secret;
+- pre-hardening saved people with no pinned key must reconnect and be saved again
+  before secure delivery proceeds;
+- Room receipts/outbox ids remain the replay/idempotency authority; encryption does
+  not replace ledger-level dedupe.
+
+Finance notification ingestion also uses `PROCESSING` / `FAILED_RETRYABLE`
+states: a transient exception after the raw-message row is inserted no longer makes
+the next delivery look permanently duplicate. Fuzzy cross-source matching still uses
+amount/direction/time, but when no account tail is known it now also requires a
+matching normalized merchant.
+
 ## 1. Ingestion (ADR-005, superseded in part by ADR-009)
 
 Petu is Play-only (ADR-009) - `NotificationListenerService` is the sole capture
@@ -151,8 +174,10 @@ RawMessage
   Settings > AI Models (`03-shared-infra.md` §1.4) - same as `finance.categorize`,
   no separate local-vs-online policy for finance specifically.
 - **Dedupe**: unique index on `sha256(sender + normalizedBody + dayBucket)` kills
-  exact re-scans; a fuzzy pass collapses cross-source duplicates (notification and
-  SMS describing the same txn) matching on (amount, accountTail, ±3 min).
+  exact re-scans; a fuzzy pass collapses cross-source duplicates within ±3 min.
+  With an account tail it matches amount+direction+account; without an account it
+  additionally requires compatible normalized-merchant identity so two unrelated
+  same-value purchases are not collapsed.
 - **Review queue**: anything unparsed or low-confidence. Resolving an item creates
   the transaction and optionally generalizes into a stored template ("apply to
   similar messages").
@@ -229,18 +254,19 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 
 ## 6. MiniApp wiring
 
-- `workers`: none (`FinanceMiniApp.workers` is `emptyList()`) - no ingest-scan
-  worker, notification capture is push-driven, nothing to periodically poll; the
-  `finance.fd-accrual` name once reserved here for a daily FD-valuation refresh
-  moved with Investments to `:feature:investments` (`investments.fd-accrual`,
-  ADR-010) and was never actually built under this module.
-- `requiredPermissions`: `POST_NOTIFICATIONS`; special access
-  `NOTIFICATION_LISTENER`.
-- `backupContributor`: domain `finance` v1 — all entities incl. template bank and
-  rules; raw message bodies included (they never leave the device; backups are
-  user-held files).
-- Privacy: no network calls at all except LLM tasks, which are local-first and
-  gated (see `03-shared-infra.md` §5).
+- `workers`: `finance.shared-expense-sync` is a bounded periodic fallback for
+  queued same-Wi-Fi deliveries; notification capture itself remains push-driven.
+- `settingsEntries`: contributes People & sharing generically to the shell.
+- `onAppForegroundChanged`: owns nearby discovery/foreground-service coordination;
+  `:app` does not inject Finance network services.
+- Runtime notification-listener access is requested/explained by Finance's own
+  Sources UI. The unused speculative `MiniApp.requiredPermissions` contract was
+  removed in PR #99.
+- `backupContributor`: domain `finance` v5, including accounts/transactions,
+  captured messages/rules, saved people, outbox and replay receipts. Raw message
+  bodies make the exported archive sensitive.
+- AI routing: categorization/title extraction use the app-wide selected model exactly
+  once; no finance-only online gate or provider fallback (ADR-003).
 
 ## 7. Testing focus
 

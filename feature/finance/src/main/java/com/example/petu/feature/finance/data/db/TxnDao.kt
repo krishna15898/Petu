@@ -37,21 +37,20 @@ interface TxnDao {
     @Query("SELECT * FROM txns WHERE id = :id")
     suspend fun getById(id: Long): Txn?
 
-    /**
-     * Cross-source dedupe: an existing txn matching amount+direction (+account, when
-     * known) within a time window - collapses e.g. a notification and an SMS describing
-     * the same real-world transaction. See ADR-005.
-     */
     @Query(
-        "SELECT * FROM txns WHERE direction = :direction AND (amountMinor = :amountMinor OR originalAmountMinor = :amountMinor) " +
+        "SELECT * FROM txns WHERE direction = :direction AND amountMinor = :amountMinor " +
             "AND occurredAt BETWEEN :start AND :end " +
-            "AND (:accountId IS NULL OR accountId = :accountId) " +
+            "AND ((:accountId IS NOT NULL AND accountId = :accountId) OR " +
+            "(:accountId IS NULL AND :merchantNormalized != '' AND " +
+            "(merchantNormalized = :merchantNormalized OR merchantNormalized LIKE '%' || :merchantNormalized || '%' " +
+            "OR :merchantNormalized LIKE '%' || merchantNormalized || '%'))) " +
             "LIMIT 1",
     )
     suspend fun findNearby(
         direction: Direction,
         amountMinor: Long,
         accountId: Long?,
+        merchantNormalized: String,
         start: Instant,
         end: Instant,
     ): Txn?
@@ -59,14 +58,12 @@ interface TxnDao {
     @Query("DELETE FROM txns WHERE id = :id")
     suspend fun deleteById(id: Long)
 
-    /** Unfiltered - used by backup export. */
     @Query("SELECT * FROM txns")
     suspend fun getAllSnapshot(): List<Txn>
 
     @Query("DELETE FROM txns")
     suspend fun deleteAll()
 
-    /** Used by backup import to restore a full snapshot. */
     @Transaction
     suspend fun replaceAll(txns: List<Txn>) {
         deleteAll()

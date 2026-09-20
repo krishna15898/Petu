@@ -6,7 +6,7 @@ import android.os.Bundle
 import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import android.util.Log
+import com.example.petu.core.common.PetuDiagnostics
 import com.example.petu.feature.finance.domain.ingestion.IngestPipeline
 import com.example.petu.feature.finance.domain.ingestion.RawMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -62,7 +62,7 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
             try {
                 pipeline.process(message)
             } catch (ex: Exception) {
-                Log.e(TAG, "Failed to process notification from $packageName", ex)
+                PetuDiagnostics.failure("finance.ingest", "notification_failed", ex)
             }
         }
     }
@@ -96,7 +96,4 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
         }
     }
 
-    private companion object {
-        const val TAG = "FinanceNotifListener"
-    }
 }

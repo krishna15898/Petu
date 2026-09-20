@@ -6,6 +6,7 @@ sealed interface AppError {
     data class Parsing(val message: String?) : AppError
     sealed interface Llm : AppError {
         data object LocalModelUnavailable : Llm
+        data class UnsupportedCapability(val capability: String, val modelName: String) : Llm
         data class UnparseableOutput(val raw: String) : Llm
     }
     data class Unexpected(val cause: Throwable) : AppError

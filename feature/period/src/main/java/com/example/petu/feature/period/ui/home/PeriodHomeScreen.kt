@@ -19,7 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,7 +47,7 @@ fun PeriodHomeScreen(
     onNavigateToSettings: () -> Unit,
     viewModel: PeriodHomeViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.state.collectAsState()
+    val uiState by viewModel.state.collectAsStateWithLifecycle()
     val today = LocalDate.now()
     // Store epoch days rather than LocalDate objects so an open dialog survives rotation.
     var selectedDateEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
