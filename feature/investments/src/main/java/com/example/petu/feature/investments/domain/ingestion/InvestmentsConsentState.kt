@@ -2,6 +2,7 @@ package com.example.petu.feature.investments.domain.ingestion
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.datastore.DataStoreFactory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -22,6 +23,7 @@ private object ConsentKeys {
 @Singleton
 class InvestmentsConsentState @Inject constructor(
     dataStoreFactory: DataStoreFactory,
+    private val autoBackupScheduler: AutoBackupScheduler,
 ) {
     private val store = dataStoreFactory.forFeature("investments")
 
@@ -29,5 +31,6 @@ class InvestmentsConsentState @Inject constructor(
 
     suspend fun setConsentGiven(given: Boolean) {
         store.edit { it[ConsentKeys.CAPTURE_CONSENT_GIVEN] = given }
+        autoBackupScheduler.requestBackup()
     }
 }
