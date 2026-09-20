@@ -40,6 +40,7 @@ class RoomMealLoggerImpl @Inject constructor(
 
     override suspend fun replaceAll(meals: List<LoggedMeal>) {
         loggedMealDao.replaceAll(meals)
+        autoBackupScheduler.requestBackup()
     }
 
     override suspend fun insertAll(meals: List<LoggedMeal>) {
@@ -72,5 +73,6 @@ class RoomMealLoggerImpl @Inject constructor(
 
     override suspend fun replaceAllSavedMeals(savedMeals: List<SavedMeal>) {
         savedMealDao.replaceAll(savedMeals)
+        autoBackupScheduler.requestBackup()
     }
 }
