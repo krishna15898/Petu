@@ -17,3 +17,16 @@ that one is the "how to build it here."
 
 If you implement something that deviates from what these docs describe, update the
 doc in the same PR — don't let them drift into stale aspirational documents.
+
+
+## 2026-09 audit note
+
+PR #99 is the current repo-wide hardening reference. Root `AGENTS.md` contains the
+standing rules it introduced: executable module-boundary checks, PR release-candidate
+promotion, lifecycle-aware Compose collection, the intentionally non-strict
+intra-feature package layering, and the two owner-deferred AI audit policies.
+
+When a planning doc still describes `requiredPermissions`, a hand-wired Apps grid,
+Nutrition destructive migration, local JSON repair as open, or unconditional
+post-merge rebuilding, treat it as stale and update that doc rather than reviving the
+old architecture.
