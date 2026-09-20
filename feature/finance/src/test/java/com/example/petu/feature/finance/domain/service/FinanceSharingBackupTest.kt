@@ -31,6 +31,8 @@ import java.time.Instant
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class FinanceSharingBackupTest {
+    private fun testPublicKey(seed: Int): String =
+        java.util.Base64.getEncoder().encodeToString(ByteArray(91) { (it + seed).toByte() })
     private val databases = mutableListOf<FinanceDatabase>()
     private val sender = "00000000-0000-0000-0000-000000000001"
     private val receiver = "00000000-0000-0000-0000-000000000002"
@@ -51,7 +53,7 @@ class FinanceSharingBackupTest {
         return Fixture(db, SharingRepository(db, profiles), FinanceBackupContributor(repo, consent, db, profiles))
     }
     private suspend fun queued(from: Fixture): SplitTransfer {
-        from.splits.remember(NearbyProfile(receiver, "Bob"))
+        from.splits.remember(NearbyProfile(receiver, "Bob", publicKey = testPublicKey(2)))
         from.splits.savePerson(receiver, "My private nickname")
         from.splits.queueSplit(Txn(amountMinor = 33_920, direction = Direction.DEBIT, merchant = "Dinner", category = Category.OTHER,
             occurredAt = Instant.parse("2026-09-19T10:00:00Z")), listOf(receiver))
@@ -87,13 +89,13 @@ class FinanceSharingBackupTest {
         val from = fixture(sender)
         val transfer = queued(from)
         val to = fixture(receiver)
-        to.splits.remember(NearbyProfile(sender, "Alice")); to.splits.savePerson(sender, "Alice")
+        to.splits.remember(NearbyProfile(sender, "Alice", publicKey = testPublicKey(1))); to.splits.savePerson(sender, "Alice")
         val before = to.backup.export(writeContext)
-        to.splits.receiveSplit(NearbyProfile(sender, "Alice"), transfer)
+        to.splits.receiveSplit(NearbyProfile(sender, "Alice", publicKey = testPublicKey(1)), transfer)
         to.backup.import(before, to.backup.version, readContext)
         assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
         assertEquals(1, to.db.sharingDao().receiptSnapshot().size)
-        assertFalse(to.splits.receiveSplit(NearbyProfile(sender, "Alice"), transfer).created)
+        assertFalse(to.splits.receiveSplit(NearbyProfile(sender, "Alice", publicKey = testPublicKey(1)), transfer).created)
         assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
     }
 

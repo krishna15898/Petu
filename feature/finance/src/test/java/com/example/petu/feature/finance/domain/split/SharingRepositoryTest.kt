@@ -26,12 +26,14 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class SharingRepositoryTest {
+    private fun testPublicKey(seed: Int): String =
+        java.util.Base64.getEncoder().encodeToString(ByteArray(91) { (it + seed).toByte() })
     private val databases = mutableListOf<FinanceDatabase>()
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val senderId = "00000000-0000-0000-0000-000000000001"
     private val receiverId = "00000000-0000-0000-0000-000000000002"
-    private val sender = NearbyProfile(senderId, "Krishna")
-    private val receiver = NearbyProfile(receiverId, "Rahul")
+    private val sender = NearbyProfile(senderId, "Krishna", publicKey = testPublicKey(1))
+    private val receiver = NearbyProfile(receiverId, "Rahul", publicKey = testPublicKey(2))
 
     private suspend fun store(id: String, name: String): Pair<FinanceDatabase, SharingRepository> {
         val db = Room.inMemoryDatabaseBuilder(context, FinanceDatabase::class.java).allowMainThreadQueries().build()
