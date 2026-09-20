@@ -113,6 +113,49 @@ class SharingRepositoryTest {
         assertTrue(db.sharingDao().outboxSnapshot().isEmpty())
     }
 
+
+    @Test fun `legacy saved person without a pinned key must be reapproved`() = runBlocking {
+        val (db, repo) = store(receiverId, receiver.name)
+        db.sharingDao().upsertPerson(
+            SavedPerson(
+                deviceId = senderId,
+                profileName = sender.name,
+                nickname = "Old saved friend",
+                isSaved = true,
+                publicKey = null,
+            ),
+        )
+
+        repo.remember(sender)
+
+        val seen = db.sharingDao().person(senderId)!!
+        assertFalse(seen.isSaved)
+        assertEquals(sender.publicKey, seen.publicKey)
+        assertEquals("Old saved friend", seen.nickname)
+    }
+
+    @Test fun `changed pinned key demotes saved person until explicit reapproval`() = runBlocking {
+        val (db, repo) = store(receiverId, receiver.name)
+        db.sharingDao().upsertPerson(
+            SavedPerson(
+                deviceId = senderId,
+                profileName = sender.name,
+                nickname = "Friend",
+                isSaved = true,
+                publicKey = testPublicKey(9),
+            ),
+        )
+
+        repo.remember(sender)
+
+        val seen = db.sharingDao().person(senderId)!!
+        assertFalse(seen.isSaved)
+        assertEquals(sender.publicKey, seen.publicKey)
+
+        repo.savePerson(senderId, "Friend")
+        assertTrue(db.sharingDao().person(senderId)!!.isSaved)
+    }
+
     @Test fun `unknown sender requires approval and conflicting replay is rejected`() = runBlocking {
         val (_, to, transfer) = prepare()
         to.second.forgetPerson(senderId)
