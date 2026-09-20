@@ -1,5 +1,20 @@
 # Super-App Progress Tracker
 
+**2026-09-20 device-UI feedback follow-up (branch
+`fix/ux-feedback-spends-sharing-backup`, PR pending):** applies the latest annotated
+phone screenshots across Spends, sharing, profile, and backup/restore. Spends is
+monthly-only in the visible UI, centers the period total, makes category rows open
+the filtered transaction list, keeps Recent transactions/View all aligned, and now
+owns pending shared-expense delivery status instead of the app-wide People screen.
+People & sharing is reduced to profile/pairing/saved people with a same-Wi-Fi pairing
+guide and a clickable Edit profile card; technical install/security-key copy is
+removed from the profile and pairing flows. Backup passwords are requested in the
+action that needs them instead of living as a permanent field on the page. The split
+dialog now reserves equal leading space for every participant row. Weekly aggregation
+is explicitly deferred to roadmap P14, and the repo's standing UI-copy rule now keeps
+routine implementation jargon out of user-facing screens. CI plus an on-device
+visual/navigation pass are still required before merging this UX batch.
+
 **2026-09-20 release/dependency workflow follow-up:** #99's artifact-only
 post-merge publication is being corrected so merged PRs again create discoverable
 GitHub Releases without restoring the duplicate Gradle build. PR CI resolves and
