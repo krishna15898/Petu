@@ -93,6 +93,34 @@ only when the recorded Git tree equals final `main`; otherwise it must fall back
 to a full rebuild and verification. Do not restore an unconditional duplicate
 post-merge Gradle build.
 
+## Release/versioning convention
+
+Normal product releases are created automatically when a non-docs PR merges to
+`main`. PR verification builds the exact semantic version that will be released,
+and post-merge promotion signs/reuses that candidate when source + planned version
+still match.
+
+Version bump rules:
+- `release:major`, `release:minor`, or `release:patch` labels explicitly override.
+  A PR-body line `Release-Bump: major|minor|patch` is the equivalent override when
+  those labels are not present.
+- Otherwise a conventional breaking title (`type!:`) or `BREAKING CHANGE:` body
+  marker is major.
+- `feat:` is minor.
+- Everything else (fix/refactor/test/docs/build/ci/dependency maintenance) is patch.
+- Bump from the highest existing `vX.Y.Z` tag. Only a repository with no semantic
+  history at all falls back to `v0.1.0`; never reset Petu's existing version line.
+- Do not use changed-line counts as a SemVer signal: compatibility/product impact is
+  what determines major/minor/patch.
+
+GitHub release notes are generated automatically from merged PRs. Keep PR titles
+clear/conventional because they become release-note entries.
+
+Dependabot version updates are intentionally configured as one weekly
+multi-ecosystem roll-up PR covering both Gradle and GitHub Actions. Do not split
+routine version bumps back into one PR per dependency unless a specific dependency
+needs isolation for debugging or security urgency.
+
 ## Working the roadmap
 
 - `docs/super-app/05-roadmap.md` is the phase plan; `PROGRESS.md` tracks what's
