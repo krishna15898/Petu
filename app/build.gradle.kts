@@ -1,9 +1,8 @@
 import java.util.Properties
 
-// AI provider keys are baked into the build at compile time (see local.properties.example
-// and .github/workflows/android-ci.yml) - the app has no "bring your own key" UI, so this
-// is the only source. Not read from the environment directly so a plain
-// `./gradlew assembleDebug` on a developer machine still works from local.properties alone.
+// AI provider keys are intentionally still baked into owner-produced builds for now
+// (explicit owner decision during the 2026-09 repo audit). Settings > AI Provider Keys
+// can override them per device. Keep this decision separate from unrelated hardening.
 val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
@@ -22,8 +21,12 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
 
     defaultConfig {
         applicationId = "com.srikrishna.petu"
-        versionCode = 1
-        versionName = "1.0"
+        // One monotonically increasing Android version code for every CI-produced
+        // candidate. The promoted APK is byte-for-byte this PR candidate apart from
+        // signing, so it retains the code that was actually tested.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = System.getenv("PETU_VERSION_NAME")
+            ?: if (System.getenv("GITHUB_RUN_NUMBER") != null) "0.1.0-build.$versionCode" else "0.1.0-dev"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -68,11 +71,8 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
-            // Reuses the debug keystore above (see its comment) rather than a
-            // separate release identity - this app is sideloaded directly, not
-            // published to Play, so there's no distinct release-signing identity
-            // to manage yet, and reusing the key keeps install/update continuity
-            // if a release build is ever distributed.
+            // Release signing is supplied only by the post-merge/direct-main CI
+            // publication path. PR release candidates intentionally remain unsigned.
             val releaseSigningConfig = signingConfigs.getByName("release")
             if (releaseSigningConfig.storeFile != null) {
                 signingConfig = releaseSigningConfig
