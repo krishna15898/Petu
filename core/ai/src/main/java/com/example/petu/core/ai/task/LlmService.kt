@@ -24,6 +24,18 @@ class LlmService @Inject constructor(
         parts: List<LlmPart>,
     ): AppResult<T> {
         val model = router.resolve(task)
+        val capabilities = buildSet {
+            addAll(task.requiredCapabilities)
+            if (parts.any { it is LlmPart.Image }) add(LlmCapability.VISION)
+        }
+        if (LlmCapability.VISION in capabilities && !model.supportsVision) {
+            return AppResult.Failure(
+                AppError.Llm.UnsupportedCapability(
+                    capability = "image input",
+                    modelName = model.displayName,
+                ),
+            )
+        }
         return callProvider(model, task, system, parts)
     }
 
@@ -34,21 +46,70 @@ class LlmService @Inject constructor(
         parts: List<LlmPart>,
     ): AppResult<T> {
         val provider = providers[model.provider]
-            ?: return AppResult.Failure(AppError.Unexpected(IllegalStateException("No LlmProvider registered for ${model.provider}")))
+            ?: return AppResult.Failure(
+                AppError.Unexpected(IllegalStateException("No LlmProvider registered for ${model.provider}")),
+            )
 
         val request = LlmRequest(model = model, system = system, parts = parts, jsonSchema = task.jsonSchema)
-        return when (val response = provider.generate(request)) {
-            is AppResult.Failure -> response
-            is AppResult.Success -> decode(task, response.value.text)
+        val response = provider.generate(request)
+        if (response is AppResult.Failure) return response
+
+        val raw = (response as AppResult.Success).value.text
+        val decoded = decode(task, raw)
+        if (
+            decoded is AppResult.Failure &&
+            decoded.error is AppError.Llm.UnparseableOutput &&
+            model.provider == ProviderId.LOCAL &&
+            task.jsonSchema != null
+        ) {
+            return repairLocalJson(provider, model, task, raw)
+        }
+        return decoded
+    }
+
+    /**
+     * Local LiteRT-LM has no grammar-constrained structured output. One bounded
+     * repair turn is cheaper and much more useful than immediately surfacing a
+     * parse error, while still honoring the exact same selected local model.
+     */
+    private suspend fun <T> repairLocalJson(
+        provider: LlmProvider,
+        model: ModelInfo,
+        task: LlmTask<T>,
+        invalid: String,
+    ): AppResult<T> {
+        val repair = LlmRequest(
+            model = model,
+            system = "Return valid JSON only. Do not add markdown or explanation.",
+            parts = listOf(
+                LlmPart.Text(
+                    "Repair this response so it matches the schema exactly.\n" +
+                        "Schema: ${task.jsonSchema}\n" +
+                        "Invalid response: ${invalid.take(MAX_REPAIR_CHARS)}",
+                ),
+            ),
+            jsonSchema = task.jsonSchema,
+        )
+        return when (val retried = provider.generate(repair)) {
+            is AppResult.Failure -> retried
+            is AppResult.Success -> decode(task, retried.value.text)
         }
     }
 
     private fun <T> decode(task: LlmTask<T>, rawText: String): AppResult<T> {
-        val cleaned = rawText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val cleaned = rawText.trim()
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
         return try {
             AppResult.Success(json.decodeFromString(task.serializer, cleaned))
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             AppResult.Failure(AppError.Llm.UnparseableOutput(raw = rawText))
         }
+    }
+
+    private companion object {
+        const val MAX_REPAIR_CHARS = 16_000
     }
 }
