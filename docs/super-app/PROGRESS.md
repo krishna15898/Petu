@@ -4,8 +4,9 @@
 post-merge publication is being corrected so merged PRs again create discoverable
 GitHub Releases without restoring the duplicate Gradle build. PR CI resolves and
 builds the intended SemVer; merge promotion signs/reuses that candidate and creates
-the `vX.Y.Z` tag + generated release notes. The first semantic baseline is
-`v0.1.0`. Dependabot is also moving to one weekly Gradle + GitHub Actions
+the `vX.Y.Z` tag + generated release notes. Petu already has semantic history
+through `v2.10.1`, so the first automated release continues from that line instead
+of resetting version numbers. Dependabot is also moving to one weekly Gradle + GitHub Actions
 multi-ecosystem roll-up PR; the existing #100–#107 PRs predate that config and will
 need closing/superseding after the roll-up config lands.
 
