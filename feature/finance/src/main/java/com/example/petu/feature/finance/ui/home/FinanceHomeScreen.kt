@@ -17,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,20 +41,22 @@ import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
-import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.finance.data.model.Account
+import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
-import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
-import com.example.petu.feature.finance.domain.split.splitInfoOrNull
 import com.example.petu.feature.finance.data.model.label
+import com.example.petu.feature.finance.domain.split.SplitTransfer
+import com.example.petu.feature.finance.domain.split.splitInfoOrNull
+import com.example.petu.feature.finance.domain.split.splitJson
 
 @Composable
 fun FinanceHomeScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToTransactions: () -> Unit,
+    onNavigateToTransactions: (Category?) -> Unit,
     onNavigateToEditor: () -> Unit,
     onNavigateToEditTxn: (Long) -> Unit,
     onNavigateToSources: () -> Unit,
@@ -116,32 +117,35 @@ fun FinanceHomeScreen(
                     Text(
                         text = "›",
                         fontSize = 22.sp,
-                        color = if (uiState.periodSelection.isCurrent) MaterialTheme.colorScheme.outlineVariant else PetuInkMuted,
+                        color = if (uiState.periodSelection.isCurrent) {
+                            MaterialTheme.colorScheme.outlineVariant
+                        } else {
+                            PetuInkMuted
+                        },
                         modifier = Modifier.clickable(onClick = viewModel::onNextPeriod),
                     )
                 }
-                Text(
-                    text = formatMinorAsRupees(uiState.periodSpendMinor),
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Row(modifier = Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = uiState.periodSelection.period == SpendPeriod.WEEK,
-                        onClick = { viewModel.onPeriodTypeSelected(SpendPeriod.WEEK) },
-                        label = { Text("Week") },
-                    )
-                    FilterChip(
-                        selected = uiState.periodSelection.period == SpendPeriod.MONTH,
-                        onClick = { viewModel.onPeriodTypeSelected(SpendPeriod.MONTH) },
-                        label = { Text("Month") },
+
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = formatMinorAsRupees(uiState.periodSpendMinor),
+                        style = MaterialTheme.typography.headlineMedium,
                     )
                 }
+
                 if (uiState.categoryTotals.isNotEmpty()) {
                     val maxTotal = uiState.categoryTotals.maxOf { it.total }.coerceAtLeast(1)
-                    Column(modifier = Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         uiState.categoryTotals.take(5).forEach { entry ->
-                            Column {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onNavigateToTransactions(entry.category) }
+                                    .padding(vertical = 4.dp),
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -161,7 +165,7 @@ fun FinanceHomeScreen(
                     }
                 } else {
                     Text(
-                        text = "No spending in this period.",
+                        text = "No spending in this month.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = PetuInkMuted,
                         modifier = Modifier.padding(top = 14.dp),
@@ -175,9 +179,10 @@ fun FinanceHomeScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SectionLabel(text = "Recent transactions")
-                    TextButton(onClick = onNavigateToTransactions) { Text("View all") }
+                    SectionLabel(text = "Recent transactions", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onNavigateToTransactions(null) }) { Text("View all") }
                 }
                 if (uiState.recentTxns.isEmpty()) {
                     Text(
@@ -186,11 +191,64 @@ fun FinanceHomeScreen(
                         color = PetuInkMuted,
                     )
                 } else {
-                    PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                    PetuOutlineCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
                         uiState.recentTxns.forEachIndexed { index, txn ->
                             val accountName = uiState.accounts.firstOrNull { it.id == txn.accountId }?.name
-                            TxnRow(txn, accountName = accountName, people = uiState.people, onClick = { onNavigateToEditTxn(txn.id) })
+                            TxnRow(
+                                txn,
+                                accountName = accountName,
+                                people = uiState.people,
+                                onClick = { onNavigateToEditTxn(txn.id) },
+                            )
                             if (index != uiState.recentTxns.lastIndex) PetuListDivider()
+                        }
+                    }
+                }
+            }
+
+            val pendingShares = uiState.outbox.filterNot { it.status == "DELIVERED" }
+            if (pendingShares.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionLabel(text = "Shared expense sync", modifier = Modifier.weight(1f))
+                        TextButton(onClick = viewModel::retrySharedExpenses) { Text("Retry") }
+                    }
+                    PetuOutlineCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        pendingShares.forEachIndexed { index, item ->
+                            val person = uiState.people.firstOrNull { it.deviceId == item.recipientDeviceId }
+                            val transfer = remember(item.payloadJson) {
+                                runCatching {
+                                    splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson)
+                                }.getOrNull()
+                            }
+                            val amount = transfer?.split?.participants
+                                ?.firstOrNull { it.deviceId == item.recipientDeviceId }
+                                ?.amountMinor
+
+                            PetuListRow(
+                                title = transfer?.merchant?.ifBlank { "Shared expense" } ?: "Shared expense",
+                                subtitle = "To ${person?.displayName ?: "saved person"} · " +
+                                    if (item.status == "NEEDS_REPAIR") "Delivery paused" else "Waiting to reconnect",
+                                trailing = amount?.let { value ->
+                                    {
+                                        Text(
+                                            text = formatMinorAsRupees(value),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    }
+                                },
+                            )
+                            if (index != pendingShares.lastIndex) PetuListDivider()
                         }
                     }
                 }
@@ -199,7 +257,10 @@ fun FinanceHomeScreen(
             if (uiState.accounts.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionLabel(text = "Accounts")
-                    PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                    PetuOutlineCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
                         uiState.accounts.forEachIndexed { index, account ->
                             PetuListRow(
                                 title = account.name,
@@ -231,7 +292,9 @@ private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, on
         else -> {
             val names = split.participants
                 .filterNot { it.deviceId == split.senderDeviceId }
-                .map { participant -> people.firstOrNull { it.deviceId == participant.deviceId }?.displayName ?: participant.name }
+                .map { participant ->
+                    people.firstOrNull { it.deviceId == participant.deviceId }?.displayName ?: participant.name
+                }
             "Split with ${names.joinToString(", ")}"
         }
     }
@@ -249,7 +312,11 @@ private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, on
             Text(
                 text = signedAmount,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (txn.direction == Direction.CREDIT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = if (txn.direction == Direction.CREDIT) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
             )
         },
     )
