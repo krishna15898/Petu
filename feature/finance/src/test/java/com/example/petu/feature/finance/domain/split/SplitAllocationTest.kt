@@ -35,4 +35,16 @@ class SplitAllocationTest {
         assertEquals(250_00L, result.selfAmountMinor)
         assertEquals(listOf(250_00L), result.peerAmountsMinor)
     }
+    @Test
+    fun `339 rupees 20 paise splits into exactly 169 rupees 60 paise each`() {
+        assertEquals(listOf(16_960L, 16_960L), equalSplitAmounts(33_920L, 2))
+    }
+
+    @Test
+    fun `odd paise equal split preserves the original total without duplication`() {
+        val shares = equalSplitAmounts(8_481L, 2)
+        assertEquals(8_481L, shares.sum())
+        assertEquals(listOf(4_241L, 4_240L), shares)
+    }
 }
+

@@ -14,6 +14,7 @@ kotlinxSerialization = "1.6.3"
 kotlinxCoroutines = "1.8.1"
 litertlm = "0.14.0"
 documentfile = "1.1.0"
+robolectric = "4.16.1"
 
 # Android SDK levels (single source of truth for convention plugins)
 compileSdk = "36"
@@ -37,6 +38,7 @@ mockitoKotlin = "5.4.0"
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
@@ -61,13 +63,8 @@ androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = 
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 
-# LiteRT-LM: on-device LLM inference (P8). Superseded MediaPipe's tasks-genai per
-# ADR-004's update - Google's own docs point there now, tasks-genai is
-# maintenance-only.
+# LiteRT-LM: on-device LLM inference (P8). Superseded MediaPipe's tasks-genai per ADR-004.
 litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
-
-# Test-only: JVM-unit-testable android.content.Context mocking for :core:backup's
-# BackupEngine round-trip test (see 05-roadmap.md's verification strategy).
 mockito-kotlin = { group = "org.mockito.kotlin", name = "mockito-kotlin", version.ref = "mockitoKotlin" }
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 

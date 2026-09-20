@@ -6,7 +6,9 @@ import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import com.example.petu.feature.finance.domain.split.SharingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -18,6 +20,7 @@ data class FinanceTransactionsUiState(
     val searchQuery: String = "",
     val categoryFilter: Category? = null,
     val selectedIds: Set<Long> = emptySet(),
+    val people: List<SavedPerson> = emptyList(),
 ) {
     val visibleTxns: List<Txn>
         get() = allTxns
@@ -31,12 +34,16 @@ data class FinanceTransactionsUiState(
 class FinanceTransactionsViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val feedback: ActionFeedback,
+    private val sharing: SharingRepository,
 ) : PetuViewModel<FinanceTransactionsUiState, Nothing>(FinanceTransactionsUiState()) {
 
     init {
         viewModelScope.launch {
-            combine(repository.getAllTxns(), repository.getActiveAccounts()) { txns, accounts -> txns to accounts }
-                .collect { (txns, accounts) -> setState { copy(allTxns = txns, accounts = accounts) } }
+            combine(repository.getAllTxns(), repository.getActiveAccounts(), sharing.people) { txns, accounts, people ->
+                Triple(txns, accounts, people)
+            }.collect { (txns, accounts, people) ->
+                setState { copy(allTxns = txns, accounts = accounts, people = people) }
+            }
         }
     }
 

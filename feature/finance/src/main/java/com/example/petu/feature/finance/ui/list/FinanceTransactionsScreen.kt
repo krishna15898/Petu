@@ -43,6 +43,9 @@ import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.feature.finance.data.model.TxnSource
+import com.example.petu.feature.finance.domain.split.splitInfoOrNull
 import com.example.petu.feature.finance.data.model.label
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
 
@@ -72,14 +75,17 @@ fun FinanceTransactionsScreen(
         )
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(horizontal = 18.dp)
-                .padding(top = 14.dp, bottom = 16.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PetuTopBar(
@@ -121,6 +127,7 @@ fun FinanceTransactionsScreen(
                         TransactionRow(
                             txn = txn,
                             accountName = accountName,
+                            people = uiState.people,
                             isSelectionMode = uiState.isSelectionMode,
                             selected = txn.id in uiState.selectedIds,
                             onClick = {
@@ -187,16 +194,32 @@ private fun CategoryFilterDropdown(
 private fun TransactionRow(
     txn: Txn,
     accountName: String?,
+    people: List<SavedPerson>,
     isSelectionMode: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
+    val split = txn.splitInfoOrNull()
+    val splitLabel = when {
+        split == null -> null
+        txn.source == TxnSource.NEARBY_SPLIT -> {
+            val sender = people.firstOrNull { it.deviceId == split.senderDeviceId }?.displayName ?: split.senderName
+            "From $sender"
+        }
+        else -> {
+            val names = split.participants
+                .filterNot { it.deviceId == split.senderDeviceId }
+                .map { participant -> people.firstOrNull { it.deviceId == participant.deviceId }?.displayName ?: participant.name }
+            "Split with ${names.joinToString(", ")}"
+        }
+    }
     val subtitle = buildString {
         append(txn.category.label)
         if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
+        if (splitLabel != null) append(" · $splitLabel")
     }
     PetuListRow(
         title = txn.merchant.ifBlank { "Unknown transaction" },

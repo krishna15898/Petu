@@ -1,0 +1,32 @@
+package com.example.petu.feature.nutrition.ui.analysis
+
+import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
+import com.example.petu.feature.nutrition.domain.model.NutrientDetail
+import kotlinx.serialization.Serializable
+import java.math.BigDecimal
+
+/** Keep editing text (including '1.' and empty input) separate from saved numeric values. */
+@Serializable
+internal data class NutritionDraft(val name: String, val rows: List<NutritionDraftRow>) {
+    fun parsedOrNull(): ParsedNutritionResponse? {
+        if (name.isBlank() || rows.isEmpty()) return null
+        val nutrients = rows.map { row ->
+            NutrientDetail(row.name, parseNutrientAmount(row.text) ?: return null, row.unit)
+        }
+        return ParsedNutritionResponse(name.trim(), nutrients)
+    }
+    companion object {
+        fun from(response: ParsedNutritionResponse) = NutritionDraft(response.foodName,
+            response.nutrients.map { NutritionDraftRow(it.name, formatNutrientAmount(it.amount), it.unit) })
+    }
+}
+@Serializable
+internal data class NutritionDraftRow(val name: String, val text: String, val unit: String)
+
+internal fun parseNutrientAmount(raw: String): Double? {
+    val text = raw.trim()
+    if (text.length !in 1..18 || !Regex("(?:[0-9]+(?:\\.[0-9]{0,6})?|\\.[0-9]{1,6})").matches(text)) return null
+    return text.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+}
+internal fun formatNutrientAmount(value: Double): String =
+    if (value.isFinite() && value >= 0) BigDecimal.valueOf(value).stripTrailingZeros().toPlainString() else ""

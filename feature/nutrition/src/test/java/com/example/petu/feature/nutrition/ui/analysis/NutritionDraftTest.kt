@@ -1,0 +1,31 @@
+package com.example.petu.feature.nutrition.ui.analysis
+
+import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
+import com.example.petu.feature.nutrition.domain.model.NutrientDetail
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Test
+
+class NutritionDraftTest {
+    @Test fun `decimal editing keeps trailing dot and zeroes until saved`() {
+        val draft = NutritionDraft("Buttermilk", listOf(NutritionDraftRow("Protein", "8.50", "g")))
+        val restored = Json.decodeFromString(NutritionDraft.serializer(), Json.encodeToString(NutritionDraft.serializer(), draft))
+        assertEquals("8.50", restored.rows.single().text)
+        assertEquals(8.5, restored.parsedOrNull()!!.nutrients.single().amount, 0.0)
+        assertEquals(1.0, parseNutrientAmount("1.")!!, 0.0)
+    }
+    @Test fun `invalid or empty amount cannot silently save the previous value`() {
+        val valid = NutritionDraft("Meal", listOf(NutritionDraftRow("Calories", "97.5", "kcal")))
+        for (input in listOf("", "-1", "NaN", "Infinity", "1e30", "1.2.3")) {
+            assertNull(valid.copy(rows = listOf(valid.rows.single().copy(text = input))).parsedOrNull())
+        }
+        assertNull(valid.copy(name = "   ").parsedOrNull())
+    }
+    @Test fun `read and edit formatting use the same values and preserve zero`() {
+        val response = ParsedNutritionResponse("Buttermilk", listOf(NutrientDetail("Calories", 97.5, "kcal"), NutrientDetail("Sugar", 0.0, "g")))
+        val draft = NutritionDraft.from(response)
+        assertEquals(listOf("97.5", "0"), draft.rows.map { it.text })
+        assertEquals(response, draft.parsedOrNull())
+        assertEquals("", formatNutrientAmount(Double.NaN))
+    }
+}

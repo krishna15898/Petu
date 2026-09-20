@@ -4,8 +4,11 @@ plugins {
     alias(libs.plugins.kotlinx.serialization)
 }
 
-android {
+// Use AGP's public DSL, not the legacy AndroidLibrarySourceSet bridge.
+extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.example.petu.feature.finance"
+    testOptions.unitTests.isIncludeAndroidResources = true
+    sourceSets.getByName("test").resources.srcDir("schemas")
 }
 
 dependencies {
@@ -16,7 +19,6 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
     implementation(project(":core:ai"))
-
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.navigation.compose)
@@ -24,4 +26,9 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.mockito.kotlin)
 }

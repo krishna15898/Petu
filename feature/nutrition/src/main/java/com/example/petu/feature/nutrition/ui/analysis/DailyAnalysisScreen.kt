@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -85,7 +86,7 @@ fun DailyAnalysisScreen(
             // Scaffold's own `padding` already reserves clearance for the FAB - this
             // only needs a little extra breathing room below the last item, not a
             // second manual reservation on top of it.
-            contentPadding = PaddingValues(top = 14.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
         ) {
             item {
                 PetuTopBar(
@@ -214,10 +215,11 @@ fun NutrientProgressBar(
     modifier: Modifier = Modifier,
     prominent: Boolean = false,
 ) {
-    val isOverflow = progress > target
-    val fraction = if (target > 0) (progress / target).coerceIn(0f, 1f) else 0f
-    val overflowColor = Color(0xFFCC4B4B)
-    val barColor = if (isOverflow) overflowColor else color
+    val isOverflow = target > 0f && progress > target
+    val baseFraction = if (target > 0f) (progress.coerceAtMost(target) / target).coerceIn(0f, 1f) else 0f
+    val overflow = (progress - target).coerceAtLeast(0f)
+    val overflowFraction = if (target > 0f) (overflow / target).coerceIn(0f, 1f) else if (overflow > 0f) 1f else 0f
+    val overflowColor = lerp(color, Color.Black, 0.32f)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -239,10 +241,10 @@ fun NutrientProgressBar(
                 )
                 if (isOverflow) {
                     Text(
-                        text = " (+${(progress - target).roundToInt()} over)",
+                        text = " (+${overflow.roundToInt()} over)",
                         style = MaterialTheme.typography.bodySmall,
                         color = overflowColor,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -254,15 +256,33 @@ fun NutrientProgressBar(
                 .fillMaxWidth()
                 .height(barHeight)
                 .clip(RoundedCornerShape(50))
-                .background(color.copy(alpha = 0.2f))
+                .background(color.copy(alpha = 0.18f)),
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(if (isOverflow) 1f else fraction)
+                    .fillMaxWidth(baseFraction)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(50))
-                    .background(barColor)
+                    .background(color),
             )
+        }
+        if (isOverflow) {
+            Spacer(Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(overflowColor.copy(alpha = 0.14f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(overflowFraction)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(overflowColor),
+                )
+            }
         }
     }
 }
@@ -270,7 +290,10 @@ fun NutrientProgressBar(
 @Composable
 fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
     val context = LocalContext.current
-    val imageFile = File(context.filesDir, "images/${meal.imageFileName}")
+    val imageFile = meal.imageFileName
+        ?.takeIf { it.isNotBlank() }
+        ?.let { File(context.filesDir, "images/$it") }
+        ?.takeIf(File::exists)
     val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
 
     PetuOutlineCard(
@@ -280,15 +303,17 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
             .clickable(onClick = onClick),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = ImageRequest.Builder(context).data(imageFile).crossfade(true).build(),
-                contentDescription = meal.foodName,
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(14.dp)),
-                contentScale = ContentScale.Crop
-            )
-            Spacer(Modifier.width(14.dp))
+            if (imageFile != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context).data(imageFile).crossfade(true).build(),
+                    contentDescription = meal.foodName,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(14.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+                Spacer(Modifier.width(14.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = meal.foodName,

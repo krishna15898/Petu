@@ -6,41 +6,34 @@ on:
   push:
     branches: [ main ]
 
+# Cancel obsolete PR builds, never a release already being published from main.
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     permissions:
       contents: write
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Verification that runs on every push (PR or main): lint + unit tests. One
-      # invocation instead of two separate ones so Gradle pays the configuration-
-      # phase cost once instead of twice.
-      - name: Lint and unit tests
-        run: ./gradlew lintDebug testDebugUnitTest --stacktrace
+      # Verify the installable debug package as well as every module's lint and tests.
+      - name: Lint, unit tests and debug APK
+        run: ./gradlew lintDebug testDebugUnitTest :app:assembleDebug --stacktrace
 
-      # Fitbit's client ID and the AI provider keys live in an untracked
-      # local.properties on a developer's machine (see local.properties.example) -
-      # CI has no such file, so without this the release APK below would ship with
-      # empty values and Fitbit login / AI features would fail for anyone who
-      # installs it. Fitbit's OAuth URIs are public, stable endpoints and live in
-      # FitbitConfig.kt instead - only these three values are actually secret.
-      # GitHub Actions automatically redacts any secret value that appears in logs.
       - name: Write local.properties from secrets
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
@@ -49,24 +42,11 @@ jobs:
           GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY=${{ secrets.OPENAI_API_KEY }}
           EOF
-
       - name: Decode Keystore Secret
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.keystore
 
-      # Only assembled on main (i.e. after a PR merges) - nothing downloads or
-      # installs a PR-only build, so there's no need to pay the packaging
-      # cost (dex, resource merging, signing) on every PR push. Verification
-      # (above) still runs on every push either way.
-      #
-      # --no-build-cache: generateDebugBuildConfig/generateReleaseBuildConfig
-      # (which embeds the secrets above) is keyed on their literal values, so a
-      # cache entry from a run before a secret existed/rotated can still be
-      # replayed here on a byte-for-byte input match - this has silently
-      # shipped builds with stale BuildConfig values before. This is the one
-      # Gradle invocation that produces what actually reaches a phone, so
-      # paying for a full rebuild here buys a guarantee that's worth more than
-      # the extra build time.
+      # Release assembly/publication remains main-only. PR builds never receive secrets.
       - name: Assemble release APK
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: ./gradlew :app:assembleRelease --no-build-cache --stacktrace
@@ -75,7 +55,6 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-
       - name: Publish installable APK to a GitHub Release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
@@ -84,27 +63,39 @@ jobs:
           name: "Release build #${{ github.run_number }} (${{ github.sha }})"
           body: |
             Auto-built from ${{ github.sha }} after merge to main.
-            Notification-listener transaction capture only (Play-compliant, no
-            historical SMS backfill - see docs/super-app/adr/ADR-009-play-only-distribution.md).
-            Download the APK, open it on your phone, and allow "install unknown
-            apps" for your browser/file manager if prompted.
+            Notification-listener capture only; no historical SMS backfill.
           files: app/build/outputs/apk/**/release/*.apk
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Upload lint report
+      - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lint-report
-          path: app/build/reports/lint-results-*.html
-          if-no-files-found: ignore
-
+          name: lint-reports
+          path: '**/build/reports/lint-results-*'
+          if-no-files-found: warn
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-results
-          path: app/build/reports/tests/test*UnitTest
-          if-no-files-found: ignore
+          path: |
+            **/build/reports/tests/test*UnitTest/**
+            **/build/test-results/test*UnitTest/TEST-*.xml
+          if-no-files-found: warn
+      - name: Upload Room schemas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schemas
+          path: '**/schemas/**/*.json'
+          if-no-files-found: warn
+      - name: Upload PR debug APK
+        if: github.event_name == 'pull_request' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: petu-debug-pr-${{ github.event.pull_request.number }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
