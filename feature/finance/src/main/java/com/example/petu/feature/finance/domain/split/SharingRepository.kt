@@ -32,16 +32,22 @@ class SharingRepository @Inject constructor(
             val old = dao.person(profile.deviceId)
             if (old == null && dao.peopleCount() >= 200) return@withTransaction
 
-            // Once a person is saved, their public key is the identity. Discovery
-            // may refresh presentation metadata but can never silently replace that
-            // pin; a reinstall/new key must be explicitly forgotten + saved again.
-            val publicKey = if (old?.isSaved == true && old.publicKey != null) old.publicKey else profile.publicKey
+            // A saved person's pinned public key is the identity. A legacy row with
+            // no key, or a device that reappears with a different key after reinstall,
+            // must never inherit trust automatically from the stable deviceId/name.
+            // Demote it to "seen nearby" and require an explicit save after the user
+            // compares the newly-presented security fingerprint.
+            val stillApproved =
+                old?.isSaved == true &&
+                    old.publicKey != null &&
+                    old.publicKey == profile.publicKey
             dao.upsertPerson(
                 old?.copy(
                     profileName = profile.name,
                     photoBase64 = profile.photoBase64,
                     lastSeenAt = System.currentTimeMillis(),
-                    publicKey = publicKey,
+                    publicKey = profile.publicKey,
+                    isSaved = stillApproved,
                 ) ?: SavedPerson(
                     deviceId = profile.deviceId,
                     profileName = profile.name,
