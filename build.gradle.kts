@@ -43,3 +43,51 @@ tasks.register("verifyModuleBoundaries") {
         }
     }
 }
+
+
+tasks.register("verifySourceHygiene") {
+    group = "verification"
+    description = "Rejects privacy-unsafe logging and basic source hygiene regressions."
+
+    doLast {
+        val violations = mutableListOf<String>()
+        val sources = fileTree(rootDir) {
+            include("**/src/**/*.kt")
+            exclude("**/build/**")
+        }
+
+        sources.files.sortedBy { it.path }.forEach { file ->
+            val relative = file.relativeTo(rootDir).invariantSeparatorsPath
+            val text = file.readText()
+
+            if (relative != "core/common/src/main/java/com/example/petu/core/common/PetuDiagnostics.kt") {
+                if ("printStackTrace(" in text) {
+                    violations += "$relative: use PetuDiagnostics instead of printStackTrace"
+                }
+                if ("android.util.Log" in text || Regex("""\bLog\.(d|i|w|e|v)\(""").containsMatchIn(text)) {
+                    violations += "$relative: raw Android Log calls are forbidden; use PetuDiagnostics"
+                }
+            }
+
+            text.lineSequence().forEachIndexed { index, line ->
+                if (line.endsWith(' ') || line.endsWith('\t')) {
+                    violations += "$relative:${index + 1}: trailing whitespace"
+                }
+            }
+            if (text.isNotEmpty() && !text.endsWith("\n")) {
+                violations += "$relative: missing final newline"
+            }
+        }
+
+        fileTree(rootDir) {
+            include("**/.placeholder")
+            exclude("**/build/**")
+        }.files.forEach { file ->
+            violations += "${file.relativeTo(rootDir).invariantSeparatorsPath}: remove placeholder files"
+        }
+
+        check(violations.isEmpty()) {
+            "Source hygiene violations:\n" + violations.joinToString("\n")
+        }
+    }
+}
