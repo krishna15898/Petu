@@ -79,10 +79,10 @@ class BackupRestoreViewModel @Inject constructor(
                 }
                 _uiState.value = when (result) {
                     is AppResult.Success -> BackupRestoreUiState.Success("Encrypted backup exported.")
-                    is AppResult.Failure -> BackupRestoreUiState.Error("Export failed: ${friendlyError(result)}")
+                    is AppResult.Failure -> BackupRestoreUiState.Error("Export failed: " + friendlyError(result))
                 }
             } catch (e: Exception) {
-                _uiState.value = BackupRestoreUiState.Error("Export failed: ${friendlyThrowable(e)}")
+                _uiState.value = BackupRestoreUiState.Error("Export failed: " + friendlyThrowable(e))
             }
         }
     }
@@ -99,11 +99,11 @@ class BackupRestoreViewModel @Inject constructor(
                     }
                 }
                 _uiState.value = when (result) {
-                    is AppResult.Success -> BackupRestoreUiState.Success("Import successful! All data has been replaced.")
-                    is AppResult.Failure -> BackupRestoreUiState.Error("Import failed: ${friendlyError(result)}")
+                    is AppResult.Success -> BackupRestoreUiState.Success("Import successful. Petu data was replaced.")
+                    is AppResult.Failure -> BackupRestoreUiState.Error("Import failed: " + friendlyError(result))
                 }
             } catch (e: Exception) {
-                _uiState.value = BackupRestoreUiState.Error("Import failed: ${friendlyThrowable(e)}")
+                _uiState.value = BackupRestoreUiState.Error("Import failed: " + friendlyThrowable(e))
             }
         }
     }
@@ -111,10 +111,9 @@ class BackupRestoreViewModel @Inject constructor(
     fun saveAutoBackupPassword(passphrase: String) {
         viewModelScope.launch {
             try {
+                BackupCrypto.validatePassphrase(passphrase)
                 passphraseStore.setPassphrase(passphrase)
-                _uiState.value = BackupRestoreUiState.Success(
-                    "Automatic backups will use this password. Keep it somewhere safe.",
-                )
+                _uiState.value = BackupRestoreUiState.Success("Backup password saved.")
             } catch (e: Exception) {
                 _uiState.value = BackupRestoreUiState.Error(friendlyThrowable(e))
             }
@@ -124,9 +123,12 @@ class BackupRestoreViewModel @Inject constructor(
     fun enableAutoBackup(passphrase: String) {
         viewModelScope.launch {
             try {
-                if (passphrase.isNotBlank()) passphraseStore.setPassphrase(passphrase)
+                if (passphrase.isNotBlank()) {
+                    BackupCrypto.validatePassphrase(passphrase)
+                    passphraseStore.setPassphrase(passphrase)
+                }
                 if (passphraseStore.getPassphrase().isNullOrBlank()) {
-                    return@launch fail("Set an automatic-backup password first.")
+                    return@launch fail("Set a backup password first.")
                 }
                 autoBackupPreferences.setEnabled(true)
             } catch (e: Exception) {

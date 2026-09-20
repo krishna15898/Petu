@@ -245,6 +245,22 @@ normal use.
 **Status:** noted 2026-09-20 at owner request; intentionally deferred until after
 the current hardening/device-verification work.
 
+## P14 — Spends weekly aggregation
+
+**Scope:** deferred UI option; the current Spends home stays monthly-only.
+
+- Keep the existing weekly range capability dormant so it does not need to be
+  rediscovered or rebuilt from scratch.
+- Reintroduce Week/Month selection only when this phase is picked up, with a layout
+  that keeps the month total and category drill-down visually clear on a phone.
+- Preserve the same previous/next-period browsing semantics and category filtering
+  when weekly aggregation returns.
+
+**Exit:** users can deliberately switch between monthly and weekly aggregation
+without crowding or wrapping the Spends summary controls.
+
+**Status:** noted 2026-09-20 from device UI feedback; intentionally deferred.
+
 ---
 
 ## Verification strategy (applies to every phase)
