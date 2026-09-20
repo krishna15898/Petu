@@ -107,6 +107,11 @@ def bump_type() -> tuple[str, str]:
     if "release:patch" in current_labels:
         return "patch", "release:patch label"
 
+    body_override = re.search(r"(?im)^Release-Bump\s*:\s*(major|minor|patch)\s*$", body)
+    if body_override:
+        value = body_override.group(1).lower()
+        return value, f"Release-Bump body override ({value})"
+
     if CONVENTIONAL_BREAKING.match(title) or re.search(
         r"(?im)^BREAKING[ -]CHANGE\s*:", body
     ):
