@@ -19,8 +19,9 @@ plus `files/<appId>/...` for binaries. Mini-apps implement `BackupContributor`
 (`domain`, `version`, `export`, `import`) discovered through the mini-app registry;
 write/read contexts let contributors add files. Legacy v1 JSON is detected and
 synthesized into a v2 envelope on import, so historical backups keep working.
-Unknown domains are preserved with a warning (forward compatibility). Auto-backup
-becomes a debounced WorkManager job any contributor can request.
+Unknown domains are ignored by older apps; known domains reject payload versions
+newer than the installed contributor supports rather than attempting a destructive
+downgrade. Auto-backup is a debounced WorkManager job any contributor can request.
 
 ## Alternatives considered
 
@@ -38,3 +39,27 @@ becomes a debounced WorkManager job any contributor can request.
 - Backups get larger (images); acceptable for user-held files, and auto-backup
   stays on a user-chosen SAF folder.
 - Fitbit tokens deliberately excluded (device-scoped secrets; re-auth on restore).
+
+
+## Update (2026-09-20): hostile-input hardening
+
+PR #99 treats an imported backup as untrusted external input rather than assuming it
+came from Petu. The engine now:
+
+- streams ZIP input instead of buffering the entire archive;
+- rejects absolute, parent-traversal, duplicate and unexpected entry paths;
+- caps entry count, envelope/legacy-JSON size, per-file size and total extracted size;
+- canonicalizes staged paths before writing;
+- validates the envelope format and every known domain version before invoking the
+  first contributor;
+- rejects duplicate contributor domains on export.
+
+Feature contributors still own domain-specific validation/transactions (Finance, for
+example, restores its related Room tables atomically and preserves sharing replay
+tombstones).
+
+Backup files are still **plaintext user-held archives** in #99. They can contain
+finance notification bodies, cycle data, nutrition profile information and images,
+so UI/docs must treat them as sensitive. A user-controlled passphrase-encrypted
+backup wrapper remains a separate follow-up because it requires recovery UX and
+auto-backup key handling, not just a cryptography helper.
