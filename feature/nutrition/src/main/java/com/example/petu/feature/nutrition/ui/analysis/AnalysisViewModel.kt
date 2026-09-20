@@ -2,7 +2,7 @@ package com.example.petu.feature.nutrition.ui.analysis
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.util.Log
+import com.example.petu.core.common.PetuDiagnostics
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -141,13 +141,13 @@ class AnalysisViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null, imageUri = imageUri) }
 
-            Log.d("AnalysisViewModel", "requesting")
+            PetuDiagnostics.event("nutrition.analysis", "image_request_started")
             val result = llmService.execute(
                 task = NutritionTasks.analyzeImage,
                 system = NutritionPrompts.analyzeImageSystem(),
                 parts = listOf(LlmPart.Image(imageBitmap.toJpegBytes())),
             )
-            Log.d("AnalysisViewModel", "received response")
+            PetuDiagnostics.event("nutrition.analysis", "image_request_finished")
 
             when (result) {
                 is AppResult.Success -> {
