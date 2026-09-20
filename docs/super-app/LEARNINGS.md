@@ -1,5 +1,30 @@
 # SDLC / Workflow Learnings
 
+## CI: semantic release on merge + one Dependabot roll-up
+
+**What:** Merged PR promotion now creates the semantic `vX.Y.Z` tag and GitHub
+Release directly from the already-verified release candidate. PR CI resolves the
+planned version before building; merge promotion recomputes it and refuses artifact
+reuse if another release changed the expected tag in the meantime. GitHub-generated
+release notes start from the previous semantic tag (or the latest legacy
+`build-*` release for the first semantic release).
+
+Dependabot now uses one weekly multi-ecosystem group for all Gradle and GitHub
+Actions version updates instead of separate PRs per dependency/ecosystem.
+
+**Why:** #99 correctly removed the duplicate post-merge Gradle build, but it also
+changed merged-main delivery from GitHub Releases to Actions artifacts only. That
+made installable builds harder to find. Semantic release creation belongs in the
+cheap promotion step; it does not require rebuilding.
+
+**Version rule:** explicit `release:major|minor|patch` labels override; otherwise
+breaking conventional commits are major, `feat:` is minor, and maintenance/fixes
+are patch. Semantic impact wins over raw diff size.
+
+**Expected impact:** normal merges retain the no-duplicate-build path while restoring
+a discoverable GitHub Release. Dependabot should collapse routine version-update
+noise from many PRs to one scheduled roll-up PR.
+
 ## CI: verify once, promote the exact candidate after merge (#99)
 
 **What:** PR CI now tests the synthetic GitHub merge ref and builds both debug and
