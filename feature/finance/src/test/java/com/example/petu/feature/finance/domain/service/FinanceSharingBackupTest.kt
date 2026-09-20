@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.domain.service
 
 import android.content.Context
 import androidx.room.Room
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.miniapp.BackupReadContext
@@ -49,8 +50,19 @@ class FinanceSharingBackupTest {
         whenever(profiles.snapshot()).thenReturn(LocalProfile(id, if (id == sender) "Alice" else "Bob", null, true))
         val consent = mock<FinanceConsentState>()
         whenever(consent.consentGiven).thenReturn(flowOf(true))
-        val repo = RoomFinanceRepositoryImpl(db.accountDao(), db.txnDao(), db.rawMessageDao(), db.categoryRuleDao())
-        return Fixture(db, SharingRepository(db, profiles), FinanceBackupContributor(repo, consent, db, profiles))
+        val scheduler = mock<AutoBackupScheduler>()
+        val repo = RoomFinanceRepositoryImpl(
+            db.accountDao(),
+            db.txnDao(),
+            db.rawMessageDao(),
+            db.categoryRuleDao(),
+            scheduler,
+        )
+        return Fixture(
+            db,
+            SharingRepository(db, profiles, scheduler),
+            FinanceBackupContributor(repo, consent, db, profiles),
+        )
     }
     private suspend fun queued(from: Fixture): SplitTransfer {
         from.splits.remember(NearbyProfile(receiver, "Bob", publicKey = testPublicKey(2)))
