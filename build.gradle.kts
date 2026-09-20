@@ -1,3 +1,43 @@
-// Top-level build file. Module configuration (Android/Kotlin/Hilt/Room plugin
-// versions and setup) is centralized in build-logic/ convention plugins —
-// see docs/super-app/05-roadmap.md (P0).
+import org.gradle.api.artifacts.ProjectDependency
+
+// Cross-module architecture rules are executable, not just documentation.
+tasks.register("verifyModuleBoundaries") {
+    group = "verification"
+    description = "Fails on forbidden core→feature or feature→feature project dependencies."
+
+    doLast {
+        subprojects.forEach { project ->
+            val projectDependencies = project.configurations
+                .flatMap { configuration ->
+                    configuration.dependencies.withType(ProjectDependency::class.java)
+                        .map { dependency -> dependency.dependencyProject.path }
+                }
+                .toSet()
+
+            when {
+                project.path.startsWith(":feature:") -> {
+                    val forbidden = projectDependencies.filter { it.startsWith(":feature:") }
+                    check(forbidden.isEmpty()) {
+                        "${project.path} must not depend on feature modules: $forbidden"
+                    }
+                }
+                project.path.startsWith(":core:") -> {
+                    val forbidden = projectDependencies.filter { it.startsWith(":feature:") }
+                    check(forbidden.isEmpty()) {
+                        "${project.path} must not depend on feature modules: $forbidden"
+                    }
+                }
+            }
+
+            if (project.path == ":core:miniapp") {
+                val allowedCore = setOf(":core:common", ":core:designsystem")
+                val forbiddenCore = projectDependencies.filter {
+                    it.startsWith(":core:") && it !in allowedCore
+                }
+                check(forbiddenCore.isEmpty()) {
+                    ":core:miniapp is contract-only; forbidden core dependencies: $forbiddenCore"
+                }
+            }
+        }
+    }
+}
