@@ -83,6 +83,13 @@ class RoomPeriodRepositoryImpl @Inject constructor(
     override suspend fun getAllCycleEntriesSnapshot(): List<CycleEntry> = cycleEntryDao.getAllSnapshot()
     override suspend fun getAllSymptomLogsSnapshot(): List<SymptomLog> = symptomLogDao.getAllSnapshot()
 
-    override suspend fun replaceAllCycleEntries(entries: List<CycleEntry>) = cycleEntryDao.replaceAll(entries)
-    override suspend fun replaceAllSymptomLogs(logs: List<SymptomLog>) = symptomLogDao.replaceAll(logs)
+    override suspend fun replaceAllCycleEntries(entries: List<CycleEntry>) {
+        cycleEntryDao.replaceAll(entries)
+        autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun replaceAllSymptomLogs(logs: List<SymptomLog>) {
+        symptomLogDao.replaceAll(logs)
+        autoBackupScheduler.requestBackup()
+    }
 }
