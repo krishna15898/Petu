@@ -74,6 +74,13 @@ class RoomTodoRepositoryImpl @Inject constructor(
     override suspend fun getAllTaskListsSnapshot(): List<TaskList> = taskListDao.getAll()
     override suspend fun getAllTasksSnapshot(): List<Task> = taskDao.getAll()
 
-    override suspend fun replaceAllTaskLists(taskLists: List<TaskList>) = taskListDao.replaceAll(taskLists)
-    override suspend fun replaceAllTasks(tasks: List<Task>) = taskDao.replaceAll(tasks)
+    override suspend fun replaceAllTaskLists(taskLists: List<TaskList>) {
+        taskListDao.replaceAll(taskLists)
+        autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun replaceAllTasks(tasks: List<Task>) {
+        taskDao.replaceAll(tasks)
+        autoBackupScheduler.requestBackup()
+    }
 }
