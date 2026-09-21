@@ -272,7 +272,10 @@ fun CaptureScreen(
 
                     OutlinedTextField(
                         value = description,
-                        onValueChange = { description = it.take(1_000) },
+                        onValueChange = {
+                            voiceError = null
+                            description = it.take(1_000)
+                        },
                         label = { Text("Describe your meal") },
                         placeholder = { Text("e.g. two eggs, toast and coffee") },
                         minLines = 4,
