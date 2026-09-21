@@ -176,7 +176,12 @@ class SharingRepository @Inject constructor(
         var changed = false
         db.withTransaction {
             dao.outboxSnapshot()
-                .filter { it.groupId == groupId && it.status == "PENDING" }
+                // Once a transfer has been attempted, the recipient may already have
+                // committed that transfer and only the ACK may be missing. Changing
+                // the payload under the same stable transferId would then create a
+                // conflicting replay. Only never-attempted offline deliveries may
+                // inherit later sender metadata edits.
+                .filter { it.groupId == groupId && it.status == "PENDING" && it.attempts == 0 }
                 .forEach { item ->
                     val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson)
                     val updated = transfer.copy(
