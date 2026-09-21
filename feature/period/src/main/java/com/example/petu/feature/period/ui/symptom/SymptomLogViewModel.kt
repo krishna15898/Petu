@@ -82,7 +82,10 @@ class SymptomLogViewModel @Inject constructor(
         loadForDate(date)
     }
 
-    fun onNoteChanged(note: String) = setState { copy(note = note) }
+    fun onNoteChanged(note: String) = setState {
+        // A user draft wins over a late DB emission for the newly selected day.
+        copy(note = note, noteLoaded = true)
+    }
 
     /** A day can have more than one tag - each is its own SymptomLog row, sharing this day's note text. */
     fun onTagToggled(tag: SymptomTag) {
