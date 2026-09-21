@@ -146,7 +146,19 @@ summaries use the personal `amountMinor` share.
 The wire payload carries participant profile names/photos and the original captured
 message so a recipient can see “Shared by …” and the source message. Private
 nicknames stay local to the person who created them, and free-form notes are not
-used as attribution. Networking is DNS-SD/TCP on Wi-Fi; foreground app sessions
+used as attribution.
+
+Transaction details intentionally distinguish ownership: the sender/creator may
+edit local transaction metadata (title, category, account, date and private note)
+after splitting; the money allocation/direction stays fixed once shares are
+committed. A pending recipient payload may inherit those metadata edits only while
+it has **never been attempted**. Once any delivery attempt occurs, the payload under
+that stable transfer ID is immutable because the recipient may already have committed
+it and only the ACK may be missing. A received shared transaction is read-only except
+for its private device-local note, and read-only values render as plain detail text
+rather than disabled outlined inputs.
+
+Networking is DNS-SD/TCP on Wi-Fi; foreground app sessions
 sync immediately and a periodic WorkManager pass provides best-effort retry while
 the app is backgrounded. Android may defer background work, so same-Wi-Fi delivery
 is eventual rather than real-time when both apps are closed.
@@ -274,8 +286,9 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 - `backupContributor`: domain `finance` v5, including accounts/transactions,
   captured messages/rules, saved people, outbox and replay receipts. Raw message
   bodies make the exported archive sensitive.
-- AI routing: categorization/title extraction use the app-wide selected model exactly
-  once; no finance-only online gate or provider fallback (ADR-003).
+- AI routing: categorization/title extraction are hard `LOCAL_ONLY`; a local
+  failure falls back to deterministic handling rather than an online provider
+  (ADR-003's 2026-09-21 update).
 
 ## 7. Testing focus
 

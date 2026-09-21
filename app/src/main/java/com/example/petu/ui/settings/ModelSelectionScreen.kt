@@ -35,13 +35,16 @@ fun ModelSelectionScreen(
 ) {
     val selectedModelId by viewModel.selectedModelId.collectAsState(initial = null)
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 18.dp),
-            contentPadding = PaddingValues(top = 14.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(top = 14.dp, bottom = 8.dp),
         ) {
             item { PetuTopBar(title = "AI Models", onNavigateBack = onNavigateBack) }
 
@@ -171,7 +174,7 @@ private fun LocalModelRow(
                 is ModelDownloadState.NotDownloaded -> if (sizeMb != null) "Not downloaded - $sizeMb MB" else "Not downloaded"
                 is ModelDownloadState.Downloading -> "Downloading... ${downloadState.progressPercent}%"
                 is ModelDownloadState.Downloaded -> "Downloaded"
-                is ModelDownloadState.Failed -> "Download failed. Tap Download to retry."
+                is ModelDownloadState.Failed -> downloadState.message
             }
             Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
         }

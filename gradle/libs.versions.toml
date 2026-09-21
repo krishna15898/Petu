@@ -11,7 +11,7 @@ composeBom = "2024.09.00"
 room = "2.8.4"
 ksp = "2.3.10"
 kotlinxSerialization = "1.6.3"
-kotlinxCoroutines = "1.8.1"
+kotlinxCoroutines = "1.11.0"
 litertlm = "0.17.1"
 documentfile = "1.1.0"
 robolectric = "4.16.1"
@@ -63,6 +63,7 @@ androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = 
 # Kotlinx Serialization
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 
 # LiteRT-LM: on-device LLM inference (P8). Superseded MediaPipe's tasks-genai per ADR-004.
 litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }

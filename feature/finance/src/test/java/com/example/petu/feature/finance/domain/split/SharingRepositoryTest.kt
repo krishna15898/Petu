@@ -70,6 +70,49 @@ class SharingRepositoryTest {
         assertEquals("Original transaction notification", transfer.sourceMessageBody)
     }
 
+    @Test fun `editing sender metadata refreshes only pending delivery payloads`() = runBlocking {
+        val (from, _, transfer) = prepare()
+        val originalTxn = from.first.txnDao().getAllSnapshot().single()
+        val updatedTxn = originalTxn.copy(
+            merchant = "Updated dinner",
+            category = Category.FOOD_DELIVERY,
+            occurredAt = Instant.parse("2026-09-20T12:30:00Z"),
+        )
+
+        from.second.refreshPendingSplitMetadata(updatedTxn)
+        val pending = from.first.sharingDao().outboxSnapshot().single()
+        val refreshed = splitJson.decodeFromString(SplitTransfer.serializer(), pending.payloadJson)
+        assertEquals("Updated dinner", refreshed.merchant)
+        assertEquals(Category.FOOD_DELIVERY.name, refreshed.category)
+        assertEquals(updatedTxn.occurredAt.toEpochMilli(), refreshed.occurredAtEpochMs)
+
+        from.second.markDelivered(transfer.transferId)
+        from.second.refreshPendingSplitMetadata(updatedTxn.copy(merchant = "Should not resend"))
+        val delivered = from.first.sharingDao().outboxSnapshot().single()
+        val deliveredPayload = splitJson.decodeFromString(SplitTransfer.serializer(), delivered.payloadJson)
+        assertEquals("Updated dinner", deliveredPayload.merchant)
+        assertEquals("DELIVERED", delivered.status)
+    }
+
+    @Test fun `sender edit does not mutate a transfer after delivery was attempted`() = runBlocking {
+        val (from, _, transfer) = prepare()
+        val originalTxn = from.first.txnDao().getAllSnapshot().single()
+
+        from.second.markFailed(transfer.transferId)
+        from.second.refreshPendingSplitMetadata(
+            originalTxn.copy(
+                merchant = "Local edit after attempt",
+                category = Category.FOOD_DELIVERY,
+            ),
+        )
+
+        val item = from.first.sharingDao().outboxSnapshot().single()
+        val unchanged = splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson)
+        assertEquals("Dinner", unchanged.merchant)
+        assertEquals(Category.OTHER.name, unchanged.category)
+        assertTrue(item.attempts > 0)
+    }
+
     @Test fun `lost acknowledgement and concurrent retries never duplicate the recipient`() = runBlocking {
         val (from, to, transfer) = prepare()
         val results = coroutineScope { (1..6).map { async { to.second.receiveSplit(sender, transfer) } }.awaitAll() }
