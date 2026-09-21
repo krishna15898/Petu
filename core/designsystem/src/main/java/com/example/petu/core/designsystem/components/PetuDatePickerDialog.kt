@@ -234,6 +234,8 @@ private fun MonthDropdown(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier.width(180.dp).heightIn(max = 320.dp),
+        containerColor = Color.White,
+        tonalElevation = 0.dp,
     ) {
         Month.values().forEach { month ->
             val candidate = YearMonth.of(year, month.value)
@@ -273,6 +275,8 @@ private fun YearDropdown(
         onDismissRequest = onDismiss,
         modifier = Modifier.width(120.dp).heightIn(max = 320.dp),
         scrollState = scrollState,
+        containerColor = Color.White,
+        tonalElevation = 0.dp,
     ) {
         yearValues.forEach { year ->
             DropdownMenuItem(
