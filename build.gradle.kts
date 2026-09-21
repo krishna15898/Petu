@@ -90,6 +90,13 @@ tasks.register("verifySourceHygiene") {
 }
 
 
+
+val preflight = tasks.register("preflight") {
+    group = "verification"
+    description = "Fast compile-only gate for production, unit-test, and androidTest sources."
+    dependsOn("verifyModuleBoundaries", "verifySourceHygiene")
+}
+
 val verify = tasks.register("verify") {
     group = "verification"
     description = "Runs Petu's architecture, hygiene, lint, unit-test, debug-build, and androidTest compile gates."
@@ -97,6 +104,20 @@ val verify = tasks.register("verify") {
 }
 
 gradle.projectsEvaluated {
+    val compileChecks = subprojects.flatMap { subproject ->
+        listOfNotNull(
+            subproject.tasks.findByName("compileDebugKotlin"),
+            subproject.tasks.findByName("compileDebugJavaWithJavac"),
+            subproject.tasks.findByName("compileDebugUnitTestKotlin"),
+            subproject.tasks.findByName("compileDebugUnitTestJavaWithJavac"),
+            subproject.tasks.findByName("compileDebugAndroidTestKotlin"),
+            subproject.tasks.findByName("compileDebugAndroidTestJavaWithJavac"),
+        )
+    }
+    preflight.configure {
+        dependsOn(compileChecks)
+    }
+
     val moduleChecks = subprojects.flatMap { subproject ->
         listOfNotNull(
             subproject.tasks.findByName("lintDebug"),
