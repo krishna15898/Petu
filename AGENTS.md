@@ -105,6 +105,11 @@ date/action pills, and floating action buttons) use the current theme accent rat
 than hardcoded dark/neutral styling. Destructive/back/navigation controls keep their
 semantic or neutral treatment.
 
+All mini-app date selection uses the shared `PetuDatePickerDialog`. Keep its main
+calendar surface white, title/accent interactions theme-colored, and month/year as
+separate directly-scrollable selectors; do not fork mini-app-specific calendar
+dialogs for normal date picking.
+
 ## Backup coverage is part of every persistence change
 
 Any PR that adds or changes **durable user state** (Room entity/column/table,
