@@ -50,7 +50,7 @@ class FinanceBackupContributor @Inject constructor(
         val payload = db.withTransaction {
             FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
                 repository.getAllRawMessagesSnapshot(), repository.getAllCategoryRulesSnapshot(), consent,
-                db.sharingDao().peopleSnapshot(), db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner)
+                db.sharingDao().peopleSnapshot().filter { it.isSaved }, db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner)
         }
         return json.encodeToJsonElement(payload)
     }
@@ -59,19 +59,60 @@ class FinanceBackupContributor @Inject constructor(
         require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<FinanceBackupPayload>(payload)
         val localId = profiles.ensureDeviceId()
+        val restoredTxns = decoded.txns.map { txn ->
+            val split = txn.splitInfoOrNull()
+            if (
+                split != null &&
+                txn.source != TxnSource.NEARBY_SPLIT &&
+                split.senderDeviceId != localId
+            ) {
+                val rebound = split.copy(
+                    senderDeviceId = localId,
+                    participants = split.participants.mapIndexed { index, person ->
+                        if (index == 0) person.copy(deviceId = localId) else person
+                    },
+                ).also { it.validate() }
+                txn.copy(splitInfoJson = splitJson.encodeToString(com.example.petu.feature.finance.domain.split.SplitInfo.serializer(), rebound))
+            } else {
+                txn
+            }
+        }
         val outbox = decoded.pendingSplits.map { item ->
             val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson).also { it.validate() }
-            require(transfer.transferId == item.transferId && transfer.recipientDeviceId == item.recipientDeviceId && transfer.split.groupId == item.groupId)
+            require(
+                transfer.transferId == item.transferId &&
+                    transfer.recipientDeviceId == item.recipientDeviceId &&
+                    transfer.split.groupId == item.groupId,
+            )
             if (transfer.split.senderDeviceId != localId && item.status != "DELIVERED") {
-                item.copy(status = "NEEDS_REPAIR", lastError = "Restored from another installation. Automatic delivery is paused.")
-            } else item
+                // Android Keystore identity is intentionally not exportable. Rebind the
+                // queued transfer to this fresh install's public identity instead of
+                // silently dropping/pausing it forever. The recipient still has to
+                // explicitly save this new installation before it will accept delivery.
+                val reboundSplit = transfer.split.copy(
+                    senderDeviceId = localId,
+                    participants = transfer.split.participants.mapIndexed { index, person ->
+                        if (index == 0) person.copy(deviceId = localId) else person
+                    },
+                ).also { it.validate() }
+                val rebound = transfer.copy(split = reboundSplit).also { it.validate() }
+                item.copy(
+                    payloadJson = splitJson.encodeToString(SplitTransfer.serializer(), rebound),
+                    status = "PENDING",
+                    attempts = 0,
+                    nextAttemptAt = 0,
+                    lastError = "Reconnect with this person so they can save this installation before delivery.",
+                )
+            } else {
+                item
+            }
         }
         db.withTransaction {
             // Keep delivered/received tombstones when restoring an older backup on this installation.
             // Other devices cannot be rolled back; a retry must never resurrect their deleted entry.
             val delivered = db.sharingDao().outboxSnapshot().filter { it.status == "DELIVERED" }.associateBy { it.transferId }
             repository.replaceAllAccounts(decoded.accounts)
-            repository.replaceAllTxns(decoded.txns)
+            repository.replaceAllTxns(restoredTxns)
             repository.replaceAllRawMessages(decoded.rawMessages)
             repository.replaceAllCategoryRules(decoded.categoryRules)
             db.sharingDao().replacePeople(decoded.savedPeople)
