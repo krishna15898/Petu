@@ -7,6 +7,7 @@ import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.common.toUserMessage
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
+import com.example.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -47,8 +48,9 @@ class TextInputViewModel @Inject constructor(
                 )
             ) {
                 is AppResult.Success -> {
+                    val normalized = NutritionResultNormalizer.normalize(result.value)
                     _uiState.update { it.copy(isLoading = false) }
-                    _navigationEvent.send(Json.encodeToString(result.value))
+                    _navigationEvent.send(Json.encodeToString(normalized))
                 }
                 is AppResult.Failure -> {
                     _uiState.update { it.copy(isLoading = false, error = result.error.toUserMessage()) }
