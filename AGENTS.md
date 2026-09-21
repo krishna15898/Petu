@@ -162,8 +162,11 @@ control until the deferred roadmap follow-up is picked up.
 
 Primary clickable controls inside Petu mini-apps (filled/outlined pill CTAs,
 date/action pills, and floating action buttons) use the current theme accent rather
-than hardcoded dark/neutral styling. Destructive/back/navigation controls keep their
-semantic or neutral treatment.
+than hardcoded dark/neutral styling. Use the shared `PetuPillButton` for primary
+actions and `PetuOutlinedPillButton` for secondary actions instead of hand-styling
+screen-local pills. Even the outlined variant carries a light theme-tinted background
+(rather than a bare white button), so primary/secondary actions feel like one system.
+Destructive/back/navigation controls keep their semantic or neutral treatment.
 
 All mini-app date selection uses the shared `PetuDatePickerDialog`. Keep its main
 calendar surface white, title/accent interactions theme-colored, and month/year as
