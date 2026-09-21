@@ -11,20 +11,20 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
-mapfile -t staged < <(git diff --cached --name-only --diff-filter=ACMR)
-if [[ "${#staged[@]}" -eq 0 ]]; then
+staged="$(git diff --cached --name-only --diff-filter=ACMR)"
+if [[ -z "$staged" ]]; then
   exit 0
 fi
 
 needs_compile=false
-for path in "${staged[@]}"; do
+while IFS= read -r path; do
   case "$path" in
     *.kt|*.java|*.kts|*.gradle|*.toml|AndroidManifest.xml|*/AndroidManifest.xml)
       needs_compile=true
       break
       ;;
   esac
-done
+done <<< "$staged"
 
 if [[ "$needs_compile" != true ]]; then
   exit 0
