@@ -80,10 +80,7 @@ class SharingRepository @Inject constructor(
         autoBackupScheduler.requestBackup()
     }
 
-    suspend fun retryPending() {
-        dao.retryAll()
-        autoBackupScheduler.requestBackup()
-    }
+    suspend fun retryPending() = dao.retryAll()
     suspend fun hasPending(): Boolean = dao.pendingCount() > 0
     suspend fun findSplit(groupId: String): Txn? = dao.txnForGroup(groupId)
 
@@ -243,7 +240,6 @@ class SharingRepository @Inject constructor(
             if (waitingForApproval) "Ask $name to reconnect and save your profile again, then retry."
             else "Waiting for $name to reconnect",
         )
-        autoBackupScheduler.requestBackup()
     }
 
     suspend fun blockForeignDelivery(item: PendingSplit) {
