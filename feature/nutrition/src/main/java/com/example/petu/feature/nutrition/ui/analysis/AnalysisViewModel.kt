@@ -188,7 +188,6 @@ class AnalysisViewModel @Inject constructor(
     private suspend fun processMealUpdate(meal: LoggedMeal) {
         mealLogger.updateMeal(meal)
         fitbitLogService.logMealToFitbitIfConnected(meal)
-        autoBackupScheduler.requestBackup()
         _feedbackEvent.send("Meal updated")
         _navigationEvent.send(Unit)
     }
@@ -251,7 +250,6 @@ class AnalysisViewModel @Inject constructor(
                 }
 
                 mealLogger.deleteMealById(mealIdToDelete)
-                autoBackupScheduler.requestBackup()
                 _feedbackEvent.send("Meal deleted")
                 _navigateBackEvent.send(Unit)
             }
