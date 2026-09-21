@@ -16,7 +16,11 @@ For **any** Petu change, not only roadmap phases:
 4. Write down the invariants the change must preserve, then implement the smallest
    coherent change across every affected layer.
 5. Run the fastest verification first, then the full CI gate; diagnose the exact
-   failing step rather than patching around a red check.
+   failing step rather than patching around a red check. If a GitHub Actions job has
+   no steps, no runner (`runner_id: 0`), and ends almost immediately, treat that as
+   runner/account infrastructure until proven otherwise. Cross-check an unrelated
+   workflow on the same commit; if it has the same zero-step failure, application
+   code did not run and cannot be the cause.
 6. Before finishing, run the **future-agent retention test**: would a fresh agent
    likely repeat a mistake, violate a user preference, or lose an architectural/
    workflow decision if this fact is not documented? If yes, update the durable docs
