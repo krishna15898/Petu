@@ -29,6 +29,19 @@ actual CI run beat an estimate. This is a different kind of doc than the rule
 above: `LEARNINGS.md` is a changelog of process/performance improvements, not
 standing rules to follow (those still go here, in `AGENTS.md`).
 
+## Fast local/pre-PR compilation gate
+
+Before opening or updating a PR, run `bash scripts/preflight.sh` whenever Kotlin,
+Java, Gradle, TOML, or manifest files changed. It compiles production + unit-test +
+androidTest source sets and runs the cheap architecture/source-hygiene checks, but
+does not replace full CI.
+
+Developers can run `bash scripts/install-git-hooks.sh` once to install a local
+pre-commit hook that runs this preflight only for source/build changes (docs-only
+commits skip it). Agent sandboxes without an Android SDK still use CI as the build
+oracle, but the PR workflow itself runs the same preflight first so compile failures
+surface before lint/tests/R8.
+
 ## The one build-verification oracle: CI
 
 There is no local Android SDK in most agent sandboxes here. **You cannot compile or
@@ -153,8 +166,11 @@ Version bump rules:
 - Do not use changed-line counts as a SemVer signal: compatibility/product impact is
   what determines major/minor/patch.
 
-GitHub release notes are generated automatically from merged PRs. Keep PR titles
-clear/conventional because they become release-note entries.
+Every non-doc PR should keep its `## Release notes` section brief and concrete:
+features added, bugs fixed, and meaningful dependency/runtime upgrades. The merge
+workflow publishes that section into the semantic `v*` GitHub Release (falling back
+to the PR's What changed/Summary only when Release notes is blank). Avoid release
+bodies that merely repeat the PR title.
 
 Dependabot version updates are intentionally configured as one weekly
 multi-ecosystem roll-up PR covering both Gradle and GitHub Actions. Do not split
