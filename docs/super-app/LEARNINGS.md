@@ -1,5 +1,54 @@
 # SDLC / Workflow Learnings
 
+## CI: compile preflight + writable same-repo PR cache (2026-09-21)
+
+**Baseline:** PR #111's successful run #401 spent **26m59s** inside
+`./gradlew verify :app:assembleRelease` (1,582 actionable tasks; 300 restored from
+cache). The setup-gradle summary also showed the PR cache was **read-only**, so work
+produced by one PR iteration could not be persisted for the next push. The release
+tail alone had roughly a 4m22s resource-shrink/R8 gap after release lint metadata,
+so waiting for the full gate is a poor place to discover a missing constructor
+argument.
+
+**Change:** add a root `preflight` task that compiles production, unit-test, and
+androidTest sources plus the cheap module-boundary/source-hygiene checks.
+`scripts/preflight.sh` exposes the same gate locally and
+`scripts/install-git-hooks.sh` can install it as a source/build-only pre-commit
+hook. Same-repository PRs now explicitly allow setup-gradle cache writes; fork PRs
+remain read-only.
+
+The old single PR job serialized debug lint/tests and the release/R8 tail on one
+runner. PR verification is now split into **two parallel jobs**: `verify-debug`
+(preflight + full debug/lint/unit-test gate, the sole PR cache writer) and
+`release-candidate` (release/R8 + reusable candidate, cache read-only). A tiny
+final `verify-pr` aggregator preserves the existing required-check name and fails
+unless both halves are green. This spends some extra runner CPU to reduce wall-clock
+latency without dropping a check.
+
+**Measured context:** PR #111's post-merge promotion reused the candidate and took
+only about **19 seconds**, so the CD/publish side is already cheap; the meaningful
+latency target is the ~27-minute pre-merge verification.
+
+**Expected impact:** compile/signature mistakes fail materially earlier, repeated PR
+pushes can reuse outputs that were previously thrown away, and the first successful
+PR run should approach the slower of debug verification vs release/R8 rather than
+their combined tail. Record actual parallel-job and second-run wall times once this
+PR has green runs.
+
+**Next safe candidates to measure rather than guess:** (1) configuration cache after
+making the root custom verification tasks configuration-cache-safe; (2)
+dependency-aware changed-module lint/test selection only if an impact graph can
+prove no affected downstream module is skipped.
+
+## Release notes: PR body is the release source (2026-09-21)
+
+GitHub's generated notes reduced a one-PR release such as v2.10.4 to the PR title,
+which hid the actual features, bug fixes, and runtime upgrades. PRs now have an
+explicit `## Release notes` section. The merge workflow publishes those concrete
+bullets into the semantic `v*` release and falls back to the PR's What changed /
+Summary sections when authors leave Release notes blank. The release body also links
+the source PR and tag-to-tag changelog.
+
 ## CI: semantic release on merge + one Dependabot roll-up
 
 **What:** Merged PR promotion now creates the semantic `vX.Y.Z` tag and GitHub
