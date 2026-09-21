@@ -34,7 +34,12 @@ Every AI agent making a code or product change in this repo follows the same loo
 5. **Run the fastest useful verification first.** Use the repo preflight/local hook
    when available, then CI. Treat CI as authoritative for Android compilation. Read
    the actual failing step/log and iterate until the latest head is green; do not call
-   work complete because an older commit passed.
+   work complete because an older commit passed. First distinguish a code failure
+   from a GitHub runner/account failure: a job that finishes in seconds with
+   `steps: []`, `runner_id: 0`, and no job logs never executed the repo. If an
+   unrelated GitHub-managed workflow fails the same way, do not churn application
+   code to “fix” it; report the external Actions/billing/runner blocker and retry only
+   after runner execution is available.
 6. **Record what future agents must retain.** Before considering the task complete,
    ask: “Would a fresh agent need to know this rule, invariant, user preference,
    failure mode, or workflow decision to avoid repeating a mistake?” If yes, update
