@@ -1,6 +1,6 @@
 # Super-App Progress Tracker
 
-**2026-09-21 post-#113 device fixes (PR pending):** a real Samsung device exposed a
+**2026-09-21 post-#113 device fixes (PR #114):** a real Samsung device exposed a
 LiteRT-LM 0.17.1 runtime ABI crash during local-model download
 (`NoSuchMethodError: processNextEventInCurrentThread`). Petu was still pinning
 kotlinx-coroutines 1.8.1 while LiteRT-LM 0.17.1 requires coroutines-android 1.11.0;
