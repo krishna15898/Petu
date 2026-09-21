@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -70,6 +71,7 @@ fun PetuDatePickerDialog(
 
     val effectiveStartYear = maxOf(yearRange.first, minDate?.year ?: yearRange.first)
     val effectiveEndYear = minOf(yearRange.last, maxDate?.year ?: yearRange.last)
+    require(effectiveStartYear <= effectiveEndYear) { "Date bounds fall outside the supported year range." }
     val effectiveYearRange = effectiveStartYear..effectiveEndYear
 
     val boundedInitial = initialDate
