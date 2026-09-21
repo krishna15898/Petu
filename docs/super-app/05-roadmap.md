@@ -141,9 +141,8 @@ low; inference behind its own dispatcher with a watchdog timeout.
 - **P9a — Ledger:** `finance.db` entities, manual entry, accounts, transactions
   list + edit, dashboard card, month/category summaries. No ingestion yet.
 - **P9b — Ingestion + parsing + categorization:** notification listener source
-  (the only source - see ADR-009), template bank + fixtures, LLM extraction +
-  categorization tasks (runs against whichever model is selected app-wide - see
-  ADR-003's 2026-07-26 update), review queue, rules editor.
+  (the only source - see ADR-009), template bank + fixtures, local-only title +
+  categorization tasks (ADR-003's 2026-09-21 update), review queue, rules editor.
 - **P9c — Investments:** superseded — split out to its own phase, P12, as a fully
   independent mini-app rather than a `:feature:finance` slice (ADR-010).
 
@@ -260,6 +259,29 @@ the current hardening/device-verification work.
 without crowding or wrapping the Spends summary controls.
 
 **Status:** noted 2026-09-20 from device UI feedback; intentionally deferred.
+
+## P15 — Durable background local-AI jobs
+
+**Scope:** deferred unless the fast text models still feel too slow on the owner's
+real device.
+
+- Persist local-AI job input/status/result so work survives leaving the screen or app.
+- Run with WorkManager/foreground execution as Android requires; UI observes progress
+  and consumes the persisted result later instead of holding a screen coroutine open.
+- Start with text-only tasks: Finance categorization/title extraction (highest
+  priority), Nutrition text analysis, and Nutrition target calculation.
+- Finance jobs remain hard local-only. Background execution must never become an
+  excuse to fall back to an online provider.
+- Deduplicate jobs by the durable source item/task so retries/process death cannot
+  produce duplicate transactions/meals or conflicting results.
+- Keep image analysis out of scope until a local vision model is deliberately added
+  and tested; today's small local catalog is text-only.
+
+**Exit:** a slow local model can complete useful text work after the initiating
+screen/app is backgrounded, with a recoverable result and no online privacy escape.
+
+**Status:** noted 2026-09-21; only pick up after measuring the new Qwen3 Direct and
+Qwen3.5 options on the real Samsung S24.
 
 ---
 
