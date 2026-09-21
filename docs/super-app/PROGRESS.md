@@ -1,7 +1,6 @@
 # Super-App Progress Tracker
 
-**2026-09-22 backup/Nutrition device-feedback follow-up (branch
-`fix/backup-nutrition-capture-quality`, PR pending):** manual backup import/export
+**2026-09-22 backup/Nutrition device-feedback follow-up (PR #115):** manual backup import/export
 stream work now runs on `Dispatchers.IO` so the Backup & Restore progress UI keeps
 animating instead of freezing the Compose main thread. Nutrition capture remains
 fully usable without camera permission: inline text analysis, gallery upload, and
