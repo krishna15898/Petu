@@ -188,8 +188,11 @@ mismatch rather than a bad model URL or network failure: Petu still pinned
 
 The fix aligns Petu's global coroutines version to **1.11.0** and adds an explicit
 `kotlinx-coroutines-android` dependency in `:core:ai` so the Android runtime
-cannot silently lag the LiteRT-LM dependency. A small unit regression reflects the
-`EventLoopKt.processNextEventInCurrentThread` method that the newer runtime must
+cannot silently lag the LiteRT-LM dependency. The model downloader also stops using
+Ktor's blocking `ByteReadChannel.toInputStream()` adapter and copies the response
+channel directly to disk, removing the exact event-loop bridge shown in the crash
+stack. Small unit regressions cover both direct streaming/resume and the
+`EventLoopKt.processNextEventInCurrentThread` ABI that the newer runtime must
 provide. `ModelDownloadWorker` also handles `LinkageError` explicitly so a future
 ABI mismatch becomes a visible failed-download state instead of an uncaught
 WorkManager crash.
