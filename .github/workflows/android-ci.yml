@@ -85,6 +85,9 @@ jobs:
       # Fail on constructor/signature/source-set compilation mistakes before spending
       # the remaining ~20 minutes on lint, unit tests, R8 and packaging. The full
       # verification step runs on the same runner, so these outputs remain up-to-date.
+      - name: Verify release-note renderer
+        run: python3 .github/scripts/test_render_release_notes.py
+
       - name: Fast compile preflight
         run: ./gradlew preflight --stacktrace
 
