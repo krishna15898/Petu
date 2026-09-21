@@ -16,7 +16,7 @@ private fun nutrientDetailSchema(): JsonObject = buildJsonObject {
     putJsonObject("properties") {
         putJsonObject("name") {
             put("type", "string")
-            putJsonArray("enum") { Nutrients.allNutrients.forEach(::add) }
+            putJsonArray("enum") { Nutrients.allNutrients.forEach { add(it) } }
         }
         putJsonObject("amount") { put("type", "number") }
         putJsonObject("unit") { put("type", "string") }
