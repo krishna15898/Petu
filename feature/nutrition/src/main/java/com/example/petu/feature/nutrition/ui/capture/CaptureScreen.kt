@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +36,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.nutrition.ui.capture.components.CameraPreview
@@ -50,10 +56,18 @@ fun CaptureScreen(
     onNavigateBack: () -> Unit,
     onNavigateToTextInput: () -> Unit,
     onNavigateToSavedMeals: () -> Unit,
+    onTextAnalysisComplete: (String) -> Unit,
+    textViewModel: TextInputViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val cameraPermissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
+    val textUiState by textViewModel.uiState.collectAsStateWithLifecycle()
+    var description by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(textViewModel) {
+        textViewModel.navigationEvent.collect(onTextAnalysisComplete)
+    }
 
     val imageCapture = remember {
         ImageCapture.Builder()
@@ -193,21 +207,66 @@ fun CaptureScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 32.dp),
-                    verticalArrangement = Arrangement.Center,
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 84.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    Text("Add a meal", style = MaterialTheme.typography.headlineMedium)
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        "Camera permission is required to use this feature.",
+                        "Describe it, take a photo, or choose one from your gallery.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = PetuInkMuted,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    PetuPillButton(
-                        text = "Grant Permission",
-                        onClick = { cameraPermissionState.launchPermissionRequest() },
+                    Spacer(Modifier.height(20.dp))
+
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it.take(1_000) },
+                        label = { Text("Describe your meal") },
+                        placeholder = { Text("e.g. two eggs, toast and coffee") },
+                        minLines = 4,
+                        maxLines = 6,
+                        enabled = !textUiState.isLoading,
+                        modifier = Modifier.fillMaxWidth(),
                     )
+                    textUiState.error?.let { message ->
+                        Text(
+                            message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    PetuPillButton(
+                        text = if (textUiState.isLoading) "Analyzing…" else "Analyze description",
+                        onClick = { textViewModel.performTextAnalysis(description.trim()) },
+                        enabled = description.isNotBlank() && !textUiState.isLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Spacer(Modifier.height(22.dp))
+                    Text("or", style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
+                    Spacer(Modifier.height(14.dp))
+
+                    PetuOutlinedPillButton(
+                        text = "Take a photo",
+                        onClick = { cameraPermissionState.launchPermissionRequest() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PetuOutlinedPillButton(
+                        text = "Upload from gallery",
+                        onClick = { galleryLauncher.launch("image/*") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    TextButton(onClick = onNavigateToSavedMeals) {
+                        Text("Choose a saved meal")
+                    }
                 }
             }
         }
