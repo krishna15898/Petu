@@ -82,6 +82,19 @@ logging, theme, backup (v1 files import; new exports are v2 zips).
   never reserves an empty 72dp thumbnail slot.
 
 
+## 2026-09-22 voice meal entry
+
+- Capture exposes voice as another first-class meal input alongside camera, gallery,
+  saved meals, and typed text.
+- Petu launches Android's system speech-recognition activity, takes the first
+  non-blank transcript, then passes that text unchanged into the existing
+  `nutrition.analyze_text` task. There is no separate voice-specific nutrition
+  model or duplicate parser.
+- This does **not** add Petu's own `RECORD_AUDIO` permission. The system speech
+  provider owns microphone capture and may perform recognition on-device or through
+  its configured service/cloud. Do not describe voice meal entry as offline unless
+  Petu later owns an on-device speech recognizer and can guarantee that property.
+
 ## 2026-09-22 capture + local-AI quality rules
 
 - Camera permission is optional for meal logging. If it is absent, Capture still
