@@ -87,9 +87,16 @@ class LlmRouterTest {
     }
 
     @Test
-    fun `a per-task override takes precedence over the routing policy`() = runBlocking {
+    fun `ONLINE_ONLY ignores a local per-task override`() = runBlocking {
         val result = router(override = localModelId).resolve(task(routing = RoutingPolicy.ONLINE_ONLY))
 
-        assertEquals(ModelCatalog.find(localModelId), result)
+        assertEquals(ProviderId.GEMINI, result.provider)
+    }
+
+    @Test
+    fun `LOCAL_ONLY ignores an online per-task override`() = runBlocking {
+        val result = router(override = onlineDefaultId).resolve(task(routing = RoutingPolicy.LOCAL_ONLY))
+
+        assertEquals(ProviderId.LOCAL, result.provider)
     }
 }
