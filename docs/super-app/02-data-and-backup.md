@@ -139,6 +139,10 @@ plain relative path and can never collide with another domain's files.
 
 Engine behavior:
 
+- Manual export/import opens, encrypts/decrypts, stages, validates and copies backup
+  streams on an IO dispatcher. The ViewModel may expose progress on the main thread,
+  but backup ZIP/file work must never block Compose animation/recomposition.
+
 - **Export**: iterate `MiniAppRegistry` contributors + a built-in `shell` contributor;
   stream the zip through SAF exactly as today (`ACTION_CREATE_DOCUMENT`, and the
   auto-backup `DocumentFile` tree flow carries over, writing `.zip` instead of `.json`).
