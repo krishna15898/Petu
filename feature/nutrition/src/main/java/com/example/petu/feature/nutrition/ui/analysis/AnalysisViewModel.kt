@@ -153,7 +153,7 @@ class AnalysisViewModel @Inject constructor(
 
             when (result) {
                 is AppResult.Success -> {
-                    val finalResponse = standardize(result.value)
+                    val finalResponse = NutritionResultNormalizer.normalize(result.value)
                     _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
                 }
                 is AppResult.Failure -> {
