@@ -151,10 +151,12 @@ used as attribution.
 Transaction details intentionally distinguish ownership: the sender/creator may
 edit local transaction metadata (title, category, account, date and private note)
 after splitting; the money allocation/direction stays fixed once shares are
-committed. Pending recipient payloads are refreshed with editable shared metadata
-before delivery. A received shared transaction is read-only except for its private
-device-local note, and read-only values render as plain detail text rather than
-disabled outlined inputs.
+committed. A pending recipient payload may inherit those metadata edits only while
+it has **never been attempted**. Once any delivery attempt occurs, the payload under
+that stable transfer ID is immutable because the recipient may already have committed
+it and only the ACK may be missing. A received shared transaction is read-only except
+for its private device-local note, and read-only values render as plain detail text
+rather than disabled outlined inputs.
 
 Networking is DNS-SD/TCP on Wi-Fi; foreground app sessions
 sync immediately and a periodic WorkManager pass provides best-effort retry while
