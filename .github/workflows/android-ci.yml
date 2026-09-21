@@ -263,8 +263,8 @@ jobs:
     steps:
       - name: Require debug verification and release candidate
         env:
-          DEBUG_RESULT: ${{ needs.verify-debug.result }}
-          RELEASE_RESULT: ${{ needs.release-candidate.result }}
+          DEBUG_RESULT: ${{ needs['verify-debug'].result }}
+          RELEASE_RESULT: ${{ needs['release-candidate'].result }}
         run: |
           set -euo pipefail
           echo "verify-debug=$DEBUG_RESULT"
