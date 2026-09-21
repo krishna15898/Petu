@@ -168,6 +168,40 @@ class SharingRepository @Inject constructor(
         return result
     }
 
+    suspend fun refreshPendingSplitMetadata(txn: Txn) {
+        val groupId = txn.splitGroupId ?: return
+        if (txn.source == TxnSource.NEARBY_SPLIT) return
+        val info = txn.splitInfoOrNull() ?: return
+
+        var changed = false
+        db.withTransaction {
+            dao.outboxSnapshot()
+                // Once a transfer has been attempted, the recipient may already have
+                // committed that transfer and only the ACK may be missing. Changing
+                // the payload under the same stable transferId would then create a
+                // conflicting replay. Only never-attempted offline deliveries may
+                // inherit later sender metadata edits.
+                .filter { it.groupId == groupId && it.status == "PENDING" && it.attempts == 0 }
+                .forEach { item ->
+                    val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson)
+                    val updated = transfer.copy(
+                        split = info,
+                        merchant = txn.merchant.trim(),
+                        category = txn.category.name,
+                        occurredAtEpochMs = txn.occurredAt.toEpochMilli(),
+                        currency = txn.currency,
+                        sourceMessageBody = txn.sourceMessageBody?.take(20_000),
+                    ).also { it.validate() }
+                    val payload = splitJson.encodeToString(SplitTransfer.serializer(), updated)
+                    if (payload != item.payloadJson) {
+                        dao.upsertPending(item.copy(payloadJson = payload, nextAttemptAt = 0, lastError = null))
+                        changed = true
+                    }
+                }
+        }
+        if (changed) autoBackupScheduler.requestBackup()
+    }
+
     suspend fun receiveSplit(sender: NearbyProfile, transfer: SplitTransfer): ReceiveSplitResult {
         sender.validate()
         transfer.validate()

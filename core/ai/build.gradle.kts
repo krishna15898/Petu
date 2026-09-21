@@ -18,6 +18,9 @@ dependencies {
 
     // LocalLlmProvider (LiteRT-LM inference) + ModelManager (WorkManager download)
     implementation(libs.litertlm.android)
+    // Keep Android coroutines explicitly aligned with LiteRT-LM 0.17.1; older
+    // runtimes can produce NoSuchMethodError at runtime even when compilation passes.
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)

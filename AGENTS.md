@@ -12,6 +12,53 @@ release signing) for the P10 hardening phase in `05-roadmap.md`, right before th
 actual Play Store release. Adding it earlier just slows down a project that's still
 finding its shape.
 
+## Agent change process
+
+Every AI agent making a code or product change in this repo follows the same loop:
+
+1. **Orient before editing.** Read this file, `.claude/skills/petu/SKILL.md`,
+   `docs/super-app/PROGRESS.md`, and the relevant feature/ADR docs. Check current
+   `main`, the target branch, and open PRs so work is not duplicated or based on
+   stale assumptions.
+2. **Trace the real behavior first.** Find the production entry point, persistence
+   path, tests, backup contributor, navigation/UI caller, and any external/runtime
+   dependency involved. For device logs, fix the exact failing path shown by the log
+   rather than guessing from the visible symptom.
+3. **State the invariants before changing code.** Examples: Finance data stays
+   local-only, split money allocation is immutable after commit, durable user state
+   survives export/import, and read-only UI must not look editable.
+4. **Implement the smallest coherent change.** Update all affected layers in the
+   same PR: code, tests, backup/restore, migrations, docs, release notes, and runtime
+   dependency constraints as applicable. Do not leave known follow-up breakage for
+   another agent.
+5. **Run the fastest useful verification first.** Use the repo preflight/local hook
+   when available, then CI. Treat CI as authoritative for Android compilation. Read
+   the actual failing step/log and iterate until the latest head is green; do not call
+   work complete because an older commit passed. First distinguish a code failure
+   from a GitHub runner/account failure: a job that finishes in seconds with
+   `steps: []`, `runner_id: 0`, and no job logs never executed the repo. If an
+   unrelated GitHub-managed workflow fails the same way, do not churn application
+   code to “fix” it; report the external Actions/billing/runner blocker and retry only
+   after runner execution is available.
+6. **Record what future agents must retain.** Before considering the task complete,
+   ask: “Would a fresh agent need to know this rule, invariant, user preference,
+   failure mode, or workflow decision to avoid repeating a mistake?” If yes, update
+   the durable agent/docs surface in this same PR:
+   - cross-cutting standing rule or user preference -> `AGENTS.md`;
+   - Petu/Claude workflow procedure -> `.claude/skills/petu/SKILL.md`;
+   - architecture/rationale/runtime compatibility -> the relevant ADR/shared-infra doc;
+   - feature behavior contract -> `04-feature-specs/*.md`;
+   - current landed/in-progress state -> `PROGRESS.md`;
+   - measured CI/dev-loop improvement -> `LEARNINGS.md`.
+7. **Keep agent docs signal-dense.** Do not dump one-off implementation trivia into
+   AGENTS.md. Promote information only when it is a reusable rule, invariant, or
+   recurring gotcha. If a standing rule changes, update or replace the old rule
+   instead of appending a contradictory one.
+8. **Land with a truthful PR.** Keep release notes concrete, list real device checks,
+   and never claim green/buildable until the latest relevant CI run actually passed.
+
+This loop is part of the definition of done for agent-authored changes.
+
 ## Keeping this file current
 
 When the user gives a standing instruction during a session — a preference about
@@ -242,6 +289,15 @@ When more than one session is running at once:
 - The win is overlapping CI round-trips across independent features, not making any
   one feature build faster — CI is still the only build oracle (see above), so each
   session still pays its own several-minute feedback loop per push.
+
+## Runtime dependency compatibility
+
+For native/runtime-heavy libraries such as LiteRT-LM, do not treat compile-green as
+sufficient when bumping versions. Inspect the artifact's declared runtime
+dependencies in the same PR and align any explicitly pinned Kotlin/coroutines/native
+runtime versions. Keep a small regression test for any ABI that has previously
+failed on-device; a `NoSuchMethodError`/linkage crash is a dependency-graph bug,
+not a network/model-download failure.
 
 ## Delegating research to a background agent
 
