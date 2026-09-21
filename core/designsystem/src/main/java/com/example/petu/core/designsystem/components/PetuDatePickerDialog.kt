@@ -8,15 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
@@ -37,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -224,7 +222,7 @@ private fun MonthDropdown(
         onDismissRequest = onDismiss,
         modifier = Modifier.width(180.dp).heightIn(max = 320.dp),
     ) {
-        Month.entries.forEach { month ->
+        Month.values().forEach { month ->
             val candidate = YearMonth.of(year, month.value)
             val enabled = !candidate.isBefore(minMonth) && !candidate.isAfter(maxMonth)
             DropdownMenuItem(
@@ -250,26 +248,29 @@ private fun YearDropdown(
     onSelected: (Int) -> Unit,
 ) {
     val yearValues = remember(years.first, years.last) { years.toList() }
-    val firstVisible = (selectedYear - years.first - 2).coerceIn(0, (yearValues.size - 1).coerceAtLeast(0))
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = firstVisible)
+    val density = LocalDensity.current
+    val selectedIndex = (selectedYear - years.first).coerceIn(0, (yearValues.size - 1).coerceAtLeast(0))
+    val initialScroll = with(density) {
+        ((selectedIndex - 2).coerceAtLeast(0) * 48.dp.toPx()).toInt()
+    }
+    val scrollState = rememberScrollState(initial = initialScroll)
 
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.width(120.dp).height(320.dp),
+        modifier = Modifier.width(120.dp).heightIn(max = 320.dp),
+        scrollState = scrollState,
     ) {
-        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
-            items(yearValues) { year ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            year.toString(),
-                            fontWeight = if (year == selectedYear) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    },
-                    onClick = { onSelected(year) },
-                )
-            }
+        yearValues.forEach { year ->
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        year.toString(),
+                        fontWeight = if (year == selectedYear) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                },
+                onClick = { onSelected(year) },
+            )
         }
     }
 }
