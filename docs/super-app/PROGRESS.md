@@ -10,7 +10,10 @@ the user opts into the camera. Local-AI meal output is normalized to canonical
 nutrient rows, bogus rows such as `name` are discarded, macro-impossible low calorie
 totals are corrected, and prompts now include portion/macro sanity anchors for small
 local models. The meal detail footer now uses two equal adjacent date/save pill
-actions.
+actions. Nutrition capture now also supports **voice meal entry** through
+Android's system speech recognizer; the first usable transcript is sent directly
+through the existing text nutrition-analysis task, avoiding a second AI path and a
+new Petu-owned microphone permission.
 
 Period detail screens drop their duplicate nested Scaffold top inset; symptom notes
 are explicit-save-only (tag selection no longer commits the typed draft, successful
