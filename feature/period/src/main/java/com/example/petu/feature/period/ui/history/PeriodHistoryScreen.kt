@@ -3,6 +3,7 @@ package com.example.petu.feature.period.ui.history
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,8 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -39,10 +37,10 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.period.data.model.CycleEntry
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 @Composable
 fun PeriodHistoryScreen(
@@ -69,14 +67,17 @@ fun PeriodHistoryScreen(
         )
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(horizontal = 18.dp)
-                .padding(top = 14.dp, bottom = 16.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PetuTopBar(title = "Cycle history", onNavigateBack = onNavigateBack)
@@ -96,7 +97,7 @@ fun PeriodHistoryScreen(
                     sorted.forEachIndexed { index, entry ->
                         val end = entry.endDate
                         PetuListRow(
-                            title = "${entry.startDate} – ${end?.toString() ?: "ongoing"}",
+                            title = formatCycleRange(entry.startDate, end),
                             subtitle = end?.let { "${ChronoUnit.DAYS.between(entry.startDate, it) + 1} days" },
                             onClick = { editingEntry = entry },
                             trailing = {
@@ -168,10 +169,10 @@ fun CycleEditDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Start date", style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
-                    PetuPillButton(text = startDate.toString(), onClick = { showStartPicker = true })
+                    PetuPillButton(text = formatFullPeriodDate(startDate), onClick = { showStartPicker = true })
                 }
                 Text(
-                    text = "Expected to end $endDate ($periodLengthDays day${if (periodLengthDays == 1) "" else "s"})",
+                    text = "Expected to end ${formatFullPeriodDate(endDate)} ($periodLengthDays day${if (periodLengthDays == 1) "" else "s"})",
                     style = MaterialTheme.typography.bodySmall,
                     color = PetuInkMuted,
                 )
@@ -183,3 +184,17 @@ fun CycleEditDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+internal fun formatCycleHistoryDate(date: LocalDate, currentYear: Int = LocalDate.now().year): String =
+    date.format(
+        DateTimeFormatter.ofPattern(
+            if (date.year == currentYear) "d MMM" else "d MMM yyyy",
+            Locale.ENGLISH,
+        ),
+    )
+
+private fun formatCycleRange(start: LocalDate, end: LocalDate?): String =
+    "${formatCycleHistoryDate(start)} – ${end?.let(::formatCycleHistoryDate) ?: "ongoing"}"
+
+private fun formatFullPeriodDate(date: LocalDate): String =
+    date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
