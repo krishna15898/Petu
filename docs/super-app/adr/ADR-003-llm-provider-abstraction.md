@@ -101,3 +101,20 @@ problem" is no longer a statement of current release policy. Petu has encrypted
 per-device key overrides, but owner-produced builds still seed Gemini/OpenAI keys
 from `BuildConfig` by explicit owner choice. Removing build-baked provider
 credentials remains intentionally deferred until that decision is revisited.
+
+
+## Update (2026-09-21): Finance is local-only again, now as a hard routing boundary
+
+The owner explicitly changed the 2026-07-26 choice after prioritizing financial-data
+privacy over global model consistency. `finance.categorize` and
+`finance.extract_title` now declare `RoutingPolicy.LOCAL_ONLY`.
+
+This is stricter than the original local-first design: there is **no online escape
+hatch or fallback**. `LlmRouter` also treats `LOCAL_ONLY`/`ONLINE_ONLY` as hard
+provider-class constraints, so a stale/per-task override cannot bypass the policy.
+If no downloaded local model is usable, Finance falls back to its deterministic
+parser/category defaults rather than sending transaction text to an AI company.
+
+Nutrition and other non-finance tasks keep their existing routing behavior. The
+app-wide selected model still applies to `DEFAULT` tasks; it simply cannot override
+a task that declares a stricter privacy/capability routing policy.
