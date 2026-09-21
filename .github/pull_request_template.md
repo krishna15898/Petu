@@ -2,6 +2,15 @@
 
 <!-- Short user-visible/architectural summary. -->
 
+## Release notes
+
+<!--
+Write 3–8 brief, concrete user-facing bullets. Mention features added, bugs fixed,
+and meaningful version/runtime upgrades. This section is published into the v*
+GitHub Release. Avoid vague bullets like "misc fixes" or repeating only the PR title.
+If useful, group bullets under ### Added / ### Fixed / ### Changed.
+-->
+
 ## Release impact
 
 Semantic versioning is automatic from the PR title:
