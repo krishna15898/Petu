@@ -77,9 +77,11 @@ were explicitly declined for this pass and must not be reintroduced opportunisti
 
 - **AI provider secrets in owner-produced builds:** keep the current baked-key
   behavior plus per-device overrides unless the owner explicitly revisits it.
-- **Finance online-AI privacy/default-model policy:** keep "the selected model is the
-  model that runs"; do not add a finance-only privacy gate or change the fresh-install
-  model choice as part of unrelated work.
+- **Finance AI privacy:** finance transaction text is now a hard local-only boundary.
+  `finance.categorize` and `finance.extract_title` must never resolve to an online
+  provider, including through a per-task override or fallback. A missing/slow local
+  model degrades to deterministic parsing/defaults instead of sending finance data
+  off-device. Do not weaken this without an explicit owner decision.
 
 Other audit follow-ups that genuinely need external evidence or an owner decision
 belong in `PROGRESS.md` rather than being guessed (notably the final package-id
@@ -102,6 +104,26 @@ Primary clickable controls inside Petu mini-apps (filled/outlined pill CTAs,
 date/action pills, and floating action buttons) use the current theme accent rather
 than hardcoded dark/neutral styling. Destructive/back/navigation controls keep their
 semantic or neutral treatment.
+
+## Backup coverage is part of every persistence change
+
+Any PR that adds or changes **durable user state** (Room entity/column/table,
+DataStore preference, app-private user file, queue/outbox/receipt, or similar) must
+update backup/export+import in the same PR. Do not leave this as a later cleanup.
+
+For each durable change:
+- update the owning `BackupContributor` payload/version/import defaults as needed;
+- make automatic backup request a debounced `AutoBackupScheduler.requestBackup()`
+  after the successful durable mutation (normally at the repository/persistence
+  boundary so every caller is covered);
+- add/extend a round-trip or restore regression test for the new state;
+- document any deliberate exclusion. Device-bound secrets/credentials, backup
+  password/folder permissions, downloaded local-model binaries, and caches are not
+  backup payload data.
+- after a successful import, automatic backup must represent the restored state too.
+
+A feature is not complete merely because its Room migration is correct: its new
+state must survive export -> app-data wipe/reinstall -> import.
 
 ## CI artifact promotion
 
