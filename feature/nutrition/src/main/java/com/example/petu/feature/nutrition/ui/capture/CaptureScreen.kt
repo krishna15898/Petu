@@ -1,8 +1,12 @@
 package com.example.petu.feature.nutrition.ui.capture
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.AspectRatio
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.*
@@ -64,6 +69,7 @@ fun CaptureScreen(
     val cameraPermissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
     val textUiState by textViewModel.uiState.collectAsStateWithLifecycle()
     var description by rememberSaveable { mutableStateOf("") }
+    var voiceError by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(textViewModel) {
         textViewModel.navigationEvent.collect { onTextAnalysisComplete(it) }
@@ -110,6 +116,36 @@ fun CaptureScreen(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
         uri?.let(onImageAvailable)
+    }
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+            .orEmpty()
+        if (spoken.isNotBlank()) {
+            voiceError = null
+            description = spoken
+            textViewModel.performTextAnalysis(spoken)
+        }
+    }
+
+    fun startVoiceInput() {
+        voiceError = null
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Describe your meal")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            voiceError = "Voice input isn't available on this device."
+        }
     }
 
     Scaffold(
@@ -165,7 +201,7 @@ fun CaptureScreen(
                                 Icon(
                                     Icons.Outlined.PhotoLibrary,
                                     contentDescription = "Select from gallery",
-                                    modifier = Modifier.size(32.dp),
+                                    modifier = Modifier.size(30.dp),
                                     tint = Color.White,
                                 )
                             },
@@ -176,7 +212,7 @@ fun CaptureScreen(
                                 Icon(
                                     Icons.Outlined.Bookmark,
                                     contentDescription = "Open favourite meals",
-                                    modifier = Modifier.size(32.dp),
+                                    modifier = Modifier.size(30.dp),
                                     tint = Color.White,
                                 )
                             },
@@ -187,7 +223,18 @@ fun CaptureScreen(
                                 Icon(
                                     Icons.Outlined.TextFields,
                                     contentDescription = "Describe meal with text",
-                                    modifier = Modifier.size(32.dp),
+                                    modifier = Modifier.size(30.dp),
+                                    tint = Color.White,
+                                )
+                            },
+                        )
+                        CaptureActionButton(
+                            onClick = ::startVoiceInput,
+                            icon = {
+                                Icon(
+                                    Icons.Outlined.Mic,
+                                    contentDescription = "Describe meal with voice",
+                                    modifier = Modifier.size(30.dp),
                                     tint = Color.White,
                                 )
                             },
@@ -232,7 +279,7 @@ fun CaptureScreen(
                         enabled = !textUiState.isLoading,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    textUiState.error?.let { message ->
+                    (textUiState.error ?: voiceError)?.let { message ->
                         Text(
                             message,
                             color = MaterialTheme.colorScheme.error,
@@ -252,6 +299,13 @@ fun CaptureScreen(
                     Text("or", style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
                     Spacer(Modifier.height(14.dp))
 
+                    PetuPillButton(
+                        text = if (textUiState.isLoading) "Listening / analyzing…" else "Describe with voice",
+                        onClick = ::startVoiceInput,
+                        enabled = !textUiState.isLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
                     PetuOutlinedPillButton(
                         text = "Take a photo",
                         onClick = { cameraPermissionState.launchPermissionRequest() },
