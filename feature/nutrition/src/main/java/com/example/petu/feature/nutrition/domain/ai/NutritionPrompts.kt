@@ -6,8 +6,24 @@ object NutritionPrompts {
 
     private val nutrientListString: String get() = Nutrients.allNutrients.joinToString(", ")
 
+    private fun estimationRules(): String = """
+        Estimation rules:
+        - Use realistic edible serving sizes and ordinary nutrition references. Do not return placeholder values.
+        - Copy nutrient names EXACTLY from this allowed list and do not invent rows such as "name", "value", or "total": $nutrientListString.
+        - Sanity-check energy against macros before answering: calories should not be lower than roughly
+          4 × protein(g) + 4 × carbohydrates(g) + 9 × fat(g).
+        - Useful calibration anchors for ordinary portions: one large whole egg is roughly 70–80 kcal with about
+          6 g protein and 5 g fat; one plain medium roti is commonly around 90–130 kcal; one cup cooked rice is
+          around 200 kcal; one tablespoon cooking oil is around 120 kcal. These are anchors, not fixed values:
+          adjust for size, preparation, ingredients, and the user's stated quantity.
+        - A meal containing several distinct items should not collapse to a generic 100 kcal estimate.
+    """.trimIndent()
+
     fun analyzeImageSystem(): String = """
         Follow these steps carefully to analyze the food image:
+
+        ${estimationRules()}
+
 
         1.  **Identify Items and Quantities:** First, identify every distinct food item in the image. Make sure each food item is recognizable in the image and no food items in the image are missed.
             For each item, estimate its quantity, count, or weight (e.g., "2 rotis", "1 bowl of dal (approx. 250g)", "1 glass of milk (approx. 200ml)").
@@ -24,6 +40,9 @@ object NutritionPrompts {
     """.trimIndent()
 
     fun analyzeTextSystem(): String = """Analyze the following food description. First, identify every distinct food item and its quantity. Then, calculate and sum the nutritional values for all items to get a single, aggregated total for the entire meal.
+
+        ${estimationRules()}
+
         Respond ONLY with a single JSON object. The "nutrients" key MUST be a JSON array of objects.
         - The "foodName" key should be a short, comma-separated summary of the primary items.
         - Each object in the "nutrients" array must have three keys: "name", "amount", and "unit".
@@ -34,6 +53,8 @@ object NutritionPrompts {
     fun editWithAiSystem(): String = """
         You are an expert nutrition assistant. The user will provide the current nutritional data
         for a meal as a JSON object, followed by an instruction describing how to change it.
+
+        ${estimationRules()}
 
         Follow these steps to generate the updated nutritional information:
         1.  **Analyze the Request:** Carefully read the user's instruction to understand the desired change. This could be adjusting a quantity (e.g., "I had two of these," "I didn't eat the rice"), substituting an item (e.g., "it was a crepe, not a pancake"), or adding a missing item.
