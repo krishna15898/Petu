@@ -17,7 +17,6 @@ import com.example.petu.feature.nutrition.data.model.SavedMeal
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
-import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.feature.nutrition.domain.service.FitbitLogService
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
@@ -38,7 +37,6 @@ class AnalysisViewModel @Inject constructor(
     private val llmService: LlmService,
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor,
-    private val autoBackupScheduler: AutoBackupScheduler,
     private val fitbitLogService: FitbitLogService,
 ) : ViewModel() {
 
@@ -183,7 +181,6 @@ class AnalysisViewModel @Inject constructor(
         val savedMealId = mealLogger.logMeal(meal)
         val savedMeal = meal.copy(id = savedMealId)
         fitbitLogService.logMealToFitbitIfConnected(savedMeal)
-        autoBackupScheduler.requestBackup()
         _feedbackEvent.send("Meal saved")
         _navigationEvent.send(Unit)
     }
