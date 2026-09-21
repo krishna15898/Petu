@@ -21,8 +21,8 @@ so callers can't tell the difference. `ModelManager` handles download (WorkManag
 resumable via unique work, SHA-256-verified), storage in app-private files
 (`filesDir/models/`, never external/shared storage), and download-state tracking;
 `LocalLlmProvider` owns the `Engine`/`Conversation` lifecycle (lazy init, kept alive
-for the process lifetime — reload cost is real at this file size). Default catalog
-model: **Qwen2.5 1.5B Instruct (q8, ~1.5 GB)**, one of several ungated
+for the process lifetime — reload cost is real at this file size). Catalog includes **Qwen3 0.6B Direct/no-think (~332 MB)** as the fastest text-first
+option, plus Qwen3.5 0.8B and larger alternatives. Qwen2.5 1.5B remains one of several ungated
 `litert-community` models verified to work with the pinned toolchain (see the
 "local model catalog expanded" update below for the rest of the catalog) — Gemma
 isn't among them at any size, see that update for why.
@@ -151,3 +151,28 @@ PR #99 closes two hardening gaps:
   vision, and `LlmService` refuses a text-only selected model with a clear
   `UnsupportedCapability` error instead of sending an image into a provider that
   cannot consume it. This does **not** silently route to an online provider.
+
+
+## Update (2026-09-21): faster text models + LiteRT-LM 0.17.1
+
+The local runtime is bumped from 0.14.0 to **0.17.1**. Two catalog entries are added
+specifically for the owner's real-device latency problem on flagship Android:
+
+- **Qwen3 0.6B Direct/no-think INT4** (~332 MB). Its baked no-thinking template avoids
+  emitting/reasoning through a `<think>` section and the model card reports roughly
+  2× faster CPU responses than the thinking build. This is the first model to try for
+  Finance title/category extraction and other short text tasks.
+- **Qwen3.5 0.8B text INT8** (~963 MB), a newer hybrid GatedDeltaNet model with a
+  smaller long-context memory slope than ordinary full-attention models. It is a
+  second quality/speed point, not the fastest default.
+
+Both are text-only in Petu today. Do not route image tasks to them. On Snapdragon
+phones, CPU remains the conservative backend: available Qwen3.5 measurements show
+GPU startup/memory cost can dominate even when decode later becomes faster. Petu's
+provider therefore stays CPU-first until a measured S24-specific backend change
+justifies complicating backend selection.
+
+If these faster models are still too slow for interactive UX, do **not** silently
+switch Finance online. The deferred next step is durable background local-AI jobs
+(roadmap P15): persist work/result state and let WorkManager finish text tasks while
+the app is inactive.
