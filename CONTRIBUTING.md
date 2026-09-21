@@ -7,9 +7,15 @@ For code changes:
 
 1. Branch from the latest `main`.
 2. Keep feature logic inside its owning `:feature:*` module.
-3. Run or rely on CI for `verifyModuleBoundaries lintDebug testDebugUnitTest`.
-4. Update the relevant living docs in the same PR when behavior or architecture changes.
-5. Call out any physical-device verification that CI cannot perform.
+3. Before committing/pushing code, run `bash scripts/preflight.sh` (fast compile-only gate).
+   To make this automatic for source/build changes, run `bash scripts/install-git-hooks.sh`
+   once; it installs a local pre-commit hook that invokes the same preflight.
+4. CI still owns the full `verify` + release/R8 gate; preflight is deliberately not a
+   replacement for lint, unit tests, migrations, or release verification.
+5. Keep the PR's **Release notes** section concrete and user-facing; those bullets are
+   published directly in the next semantic GitHub Release.
+6. Update the relevant living docs in the same PR when behavior or architecture changes.
+7. Call out any physical-device verification that CI cannot perform.
 
 Do not include API keys, release keystores, personal notification contents, exported
 backups, or other private user data in commits, fixtures, issues, or logs.
