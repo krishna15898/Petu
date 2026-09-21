@@ -9,11 +9,12 @@ the local LLM (decisions #3 and #4).
 > ingestion (§1, notification listener only - see ADR-009), the parsing pipeline
 > through the template parser (§2, minus `LlmExtractor`), the consent flow, and the
 > screens in §5 are merged to `main` (#66). **Categorization (§3) is now fully
-> wired** (`finance.categorize`, PR #67), and its routing was simplified in a
-> follow-up round: no local-first/online-fallback split and no separate finance
-> privacy toggle any more (see ADR-003's 2026-07-26 update and `PROGRESS.md`) -
-> `finance.categorize` runs, once, against whichever model is selected in
-> Settings > AI Models, same as every other task. **`finance.extract_title`
+> wired** (`finance.categorize`, PR #67). **As of 2026-09-21 both Finance AI
+> tasks are hard local-only**: `finance.categorize` and `finance.extract_title`
+> never send transaction message text to an online provider, regardless of the
+> app-wide selected model or a stale task override. A local failure falls back to
+> deterministic parsing/defaults. See ADR-003's 2026-09-21 update.
+> **`finance.extract_title`
 > is now also wired in** - a narrower task than the `LlmExtractor` originally
 > envisioned here: it extracts only a human-readable title (e.g. "Salary",
 > "Uber", "Odyssey Movie Ticket") from the raw message, called once per ingested
@@ -171,8 +172,9 @@ RawMessage
   `{amount, currency, direction, merchant, accountTail, isTransaction}` —
   `isTransaction=false` lets the model reject non-transactional messages the
   relevance filter let through. Runs against whichever model is selected in
-  Settings > AI Models (`03-shared-infra.md` §1.4) - same as `finance.categorize`,
-  no separate local-vs-online policy for finance specifically.
+  a local model only (`03-shared-infra.md` §1.4). Finance has an explicit
+  no-online boundary; unavailable/slow local inference degrades to deterministic
+  parsing rather than crossing providers.
 - **Dedupe**: unique index on `sha256(sender + normalizedBody + dayBucket)` kills
   exact re-scans; a fuzzy pass collapses cross-source duplicates within ±3 min.
   With an account tail it matches amount+direction+account; without an account it
