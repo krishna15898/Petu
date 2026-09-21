@@ -53,7 +53,9 @@ fun PetuOutlinedPillButton(
         enabled = enabled,
         shape = RoundedCornerShape(100),
         colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = colors.primaryContainer.copy(alpha = 0.28f),
             contentColor = colors.primary,
+            disabledContainerColor = colors.primaryContainer.copy(alpha = 0.16f),
             disabledContentColor = colors.primary.copy(alpha = 0.45f),
         ),
         border = BorderStroke(
