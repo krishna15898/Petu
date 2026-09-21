@@ -13,8 +13,10 @@ now surfaces the real download error text.
 The same follow-up adjusts shared-transaction details: received shares show plain
 read-only detail text instead of disabled outlined fields; the original sender can
 edit title/category/account/date/private note while the committed split
-amount/direction remain fixed. Edits to metadata refresh still-pending transfer
-payloads but never rewrite already-delivered recipient records. The repository agent
+amount/direction remain fixed. Metadata edits refresh only never-attempted pending
+transfer payloads; once delivery has been attempted, the stable transfer payload is
+immutable so ACK-loss retries cannot become conflicting replays. Delivered recipient
+records are never rewritten. The repository agent
 docs now also define one mandatory AI-agent change loop and require future-relevant
 rules/invariants/preferences to be retained in durable agent/docs files in the same
 PR.
