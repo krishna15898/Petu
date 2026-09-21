@@ -122,11 +122,9 @@ fun CaptureScreen(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        val spoken = result.data
-            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull()
-            ?.trim()
-            .orEmpty()
+        val spoken = firstVoiceMealDescription(
+            result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS),
+        ).orEmpty()
         if (spoken.isNotBlank()) {
             voiceError = null
             description = spoken
@@ -229,7 +227,7 @@ fun CaptureScreen(
                             },
                         )
                         CaptureActionButton(
-                            onClick = ::startVoiceInput,
+                            onClick = { startVoiceInput() },
                             icon = {
                                 Icon(
                                     Icons.Outlined.Mic,
@@ -301,7 +299,7 @@ fun CaptureScreen(
 
                     PetuPillButton(
                         text = if (textUiState.isLoading) "Listening / analyzing…" else "Describe with voice",
-                        onClick = ::startVoiceInput,
+                        onClick = { startVoiceInput() },
                         enabled = !textUiState.isLoading,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -444,3 +442,9 @@ private fun takePhoto(
         },
     )
 }
+
+internal fun firstVoiceMealDescription(results: List<String>?): String? =
+    results
+        .asSequence()
+        .map(String::trim)
+        .firstOrNull(String::isNotBlank)
