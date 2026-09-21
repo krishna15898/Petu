@@ -35,12 +35,17 @@ data class FinanceTxnEditorUiState(
 ) {
     val isEditingExisting get() = txnId != null
     val isShared get() = sharedRecord || splitInfo != null
+    val isIncomingShared get() = source == TxnSource.NEARBY_SPLIT
+    val isOutgoingSplit get() = splitInfo != null && !isIncomingShared
     val parsedAmountMinor: Long? get() = runCatching {
         val value = amountText.trim()
         require(value.length in 1..24 && Regex("[0-9]+(?:\\.[0-9]{0,2})?").matches(value))
         BigDecimal(value).movePointRight(2).longValueExact().takeIf { it > 0 }
     }.getOrNull()
-    val canSave get() = isLoaded && !isSaving && (isShared || (merchant.isNotBlank() && parsedAmountMinor != null))
+    val canSave get() =
+        isLoaded &&
+            !isSaving &&
+            (isIncomingShared || (merchant.isNotBlank() && parsedAmountMinor != null))
     val canSplit get() = canSave && !isShared && direction == Direction.DEBIT && source != TxnSource.NEARBY_SPLIT && currency == "INR"
     val reviewMessage: String? get() {
         if (isShared) return null
@@ -106,14 +111,28 @@ class FinanceTxnEditorViewModel @Inject constructor(
             finally { loading = false }
         }
     }
-    fun onAmountChanged(text: String) = setState { if (isShared || isSaving) this else copy(amountText = text, error = null) }
-    fun onDirectionSelected(value: Direction) = setState { if (isShared || isSaving) this else copy(direction = value) }
-    fun onMerchantChanged(value: String) = setState { if (isShared || isSaving) this else copy(merchant = value.take(120), error = null) }
-    fun onCategorySelected(value: Category) = setState { if (isShared || isSaving) this else copy(category = value, categorySource = CategorySource.USER, categoryEdited = true) }
-    fun onAccountSelected(value: Long?) = setState { if (isShared || isSaving) this else copy(accountId = value) }
+    // Money allocation becomes an immutable ledger operation once a transaction is
+    // split. The sender may still edit local transaction metadata; the recipient's
+    // imported transaction remains read-only apart from its private note.
+    fun onAmountChanged(text: String) = setState {
+        if (isShared || isSaving) this else copy(amountText = text, error = null)
+    }
+    fun onDirectionSelected(value: Direction) = setState {
+        if (isShared || isSaving) this else copy(direction = value)
+    }
+    fun onMerchantChanged(value: String) = setState {
+        if (isIncomingShared || isSaving) this else copy(merchant = value.take(120), error = null)
+    }
+    fun onCategorySelected(value: Category) = setState {
+        if (isIncomingShared || isSaving) this
+        else copy(category = value, categorySource = CategorySource.USER, categoryEdited = true)
+    }
+    fun onAccountSelected(value: Long?) = setState {
+        if (isIncomingShared || isSaving) this else copy(accountId = value)
+    }
     fun onNoteChanged(value: String) = setState { if (isSaving) this else copy(note = value.take(1000)) }
     fun onDateSelected(date: LocalDate) = setState {
-        if (isShared || isSaving) this else {
+        if (isIncomingShared || isSaving) this else {
             val zone = ZoneId.systemDefault()
             copy(occurredAt = date.atTime(occurredAt.atZone(zone).toLocalTime()).atZone(zone).toInstant())
         }
@@ -127,15 +146,22 @@ class FinanceTxnEditorViewModel @Inject constructor(
         setState { copy(isSaving = true, error = null) }
         viewModelScope.launch {
             try {
-                if (current.isShared) {
+                if (current.isIncomingShared) {
                     val latest = checkNotNull(repository.getTxnById(checkNotNull(current.txnId)))
                     repository.upsertTxn(latest.copy(note = current.note.trim().ifEmpty { null }))
                 } else {
                     val txn = buildTxn(current)
                     repository.upsertTxn(txn)
+                    if (current.isOutgoingSplit) {
+                        sharing.refreshPendingSplitMetadata(txn)
+                    }
                     rememberCategory(current, txn.merchantNormalized)
                 }
-                feedback.show(if (current.isShared) "Private note saved" else if (current.isEditingExisting) "Transaction saved" else "Transaction added")
+                feedback.show(
+                    if (current.isIncomingShared) "Private note saved"
+                    else if (current.isEditingExisting) "Transaction saved"
+                    else "Transaction added",
+                )
                 sendEffect(FinanceTxnEditorEffect.NavigateBack)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { setState { copy(error = "Couldn't save this transaction. Please try again.") } }
