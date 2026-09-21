@@ -107,6 +107,14 @@ class ModelDownloadWorker @AssistedInject constructor(
         } catch (cancelled: CancellationException) {
             // Keep the partial for a user-initiated retry.
             throw cancelled
+        } catch (linkage: LinkageError) {
+            // Dependency ABI mismatches (for example LiteRT-LM vs kotlinx.coroutines)
+            // are Errors, not Exceptions. Keep the partial and fail gracefully so the
+            // Settings row can explain the problem instead of WorkManager crashing.
+            failure(
+                "Local AI runtime mismatch. Update Petu and retry; the partial download was kept.",
+                modelInfo.displayName,
+            )
         } catch (e: Exception) {
             failure(
                 "Download paused. Retry will resume it. ${e.message ?: "Network error"}",
