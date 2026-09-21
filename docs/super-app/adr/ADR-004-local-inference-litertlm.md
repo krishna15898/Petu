@@ -176,3 +176,27 @@ If these faster models are still too slow for interactive UX, do **not** silentl
 switch Finance online. The deferred next step is durable background local-AI jobs
 (roadmap P15): persist work/result state and let WorkManager finish text tasks while
 the app is inactive.
+
+
+## Update (2026-09-21): LiteRT-LM 0.17.1 requires coroutines 1.11.0 at runtime
+
+A real-device model download crashed inside Ktor's blocking channel bridge with
+`NoSuchMethodError: processNextEventInCurrentThread()`. This was a runtime ABI
+mismatch rather than a bad model URL or network failure: Petu still pinned
+`kotlinx-coroutines` 1.8.1 while LiteRT-LM 0.17.1 declares
+`kotlinx-coroutines-android` 1.11.0.
+
+The fix aligns Petu's global coroutines version to **1.11.0** and adds an explicit
+`kotlinx-coroutines-android` dependency in `:core:ai` so the Android runtime
+cannot silently lag the LiteRT-LM dependency. The model downloader also stops using
+Ktor's blocking `ByteReadChannel.toInputStream()` adapter and copies the response
+channel directly to disk, removing the exact event-loop bridge shown in the crash
+stack. Small unit regressions cover both direct streaming/resume and the
+`EventLoopKt.processNextEventInCurrentThread` ABI that the newer runtime must
+provide. `ModelDownloadWorker` also handles `LinkageError` explicitly so a future
+ABI mismatch becomes a visible failed-download state instead of an uncaught
+WorkManager crash.
+
+When LiteRT-LM is upgraded again, inspect its compile dependencies in the same PR
+and keep Kotlin/coroutines runtime versions compatible; compile-green alone is not
+enough to prove this path.

@@ -1,6 +1,25 @@
 # Super-App Progress Tracker
 
-**2026-09-21 calendar/navigation follow-up (PR pending):** the shared
+**2026-09-21 post-#113 device fixes (PR #114):** a real Samsung device exposed a
+LiteRT-LM 0.17.1 runtime ABI crash during local-model download
+(`NoSuchMethodError: processNextEventInCurrentThread`). Petu was still pinning
+kotlinx-coroutines 1.8.1 while LiteRT-LM 0.17.1 requires coroutines-android 1.11.0;
+the runtime is now aligned to 1.11.0, `:core:ai` explicitly depends on the Android
+artifact, the downloader avoids Ktor's blocking channel-to-InputStream bridge, and
+regression tests cover the required ABI plus direct/resumable file streaming. AI
+Models also drops the nested-Scaffold bottom inset that left visible dead space and
+now surfaces the real download error text.
+
+The same follow-up adjusts shared-transaction details: received shares show plain
+read-only detail text instead of disabled outlined fields; the original sender can
+edit title/category/account/date/private note while the committed split
+amount/direction remain fixed. Edits to metadata refresh still-pending transfer
+payloads but never rewrite already-delivered recipient records. The repository agent
+docs now also define one mandatory AI-agent change loop and require future-relevant
+rules/invariants/preferences to be retained in durable agent/docs files in the same
+PR.
+
+**2026-09-21 calendar/navigation follow-up (PR #113, merged):** the shared
 `PetuDatePickerDialog` is being replaced with one consistent white calendar surface,
 a theme-colored “Select date” heading, separate scrollable month/year selectors, and
 direct previous/next-month controls. Because the picker stays in
