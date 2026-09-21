@@ -356,7 +356,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          NOTES_START_TAG: ${{ steps.version.outputs.notes_start_tag }}
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
@@ -370,7 +370,7 @@ jobs:
             --pr-body-file "$RUNNER_TEMP/pr-body.md" \
             --pr-number "$PR_NUMBER" \
             --repository "$GITHUB_REPOSITORY" \
-            --previous-tag "$NOTES_START_TAG" \
+            --previous-tag "$PREVIOUS_TAG" \
             --output "$RUNNER_TEMP/release-notes.md"
 
           gh release create "$RELEASE_TAG" dist/petu-release.apk \
