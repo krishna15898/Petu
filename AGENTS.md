@@ -222,6 +222,15 @@ When more than one session is running at once:
   one feature build faster — CI is still the only build oracle (see above), so each
   session still pays its own several-minute feedback loop per push.
 
+## Runtime dependency compatibility
+
+For native/runtime-heavy libraries such as LiteRT-LM, do not treat compile-green as
+sufficient when bumping versions. Inspect the artifact's declared runtime
+dependencies in the same PR and align any explicitly pinned Kotlin/coroutines/native
+runtime versions. Keep a small regression test for any ABI that has previously
+failed on-device; a `NoSuchMethodError`/linkage crash is a dependency-graph bug,
+not a network/model-download failure.
+
 ## Delegating research to a background agent
 
 Claude Code sessions already default to spawning a subagent (Explore for a pure
