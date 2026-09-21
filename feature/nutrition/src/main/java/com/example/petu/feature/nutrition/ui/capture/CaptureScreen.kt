@@ -66,7 +66,7 @@ fun CaptureScreen(
     var description by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(textViewModel) {
-        textViewModel.navigationEvent.collect(onTextAnalysisComplete)
+        textViewModel.navigationEvent.collect { onTextAnalysisComplete(it) }
     }
 
     val imageCapture = remember {
