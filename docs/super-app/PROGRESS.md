@@ -1,5 +1,23 @@
 # Super-App Progress Tracker
 
+**2026-09-21 follow-up (branch `fix/backup-integrity-split-ui-local-models-dashboard`):**
+audited durable state across every mini-app and made automatic backups converge after
+successful Room/DataStore mutations, including Finance split outbox/receipts and
+Investments capture consent. A fresh-install Finance import now preserves pending
+outgoing splits by rebinding them to the new installation identity instead of
+dropping/permanently pausing the queue; the peer must save the new installation
+again before delivery. Root AGENTS.md now makes backup/export+import coverage a
+standing requirement for every future persistence change.
+
+The same follow-up unifies split/non-split transaction detail layout, removes stale
+pairing-code copy, tightens Home (no username under Petu, equal paired cards, clearer
+Period wording, visible mini-app launcher section), and updates local AI: LiteRT-LM
+0.17.1, Qwen3 0.6B Direct/no-think (~332 MB), and Qwen3.5 0.8B text. Finance
+categorization/title extraction are now hard `LOCAL_ONLY` with router tests that
+prevent online overrides/fallbacks. Durable background local-AI execution is noted
+as roadmap P15 only if real-device latency is still unacceptable. CI and a physical
+Samsung S24 local-inference/backup round-trip remain required before merge.
+
 **2026-09-20 device-UI feedback follow-up (PR #110):** applies the latest annotated
 phone screenshots across Spends, sharing, profile, and backup/restore. Spends is
 monthly-only in the visible UI, centers the period total, makes category rows open
