@@ -1,5 +1,46 @@
 # SDLC / Workflow Learnings
 
+## CI: compile preflight + writable same-repo PR cache (2026-09-21)
+
+**Baseline:** PR #111's successful run #401 spent **26m59s** inside
+`./gradlew verify :app:assembleRelease` (1,582 actionable tasks; 300 restored from
+cache). The setup-gradle summary also showed the PR cache was **read-only**, so work
+produced by one PR iteration could not be persisted for the next push. The release
+tail alone had roughly a 4m22s resource-shrink/R8 gap after release lint metadata,
+so waiting for the full gate is a poor place to discover a missing constructor
+argument.
+
+**Change:** add a root `preflight` task that compiles production, unit-test, and
+androidTest sources plus the cheap module-boundary/source-hygiene checks. The PR job
+runs it as its own first Gradle step, then runs the existing full gate on the **same
+runner/worktree**, so successful preflight outputs are reused as up-to-date work.
+`scripts/preflight.sh` exposes the same gate locally and
+`scripts/install-git-hooks.sh` can install it as a source/build-only pre-commit
+hook. Same-repository PRs now explicitly allow setup-gradle cache writes; fork PRs
+remain read-only.
+
+**Expected impact:** compile/signature mistakes fail materially earlier than the
+~27-minute full gate, and second/subsequent pushes to the same PR can reuse outputs
+that were previously thrown away. Keep the complete lint/test/R8/release gate; this
+is fail-fast + cache reuse, not reduced verification. Record measured preflight and
+second-run wall times after this PR has real runs.
+
+**Next safe candidates to measure rather than guess:** (1) configuration cache after
+making the root custom verification tasks configuration-cache-safe; (2) running the
+release/R8 candidate in parallel with debug lint/tests if runner-minutes are an
+acceptable trade for lower wall-clock latency; (3) dependency-aware changed-module
+lint/test selection only if an impact graph can prove no affected downstream module
+is skipped.
+
+## Release notes: PR body is the release source (2026-09-21)
+
+GitHub's generated notes reduced a one-PR release such as v2.10.4 to the PR title,
+which hid the actual features, bug fixes, and runtime upgrades. PRs now have an
+explicit `## Release notes` section. The merge workflow publishes those concrete
+bullets into the semantic `v*` release and falls back to the PR's What changed /
+Summary sections when authors leave Release notes blank. The release body also links
+the source PR and tag-to-tag changelog.
+
 ## CI: semantic release on merge + one Dependabot roll-up
 
 **What:** Merged PR promotion now creates the semantic `vX.Y.Z` tag and GitHub
