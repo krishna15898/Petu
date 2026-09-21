@@ -87,14 +87,22 @@ class FinanceSharingBackupTest {
         assertEquals("My private nickname", from.db.sharingDao().person(receiver)!!.nickname)
     }
 
-    @Test fun `new installation restores history but cannot send under old identity`() = runBlocking {
+    @Test fun `new installation restores pending queue under the new local identity`() = runBlocking {
         val from = fixture(sender)
         queued(from)
-        val other = fixture("00000000-0000-0000-0000-000000000003")
+        val newSender = "00000000-0000-0000-0000-000000000003"
+        val other = fixture(newSender)
         other.backup.import(from.backup.export(writeContext), from.backup.version, readContext)
-        assertEquals(16_960L, other.db.txnDao().getAllSnapshot().single().amountMinor)
-        assertEquals("NEEDS_REPAIR", other.db.sharingDao().outboxSnapshot().single().status)
-        assertTrue(other.splits.dueFor(receiver).isEmpty())
+
+        val restoredTxn = other.db.txnDao().getAllSnapshot().single()
+        assertEquals(16_960L, restoredTxn.amountMinor)
+        assertEquals(newSender, restoredTxn.splitInfoOrNull()!!.senderDeviceId)
+
+        val pending = other.db.sharingDao().outboxSnapshot().single()
+        assertEquals("PENDING", pending.status)
+        val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), pending.payloadJson)
+        assertEquals(newSender, transfer.split.senderDeviceId)
+        assertEquals(pending.transferId, other.splits.dueFor(receiver).single().transferId)
     }
 
     @Test fun `restoring an older receiver backup keeps replay tombstones`() = runBlocking {
