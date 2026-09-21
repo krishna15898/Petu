@@ -10,6 +10,7 @@ import com.example.petu.feature.finance.data.model.*
 import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.split.SplitTransfer
+import com.example.petu.feature.finance.domain.split.splitInfoOrNull
 import com.example.petu.feature.finance.domain.split.splitJson
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
