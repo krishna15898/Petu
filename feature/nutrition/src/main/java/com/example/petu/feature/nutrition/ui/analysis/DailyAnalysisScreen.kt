@@ -47,6 +47,7 @@ import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.*
 import kotlin.math.roundToInt
 
@@ -177,9 +178,14 @@ fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
             onClick = { onDateSelected(yesterday) },
             modifier = Modifier.weight(1f),
         )
+        val pastDateSelected = selectedDate.isBefore(yesterday)
         DateShortcutButton(
-            text = "Past date",
-            selected = selectedDate.isBefore(yesterday),
+            text = if (pastDateSelected) {
+                selectedDate.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+            } else {
+                "Past date"
+            },
+            selected = pastDateSelected,
             onClick = { showDatePicker = true },
             modifier = Modifier.weight(1f),
         )
