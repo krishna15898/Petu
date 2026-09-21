@@ -20,13 +20,23 @@ import javax.inject.Inject
 data class SymptomLogUiState(
     val date: LocalDate = LocalDate.now(),
     val selectedTags: Set<SymptomTag> = emptySet(),
+    /** Unsaved text currently in the note field. */
     val note: String = "",
+    /** Last note value persisted for this date. New tag rows inherit this, never [note]. */
+    val savedNote: String? = null,
+    /** Prevents DB emissions from repopulating a draft that was intentionally cleared after save. */
+    val noteLoaded: Boolean = false,
     /** Existing SymptomLog row id for each currently-logged tag on [date]. */
     val existingLogIdsByTag: Map<SymptomTag, Long> = emptyMap(),
     /** Every logged day, most recent first - lets the screen show a real history list
      * instead of only ever exposing whichever single date is currently selected above. */
     val history: List<SymptomLog> = emptyList(),
-)
+) {
+    val canSaveNote: Boolean
+        get() =
+            selectedTags.isNotEmpty() &&
+                note.trim().ifEmpty { null } != savedNote
+}
 
 @HiltViewModel
 class SymptomLogViewModel @Inject constructor(
@@ -59,7 +69,16 @@ class SymptomLogViewModel @Inject constructor(
         savedStateHandle[SELECTED_DATE_KEY] = date.toEpochDay()
         // Never carry the previous day's tags, row IDs or note into a new day's
         // write while its database flow is still loading.
-        setState { copy(date = date, selectedTags = emptySet(), note = "", existingLogIdsByTag = emptyMap()) }
+        setState {
+            copy(
+                date = date,
+                selectedTags = emptySet(),
+                note = "",
+                savedNote = null,
+                noteLoaded = false,
+                existingLogIdsByTag = emptyMap(),
+            )
+        }
         loadForDate(date)
     }
 
@@ -67,8 +86,9 @@ class SymptomLogViewModel @Inject constructor(
 
     /** A day can have more than one tag - each is its own SymptomLog row, sharing this day's note text. */
     fun onTagToggled(tag: SymptomTag) {
-        val date = state.value.date
-        val note = state.value.note
+        val current = state.value
+        val date = current.date
+        val committedNote = current.savedNote
         viewModelScope.launch {
             toggleMutex.withLock {
                 val existing = repository.getSymptomLogForDateAndTag(date, tag)
@@ -76,22 +96,32 @@ class SymptomLogViewModel @Inject constructor(
                     repository.deleteSymptomLog(existing.id)
                     feedback.show("Symptom removed")
                 } else {
-                    repository.upsertSymptomLog(SymptomLog(date = date, tag = tag, note = note.trim().ifEmpty { null }))
+                    // Selecting a symptom must never implicitly commit whatever is
+                    // currently typed in the note box. Only the explicit Save note
+                    // action changes the persisted note for the day.
+                    repository.upsertSymptomLog(SymptomLog(date = date, tag = tag, note = committedNote))
                     feedback.show("Symptom logged")
                 }
             }
         }
     }
 
-    /** Propagates the current note text to every already-logged tag for this date. */
+    /** Propagates the current draft note to every already-logged tag for this date. */
     fun onNoteCommitted() {
         val current = state.value
-        if (current.existingLogIdsByTag.isEmpty()) return
+        if (!current.canSaveNote) return
+        val committedNote = current.note.trim().ifEmpty { null }
         viewModelScope.launch {
             current.existingLogIdsByTag.forEach { (tag, id) ->
                 repository.upsertSymptomLog(
-                    SymptomLog(id = id, date = current.date, tag = tag, note = current.note.trim().ifEmpty { null })
+                    SymptomLog(id = id, date = current.date, tag = tag, note = committedNote),
                 )
+            }
+            // Treat Save like a submission: history keeps the saved text, while the
+            // editor clears so the user can immediately enter a fresh replacement.
+            setState {
+                if (date != current.date) this
+                else copy(note = "", savedNote = committedNote, noteLoaded = true)
             }
             feedback.show("Symptom note saved")
         }
@@ -108,10 +138,13 @@ class SymptomLogViewModel @Inject constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             repository.getSymptomLogsForDate(date).collect { logs ->
+                val persistedNote = logs.firstOrNull { !it.note.isNullOrBlank() }?.note
                 setState {
                     if (this.date != date) this else copy(
                         selectedTags = logs.map { it.tag }.toSet(),
-                        note = logs.firstOrNull()?.note.orEmpty(),
+                        note = if (noteLoaded) note else persistedNote.orEmpty(),
+                        savedNote = persistedNote,
+                        noteLoaded = true,
                         existingLogIdsByTag = logs.associate { it.tag to it.id },
                     )
                 }
