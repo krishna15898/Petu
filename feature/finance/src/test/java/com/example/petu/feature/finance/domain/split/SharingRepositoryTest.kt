@@ -94,6 +94,25 @@ class SharingRepositoryTest {
         assertEquals("DELIVERED", delivered.status)
     }
 
+    @Test fun `sender edit does not mutate a transfer after delivery was attempted`() = runBlocking {
+        val (from, _, transfer) = prepare()
+        val originalTxn = from.first.txnDao().getAllSnapshot().single()
+
+        from.second.markFailed(transfer.transferId)
+        from.second.refreshPendingSplitMetadata(
+            originalTxn.copy(
+                merchant = "Local edit after attempt",
+                category = Category.FOOD_DELIVERY,
+            ),
+        )
+
+        val item = from.first.sharingDao().outboxSnapshot().single()
+        val unchanged = splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson)
+        assertEquals("Dinner", unchanged.merchant)
+        assertEquals(Category.OTHER.name, unchanged.category)
+        assertTrue(item.attempts > 0)
+    }
+
     @Test fun `lost acknowledgement and concurrent retries never duplicate the recipient`() = runBlocking {
         val (from, to, transfer) = prepare()
         val results = coroutineScope { (1..6).map { async { to.second.receiveSplit(sender, transfer) } }.awaitAll() }
