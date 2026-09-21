@@ -136,7 +136,10 @@ fun FinanceTxnEditorScreen(
         )
     }
 
-    val fieldsEditable = !state.isShared && !state.isSaving
+    val fieldsEditable = !state.isIncomingShared && !state.isSaving
+    val dateLabel = EDITOR_DATE_FORMAT.format(state.occurredAt.atZone(ZoneId.systemDefault()))
+    val accountName = state.accounts.firstOrNull { it.id == state.accountId }?.name ?: "No account"
+    val amountLabel = state.parsedAmountMinor?.let(::formatMinorAsRupees) ?: "₹${state.amountText}"
 
     Column(
         modifier = Modifier
@@ -186,72 +189,84 @@ fun FinanceTxnEditorScreen(
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = state.direction == Direction.DEBIT,
-                onClick = { viewModel.onDirectionSelected(Direction.DEBIT) },
-                enabled = fieldsEditable,
-                label = { Text("Spent") },
-            )
-            FilterChip(
-                selected = state.direction == Direction.CREDIT,
-                onClick = { viewModel.onDirectionSelected(Direction.CREDIT) },
-                enabled = fieldsEditable,
-                label = { Text("Received") },
-            )
-        }
+        if (state.isIncomingShared) {
+            ReadOnlyDetail(label = "Type", value = if (state.direction == Direction.DEBIT) "Spent" else "Received")
+            ReadOnlyDetail(label = "Amount — your share", value = amountLabel)
+            ReadOnlyDetail(label = "Title", value = state.merchant.ifBlank { "—" })
+            ReadOnlyDetail(label = "Category", value = state.category.label)
+            ReadOnlyDetail(label = "Account", value = accountName)
+            ReadOnlyDetail(label = "Date", value = dateLabel)
+        } else {
+            if (state.isOutgoingSplit) {
+                ReadOnlyDetail(label = "Type", value = if (state.direction == Direction.DEBIT) "Spent" else "Received")
+                ReadOnlyDetail(label = "Amount — your share", value = amountLabel)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = state.direction == Direction.DEBIT,
+                        onClick = { viewModel.onDirectionSelected(Direction.DEBIT) },
+                        enabled = fieldsEditable,
+                        label = { Text("Spent") },
+                    )
+                    FilterChip(
+                        selected = state.direction == Direction.CREDIT,
+                        onClick = { viewModel.onDirectionSelected(Direction.CREDIT) },
+                        enabled = fieldsEditable,
+                        label = { Text("Received") },
+                    )
+                }
 
-        OutlinedTextField(
-            value = state.amountText,
-            onValueChange = viewModel::onAmountChanged,
-            label = { Text(if (state.isShared) "Amount — your share (₹)" else "Amount (₹)") },
-            singleLine = true,
-            readOnly = state.isShared,
-            enabled = !state.isSaving,
-            isError = !state.isShared && state.needsReview && state.parsedAmountMinor == null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        OutlinedTextField(
-            value = state.merchant,
-            onValueChange = viewModel::onMerchantChanged,
-            label = { Text("Title") },
-            singleLine = true,
-            readOnly = state.isShared,
-            enabled = !state.isSaving,
-            isError = !state.isShared && state.needsReview && state.merchant.isBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(text = "Category")
-            CategoryDropdownField(
-                selected = state.category,
-                enabled = fieldsEditable,
-                onSelected = viewModel::onCategorySelected,
-            )
-        }
-
-        if (state.accounts.isNotEmpty() || state.isShared) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel(text = "Account")
-                AccountDropdownField(
-                    accounts = state.accounts,
-                    selectedId = state.accountId,
-                    enabled = fieldsEditable,
-                    onSelected = viewModel::onAccountSelected,
+                OutlinedTextField(
+                    value = state.amountText,
+                    onValueChange = viewModel::onAmountChanged,
+                    label = { Text("Amount (₹)") },
+                    singleLine = true,
+                    enabled = !state.isSaving,
+                    isError = state.needsReview && state.parsedAmountMinor == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-        }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(text = "Date")
-            PetuPillButton(
-                text = EDITOR_DATE_FORMAT.format(state.occurredAt.atZone(ZoneId.systemDefault())),
-                onClick = { showDatePicker = true },
-                enabled = fieldsEditable,
+            OutlinedTextField(
+                value = state.merchant,
+                onValueChange = viewModel::onMerchantChanged,
+                label = { Text("Title") },
+                singleLine = true,
+                enabled = !state.isSaving,
+                isError = !state.isShared && state.needsReview && state.merchant.isBlank(),
+                modifier = Modifier.fillMaxWidth(),
             )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(text = "Category")
+                CategoryDropdownField(
+                    selected = state.category,
+                    enabled = fieldsEditable,
+                    onSelected = viewModel::onCategorySelected,
+                )
+            }
+
+            if (state.accounts.isNotEmpty() || state.isShared) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabel(text = "Account")
+                    AccountDropdownField(
+                        accounts = state.accounts,
+                        selectedId = state.accountId,
+                        enabled = fieldsEditable,
+                        onSelected = viewModel::onAccountSelected,
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(text = "Date")
+                PetuPillButton(
+                    text = dateLabel,
+                    onClick = { showDatePicker = true },
+                    enabled = fieldsEditable,
+                )
+            }
         }
 
         if (!state.isShared && state.direction == Direction.DEBIT && state.source != TxnSource.NEARBY_SPLIT) {
@@ -300,7 +315,7 @@ fun FinanceTxnEditorScreen(
             )
         }
 
-        if (!state.isShared) {
+        if (!state.isIncomingShared) {
             PetuPillButton(
                 text = if (state.isSaving) "Saving…" else if (state.isEditingExisting) "Save transaction" else "Add transaction",
                 onClick = viewModel::onSave,
@@ -321,6 +336,22 @@ fun FinanceTxnEditorScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReadOnlyDetail(label: String, value: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        SectionLabel(text = label)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(vertical = 4.dp),
+        )
     }
 }
 
