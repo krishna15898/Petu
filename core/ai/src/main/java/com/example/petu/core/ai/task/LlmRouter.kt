@@ -29,8 +29,7 @@ class LlmRouter @Inject constructor(
             RoutingPolicy.DEFAULT -> override ?: plainDefault() ?: ModelCatalog.default
             RoutingPolicy.ONLINE_ONLY ->
                 override?.takeIf { it.provider != ProviderId.LOCAL }
-                    ?: onlineDefault()
-                    ?: ModelCatalog.default
+                    ?: checkNotNull(onlineDefault()) { "ONLINE_ONLY task has no online model in the catalog." }
         }
     }
 
