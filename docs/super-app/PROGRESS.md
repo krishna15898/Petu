@@ -1,5 +1,16 @@
 # Super-App Progress Tracker
 
+**2026-09-22 backup/Nutrition device-feedback follow-up (branch
+`fix/backup-nutrition-capture-quality`, PR pending):** manual backup import/export
+stream work now runs on `Dispatchers.IO` so the Backup & Restore progress UI keeps
+animating instead of freezing the Compose main thread. Nutrition capture remains
+fully usable without camera permission: inline text analysis, gallery upload, and
+saved meals are available before the user opts into the camera. Local-AI meal output
+is normalized to canonical nutrient rows, bogus rows such as `name` are discarded,
+macro-impossible low calorie totals are corrected, and prompts now include
+portion/macro sanity anchors for small local models. The meal detail footer now uses
+two equal adjacent date/save pill actions.
+
 **2026-09-21 post-#113 device fixes (PR #114):** a real Samsung device exposed a
 LiteRT-LM 0.17.1 runtime ABI crash during local-model download
 (`NoSuchMethodError: processNextEventInCurrentThread`). Petu was still pinning
