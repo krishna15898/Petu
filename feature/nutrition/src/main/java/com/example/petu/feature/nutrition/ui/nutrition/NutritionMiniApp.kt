@@ -102,7 +102,12 @@ class NutritionMiniApp @Inject constructor(
                 },
                 onNavigateToSavedMeals = {
                     navController.navigate(SavedMealsRoute)
-                }
+                },
+                onTextAnalysisComplete = { jsonResult ->
+                    navController.navigate(AnalysisRoute(textResultJson = jsonResult)) {
+                        popUpTo(CaptureRoute::class) { inclusive = true }
+                    }
+                },
             )
         }
 
