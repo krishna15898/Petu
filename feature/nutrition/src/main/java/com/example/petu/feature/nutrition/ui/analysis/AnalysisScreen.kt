@@ -47,9 +47,11 @@ import coil.compose.rememberAsyncImagePainter
 import com.example.petu.core.designsystem.components.PetuDatePickerDialog
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
+import com.example.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -109,8 +111,11 @@ fun AnalysisScreen(
             finally { readingImage = false }
         } else if (textAnalysisResultJson != null && draftJson == null) {
             runCatching {
-                Json.decodeFromString(ParsedNutritionResponse.serializer(), URLDecoder.decode(textAnalysisResultJson, StandardCharsets.UTF_8.name()))
-            }.onSuccess { updateDraft(NutritionDraft.from(it)) }
+                Json.decodeFromString(
+                    ParsedNutritionResponse.serializer(),
+                    URLDecoder.decode(textAnalysisResultJson, StandardCharsets.UTF_8.name()),
+                )
+            }.onSuccess { updateDraft(NutritionDraft.from(NutritionResultNormalizer.normalize(it))) }
                 .onFailure { loadError = "Couldn't read this meal. Go back and try again." }
         }
     }
@@ -196,20 +201,32 @@ fun AnalysisScreen(
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
             if (editing && parsed == null) Text("Enter a meal name and a valid, non-negative amount for every nutrient.",
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
-            if (draft != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { showDate = true }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                    val date = (state.selectedDate ?: state.timestamp)?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
-                    Text(date?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) ?: "Change date")
+            if (draft != null) Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val date = (state.selectedDate ?: state.timestamp)?.let {
+                    Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
                 }
-                PetuPillButton(text = if (state.isEditingLoggedMeal) "Update meal" else "Save meal", enabled = parsed != null && !busy,
+                PetuOutlinedPillButton(
+                    text = date?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) ?: "Change date",
+                    onClick = { showDate = true },
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                )
+                PetuPillButton(
+                    text = if (state.isEditingLoggedMeal) "Update meal" else "Save meal",
+                    enabled = parsed != null && !busy,
+                    modifier = Modifier.weight(1f),
                     onClick = {
                         focus.clearFocus(); keyboard?.hide()
                         parsed?.let { response ->
                             if (state.isEditingLoggedMeal) viewModel.updateMeal(response)
                             else bitmap?.let { viewModel.saveMeal(response, it) } ?: viewModel.saveMeal(response)
                         }
-                    })
+                    },
+                )
             }
         }
         val row: @Composable (Int) -> Unit = { index ->
