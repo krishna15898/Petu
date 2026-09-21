@@ -29,13 +29,9 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
-import io.ktor.utils.io.jvm.javaio.toInputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Resumable, checksum-verified local-model download. A network failure or user
@@ -152,11 +148,11 @@ class ModelDownloadWorker @AssistedInject constructor(
                 resumeFrom = 0L
             }
 
-            withContext(Dispatchers.IO) {
-                response.bodyAsChannel().toInputStream().use { input ->
-                    FileOutputStream(target, append).use { out -> input.copyTo(out) }
-                }
-            }
+            copyDownloadChannelToFile(
+                channel = response.bodyAsChannel(),
+                target = target,
+                append = append,
+            )
         }
     }
 
