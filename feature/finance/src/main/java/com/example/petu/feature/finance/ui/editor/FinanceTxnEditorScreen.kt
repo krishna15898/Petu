@@ -151,7 +151,11 @@ fun FinanceTxnEditorScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         PetuTopBar(
-            title = if (state.isEditingExisting) "Edit transaction" else "New transaction",
+            title = when {
+                !state.isEditingExisting -> "New transaction"
+                state.isIncomingShared -> "Transaction details"
+                else -> "Edit transaction"
+            },
             onNavigateBack = onNavigateBack,
             actions = {
                 if (state.isEditingExisting) {
