@@ -11,26 +11,34 @@ so waiting for the full gate is a poor place to discover a missing constructor
 argument.
 
 **Change:** add a root `preflight` task that compiles production, unit-test, and
-androidTest sources plus the cheap module-boundary/source-hygiene checks. The PR job
-runs it as its own first Gradle step, then runs the existing full gate on the **same
-runner/worktree**, so successful preflight outputs are reused as up-to-date work.
+androidTest sources plus the cheap module-boundary/source-hygiene checks.
 `scripts/preflight.sh` exposes the same gate locally and
 `scripts/install-git-hooks.sh` can install it as a source/build-only pre-commit
 hook. Same-repository PRs now explicitly allow setup-gradle cache writes; fork PRs
 remain read-only.
 
-**Expected impact:** compile/signature mistakes fail materially earlier than the
-~27-minute full gate, and second/subsequent pushes to the same PR can reuse outputs
-that were previously thrown away. Keep the complete lint/test/R8/release gate; this
-is fail-fast + cache reuse, not reduced verification. Record measured preflight and
-second-run wall times after this PR has real runs.
+The old single PR job serialized debug lint/tests and the release/R8 tail on one
+runner. PR verification is now split into **two parallel jobs**: `verify-debug`
+(preflight + full debug/lint/unit-test gate, the sole PR cache writer) and
+`release-candidate` (release/R8 + reusable candidate, cache read-only). A tiny
+final `verify-pr` aggregator preserves the existing required-check name and fails
+unless both halves are green. This spends some extra runner CPU to reduce wall-clock
+latency without dropping a check.
+
+**Measured context:** PR #111's post-merge promotion reused the candidate and took
+only about **19 seconds**, so the CD/publish side is already cheap; the meaningful
+latency target is the ~27-minute pre-merge verification.
+
+**Expected impact:** compile/signature mistakes fail materially earlier, repeated PR
+pushes can reuse outputs that were previously thrown away, and the first successful
+PR run should approach the slower of debug verification vs release/R8 rather than
+their combined tail. Record actual parallel-job and second-run wall times once this
+PR has green runs.
 
 **Next safe candidates to measure rather than guess:** (1) configuration cache after
-making the root custom verification tasks configuration-cache-safe; (2) running the
-release/R8 candidate in parallel with debug lint/tests if runner-minutes are an
-acceptable trade for lower wall-clock latency; (3) dependency-aware changed-module
-lint/test selection only if an impact graph can prove no affected downstream module
-is skipped.
+making the root custom verification tasks configuration-cache-safe; (2)
+dependency-aware changed-module lint/test selection only if an impact graph can
+prove no affected downstream module is skipped.
 
 ## Release notes: PR body is the release source (2026-09-21)
 
