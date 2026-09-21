@@ -60,11 +60,15 @@ class FinanceBackupContributor @Inject constructor(
         require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<FinanceBackupPayload>(payload)
         val localId = profiles.ensureDeviceId()
+        val groupsNeedingRebind = decoded.pendingSplits
+            .filter { it.status != "DELIVERED" }
+            .mapTo(mutableSetOf()) { it.groupId }
         val restoredTxns = decoded.txns.map { txn ->
             val split = txn.splitInfoOrNull()
             if (
                 split != null &&
                 txn.source != TxnSource.NEARBY_SPLIT &&
+                txn.splitGroupId in groupsNeedingRebind &&
                 split.senderDeviceId != localId
             ) {
                 val rebound = split.copy(
