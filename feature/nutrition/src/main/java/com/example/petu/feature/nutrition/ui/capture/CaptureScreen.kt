@@ -263,7 +263,7 @@ fun CaptureScreen(
                     Text("Add a meal", style = MaterialTheme.typography.headlineMedium)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Describe it, take a photo, or choose one from your gallery.",
+                        "Describe it by text or voice, take a photo, or choose one from your gallery.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = PetuInkMuted,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
