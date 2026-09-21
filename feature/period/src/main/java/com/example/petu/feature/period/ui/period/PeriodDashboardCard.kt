@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,7 +35,7 @@ fun PeriodDashboardCard(
 ) {
     val summary by viewModel.summary.collectAsStateWithLifecycle()
 
-    PetuOutlineCard(modifier = modifier.fillMaxWidth().clickable(onClick = onOpenApp)) {
+    PetuOutlineCard(modifier = modifier.fillMaxWidth().fillMaxHeight().clickable(onClick = onOpenApp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             CategoryDot(color = AppTints.Period.accent)
             SectionLabel(text = "Period")
@@ -54,12 +55,12 @@ fun PeriodDashboardCard(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(text = "$dayOfCycle", style = MaterialTheme.typography.headlineMedium)
-                Text(text = "day of cycle", style = MaterialTheme.typography.labelSmall, color = PetuInkMuted)
+                Text(text = "Day $dayOfCycle", style = MaterialTheme.typography.headlineMedium)
+                Text(text = "of your cycle", style = MaterialTheme.typography.labelSmall, color = PetuInkMuted)
             }
             summary.nextPeriodInDays?.let { days ->
                 Text(
-                    text = if (days <= 0) "Period expected today" else "Expected in $days day${if (days == 1L) "" else "s"}",
+                    text = if (days <= 0) "Period expected today" else "$days day${if (days == 1L) "" else "s"} till next period",
                     style = MaterialTheme.typography.labelSmall,
                     color = AppTints.Period.onContainer,
                     modifier = Modifier

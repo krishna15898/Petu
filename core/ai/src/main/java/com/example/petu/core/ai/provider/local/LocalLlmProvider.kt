@@ -30,8 +30,8 @@ import javax.inject.Singleton
  * Wraps LiteRT-LM (ADR-004) behind the same [LlmProvider] SPI online providers use.
  * Engine init is slow (the LiteRT-LM docs say up to ~10s) and CPU-heavy, so it's
  * created lazily on first use and kept alive for the process lifetime rather than
- * per-request - reloading a ~1.5GB model on every call would make local inference
- * unusable. Runs behind its own single-thread dispatcher per ADR-004's stated risk
+ * per-request - even the small catalog models have a meaningful load cost, and
+ * reloading the larger ~1-2GB options on every call would make local inference unusable. Runs behind its own single-thread dispatcher per ADR-004's stated risk
  * mitigation, so a slow/stuck local generation can't starve other coroutines.
  */
 @Singleton
@@ -84,8 +84,8 @@ class LocalLlmProvider @Inject constructor(
                 )
                 val text = try {
                     // Message has no .text convenience property in this build (checked
-                    // by decompiling the real 0.14.0 AAR, not just the docs, after that
-                    // assumption broke CI) - text parts live in message.contents.contents
+                    // by decompiling the pinned LiteRT-LM AAR, not just the docs, after
+                    // that assumption broke CI) - text parts live in message.contents.contents
                     // (Message.contents: Contents, Contents.contents: List<Content>).
                     val responseParts = conversation.sendMessage(prompt).contents.contents
                     responseParts.filterIsInstance<Content.Text>().joinToString(separator = "") { it.text }

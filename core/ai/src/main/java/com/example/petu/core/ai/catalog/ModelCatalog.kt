@@ -23,9 +23,33 @@ object ModelCatalog {
         // MediaPipe format) doesn't work with this project's LiteRT-LM runtime either
         // (see Qwen2.5-0.5B-Instruct, which was checked and rejected for exactly that).
         ModelInfo(
+            id = "local-qwen3-0.6b-direct",
+            provider = ProviderId.LOCAL,
+            displayName = "Qwen3 0.6B Direct (offline, fastest)",
+            supportsVision = false,
+            local = LocalModelSpec(
+                downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/main/" +
+                    "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
+                sizeMb = 332,
+                sha256 = "2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139",
+            ),
+        ),
+        ModelInfo(
+            id = "local-qwen3.5-0.8b",
+            provider = ProviderId.LOCAL,
+            displayName = "Qwen3.5 0.8B (offline, newer)",
+            supportsVision = false,
+            local = LocalModelSpec(
+                downloadUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/" +
+                    "Qwen3.5-0.8B_int8.litertlm",
+                sizeMb = 963,
+                sha256 = "684d4d34adf7176eb47f6026ff65c33d42584737254e5524a8d1ad62edc21b98",
+            ),
+        ),
+        ModelInfo(
             id = "local-qwen3-0.6b",
             provider = ProviderId.LOCAL,
-            displayName = "Qwen3 0.6B (offline, fastest)",
+            displayName = "Qwen3 0.6B Mixed INT4 (offline)",
             supportsVision = false,
             local = LocalModelSpec(
                 downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/" +

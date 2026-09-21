@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.AutoBackupPreferences
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.backup.BackupContributorRegistry
 import com.example.petu.core.backup.BackupCrypto
 import com.example.petu.core.backup.BackupEngine
@@ -44,6 +45,7 @@ class BackupRestoreViewModel @Inject constructor(
     private val passphraseStore: BackupPassphraseStore,
     private val contributorRegistry: BackupContributorRegistry,
     private val autoBackupPreferences: AutoBackupPreferences,
+    private val autoBackupScheduler: AutoBackupScheduler,
     @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -99,7 +101,10 @@ class BackupRestoreViewModel @Inject constructor(
                     }
                 }
                 _uiState.value = when (result) {
-                    is AppResult.Success -> BackupRestoreUiState.Success("Import successful. Petu data was replaced.")
+                    is AppResult.Success -> {
+                        autoBackupScheduler.requestBackup()
+                        BackupRestoreUiState.Success("Import successful. Petu data was replaced.")
+                    }
                     is AppResult.Failure -> BackupRestoreUiState.Error("Import failed: " + friendlyError(result))
                 }
             } catch (e: Exception) {

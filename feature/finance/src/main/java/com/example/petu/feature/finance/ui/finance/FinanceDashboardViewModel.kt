@@ -29,7 +29,7 @@ class FinanceDashboardViewModel @Inject constructor(
             combine(repository.getCategoryTotalsForRange(monthStart, monthEnd), sharing.outbox) { totals, outbox ->
                 FinanceDashboardSummary(
                     monthSpendMinor = totals.sumOf { it.total },
-                    pendingShares = outbox.count { it.status == "PENDING" },
+                    pendingShares = outbox.count { it.status != "DELIVERED" },
                 )
             }.collect { setState { it } }
         }
