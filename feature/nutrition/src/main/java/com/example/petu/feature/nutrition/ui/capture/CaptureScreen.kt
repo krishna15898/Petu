@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.AspectRatio
@@ -142,7 +143,9 @@ fun CaptureScreen(
         try {
             voiceLauncher.launch(intent)
         } catch (_: ActivityNotFoundException) {
-            voiceError = "Voice input isn't available on this device."
+            val message = "Voice input isn't available on this device."
+            voiceError = message
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
 
