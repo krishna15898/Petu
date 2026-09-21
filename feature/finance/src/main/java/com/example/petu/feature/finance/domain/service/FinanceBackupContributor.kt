@@ -68,6 +68,7 @@ class FinanceBackupContributor @Inject constructor(
             if (
                 split != null &&
                 txn.source != TxnSource.NEARBY_SPLIT &&
+                txn.splitGroupId != null &&
                 txn.splitGroupId in groupsNeedingRebind &&
                 split.senderDeviceId != localId
             ) {
