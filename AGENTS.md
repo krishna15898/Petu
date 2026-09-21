@@ -170,6 +170,11 @@ calendar surface white, title/accent interactions theme-colored, and month/year 
 separate directly-scrollable selectors; do not fork mini-app-specific calendar
 dialogs for normal date picking.
 
+Treat hardware/media permissions as capability-specific, not as gates for the whole
+screen. When a feature has a meaningful permissionless path (text entry, system file
+or gallery picker, saved data), keep that path usable and ask for the permission only
+when the user chooses the capability that needs it.
+
 ## Backup coverage is part of every persistence change
 
 Any PR that adds or changes **durable user state** (Room entity/column/table,
