@@ -178,6 +178,12 @@ screen. When a feature has a meaningful permissionless path (text entry, system 
 or gallery picker, saved data), keep that path usable and ask for the permission only
 when the user chooses the capability that needs it.
 
+Nutrition voice entry reuses Android's system speech-recognition activity and feeds
+the transcript through the existing text nutrition-analysis task. Do not create a
+parallel voice nutrition pipeline or add a Petu-owned `RECORD_AUDIO` permission
+unless the owner explicitly decides to replace the system recognizer. Because the OS
+speech provider may be cloud-backed, never label this path offline by default.
+
 ## Backup coverage is part of every persistence change
 
 Any PR that adds or changes **durable user state** (Room entity/column/table,
