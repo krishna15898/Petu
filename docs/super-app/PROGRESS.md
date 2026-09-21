@@ -1,5 +1,21 @@
 # Super-App Progress Tracker
 
+**2026-09-21 post-#113 device fixes (PR pending):** a real Samsung device exposed a
+LiteRT-LM 0.17.1 runtime ABI crash during local-model download
+(`NoSuchMethodError: processNextEventInCurrentThread`). Petu was still pinning
+kotlinx-coroutines 1.8.1 while LiteRT-LM 0.17.1 requires coroutines-android 1.11.0;
+the runtime is now aligned to 1.11.0, `:core:ai` explicitly depends on the Android
+artifact, a regression test checks the required ABI, and WorkManager reports future
+`LinkageError` failures cleanly instead of crashing. AI Models also drops the
+nested-Scaffold bottom inset that left visible dead space and now surfaces the real
+download error text.
+
+The same follow-up adjusts shared-transaction details: received shares show plain
+read-only detail text instead of disabled outlined fields; the original sender can
+edit title/category/account/date/private note while the committed split
+amount/direction remain fixed. Edits to metadata refresh still-pending transfer
+payloads but never rewrite already-delivered recipient records.
+
 **2026-09-21 follow-up (branch `fix/backup-integrity-split-ui-local-models-dashboard`):**
 audited durable state across every mini-app and made automatic backups converge after
 successful Room/DataStore mutations, including Finance split outbox/receipts and
