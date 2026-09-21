@@ -31,6 +31,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuDatePickerDialog
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
@@ -143,14 +144,16 @@ fun DailyAnalysisScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
     var showDatePicker by remember { mutableStateOf(false) }
+    val today = LocalDate.now()
+    val yesterday = today.minusDays(1)
 
     if (showDatePicker) {
         PetuDatePickerDialog(
-            initialDate = selectedDate,
+            initialDate = if (selectedDate.isBefore(today)) selectedDate else yesterday,
+            maxDate = yesterday,
             onDismiss = { showDatePicker = false },
             onDateSelected = { date ->
                 showDatePicker = false
@@ -159,9 +162,48 @@ fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
         )
     }
 
-    val formatter = DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault())
-    val label = if (selectedDate == LocalDate.now()) "Today" else selectedDate.format(formatter)
-    PetuPillButton(text = label, onClick = { showDatePicker = true })
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        DateShortcutButton(
+            text = "Today",
+            selected = selectedDate == today,
+            onClick = { onDateSelected(today) },
+            modifier = Modifier.weight(1f),
+        )
+        DateShortcutButton(
+            text = "Yesterday",
+            selected = selectedDate == yesterday,
+            onClick = { onDateSelected(yesterday) },
+            modifier = Modifier.weight(1f),
+        )
+        val pastDateSelected = selectedDate.isBefore(yesterday)
+        DateShortcutButton(
+            text = if (pastDateSelected) {
+                selectedDate.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+            } else {
+                "Past date"
+            },
+            selected = pastDateSelected,
+            onClick = { showDatePicker = true },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun DateShortcutButton(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (selected) {
+        PetuPillButton(text = text, onClick = onClick, modifier = modifier)
+    } else {
+        PetuOutlinedPillButton(text = text, onClick = onClick, modifier = modifier)
+    }
 }
 
 @Composable

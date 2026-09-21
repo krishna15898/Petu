@@ -1,5 +1,13 @@
 # Super-App Progress Tracker
 
+**2026-09-21 calendar/navigation follow-up (PR pending):** the shared
+`PetuDatePickerDialog` is being replaced with one consistent white calendar surface,
+a theme-colored “Select date” heading, separate scrollable month/year selectors, and
+direct previous/next-month controls. Because the picker stays in
+`:core:designsystem`, Nutrition, Todo, Spends, Period, and Net Worth all inherit the
+same behavior. Daily Nutrition also gains one-tap Today and Yesterday shortcuts plus
+a Past date button that opens the shared calendar (past-only for that screen).
+
 **2026-09-21 follow-up (branch `fix/backup-integrity-split-ui-local-models-dashboard`):**
 audited durable state across every mini-app and made automatic backups converge after
 successful Room/DataStore mutations, including Finance split outbox/receipts and
