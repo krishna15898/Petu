@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.DropdownMenu
@@ -127,6 +128,11 @@ fun PetuDatePickerDialog(
                                 displayedMonth.month.getDisplayName(TextStyle.FULL, Locale.getDefault()),
                                 color = MaterialTheme.colorScheme.primary,
                             )
+                            Icon(
+                                Icons.Filled.ArrowDropDown,
+                                contentDescription = "Choose month",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
                         }
                         MonthDropdown(
                             expanded = monthExpanded,
@@ -147,6 +153,11 @@ fun PetuDatePickerDialog(
                             Text(
                                 displayedMonth.year.toString(),
                                 color = MaterialTheme.colorScheme.primary,
+                            )
+                            Icon(
+                                Icons.Filled.ArrowDropDown,
+                                contentDescription = "Choose year",
+                                tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                         YearDropdown(
