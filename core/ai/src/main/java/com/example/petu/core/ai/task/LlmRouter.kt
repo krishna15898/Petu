@@ -21,14 +21,17 @@ class LlmRouter @Inject constructor(
      * fallback if it fails - the model the user selected is the model that runs.
      */
     suspend fun resolve(task: LlmTask<*>): ModelInfo {
-        val overrideId = aiSettings.taskOverride(task.id).first()
-        return overrideId?.let { ModelCatalog.find(it) }
-            ?: when (task.routing) {
-                RoutingPolicy.LOCAL_ONLY -> localModel() ?: onlineDefault()
-                RoutingPolicy.DEFAULT -> plainDefault()
-                RoutingPolicy.ONLINE_ONLY -> onlineDefault()
-            }
-            ?: ModelCatalog.default
+        val override = aiSettings.taskOverride(task.id).first()?.let(ModelCatalog::find)
+        return when (task.routing) {
+            RoutingPolicy.LOCAL_ONLY ->
+                override?.takeIf { it.provider == ProviderId.LOCAL }
+                    ?: checkNotNull(localModel()) { "LOCAL_ONLY task has no local model in the catalog." }
+            RoutingPolicy.DEFAULT -> override ?: plainDefault() ?: ModelCatalog.default
+            RoutingPolicy.ONLINE_ONLY ->
+                override?.takeIf { it.provider != ProviderId.LOCAL }
+                    ?: onlineDefault()
+                    ?: ModelCatalog.default
+        }
     }
 
     // Now that the catalog holds several local models (Qwen3 0.6B, Qwen2.5 1.5B,
