@@ -1,45 +1,99 @@
 package com.example.petu.core.designsystem.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
+import java.time.Month
+import java.time.YearMonth
+import java.time.format.TextStyle
+import java.util.Locale
+
+private const val DEFAULT_MIN_YEAR = 1900
+private const val DEFAULT_MAX_YEAR = 2100
 
 /**
  * Compact, reusable date picker used by every mini-app.
  *
- * Material3's stock DatePickerDialog can expand to almost the whole phone on smaller
- * screens. This wrapper keeps the same picker behavior but constrains it to a card.
+ * Month and year are independent scrollable controls so jumping across long date
+ * ranges does not require stepping through months or entering a separate year mode.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PetuDatePickerDialog(
     initialDate: LocalDate,
     onDismiss: () -> Unit,
     onDateSelected: (LocalDate) -> Unit,
     title: String = "Select date",
+    minDate: LocalDate? = null,
+    maxDate: LocalDate? = null,
+    yearRange: IntRange = DEFAULT_MIN_YEAR..DEFAULT_MAX_YEAR,
 ) {
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-    )
+    require(minDate == null || maxDate == null || !minDate.isAfter(maxDate))
+
+    val effectiveStartYear = maxOf(yearRange.first, minDate?.year ?: yearRange.first)
+    val effectiveEndYear = minOf(yearRange.last, maxDate?.year ?: yearRange.last)
+    val effectiveYearRange = effectiveStartYear..effectiveEndYear
+
+    val boundedInitial = initialDate
+        .let { date -> if (minDate != null && date.isBefore(minDate)) minDate else date }
+        .let { date -> if (maxDate != null && date.isAfter(maxDate)) maxDate else date }
+
+    var selectedDate by remember(initialDate, minDate, maxDate) { mutableStateOf(boundedInitial) }
+    var displayedMonth by remember(initialDate, minDate, maxDate) {
+        mutableStateOf(YearMonth.from(boundedInitial))
+    }
+    var monthExpanded by remember { mutableStateOf(false) }
+    var yearExpanded by remember { mutableStateOf(false) }
+
+    val minimumMonth = minDate?.let(YearMonth::from) ?: YearMonth.of(effectiveYearRange.first, 1)
+    val maximumMonth = maxDate?.let(YearMonth::from) ?: YearMonth.of(effectiveYearRange.last, 12)
+
+    fun showMonth(candidate: YearMonth) {
+        displayedMonth = when {
+            candidate.isBefore(minimumMonth) -> minimumMonth
+            candidate.isAfter(maximumMonth) -> maximumMonth
+            else -> candidate
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -50,46 +104,269 @@ fun PetuDatePickerDialog(
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 420.dp),
             shape = MaterialTheme.shapes.extraLarge,
-            tonalElevation = 6.dp,
+            color = Color.White,
+            tonalElevation = 0.dp,
+            shadowElevation = 6.dp,
         ) {
             Column(modifier = Modifier.padding(top = 18.dp, bottom = 8.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
                 )
-                DatePicker(
-                    state = state,
-                    title = null,
-                    headline = null,
-                    showModeToggle = false,
-                    colors = DatePickerDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                )
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box {
+                        TextButton(onClick = { monthExpanded = true }) {
+                            Text(
+                                displayedMonth.month.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        MonthDropdown(
+                            expanded = monthExpanded,
+                            year = displayedMonth.year,
+                            selectedMonth = displayedMonth.month,
+                            minMonth = minimumMonth,
+                            maxMonth = maximumMonth,
+                            onDismiss = { monthExpanded = false },
+                            onSelected = { month ->
+                                monthExpanded = false
+                                showMonth(YearMonth.of(displayedMonth.year, month.value))
+                            },
+                        )
+                    }
+
+                    Box {
+                        TextButton(onClick = { yearExpanded = true }) {
+                            Text(
+                                displayedMonth.year.toString(),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        YearDropdown(
+                            expanded = yearExpanded,
+                            years = effectiveYearRange,
+                            selectedYear = displayedMonth.year,
+                            onDismiss = { yearExpanded = false },
+                            onSelected = { year ->
+                                yearExpanded = false
+                                showMonth(YearMonth.of(year, displayedMonth.monthValue))
+                            },
+                        )
+                    }
+
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+
+                    IconButton(
+                        onClick = { showMonth(displayedMonth.minusMonths(1)) },
+                        enabled = displayedMonth.isAfter(minimumMonth),
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowLeft,
+                            contentDescription = "Previous month",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    IconButton(
+                        onClick = { showMonth(displayedMonth.plusMonths(1)) },
+                        enabled = displayedMonth.isBefore(maximumMonth),
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = "Next month",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+
+                CalendarMonth(
+                    month = displayedMonth,
+                    selectedDate = selectedDate,
+                    minDate = minDate,
+                    maxDate = maxDate,
+                    onSelected = { selectedDate = it },
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.End,
                 ) {
                     TextButton(onClick = onDismiss) { Text("Cancel") }
-                    TextButton(
-                        onClick = {
-                            state.selectedDateMillis?.let { millis ->
-                                onDateSelected(
-                                    Instant.ofEpochMilli(millis)
-                                        .atZone(ZoneOffset.UTC)
-                                        .toLocalDate(),
-                                )
-                            } ?: onDismiss()
-                        },
-                        enabled = state.selectedDateMillis != null,
-                    ) {
-                        Text("OK")
+                    TextButton(onClick = { onDateSelected(selectedDate) }) { Text("OK") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthDropdown(
+    expanded: Boolean,
+    year: Int,
+    selectedMonth: Month,
+    minMonth: YearMonth,
+    maxMonth: YearMonth,
+    onDismiss: () -> Unit,
+    onSelected: (Month) -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.width(180.dp).heightIn(max = 320.dp),
+    ) {
+        Month.entries.forEach { month ->
+            val candidate = YearMonth.of(year, month.value)
+            val enabled = !candidate.isBefore(minMonth) && !candidate.isAfter(maxMonth)
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        month.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+                        fontWeight = if (month == selectedMonth) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                },
+                onClick = { onSelected(month) },
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+@Composable
+private fun YearDropdown(
+    expanded: Boolean,
+    years: IntRange,
+    selectedYear: Int,
+    onDismiss: () -> Unit,
+    onSelected: (Int) -> Unit,
+) {
+    val yearValues = remember(years.first, years.last) { years.toList() }
+    val firstVisible = (selectedYear - years.first - 2).coerceIn(0, (yearValues.size - 1).coerceAtLeast(0))
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = firstVisible)
+
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.width(120.dp).height(320.dp),
+    ) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
+            items(yearValues) { year ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            year.toString(),
+                            fontWeight = if (year == selectedYear) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = { onSelected(year) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarMonth(
+    month: YearMonth,
+    selectedDate: LocalDate,
+    minDate: LocalDate?,
+    maxDate: LocalDate?,
+    onSelected: (LocalDate) -> Unit,
+) {
+    val weekdayLabels = remember(Locale.getDefault()) {
+        listOf("S", "M", "T", "W", "T", "F", "S")
+    }
+    val firstDay = month.atDay(1)
+    val leadingEmpty = firstDay.dayOfWeek.value % 7
+    val daysInMonth = month.lengthOfMonth()
+    val today = LocalDate.now()
+
+    Column(modifier = Modifier.padding(horizontal = 18.dp)) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            weekdayLabels.forEach { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                )
+            }
+        }
+
+        repeat(6) { week ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                repeat(7) { column ->
+                    val cellIndex = week * 7 + column
+                    val day = cellIndex - leadingEmpty + 1
+                    if (day !in 1..daysInMonth) {
+                        Box(Modifier.weight(1f).height(44.dp))
+                    } else {
+                        val date = month.atDay(day)
+                        val enabled =
+                            (minDate == null || !date.isBefore(minDate)) &&
+                                (maxDate == null || !date.isAfter(maxDate))
+                        CalendarDay(
+                            date = date,
+                            selected = date == selectedDate,
+                            today = date == today,
+                            enabled = enabled,
+                            onClick = { onSelected(date) },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CalendarDay(
+    date: LocalDate,
+    selected: Boolean,
+    today: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val shape = CircleShape
+    Box(
+        modifier = modifier.height(44.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .then(
+                    when {
+                        selected -> Modifier.background(primary, shape)
+                        today -> Modifier.border(1.dp, primary, shape)
+                        else -> Modifier
+                    },
+                )
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = date.dayOfMonth.toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = when {
+                    !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
+                    selected -> MaterialTheme.colorScheme.onPrimary
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+            )
         }
     }
 }
