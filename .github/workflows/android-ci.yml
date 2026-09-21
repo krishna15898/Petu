@@ -40,6 +40,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
+          # Same-repository PRs are trusted in this personal repo. Let iterative
+          # pushes persist Gradle/build-cache outputs; forks stay read-only.
+          cache-read-only: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -78,6 +81,12 @@ jobs:
           cat "$RUNNER_TEMP/release-version.env" >> "$GITHUB_OUTPUT"
           VERSION="$(sed -n 's/^version=//p' "$RUNNER_TEMP/release-version.env")"
           echo "PETU_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+
+      # Fail on constructor/signature/source-set compilation mistakes before spending
+      # the remaining ~20 minutes on lint, unit tests, R8 and packaging. The full
+      # verification step runs on the same runner, so these outputs remain up-to-date.
+      - name: Fast compile preflight
+        run: ./gradlew preflight --stacktrace
 
       # pull_request checkout tests refs/pull/<n>/merge, so the expensive build is
       # already the merged source result. R8/resource shrinking run before merge too.
@@ -346,22 +355,26 @@ jobs:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           NOTES_START_TAG: ${{ steps.version.outputs.notes_start_tag }}
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
         run: |
           set -euo pipefail
-          if [[ -n "$NOTES_START_TAG" ]]; then
-            gh release create "$RELEASE_TAG" dist/petu-release.apk \
-              --target "$MERGE_SHA" \
-              --title "Petu $RELEASE_TAG" \
-              --generate-notes \
-              --notes-start-tag "$NOTES_START_TAG" \
-              --latest
-          else
-            gh release create "$RELEASE_TAG" dist/petu-release.apk \
-              --target "$MERGE_SHA" \
-              --title "Petu $RELEASE_TAG" \
-              --generate-notes \
-              --latest
-          fi
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          python3 .github/scripts/render_release_notes.py \
+            --version "$RELEASE_TAG" \
+            --pr-title "$PR_TITLE" \
+            --pr-body-file "$RUNNER_TEMP/pr-body.md" \
+            --pr-number "$PR_NUMBER" \
+            --repository "$GITHUB_REPOSITORY" \
+            --previous-tag "$NOTES_START_TAG" \
+            --output "$RUNNER_TEMP/release-notes.md"
+
+          gh release create "$RELEASE_TAG" dist/petu-release.apk \
+            --target "$MERGE_SHA" \
+            --title "Petu $RELEASE_TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --latest
 
   direct-main-fallback:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
