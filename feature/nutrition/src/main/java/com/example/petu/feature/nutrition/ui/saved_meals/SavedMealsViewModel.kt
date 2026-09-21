@@ -2,7 +2,6 @@ package com.example.petu.feature.nutrition.ui.saved_meals
 
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.mvi.PetuViewModel
-import com.example.petu.feature.nutrition.data.db.LoggedMealDao
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.data.model.SavedMeal
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
@@ -26,7 +25,6 @@ sealed interface SavedMealsEffect {
 class SavedMealsViewModel @Inject constructor(
     private val mealLogger: MealLogger,
     private val fitbitLogService: FitbitLogService,
-    private val loggedMealDao: LoggedMealDao
 ) : PetuViewModel<SavedMealsUiState, SavedMealsEffect>(SavedMealsUiState()) {
 
     init {
