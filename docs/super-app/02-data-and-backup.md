@@ -166,6 +166,41 @@ Engine behavior:
   device-scoped secrets; re-auth after restore).
 
 
+## 2026-09-21 complete-state audit
+
+Backup is a **cross-cutting persistence contract**, not a feature that is finished
+once a contributor exists. Any newly persisted user state must be added to export
+and import in the same change, and successful mutations must request the debounced
+automatic backup so the configured backup file converges to current app state.
+
+Current coverage after the audit:
+
+| Domain | Backed up |
+|---|---|
+| Shell | accent theme, selected AI model, profile name/photo, nearby-sharing preference |
+| Nutrition | logged meals, saved meals, targets, target-setting profile, referenced meal images |
+| Finance / Spends | accounts, transactions, original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts |
+| Todo | task lists and tasks, including archived/completed state |
+| Notes | notes, including pinned/archived state; FTS is rebuilt from notes |
+| Period | cycle entries, symptom logs, cycle/period-length overrides |
+| Net Worth | instruments, liabilities, valuation snapshots, captured-message audit state, capture consent |
+
+Deliberate exclusions are device-bound or re-creatable rather than user content:
+provider/API secrets and Fitbit OAuth tokens, the backup password and persisted SAF
+folder permission, the nearby-sharing private identity key, downloaded local-model
+binaries, temporary download parts, caches, and derived indexes. The selected local
+model id *is* backed up; the model file is re-downloaded after restore.
+
+Fresh-install split restore is special: Android/device identity keys are not exported.
+A pending outgoing split is therefore rebound to the new installation id during
+import and remains pending instead of disappearing. The other person must save the
+new installation again before secure delivery succeeds. Delivered receipts/tombstones
+remain the replay authority so restore cannot duplicate a previously accepted split.
+
+The standing implementation rule is in root `AGENTS.md`: new Room/DataStore/file
+state, its backup payload/import path, an auto-backup trigger, and a restore test ship
+together.
+
 ## 2026-09-20 migration + backup hardening
 
 PR #99 reconstructed Nutrition's historical database transitions from repository

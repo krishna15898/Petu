@@ -2,6 +2,7 @@ package com.example.petu.ui.profile
 
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.ui.feedback.ActionFeedback
@@ -28,6 +29,7 @@ sealed interface ProfileEffect { data object Saved : ProfileEffect }
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val profiles: ProfileStore,
+    private val autoBackupScheduler: AutoBackupScheduler,
     private val feedback: ActionFeedback,
 ) : PetuViewModel<ProfileUiState, ProfileEffect>(ProfileUiState()) {
     init {
@@ -77,6 +79,7 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 profiles.saveProfile(current.nameDraft, current.photoDraft)
+                autoBackupScheduler.requestBackup()
                 feedback.show("Profile saved")
                 sendEffect(ProfileEffect.Saved)
             } catch (cancelled: CancellationException) {

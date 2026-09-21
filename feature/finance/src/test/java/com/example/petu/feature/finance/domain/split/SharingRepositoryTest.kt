@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.domain.split
 
 import android.content.Context
 import androidx.room.Room
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.feature.finance.data.db.FinanceDatabase
@@ -41,7 +42,7 @@ class SharingRepositoryTest {
         val profiles = mock<ProfileStore>()
         whenever(profiles.snapshot()).thenReturn(LocalProfile(id, name, null, true))
         whenever(profiles.ensureDeviceId()).thenReturn(id)
-        return db to SharingRepository(db, profiles)
+        return db to SharingRepository(db, profiles, mock<AutoBackupScheduler>())
     }
     private fun transaction() = Txn(amountMinor = 33_920, direction = Direction.DEBIT, merchant = "Dinner",
         category = Category.OTHER, occurredAt = Instant.parse("2026-09-19T10:00:00Z"), sourceMessageBody = "Original transaction notification")
@@ -172,7 +173,7 @@ class SharingRepositoryTest {
         val profiles = mock<ProfileStore>()
         whenever(profiles.snapshot()).thenReturn(LocalProfile(senderId, sender.name, null, true))
         whenever(profiles.ensureDeviceId()).thenReturn(senderId)
-        val restarted = SharingRepository(from.first, profiles)
+        val restarted = SharingRepository(from.first, profiles, mock<AutoBackupScheduler>())
         assertEquals(transfer.transferId, restarted.dueFor(receiverId).single().transferId)
         to.second.receiveSplit(sender, transfer)
         val txn = to.first.txnDao().getAllSnapshot().single()

@@ -1,5 +1,6 @@
 package com.example.petu.feature.finance.data.repository
 
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.feature.finance.data.db.AccountDao
 import com.example.petu.feature.finance.data.db.CategoryRuleDao
 import com.example.petu.feature.finance.data.db.CategoryTotal
@@ -21,11 +22,17 @@ class RoomFinanceRepositoryImpl @Inject constructor(
     private val txnDao: TxnDao,
     private val rawMessageDao: RawMessageDao,
     private val categoryRuleDao: CategoryRuleDao,
+    private val autoBackupScheduler: AutoBackupScheduler,
 ) : FinanceRepository {
 
     override fun getActiveAccounts(): Flow<List<Account>> = accountDao.getActive()
-    override suspend fun upsertAccount(account: Account): Long = accountDao.upsert(account)
-    override suspend fun archiveAccount(id: Long) = accountDao.archive(id)
+    override suspend fun upsertAccount(account: Account): Long =
+        accountDao.upsert(account).also { autoBackupScheduler.requestBackup() }
+
+    override suspend fun archiveAccount(id: Long) {
+        accountDao.archive(id)
+        autoBackupScheduler.requestBackup()
+    }
     override suspend fun findAccountByTail(tail: String): Account? = accountDao.findByTail(tail)
 
     override fun getAllTxns(): Flow<List<Txn>> = txnDao.getAll()
@@ -33,8 +40,13 @@ class RoomFinanceRepositoryImpl @Inject constructor(
     override fun getCategoryTotalsForRange(start: Instant, end: Instant): Flow<List<CategoryTotal>> =
         txnDao.getCategoryTotalsForRange(start, end)
     override suspend fun getTxnById(id: Long): Txn? = txnDao.getById(id)
-    override suspend fun upsertTxn(txn: Txn): Long = txnDao.upsert(txn)
-    override suspend fun deleteTxn(id: Long) = txnDao.deleteById(id)
+    override suspend fun upsertTxn(txn: Txn): Long =
+        txnDao.upsert(txn).also { autoBackupScheduler.requestBackup() }
+
+    override suspend fun deleteTxn(id: Long) {
+        txnDao.deleteById(id)
+        autoBackupScheduler.requestBackup()
+    }
 
     override suspend fun findNearbyTxn(
         direction: Direction,
@@ -47,23 +59,46 @@ class RoomFinanceRepositoryImpl @Inject constructor(
 
     override suspend fun getCategoryRule(merchantNormalized: String): CategoryRule? =
         categoryRuleDao.get(merchantNormalized)
-    override suspend fun upsertCategoryRule(rule: CategoryRule) = categoryRuleDao.upsert(rule)
+    override suspend fun upsertCategoryRule(rule: CategoryRule) {
+        categoryRuleDao.upsert(rule)
+        autoBackupScheduler.requestBackup()
+    }
     override fun getAllCategoryRules(): Flow<List<CategoryRule>> = categoryRuleDao.getAll()
 
-    override suspend fun insertRawMessageIfNew(record: RawMessageRecord): Long? =
-        rawMessageDao.insert(record).takeIf { it != -1L }
+    override suspend fun insertRawMessageIfNew(record: RawMessageRecord): Long? {
+        val id = rawMessageDao.insert(record).takeIf { it != -1L }
+        if (id != null) autoBackupScheduler.requestBackup()
+        return id
+    }
     override suspend fun getRawMessageByHash(contentHash: String): RawMessageRecord? =
         rawMessageDao.getByHash(contentHash)
-    override suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?) =
+    override suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?) {
         rawMessageDao.updateResult(id, status, resultingTxnId)
+        autoBackupScheduler.requestBackup()
+    }
 
     override suspend fun getAllAccountsSnapshot(): List<Account> = accountDao.getAllSnapshot()
     override suspend fun getAllTxnsSnapshot(): List<Txn> = txnDao.getAllSnapshot()
     override suspend fun getAllRawMessagesSnapshot(): List<RawMessageRecord> = rawMessageDao.getAllSnapshot()
     override suspend fun getAllCategoryRulesSnapshot(): List<CategoryRule> = categoryRuleDao.getAllSnapshot()
 
-    override suspend fun replaceAllAccounts(accounts: List<Account>) = accountDao.replaceAll(accounts)
-    override suspend fun replaceAllTxns(txns: List<Txn>) = txnDao.replaceAll(txns)
-    override suspend fun replaceAllRawMessages(records: List<RawMessageRecord>) = rawMessageDao.replaceAll(records)
-    override suspend fun replaceAllCategoryRules(rules: List<CategoryRule>) = categoryRuleDao.replaceAll(rules)
+    override suspend fun replaceAllAccounts(accounts: List<Account>) {
+        accountDao.replaceAll(accounts)
+        autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun replaceAllTxns(txns: List<Txn>) {
+        txnDao.replaceAll(txns)
+        autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun replaceAllRawMessages(records: List<RawMessageRecord>) {
+        rawMessageDao.replaceAll(records)
+        autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun replaceAllCategoryRules(rules: List<CategoryRule>) {
+        categoryRuleDao.replaceAll(rules)
+        autoBackupScheduler.requestBackup()
+    }
 }

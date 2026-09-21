@@ -11,6 +11,7 @@ extensions.configure<com.android.build.api.dsl.LibraryExtension> {
 }
 
 dependencies {
+    implementation(project(":core:backup"))
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
     // Deliberately no :core:ai - v1 ingestion is fully deterministic (see ADR-010).
