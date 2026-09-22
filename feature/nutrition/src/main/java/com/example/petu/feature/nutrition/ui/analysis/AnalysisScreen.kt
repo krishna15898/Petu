@@ -198,7 +198,16 @@ fun AnalysisScreen(
         }
         val footer: @Composable () -> Unit = {
             val error = state.error ?: loadError
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+            if (state.errorKind != AnalysisErrorKind.IMAGE_UNSUPPORTED) {
+                error?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
             if (editing && parsed == null) Text("Enter a meal name and a valid, non-negative amount for every nutrient.",
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
             if (draft != null) Row(
@@ -239,7 +248,16 @@ fun AnalysisScreen(
         if (pageScroll) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 item { header() }
-                if (draft != null) items(draft.rows.size) { row(it) }
+                if (draft != null) {
+                    items(draft.rows.size) { row(it) }
+                } else if (!busy && state.errorKind == AnalysisErrorKind.IMAGE_UNSUPPORTED) {
+                    item {
+                        UnsupportedImageAnalysisCard(
+                            message = state.error,
+                            onDescribeInstead = onNavigateBack,
+                        )
+                    }
+                }
                 item { footer() }
             }
         } else {
@@ -252,13 +270,67 @@ fun AnalysisScreen(
                         }
                         NutrientScrollbar(listState, Modifier.align(Alignment.CenterEnd))
                     }
-                } else Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (busy) CircularProgressIndicator()
+                } else Box(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        busy -> CircularProgressIndicator()
+                        state.errorKind == AnalysisErrorKind.IMAGE_UNSUPPORTED ->
+                            UnsupportedImageAnalysisCard(
+                                message = state.error,
+                                onDescribeInstead = onNavigateBack,
+                            )
+                    }
                 }
                 footer()
             }
         }
         if (busy && draft != null) LinearProgressIndicator(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth())
+    }
+}
+
+@Composable
+private fun UnsupportedImageAnalysisCard(
+    message: String?,
+    onDescribeInstead: () -> Unit,
+) {
+    PetuOutlineCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 20.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "This model can’t analyze photos",
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                "Your selected local model works with text only. Describe this meal with text or voice instead, " +
+                    "or choose a vision-capable model in Settings > AI Models.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            message?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            PetuPillButton(
+                text = "Describe meal instead",
+                onClick = onDescribeInstead,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
