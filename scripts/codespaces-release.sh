@@ -2,6 +2,12 @@
 set -euo pipefail
 
 SOURCE_ROOT="$(git rev-parse --show-toplevel)"
+
+if [[ -f /workspaces/.petu-cache/env.sh ]]; then
+  # shellcheck disable=SC1091
+  source /workspaces/.petu-cache/env.sh
+fi
+
 RELEASE_TAG="${1:-v2.11.0}"
 VERSION_NAME="${RELEASE_TAG#v}"
 RELEASE_SHA="${EXPECTED_RELEASE_SHA:-b884b31a49fac15f2eac911309147f2dc400d9ac}"
