@@ -106,6 +106,13 @@ Because of this, keep changes to a size where a single CI failure is easy to dia
 Prefer several small, independently-buildable PRs over one giant one — see "Slicing"
 below.
 
+When GitHub-hosted Actions cannot allocate a runner because the owner's monthly
+minutes are exhausted, the repository's Codespaces environment is the approved
+fallback for an owner-directed release. Run `bash scripts/codespaces-verify.sh` on
+the exact release commit and report the result as **local CI-equivalent verification**,
+not "CI green." Keep `GRADLE_USER_HOME` and the Android SDK under
+`/workspaces/.petu-cache` so subsequent builds reuse the same Gradle/SDK downloads.
+
 ## Module conventions
 
 - New Gradle modules apply the `petu.*` convention plugins from `build-logic/`
