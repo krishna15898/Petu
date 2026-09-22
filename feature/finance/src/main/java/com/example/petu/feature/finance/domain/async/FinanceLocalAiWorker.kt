@@ -66,8 +66,21 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             ),
         )
 
+        val hasCachedCategory =
+            original.merchantNormalized.isNotBlank() &&
+                (
+                    repository.getCategoryRule(original.merchantNormalized) != null ||
+                        repository.getAllCategoryRulesSnapshot().any { rule ->
+                            rule.merchantNormalized.isNotBlank() &&
+                                original.merchantNormalized.contains(rule.merchantNormalized)
+                        }
+                    )
         val categoryResult =
-            if (original.categorySource != CategorySource.USER && original.category == Category.OTHER) {
+            if (
+                original.categorySource != CategorySource.USER &&
+                original.category == Category.OTHER &&
+                !hasCachedCategory
+            ) {
                 llmService.executeWithModelId(
                     modelId = modelId,
                     task = FinanceTasks.categorize,
@@ -165,7 +178,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             .setOnlyAlertOnce(true)
             .build()
         return ForegroundInfo(
-            (txnId.hashCode() and 0x7fffffff).coerceAtLeast(1),
+            foregroundNotificationId(txnId),
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
@@ -181,7 +194,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             .setAutoCancel(true)
             .build()
         NotificationManagerCompat.from(applicationContext)
-            .notify((txnId.hashCode() and 0x7fffffff).coerceAtLeast(1), notification)
+            .notify(resultNotificationId(txnId), notification)
     }
 
     private fun notifyFailure(title: String, txnId: Long) {
@@ -193,8 +206,14 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             .setAutoCancel(true)
             .build()
         NotificationManagerCompat.from(applicationContext)
-            .notify((txnId.hashCode() and 0x7fffffff).coerceAtLeast(1), notification)
+            .notify(resultNotificationId(txnId), notification)
     }
+
+    private fun foregroundNotificationId(txnId: Long): Int =
+        300_000 + ((txnId.hashCode() and 0x7fffffff) % 90_000)
+
+    private fun resultNotificationId(txnId: Long): Int =
+        400_000 + ((txnId.hashCode() and 0x7fffffff) % 90_000)
 
     private fun canNotify(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
