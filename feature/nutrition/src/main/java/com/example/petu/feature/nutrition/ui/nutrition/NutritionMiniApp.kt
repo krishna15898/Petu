@@ -1,5 +1,6 @@
 package com.example.petu.feature.nutrition.ui.nutrition
 
+import android.app.NotificationManager
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.runtime.Composable
@@ -12,9 +13,11 @@ import androidx.navigation.toRoute
 import androidx.core.net.toUri
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.miniapp.BackupContributor
+import com.example.petu.core.miniapp.ChannelSpec
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import com.example.petu.feature.nutrition.domain.service.NutritionBackupContributor
 import com.example.petu.feature.nutrition.ui.analysis.AnalysisScreen
 import com.example.petu.feature.nutrition.ui.analysis.AnalysisViewModel
@@ -57,6 +60,14 @@ class NutritionMiniApp @Inject constructor(
     override val settingsEntries: List<SettingsEntry> = emptyList()
 
     override val backupContributor: BackupContributor = nutritionBackupContributor
+    override val notificationChannels = listOf(
+        ChannelSpec(
+            NutritionLocalAnalysisScheduler.CHANNEL_ID,
+            NutritionLocalAnalysisScheduler.CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_DEFAULT,
+            "Completion and failure notifications for background meal analysis",
+        ),
+    )
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<AnalysisRoute> { backStackEntry ->
@@ -108,6 +119,12 @@ class NutritionMiniApp @Inject constructor(
                         popUpTo(CaptureRoute::class) { inclusive = true }
                     }
                 },
+                onTextAnalysisQueued = {
+                    navController.navigate(DailyAnalysisRoute) {
+                        popUpTo(CaptureRoute::class) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
             )
         }
 
@@ -137,7 +154,13 @@ class NutritionMiniApp @Inject constructor(
                     navController.navigate(AnalysisRoute(textResultJson = jsonResult)) {
                         popUpTo(TextInputRoute::class) { inclusive = true }
                     }
-                }
+                },
+                onAnalysisQueued = {
+                    navController.navigate(DailyAnalysisRoute) {
+                        popUpTo(TextInputRoute::class) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
             )
         }
 
