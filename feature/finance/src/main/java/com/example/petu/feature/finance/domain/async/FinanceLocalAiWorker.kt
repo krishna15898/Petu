@@ -81,11 +81,19 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                 null
             }
 
-        val title = (titleResult as? AppResult.Success)?.value?.title?.trim()?.takeIf { it.isNotBlank() }
-        val category = (categoryResult as? AppResult.Success)?.value?.category
-            ?.trim()
-            ?.uppercase()
-            ?.let { name -> Category.entries.firstOrNull { it.name == name } }
+        val title = if (titleResult is AppResult.Success) {
+            titleResult.value.title.trim().takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+        val category = if (categoryResult is AppResult.Success) {
+            categoryResult.value.category
+                .trim()
+                .uppercase()
+                .let { name -> Category.entries.firstOrNull { it.name == name } }
+        } else {
+            null
+        }
 
         if (title == null && category == null &&
             (titleResult is AppResult.Failure || categoryResult is AppResult.Failure)
