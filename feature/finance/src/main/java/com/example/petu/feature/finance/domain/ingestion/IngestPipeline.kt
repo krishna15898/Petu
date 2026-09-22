@@ -100,7 +100,7 @@ class IngestPipeline @Inject constructor(
             ),
         )
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
-        enrichmentQueue.enqueueNew(txnId)
+        runCatching { enrichmentQueue.enqueueNew(txnId) }
         return IngestOutcome.Created(txnId)
     }
 
