@@ -10,6 +10,7 @@ interface MealLogger {
     suspend fun updateMeal(meal: LoggedMeal)
     fun getAllMeals(): Flow<List<LoggedMeal>>
     suspend fun getMealById(mealId: Long): LoggedMeal?
+    suspend fun getMealByAnalysisJobId(jobId: String): LoggedMeal?
     fun getMealsForDate(date: LocalDate): Flow<List<LoggedMeal>>
     suspend fun replaceAll(meals: List<LoggedMeal>)
     suspend fun insertAll(meals: List<LoggedMeal>)
