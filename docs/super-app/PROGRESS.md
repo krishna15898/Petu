@@ -1,5 +1,27 @@
 # Super-App Progress Tracker
 
+**2026-09-22 backup/Nutrition/Period device-feedback follow-up (PR #115):** manual backup import/export
+stream work now runs on `Dispatchers.IO` so the Backup & Restore progress UI keeps
+animating instead of freezing the Compose main thread, and terminal import/export
+state is cleared before the snackbar is shown so “Processing…” disappears as soon as
+the work actually finishes. Nutrition capture remains fully usable without camera
+permission: inline text analysis, gallery upload, and saved meals are available before
+the user opts into the camera. Local-AI meal output is normalized to canonical
+nutrient rows, bogus rows such as `name` are discarded, macro-impossible low calorie
+totals are corrected, and prompts now include portion/macro sanity anchors for small
+local models. The meal detail footer now uses two equal adjacent date/save pill
+actions. Nutrition capture now also supports **voice meal entry** through
+Android's system speech recognizer; the first usable transcript is sent directly
+through the existing text nutrition-analysis task, avoiding a second AI path and a
+new Petu-owned microphone permission.
+
+Period detail screens drop their duplicate nested Scaffold top inset; symptom notes
+are explicit-save-only (tag selection no longer commits the typed draft, successful
+save clears the field), Save note is right-aligned using the shared primary pill,
+cycle-history dates use readable `d MMM` / `d MMM yyyy` formatting, and the shared
+outlined pill style now carries a light theme-tinted background for consistent button
+treatment across mini-apps.
+
 **2026-09-21 post-#113 device fixes (PR #114):** a real Samsung device exposed a
 LiteRT-LM 0.17.1 runtime ABI crash during local-model download
 (`NoSuchMethodError: processNextEventInCurrentThread`). Petu was still pinning

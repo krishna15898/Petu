@@ -58,6 +58,18 @@ Deliberately v1-simple, designed to grow. Two layers, shipped separately:
 | Symptom log | Per-day tag picker + optional note |
 | Period settings | Average cycle/period length overrides, reminder toggle |
 
+Current interaction rules from device feedback:
+- Period detail screens live inside the shell scaffold, so they must not add a second
+  system-bar top inset. Keep the title close to the normal Petu detail-screen top.
+- Symptom selection and note persistence are separate actions: toggling a symptom
+  never commits text currently typed in the note field. The note is persisted only
+  by the explicit **Save note** action; after a successful save, clear the editor
+  field while history retains the saved note.
+- Period-history rows use human-readable dates: `d MMM` for the current year and
+  `d MMM yyyy` for other years, not raw ISO `yyyy-MM-dd`.
+- Primary actions use the shared theme-tinted `PetuPillButton`; secondary actions
+  use the shared tinted outlined variant rather than bespoke white pills.
+
 ## MiniApp wiring (sketch)
 
 - `requiredPermissions`: none in v1 (no notifications yet; a period-reminder

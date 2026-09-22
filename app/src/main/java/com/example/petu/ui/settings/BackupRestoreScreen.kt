@@ -59,13 +59,17 @@ fun BackupRestoreScreen(
 
     LaunchedEffect(uiState) {
         when (val state = uiState) {
-            is BackupRestoreUiState.Success -> scope.launch {
-                snackbarHostState.showSnackbar(state.message)
+            is BackupRestoreUiState.Success -> {
+                // Clear InProgress immediately. Snackbar display is intentionally
+                // detached from this effect because showSnackbar suspends for its
+                // visible duration; waiting for it used to leave "Processing…" stuck
+                // on screen after import/export had already completed.
                 viewModel.resetState()
+                scope.launch { snackbarHostState.showSnackbar(state.message) }
             }
-            is BackupRestoreUiState.Error -> scope.launch {
-                snackbarHostState.showSnackbar(state.message, withDismissAction = true)
+            is BackupRestoreUiState.Error -> {
                 viewModel.resetState()
+                scope.launch { snackbarHostState.showSnackbar(state.message, withDismissAction = true) }
             }
             else -> Unit
         }
