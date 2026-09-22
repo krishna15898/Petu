@@ -13,6 +13,9 @@ import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
 import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiEnrichmentQueue
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiPlan
+import com.example.petu.feature.finance.domain.ai.background.NoOpFinanceAiEnrichmentQueue
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -127,6 +130,30 @@ private class FakeFinanceCategorizer(private val result: Category? = null) : Fin
     }
 }
 
+private class FakeFinanceAiQueue(
+    private val configuredPlan: FinanceAiPlan? = null,
+) : FinanceAiEnrichmentQueue {
+    var planCalls = 0
+        private set
+    var lastNeedsTitle: Boolean? = null
+        private set
+    var lastNeedsCategory: Boolean? = null
+        private set
+    var enqueuedTxn: Txn? = null
+        private set
+
+    override suspend fun plan(needsTitle: Boolean, needsCategory: Boolean): FinanceAiPlan? {
+        planCalls++
+        lastNeedsTitle = needsTitle
+        lastNeedsCategory = needsCategory
+        return configuredPlan
+    }
+
+    override suspend fun enqueue(txn: Txn, plan: FinanceAiPlan) {
+        enqueuedTxn = txn
+    }
+}
+
 /** Never calls a real LLM - defaults to null (simulating an unavailable model), which exercises the regex-merchant fallback in most tests. */
 private class FakeFinanceTitleExtractor(
     private val result: String? = null,
@@ -154,7 +181,8 @@ class IngestPipelineTest {
         repo: FinanceRepository,
         categorizer: FinanceCategorizer = FakeFinanceCategorizer(),
         titleExtractor: FinanceTitleExtractor = FakeFinanceTitleExtractor(),
-    ) = IngestPipeline(repo, categorizer, titleExtractor)
+        aiQueue: FinanceAiEnrichmentQueue = NoOpFinanceAiEnrichmentQueue,
+    ) = IngestPipeline(repo, categorizer, titleExtractor, aiQueue)
 
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
@@ -248,6 +276,56 @@ class IngestPipelineTest {
         pipeline(repo).process(sms("Rs.150.00 debited from A/c XX9999 to UBER. Ref No 111222333"))
 
         assertEquals(Category.CABS_TRANSPORT, repo.txns.single().category)
+    }
+
+    @Test
+    fun `ready local AI queues enrichment after committing the parsed transaction`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val categorizer = FakeFinanceCategorizer(result = Category.SUBSCRIPTIONS)
+        val titleExtractor = FakeFinanceTitleExtractor(result = "Better title")
+        val aiQueue = FakeFinanceAiQueue(
+            FinanceAiPlan(
+                needsTitle = true,
+                needsCategory = true,
+                titleModelId = "local-test",
+                categoryModelId = "local-test",
+            ),
+        )
+
+        val outcome = pipeline(repo, categorizer, titleExtractor, aiQueue).process(
+            sms("Rs.75.00 debited from A/c XX1234 to RANDOMSHOP123. Ref No 554"),
+        )
+
+        assertTrue(outcome is IngestOutcome.Created)
+        assertEquals(1, repo.txns.size)
+        assertEquals("RANDOMSHOP123", repo.txns.single().merchant.uppercase())
+        assertEquals(Category.OTHER, repo.txns.single().category)
+        assertEquals(0, categorizer.callCount)
+        assertEquals(0, titleExtractor.callCount)
+        assertEquals(repo.txns.single().id, aiQueue.enqueuedTxn?.id)
+        assertEquals(true, aiQueue.lastNeedsTitle)
+        assertEquals(true, aiQueue.lastNeedsCategory)
+    }
+
+    @Test
+    fun `deterministic finance category queues only title enrichment`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        repo.categoryRules.add(CategoryRule("SWIGGY", Category.FOOD_DELIVERY, CategorySource.RULE))
+        val aiQueue = FakeFinanceAiQueue(
+            FinanceAiPlan(
+                needsTitle = true,
+                needsCategory = false,
+                titleModelId = "local-test",
+            ),
+        )
+
+        pipeline(repo, aiQueue = aiQueue).process(
+            sms("Rs.500.00 debited from A/c XX1234 to SWIGGY. Ref No 553"),
+        )
+
+        assertEquals(Category.FOOD_DELIVERY, repo.txns.single().category)
+        assertEquals(false, aiQueue.lastNeedsCategory)
+        assertEquals(repo.txns.single().id, aiQueue.enqueuedTxn?.id)
     }
 
     @Test
