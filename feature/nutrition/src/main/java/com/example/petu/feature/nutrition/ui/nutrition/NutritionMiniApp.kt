@@ -133,7 +133,7 @@ class NutritionMiniApp @Inject constructor(
                 },
                 onNavigateBack = {
                     navController.navigate(DailyAnalysisRoute) {
-                        popUpTo(CaptureRoute) { inclusive = true }
+                        popUpTo(CaptureRoute::class) { inclusive = true }
                         launchSingleTop = true
                     }
                 },
