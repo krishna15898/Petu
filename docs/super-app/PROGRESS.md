@@ -1,7 +1,7 @@
 # Super-App Progress Tracker
 
 **2026-09-22 durable local-AI background processing (branch
-`feat/async-local-ai-processing`, PR pending):** real-device testing confirmed the
+`feat/async-local-ai-processing`, PR #116):** real-device testing confirmed the
 new small local models work but are too slow for screen-blocking text workflows.
 Nutrition typed/voice analysis now persists a pending meal immediately, displays it
 in Daily Nutrition without nutrients, and finishes the pinned local-model request in
@@ -25,7 +25,10 @@ requeues it. Runtime notification permission is requested contextually but denyi
 does not block the job.
 
 Room migrations are Nutrition v5→v6 and Finance v7→v8; migration/routing/policy
-regressions are updated. Hosted GitHub Actions minutes are currently exhausted, so a
+regressions are updated. The same PR removes the duplicate nested system-bar inset
+from Spends > Sources and replaces the obsolete AI-authentication copy that told
+users to edit an API key in Settings (that screen no longer exists) with model-selection
+guidance. Hosted GitHub Actions jobs are currently failing before a runner starts, so a
 real Android compile/lint/test/R8 run plus process-death/background/device validation
 remain required before merge.
 
