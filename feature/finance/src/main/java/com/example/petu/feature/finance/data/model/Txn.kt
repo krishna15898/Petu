@@ -35,4 +35,9 @@ data class Txn(
     val splitInfoJson: String? = null,
     /** PR #94's local-only plan, retained for old installs/backups; never delivered automatically. */
     val splitPlanJson: String? = null,
+    @ColumnInfo(defaultValue = "'NOT_REQUIRED'") val aiStatus: TxnAiStatus = TxnAiStatus.NOT_REQUIRED,
+    /** Exact local model pinned when enrichment is queued. */
+    val aiModelId: String? = null,
+    /** User-facing retry reason; raw message/provider details are never placed in notifications. */
+    val aiError: String? = null,
 )
