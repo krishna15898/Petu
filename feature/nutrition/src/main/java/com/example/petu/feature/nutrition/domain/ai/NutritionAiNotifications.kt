@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -17,6 +18,14 @@ object NutritionAiNotifications {
     const val CHANNEL_NAME = "Meal analysis"
     const val CHANNEL_IMPORTANCE = NotificationManager.IMPORTANCE_DEFAULT
     const val CHANNEL_DESCRIPTION = "Background local-AI meal analysis results"
+
+    fun ensureChannel(context: Context) {
+        val channel = NotificationChannelCompat.Builder(CHANNEL_ID, CHANNEL_IMPORTANCE)
+            .setName(CHANNEL_NAME)
+            .setDescription(CHANNEL_DESCRIPTION)
+            .build()
+        NotificationManagerCompat.from(context).createNotificationChannel(channel)
+    }
 
     fun foreground(context: Context, meal: LoggedMeal): Notification =
         NotificationCompat.Builder(context, CHANNEL_ID)
