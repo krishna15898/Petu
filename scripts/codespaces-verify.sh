@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(git rev-parse --show-toplevel)"
+ROOT="${PETU_ROOT:-$(git rev-parse --show-toplevel)}"
 cd "$ROOT"
 
 echo "== Release-note renderer tests =="
