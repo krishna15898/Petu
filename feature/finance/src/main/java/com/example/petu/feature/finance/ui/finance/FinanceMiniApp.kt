@@ -1,5 +1,6 @@
 package com.example.petu.feature.finance.ui.finance
 
+import android.app.NotificationManager
 import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -16,12 +17,15 @@ import androidx.work.PeriodicWorkRequestBuilder
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.miniapp.BackupContributor
+import com.example.petu.core.miniapp.ChannelSpec
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.ProfileRoute
 import com.example.petu.core.miniapp.SettingsEntry
 import com.example.petu.core.miniapp.WorkerRegistration
 import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiEnrichmentScheduler
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiNotifications
 import com.example.petu.feature.finance.domain.service.FinanceBackupContributor
 import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
 import com.example.petu.feature.finance.domain.split.FinanceSplitSyncWorker
@@ -51,6 +55,7 @@ class FinanceMiniApp @Inject constructor(
     financeBackupContributor: FinanceBackupContributor,
     private val splitNetwork: FinanceSplitNetwork,
     private val profiles: ProfileStore,
+    private val aiScheduler: FinanceAiEnrichmentScheduler,
     @param:ApplicationContext private val context: Context,
 ) : MiniApp {
     private val foregroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -80,6 +85,15 @@ class FinanceMiniApp @Inject constructor(
 
     override val backupContributor: BackupContributor = financeBackupContributor
 
+    override val notificationChannels = listOf(
+        ChannelSpec(
+            id = FinanceAiNotifications.CHANNEL_ID,
+            name = FinanceAiNotifications.CHANNEL_NAME,
+            importance = NotificationManager.IMPORTANCE_DEFAULT,
+            description = "Completed local transaction analysis",
+        ),
+    )
+
     override val workers = listOf(
         WorkerRegistration(
             uniqueName = "finance.shared-expense-sync",
@@ -95,6 +109,7 @@ class FinanceMiniApp @Inject constructor(
     override fun onAppForegroundChanged(isForeground: Boolean) {
         if (isForeground) {
             splitNetwork.start()
+            foregroundScope.launch { aiScheduler.resumePending() }
             if (profileObserver?.isActive != true) {
                 profileObserver = foregroundScope.launch {
                     profiles.profile.map { it.nearbyEnabled }.distinctUntilChanged().collect { enabled ->
