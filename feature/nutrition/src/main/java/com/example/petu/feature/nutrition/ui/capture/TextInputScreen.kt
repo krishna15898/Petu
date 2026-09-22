@@ -24,15 +24,19 @@ import com.example.petu.core.designsystem.components.PetuTopBar
 fun TextInputScreen(
     onNavigateBack: () -> Unit,
     onAnalysisComplete: (String) -> Unit,
-    viewModel: TextInputViewModel = hiltViewModel()
+    onAnalysisQueued: () -> Unit,
+    viewModel: TextInputViewModel = hiltViewModel(),
 ) {
     var text by remember { mutableStateOf("") }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val keyboardController = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(Unit) {
-        viewModel.navigationEvent.collect { jsonResult ->
-            onAnalysisComplete(jsonResult)
+        viewModel.navigationEvent.collect { effect ->
+            when (effect) {
+                is TextAnalysisEffect.Completed -> onAnalysisComplete(effect.jsonResult)
+                TextAnalysisEffect.Queued -> onAnalysisQueued()
+            }
         }
     }
 
