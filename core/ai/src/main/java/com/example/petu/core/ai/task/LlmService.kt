@@ -1,5 +1,6 @@
 package com.example.petu.core.ai.task
 
+import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.catalog.ModelInfo
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.provider.LlmProvider
@@ -22,8 +23,50 @@ class LlmService @Inject constructor(
         task: LlmTask<T>,
         system: String? = null,
         parts: List<LlmPart>,
+    ): AppResult<T> =
+        executeWithModel(task, router.resolve(task), system, parts)
+
+    /** Resolves without executing so callers can choose interactive vs durable background work. */
+    suspend fun resolveModel(task: LlmTask<*>): ModelInfo = router.resolve(task)
+
+    /**
+     * Executes against the exact model captured when durable background work was
+     * enqueued. This prevents a queued local-only job from silently switching models
+     * if the user changes Settings while WorkManager is still running it.
+     */
+    suspend fun <T> executeWithModelId(
+        task: LlmTask<T>,
+        modelId: String,
+        system: String? = null,
+        parts: List<LlmPart>,
     ): AppResult<T> {
-        val model = router.resolve(task)
+        val model = ModelCatalog.find(modelId)
+            ?: return AppResult.Failure(
+                AppError.Unexpected(IllegalArgumentException("Unknown model id: $modelId")),
+            )
+        val allowed = when (task.routing) {
+            RoutingPolicy.DEFAULT -> true
+            RoutingPolicy.LOCAL_ONLY -> model.provider == ProviderId.LOCAL
+            RoutingPolicy.ONLINE_ONLY -> model.provider != ProviderId.LOCAL
+        }
+        if (!allowed) {
+            return AppResult.Failure(
+                AppError.Unexpected(
+                    IllegalArgumentException(
+                        "Model ${model.id} is incompatible with ${task.routing} for ${task.id}",
+                    ),
+                ),
+            )
+        }
+        return executeWithModel(task, model, system, parts)
+    }
+
+    private suspend fun <T> executeWithModel(
+        task: LlmTask<T>,
+        model: ModelInfo,
+        system: String?,
+        parts: List<LlmPart>,
+    ): AppResult<T> {
         val capabilities = buildSet {
             addAll(task.requiredCapabilities)
             if (parts.any { it is LlmPart.Image }) add(LlmCapability.VISION)
