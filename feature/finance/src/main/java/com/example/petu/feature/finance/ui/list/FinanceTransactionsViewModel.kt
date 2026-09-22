@@ -49,16 +49,17 @@ class FinanceTransactionsViewModel @Inject constructor(
                 sharing.people,
                 aiJobStore.jobs,
             ) { txns, accounts, people, jobs ->
-                FinanceTransactionsUiState(
-                    allTxns = txns,
-                    accounts = accounts,
-                    people = people,
-                    aiJobStates = jobs.associate { it.txnId to it.state },
-                    searchQuery = state.value.searchQuery,
-                    categoryFilter = state.value.categoryFilter,
-                    selectedIds = state.value.selectedIds,
-                )
-            }.collect { next -> setState { next } }
+                Triple(txns, accounts, people) to jobs.associate { it.txnId to it.state }
+            }.collect { (data, aiStates) ->
+                setState {
+                    copy(
+                        allTxns = data.first,
+                        accounts = data.second,
+                        people = data.third,
+                        aiJobStates = aiStates,
+                    )
+                }
+            }
         }
     }
 
