@@ -95,6 +95,31 @@ logging, theme, backup (v1 files import; new exports are v2 zips).
   its configured service/cloud. Do not describe voice meal entry as offline unless
   Petu later owns an on-device speech recognizer and can guarantee that property.
 
+## 2026-09-22 durable local text/voice analysis
+
+When `nutrition.analyze_text` resolves to a **downloaded local model**, Analyze no
+longer keeps the capture screen waiting for inference:
+
+- typed descriptions and system-speech transcripts immediately create one
+  `LoggedMeal` with the original description as its temporary title, empty nutrients,
+  `PENDING` status, pinned local model id, original text, and a job-generation id;
+- Daily Nutrition shows that row immediately with Waiting/Analyzing state and excludes
+  its empty nutrients from daily totals;
+- a foreground WorkManager job runs the pinned model, normalizes the result, updates
+  that same meal, syncs Fitbit if connected, and posts kcal/protein/carbs/fat in a
+  completion notification when notification permission is available;
+- terminal failure leaves the meal visible with Retry. Retry creates a new job
+  generation so an older worker cannot overwrite the later attempt;
+- pending/running/failed analysis metadata is part of the normal meal backup payload.
+  Restore requeues it; the model binary itself is still not backed up.
+
+If the resolved model is online, text analysis keeps the existing synchronous
+Nutrients-preview flow. Photo analysis is **not** queued into local work: today's
+local catalog is text-only, so choosing a photo with a local model shows an
+actionable card telling the user to use text/voice or select a vision-capable online
+model. Favourite meals are already structured data and never run through AI just to
+log them.
+
 ## 2026-09-22 capture + local-AI quality rules
 
 - Camera permission is optional for meal logging. If it is absent, Capture still
