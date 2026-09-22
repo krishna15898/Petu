@@ -4,6 +4,21 @@ set -euo pipefail
 ROOT="${PETU_ROOT:-$(git rev-parse --show-toplevel)}"
 cd "$ROOT"
 
+if [[ -f /workspaces/.petu-cache/env.sh ]]; then
+  # shellcheck disable=SC1091
+  source /workspaces/.petu-cache/env.sh
+fi
+
+if ! command -v java >/dev/null 2>&1; then
+  echo "Java is unavailable. Run: bash .devcontainer/setup-android.sh" >&2
+  exit 1
+fi
+
+if [[ -z "${ANDROID_SDK_ROOT:-}" || ! -d "${ANDROID_SDK_ROOT:-}" ]]; then
+  echo "Android SDK is unavailable. Run: bash .devcontainer/setup-android.sh" >&2
+  exit 1
+fi
+
 echo "== Release-note renderer tests =="
 python3 .github/scripts/test_render_release_notes.py
 
