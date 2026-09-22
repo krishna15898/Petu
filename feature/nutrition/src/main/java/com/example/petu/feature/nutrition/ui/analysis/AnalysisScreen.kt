@@ -155,6 +155,7 @@ fun AnalysisScreen(
         })
     }
 
+    val terminalError = (state.error ?: loadError).takeIf { !busy && draft == null }
     val configuration = LocalConfiguration.current
     // A short landscape window or large accessibility font needs page scrolling, not a zero-height inner list.
     val pageScroll = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.fontScale >= 1.4f
@@ -171,7 +172,9 @@ fun AnalysisScreen(
                 }
             })
             val uri = state.imageUri ?: imageUriToAnalyze
-            if (uri != null) {
+            // On a terminal analysis error, lead with the actionable error state
+            // instead of leaving a small photo above a mostly-empty page.
+            if (uri != null && terminalError == null) {
                 val painter = rememberAsyncImagePainter(uri)
                 if (painter.state !is AsyncImagePainter.State.Error) Image(painter, contentDescription = "Meal photo", contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth().height(photoHeight).clip(RoundedCornerShape(16.dp)))
@@ -300,45 +303,54 @@ private fun AnalysisErrorState(
     onGoBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val unsupportedPhoto =
+        imageInput && message.contains("doesn't support image input", ignoreCase = true)
+    val title = when {
+        unsupportedPhoto -> "This model handles text, not photos"
+        imageInput -> "Couldn't analyze this photo"
+        else -> "Couldn't analyze this meal"
+    }
+    val body = when {
+        unsupportedPhoto ->
+            "Describe the meal by text or voice instead. If you want photo analysis, select a vision-capable online model in Settings and choose the photo again."
+        imageInput ->
+            message.ifBlank { "Go back, choose the photo again, or describe the meal by text or voice." }
+        else ->
+            message.ifBlank { "The analysis didn't finish. Go back and try again." }
+    }
+
     PetuOutlineCard(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(22.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 28.dp),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(
-                Icons.Default.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(36.dp),
-            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(14.dp).size(30.dp),
+                )
+            }
             Text(
-                text = if (imageInput) "This model can't analyze photos" else "Couldn't analyze this meal",
+                text = title,
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = if (imageInput) {
-                    "Your selected local model handles text only. Go back and describe the meal by text or voice, or choose a vision-capable model in Settings."
-                } else {
-                    message.ifBlank { "The analysis didn't finish. Go back and try again." }
-                },
+                text = body,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            if (!imageInput && message.isNotBlank()) {
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                )
-            }
             PetuPillButton(
-                text = if (imageInput) "Use text or voice" else "Go back and retry",
+                text = if (imageInput) "Use text or voice instead" else "Go back and retry",
                 onClick = onGoBack,
                 modifier = Modifier.fillMaxWidth(),
             )
