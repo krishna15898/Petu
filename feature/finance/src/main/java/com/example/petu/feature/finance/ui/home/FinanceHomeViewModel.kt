@@ -8,6 +8,8 @@ import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.PendingSplit
 import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiJobState
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiJobStore
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
 import com.example.petu.feature.finance.domain.split.SharingRepository
@@ -44,6 +46,7 @@ data class FinanceHomeUiState(
     val periodSpendMinor: Long = 0,
     val categoryTotals: List<CategoryTotal> = emptyList(),
     val recentTxns: List<Txn> = emptyList(),
+    val aiJobStates: Map<Long, FinanceAiJobState> = emptyMap(),
     val people: List<SavedPerson> = emptyList(),
     val outbox: List<PendingSplit> = emptyList(),
 )
@@ -57,6 +60,7 @@ class FinanceHomeViewModel @Inject constructor(
     private val feedback: ActionFeedback,
     private val sharing: SharingRepository,
     private val splitNetwork: FinanceSplitNetwork,
+    private val aiJobStore: FinanceAiJobStore,
 ) : PetuViewModel<FinanceHomeUiState, Nothing>(FinanceHomeUiState()) {
 
     private val zone = ZoneId.systemDefault()
@@ -69,20 +73,24 @@ class FinanceHomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            val transactionsWithAi = combine(repository.getAllTxns(), aiJobStore.jobs) { txns, jobs ->
+                txns to jobs.associate { it.txnId to it.state }
+            }
             combine(
                 repository.getActiveAccounts(),
-                repository.getAllTxns(),
+                transactionsWithAi,
                 periodTotalsFlow,
                 sharing.people,
                 sharing.outbox,
-            ) { accounts, allTxns, periodTotals, people, outbox ->
+            ) { accounts, txnAi, periodTotals, people, outbox ->
                 FinanceHomeUiState(
                     accounts = accounts,
                     periodSelection = periodTotals.selection,
                     periodLabel = labelFor(periodTotals.selection),
                     periodSpendMinor = periodTotals.totals.sumOf { it.total },
                     categoryTotals = periodTotals.totals,
-                    recentTxns = allTxns.take(5),
+                    recentTxns = txnAi.first.take(5),
+                    aiJobStates = txnAi.second,
                     people = people,
                     outbox = outbox,
                 )
