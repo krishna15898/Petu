@@ -5,7 +5,9 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -72,12 +74,28 @@ fun CaptureScreen(
     val textUiState by textViewModel.uiState.collectAsStateWithLifecycle()
     var description by rememberSaveable { mutableStateOf("") }
     var voiceError by rememberSaveable { mutableStateOf<String?>(null) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        onTextAnalysisQueued()
+    }
+    fun finishQueuedAnalysis() {
+        val needsPermission =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onTextAnalysisQueued()
+        }
+    }
 
     LaunchedEffect(textViewModel) {
         textViewModel.navigationEvent.collect { event ->
             when (event) {
                 is TextInputNavigationEvent.Completed -> onTextAnalysisComplete(event.resultJson)
-                is TextInputNavigationEvent.Queued -> onTextAnalysisQueued()
+                is TextInputNavigationEvent.Queued -> finishQueuedAnalysis()
             }
         }
     }
