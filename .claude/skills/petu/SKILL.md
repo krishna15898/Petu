@@ -162,6 +162,10 @@ will otherwise re-run the same investigation from scratch.
 
 ## 4. Once you're building (skip if step 3 already ended the task)
 
+- When hosted Actions is blocked before runner allocation because the owner has
+  exhausted the monthly quota, use the checked-in Codespaces fallback instead:
+  run `bash scripts/codespaces-verify.sh` on the exact release commit and call the
+  result local CI-equivalent verification, never "CI green."
 - Treat CI as the only build oracle (`AGENTS.md`) — there is no local Android
   SDK here. Don't claim something compiles without a green run of
   `lintDebug`+`testDebugUnitTest`(+`assembleDebug` on main).
