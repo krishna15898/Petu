@@ -212,6 +212,9 @@ class FinanceTxnEditorViewModel @Inject constructor(
             merchant = merchant, merchantNormalized = MerchantNormalizer.normalize(merchant), category = current.category,
             categorySource = current.categorySource, occurredAt = current.occurredAt, note = current.note.trim().ifEmpty { null },
             source = current.source, sourceApp = current.sourceApp, rawMessageHash = current.rawMessageHash,
-            sourceMessageBody = current.sourceMessageBody, needsReview = false)
+            sourceMessageBody = current.sourceMessageBody, needsReview = false,
+            // An explicit user save wins over any slow background enrichment. The
+            // worker re-reads this status before applying its result.
+            aiStatus = TxnAiStatus.NOT_REQUIRED, aiModelId = null, aiError = null)
     }
 }
