@@ -10,8 +10,7 @@ import com.example.petu.feature.finance.data.model.RawMessageRecord
 import com.example.petu.feature.finance.data.model.RawMessageStatus
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
-import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
-import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
+import com.example.petu.feature.finance.domain.ai.FinanceAiEnrichmentQueue
 import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
 import com.example.petu.feature.finance.domain.parsing.ParseConfidence
 import com.example.petu.feature.finance.domain.parsing.ParsedTxn
@@ -43,8 +42,7 @@ private data class Categorization(val category: Category, val source: CategorySo
  */
 class IngestPipeline @Inject constructor(
     private val repository: FinanceRepository,
-    private val categorizer: FinanceCategorizer,
-    private val titleExtractor: FinanceTitleExtractor,
+    private val enrichmentQueue: FinanceAiEnrichmentQueue,
 ) {
     private val dedupeWindow: Duration = Duration.ofMinutes(3)
     private val processingMutex = Mutex()
@@ -85,12 +83,13 @@ class IngestPipeline @Inject constructor(
     }
 
     private suspend fun ingestUnparsed(recordId: Long, hash: String, message: RawMessage): IngestOutcome {
-        val title = titleExtractor.extractTitle(message.body, null).orEmpty()
+        // Persist the deterministic stub immediately. Slow local AI enriches title/
+        // category later; the notification listener must never wait for inference.
         val txnId = repository.upsertTxn(
             Txn(
                 amountMinor = 0,
                 direction = Direction.DEBIT,
-                merchant = title,
+                merchant = "",
                 category = Category.OTHER,
                 occurredAt = message.postedAt,
                 source = TxnSource.NOTIFICATION,
@@ -101,6 +100,7 @@ class IngestPipeline @Inject constructor(
             ),
         )
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
+        enrichmentQueue.enqueueNew(txnId)
         return IngestOutcome.Created(txnId)
     }
 
@@ -128,10 +128,10 @@ class IngestPipeline @Inject constructor(
         }
 
         val categorization = inferPurposeCategory(message.body)
-            ?: if (merchantRaw != null) categorize(merchantRaw, merchantNormalized, message.body)
+            ?: if (merchantRaw != null) knownCategory(merchantNormalized)
             else Categorization(Category.OTHER, CategorySource.RULE)
 
-        val title = titleExtractor.extractTitle(message.body, merchantRaw) ?: merchantRaw.orEmpty()
+        val title = merchantRaw.orEmpty()
         val txnId = repository.upsertTxn(
             Txn(
                 accountId = accountId,
@@ -150,6 +150,7 @@ class IngestPipeline @Inject constructor(
             ),
         )
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
+        enrichmentQueue.enqueueNew(txnId)
         return IngestOutcome.Created(txnId)
     }
 
@@ -192,21 +193,11 @@ class IngestPipeline @Inject constructor(
         } else null
     }
 
-    private suspend fun categorize(
-        merchantRaw: String,
-        merchantNormalized: String,
-        messageBody: String,
-    ): Categorization {
+    private suspend fun knownCategory(merchantNormalized: String): Categorization {
         repository.getCategoryRule(merchantNormalized)?.let { return Categorization(it.category, it.source) }
         repository.getAllCategoryRulesSnapshot()
             .firstOrNull { rule -> merchantNormalized.contains(rule.merchantNormalized) }
             ?.let { return Categorization(it.category, it.source) }
-
-        val llmCategory = categorizer.categorize(merchantRaw, messageBody)
-        if (llmCategory != null) {
-            repository.upsertCategoryRule(CategoryRule(merchantNormalized, llmCategory, CategorySource.LLM))
-            return Categorization(llmCategory, CategorySource.LLM)
-        }
         return Categorization(Category.OTHER, CategorySource.RULE)
     }
 }
