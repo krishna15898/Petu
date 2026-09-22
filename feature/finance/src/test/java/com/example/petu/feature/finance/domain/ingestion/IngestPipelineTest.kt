@@ -24,7 +24,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** A minimal in-memory [FinanceRepository] fake - just enough surface for [IngestPipeline]. */
-private class FakeFinanceRepository : FinanceRepository {
+internal class FakeFinanceRepository : FinanceRepository {
     val accounts = mutableListOf<Account>()
     val txns = mutableListOf<Txn>()
     val rawMessages = mutableListOf<RawMessageRecord>()
