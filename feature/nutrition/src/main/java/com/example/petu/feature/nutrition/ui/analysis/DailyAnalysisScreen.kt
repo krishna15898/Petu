@@ -55,7 +55,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun DailyAnalysisScreen(
-    onNavigateToCapture: () -> Unit,
+    onNavigateToCapture: (LocalDate) -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToMealDetail: (Long) -> Unit,
     onNavigateToSettings: () -> Unit,
@@ -72,7 +72,7 @@ fun DailyAnalysisScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             FloatingActionButton(
-                onClick = onNavigateToCapture,
+                onClick = { onNavigateToCapture(uiState.selectedDate) },
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
