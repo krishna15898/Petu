@@ -43,7 +43,7 @@ class TextInputViewModel @Inject constructor(
     private val _navigationEvent = Channel<TextAnalysisEffect>()
     val navigationEvent = _navigationEvent.receiveAsFlow()
 
-    fun performTextAnalysis(description: String) {
+    fun performTextAnalysis(description: String, timestamp: Long = System.currentTimeMillis()) {
         val cleaned = description.trim()
         if (cleaned.isBlank() || _uiState.value.isLoading) return
         viewModelScope.launch {
@@ -51,7 +51,7 @@ class TextInputViewModel @Inject constructor(
 
             val queued = backgroundScheduler.enqueueIfLocal(
                 description = cleaned,
-                timestamp = System.currentTimeMillis(),
+                timestamp = timestamp,
             )
             if (queued != null) {
                 _uiState.update { it.copy(isLoading = false) }
