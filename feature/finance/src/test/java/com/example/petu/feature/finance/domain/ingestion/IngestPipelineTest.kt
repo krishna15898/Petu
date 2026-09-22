@@ -25,6 +25,7 @@ import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.mockito.kotlin.verify
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -194,6 +195,32 @@ class IngestPipelineTest {
         assertEquals(IngestOutcome.NotRelevant, outcome)
         assertTrue(repo.rawMessages.isEmpty())
         assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test
+    fun `downloaded local model creates transaction immediately and queues enrichment`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val categorizer = FakeFinanceCategorizer(Category.FOOD_DELIVERY)
+        val titleExtractor = FakeFinanceTitleExtractor("IRCTC Train Booking")
+        val scheduler = mock<FinanceLocalAiScheduler>()
+
+        val outcome = pipeline(
+            repo = repo,
+            categorizer = categorizer,
+            titleExtractor = titleExtractor,
+            localModelId = "local-qwen3-0.6b-direct",
+            scheduler = scheduler,
+        ).process(
+            sms("Rs. 56 debited from your paytm wallet on 14-07-2025 for irctc train booking"),
+        )
+
+        assertTrue(outcome is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(FinanceLocalAiScheduler.STATUS_PENDING, txn.aiAnalysisStatus)
+        assertEquals("local-qwen3-0.6b-direct", txn.aiModelId)
+        assertEquals(0, categorizer.callCount)
+        assertEquals(0, titleExtractor.callCount)
+        verify(scheduler).enqueue(txn.id)
     }
 
     @Test
