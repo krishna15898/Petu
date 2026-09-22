@@ -7,6 +7,8 @@ import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiJobState
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiJobStore
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.split.SharingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,6 +23,7 @@ data class FinanceTransactionsUiState(
     val categoryFilter: Category? = null,
     val selectedIds: Set<Long> = emptySet(),
     val people: List<SavedPerson> = emptyList(),
+    val aiJobStates: Map<Long, FinanceAiJobState> = emptyMap(),
 ) {
     val visibleTxns: List<Txn>
         get() = allTxns
@@ -35,15 +38,27 @@ class FinanceTransactionsViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val feedback: ActionFeedback,
     private val sharing: SharingRepository,
+    private val aiJobStore: FinanceAiJobStore,
 ) : PetuViewModel<FinanceTransactionsUiState, Nothing>(FinanceTransactionsUiState()) {
 
     init {
         viewModelScope.launch {
-            combine(repository.getAllTxns(), repository.getActiveAccounts(), sharing.people) { txns, accounts, people ->
-                Triple(txns, accounts, people)
-            }.collect { (txns, accounts, people) ->
-                setState { copy(allTxns = txns, accounts = accounts, people = people) }
-            }
+            combine(
+                repository.getAllTxns(),
+                repository.getActiveAccounts(),
+                sharing.people,
+                aiJobStore.jobs,
+            ) { txns, accounts, people, jobs ->
+                FinanceTransactionsUiState(
+                    allTxns = txns,
+                    accounts = accounts,
+                    people = people,
+                    aiJobStates = jobs.associate { it.txnId to it.state },
+                    searchQuery = state.value.searchQuery,
+                    categoryFilter = state.value.categoryFilter,
+                    selectedIds = state.value.selectedIds,
+                )
+            }.collect { next -> setState { next } }
         }
     }
 
