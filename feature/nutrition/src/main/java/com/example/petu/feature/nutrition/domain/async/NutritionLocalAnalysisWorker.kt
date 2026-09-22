@@ -1,14 +1,18 @@
 package com.example.petu.feature.nutrition.domain.async
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.ServiceInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
@@ -37,10 +41,12 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         val mealId = inputData.getLong(NutritionLocalAnalysisScheduler.KEY_MEAL_ID, 0)
         if (mealId <= 0) return Result.failure()
 
+        ensureNotificationChannel()
         val current = mealLogger.getMealById(mealId) ?: return Result.success()
         val input = current.analysisInputText?.takeIf { it.isNotBlank() } ?: return Result.success()
         val modelId = current.analysisModelId?.takeIf { it.isNotBlank() } ?: return Result.success()
 
+        setForeground(foregroundInfo(mealId, current.foodName))
         mealLogger.updateMeal(current.copy(
             analysisStatus = NutritionLocalAnalysisScheduler.STATUS_RUNNING,
             analysisError = null,
@@ -87,6 +93,29 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                 }
             }
         }
+    }
+
+    private fun ensureNotificationChannel() {
+        val channel = NotificationChannelCompat.Builder(
+            NutritionLocalAnalysisScheduler.CHANNEL_ID,
+            NotificationManager.IMPORTANCE_LOW,
+        ).setName(NutritionLocalAnalysisScheduler.CHANNEL_NAME).build()
+        NotificationManagerCompat.from(applicationContext).createNotificationChannel(channel)
+    }
+
+    private fun foregroundInfo(mealId: Long, title: String): ForegroundInfo {
+        val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+            .setContentTitle("Analyzing meal locally")
+            .setContentText(title)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        return ForegroundInfo(
+            (mealId.hashCode() and 0x7fffffff).coerceAtLeast(1),
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        )
     }
 
     private fun notifyCompleted(meal: LoggedMeal) {
