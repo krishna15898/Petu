@@ -10,6 +10,7 @@ import com.example.petu.core.miniapp.BackupWriteContext
 import com.example.petu.feature.finance.data.db.FinanceDatabase
 import com.example.petu.feature.finance.data.model.*
 import com.example.petu.feature.finance.data.repository.RoomFinanceRepositoryImpl
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiJobStore
 import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
 import com.example.petu.feature.finance.domain.split.*
 import kotlinx.coroutines.flow.flowOf
@@ -51,6 +52,8 @@ class FinanceSharingBackupTest {
         val consent = mock<FinanceConsentState>()
         whenever(consent.consentGiven).thenReturn(flowOf(true))
         val scheduler = mock<AutoBackupScheduler>()
+        val aiJobs = mock<FinanceAiJobStore>()
+        whenever(aiJobs.snapshot()).thenReturn(emptyList())
         val repo = RoomFinanceRepositoryImpl(
             db.accountDao(),
             db.txnDao(),
@@ -61,7 +64,7 @@ class FinanceSharingBackupTest {
         return Fixture(
             db,
             SharingRepository(db, profiles, scheduler),
-            FinanceBackupContributor(repo, consent, db, profiles),
+            FinanceBackupContributor(repo, consent, db, profiles, aiJobs),
         )
     }
     private suspend fun queued(from: Fixture): SplitTransfer {
