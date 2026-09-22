@@ -41,6 +41,7 @@ class FinanceAiEnrichmentWorker @AssistedInject constructor(
                 return Result.success()
             }
 
+        setForeground(FinanceAiNotifications.foregroundInfo(applicationContext, job))
         store.markProcessing(jobId)
         return try {
             val errors = mutableListOf<String>()
@@ -123,9 +124,10 @@ class FinanceAiEnrichmentWorker @AssistedInject constructor(
 
             if (errors.isEmpty()) {
                 store.remove(jobId)
-                FinanceAiNotifications.notifyCompleted(applicationContext, updated)
+                FinanceAiNotifications.notifyCompleted(applicationContext, updated, jobId)
             } else {
                 store.markFailed(jobId, errors.distinct().joinToString("; "))
+                FinanceAiNotifications.cancelProcessing(applicationContext, jobId)
             }
             Result.success()
         } catch (cancelled: CancellationException) {
@@ -133,6 +135,7 @@ class FinanceAiEnrichmentWorker @AssistedInject constructor(
             throw cancelled
         } catch (error: Exception) {
             store.markFailed(jobId, error.message ?: "Transaction analysis failed")
+            FinanceAiNotifications.cancelProcessing(applicationContext, jobId)
             Result.success()
         }
     }
