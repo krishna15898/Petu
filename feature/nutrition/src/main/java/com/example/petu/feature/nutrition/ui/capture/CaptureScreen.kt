@@ -63,6 +63,7 @@ fun CaptureScreen(
     onNavigateToTextInput: () -> Unit,
     onNavigateToSavedMeals: () -> Unit,
     onTextAnalysisComplete: (String) -> Unit,
+    onTextAnalysisQueued: () -> Unit,
     textViewModel: TextInputViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -73,7 +74,12 @@ fun CaptureScreen(
     var voiceError by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(textViewModel) {
-        textViewModel.navigationEvent.collect { onTextAnalysisComplete(it) }
+        textViewModel.navigationEvent.collect { event ->
+            when (event) {
+                is TextInputNavigationEvent.Completed -> onTextAnalysisComplete(event.resultJson)
+                is TextInputNavigationEvent.Queued -> onTextAnalysisQueued()
+            }
+        }
     }
 
     val imageCapture = remember {
