@@ -20,6 +20,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuBottomNavBar
 import com.example.petu.core.designsystem.components.PetuNavTab
 import com.example.petu.core.miniapp.MiniApp
+import com.example.petu.core.miniapp.ModelSelectionRoute
 import com.example.petu.core.miniapp.ProfileRoute
 import com.example.petu.ui.dashboard.DashboardScreen
 import com.example.petu.ui.profile.ProfileScreen
