@@ -1,5 +1,10 @@
 package com.example.petu.feature.finance.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -41,6 +47,22 @@ fun FinanceSourcesScreen(
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val completionPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        NotificationListenerAccess.openSettings(context)
+    }
+    fun openCaptureSettings() {
+        val needsPermission =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            completionPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            NotificationListenerAccess.openSettings(context)
+        }
+    }
 
     // NotificationListenerAccess has no in-app grant dialog - the user grants it via a
     // system settings screen and comes back, so this is re-checked on every resume
@@ -67,7 +89,7 @@ fun FinanceSourcesScreen(
             onAllow = {
                 viewModel.onConsentGiven()
                 showConsentDialog = false
-                NotificationListenerAccess.openSettings(context)
+                openCaptureSettings()
             },
             onDismiss = { showConsentDialog = false },
         )
@@ -100,8 +122,10 @@ fun FinanceSourcesScreen(
                             else -> "Disabled - tap to enable"
                         },
                         onClick = {
-                            if (notificationAccessEnabled || uiState.consentGiven) {
+                            if (notificationAccessEnabled) {
                                 NotificationListenerAccess.openSettings(context)
+                            } else if (uiState.consentGiven) {
+                                openCaptureSettings()
                             } else {
                                 showConsentDialog = true
                             }
@@ -146,11 +170,11 @@ private fun CaptureConsentDialog(
         text = {
             Text(
                 "Spends can read transaction notifications from your bank/UPI apps to detect " +
-                    "spending automatically. Amount and merchant are always parsed on this device. " +
-                    "Categorizing an unrecognized merchant uses whichever AI model you've picked in " +
-                    "Settings - if that's a local model, it never leaves this device; if it's an " +
-                    "online model, the merchant name is sent to that provider. You can turn " +
-                    "automatic capture off any time from this screen.",
+                    "spending automatically. Amount, account details, title and category processing stay " +
+                    "on this device; finance AI is local-only and never sends transaction text to an " +
+                    "online AI provider. If local analysis takes time, Petu saves the transaction first " +
+                    "and finishes enrichment in the background. Allow notifications if you want a " +
+                    "completion alert. You can turn automatic capture off any time from this screen.",
             )
         },
         confirmButton = { TextButton(onClick = onAllow) { Text("Allow") } },
