@@ -105,7 +105,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                         analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
                         analysisError = message,
                     ))
-                    notifyFailure(latest.foodName)
+                    notifyFailure(latest.foodName, mealId)
                     Result.failure()
                 }
             }
@@ -129,7 +129,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             .setOnlyAlertOnce(true)
             .build()
         return ForegroundInfo(
-            (mealId.hashCode() and 0x7fffffff).coerceAtLeast(1),
+            foregroundNotificationId(mealId),
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
@@ -147,10 +147,10 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             .setContentText(calories.toString() + " kcal · " + protein + "g protein · " + carbs + "g carbs · " + fat + "g fat")
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(applicationContext).notify(meal.id.hashCode(), notification)
+        NotificationManagerCompat.from(applicationContext).notify(resultNotificationId(meal.id), notification)
     }
 
-    private fun notifyFailure(title: String) {
+    private fun notifyFailure(title: String, mealId: Long) {
         if (!canNotify()) return
         val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
@@ -158,8 +158,14 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             .setContentText(title + " couldn't be analyzed locally. Open Nutrition to retry.")
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(applicationContext).notify((title.hashCode() * 31) + 7, notification)
+        NotificationManagerCompat.from(applicationContext).notify(resultNotificationId(mealId), notification)
     }
+
+    private fun foregroundNotificationId(mealId: Long): Int =
+        100_000 + ((mealId.hashCode() and 0x7fffffff) % 90_000)
+
+    private fun resultNotificationId(mealId: Long): Int =
+        200_000 + ((mealId.hashCode() and 0x7fffffff) % 90_000)
 
     private fun canNotify(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
