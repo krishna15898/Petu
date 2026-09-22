@@ -31,6 +31,14 @@ class NutritionTextAnalysisWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val jobId = inputData.getString(KEY_JOB_ID) ?: return Result.failure()
         val job = store.get(jobId) ?: return Result.success()
+
+        mealLogger.getMealByAnalysisJobId(jobId)?.let { existing ->
+            store.remove(jobId)
+            NutritionAiNotifications.notifyCompleted(applicationContext, existing, jobId)
+            return Result.success()
+        }
+
+        setForeground(NutritionAiNotifications.foregroundInfo(applicationContext, job))
         store.markProcessing(jobId)
 
         return try {
@@ -50,16 +58,18 @@ class NutritionTextAnalysisWorker @AssistedInject constructor(
                             imageFileName = null,
                             timestamp = job.timestamp,
                             nutrients = normalized.nutrients,
+                            analysisJobId = job.id,
                         ),
                     )
                     val meal = checkNotNull(mealLogger.getMealById(mealId))
                     runCatching { fitbitLogService.logMealToFitbitIfConnected(meal) }
                     store.remove(jobId)
-                    NutritionAiNotifications.notifyCompleted(applicationContext, meal)
+                    NutritionAiNotifications.notifyCompleted(applicationContext, meal, jobId)
                     Result.success()
                 }
                 is AppResult.Failure -> {
                     store.markFailed(jobId, result.error.toUserMessage())
+                    NutritionAiNotifications.cancelProcessing(applicationContext, jobId)
                     Result.success()
                 }
             }
@@ -68,6 +78,7 @@ class NutritionTextAnalysisWorker @AssistedInject constructor(
             throw cancelled
         } catch (error: Exception) {
             store.markFailed(jobId, error.message ?: "Meal analysis failed")
+            NutritionAiNotifications.cancelProcessing(applicationContext, jobId)
             Result.success()
         }
     }
