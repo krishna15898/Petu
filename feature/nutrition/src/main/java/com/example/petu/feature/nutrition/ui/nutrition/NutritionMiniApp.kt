@@ -72,8 +72,14 @@ class NutritionMiniApp @Inject constructor(
         ChannelSpec(
             id = NutritionAiNotifications.CHANNEL_ID,
             name = NutritionAiNotifications.CHANNEL_NAME,
-            importance = NotificationManager.IMPORTANCE_DEFAULT,
+            importance = NutritionAiNotifications.CHANNEL_IMPORTANCE,
             description = "Completed background nutrition analysis",
+        ),
+        ChannelSpec(
+            id = NutritionAiNotifications.PROCESSING_CHANNEL_ID,
+            name = NutritionAiNotifications.PROCESSING_CHANNEL_NAME,
+            importance = NutritionAiNotifications.PROCESSING_CHANNEL_IMPORTANCE,
+            description = "Ongoing local meal analysis",
         ),
     )
 
