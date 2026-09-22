@@ -16,12 +16,17 @@ import androidx.work.PeriodicWorkRequestBuilder
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.miniapp.BackupContributor
+import com.example.petu.core.miniapp.ChannelSpec
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.ProfileRoute
 import com.example.petu.core.miniapp.SettingsEntry
 import com.example.petu.core.miniapp.WorkerRegistration
 import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.data.model.TxnAiStatus
+import com.example.petu.feature.finance.domain.ai.FinanceAiEnrichmentScheduler
+import com.example.petu.feature.finance.domain.ai.FinanceAiNotifications
+import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.service.FinanceBackupContributor
 import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
 import com.example.petu.feature.finance.domain.split.FinanceSplitSyncWorker
@@ -51,10 +56,13 @@ class FinanceMiniApp @Inject constructor(
     financeBackupContributor: FinanceBackupContributor,
     private val splitNetwork: FinanceSplitNetwork,
     private val profiles: ProfileStore,
+    private val repository: FinanceRepository,
+    private val aiEnrichmentScheduler: FinanceAiEnrichmentScheduler,
     @param:ApplicationContext private val context: Context,
 ) : MiniApp {
     private val foregroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var profileObserver: Job? = null
+    private var aiPendingObserver: Job? = null
 
     override val manifest = MiniAppManifest(
         id = "finance",
@@ -80,6 +88,15 @@ class FinanceMiniApp @Inject constructor(
 
     override val backupContributor: BackupContributor = financeBackupContributor
 
+    override val notificationChannels = listOf(
+        ChannelSpec(
+            id = FinanceAiNotifications.CHANNEL_ID,
+            name = FinanceAiNotifications.CHANNEL_NAME,
+            importance = FinanceAiNotifications.CHANNEL_IMPORTANCE,
+            description = FinanceAiNotifications.CHANNEL_DESCRIPTION,
+        ),
+    )
+
     override val workers = listOf(
         WorkerRegistration(
             uniqueName = "finance.shared-expense-sync",
@@ -102,10 +119,20 @@ class FinanceMiniApp @Inject constructor(
                     }
                 }
             }
+            if (aiPendingObserver?.isActive != true) {
+                aiPendingObserver = foregroundScope.launch {
+                    repository.getAllTxns()
+                        .map { txns -> txns.filter { it.aiStatus == TxnAiStatus.PENDING }.map { it.id }.sorted() }
+                        .distinctUntilChanged()
+                        .collect { ids -> ids.forEach(aiEnrichmentScheduler::resume) }
+                }
+            }
         } else {
             splitNetwork.stop()
             profileObserver?.cancel()
             profileObserver = null
+            aiPendingObserver?.cancel()
+            aiPendingObserver = null
         }
     }
 
