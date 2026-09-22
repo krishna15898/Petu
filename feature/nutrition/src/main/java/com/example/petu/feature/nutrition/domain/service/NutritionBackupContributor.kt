@@ -8,6 +8,7 @@ import com.example.petu.core.miniapp.LegacyV1BackupImporter
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.data.model.NutritionTarget
 import com.example.petu.feature.nutrition.data.model.SavedMeal
+import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
 import com.example.petu.feature.nutrition.domain.repository.UserPreferencesRepository
@@ -51,11 +52,12 @@ class NutritionBackupContributor @Inject constructor(
     private val mealLogger: MealLogger,
     private val targetRepository: NutritionTargetRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
+    private val localAnalysisScheduler: NutritionLocalAnalysisScheduler,
     @param:ApplicationContext private val context: Context,
 ) : BackupContributor, LegacyV1BackupImporter {
 
     override val domain: String = "nutrition"
-    override val version: Int = 1
+    override val version: Int = 2
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -84,6 +86,7 @@ class NutritionBackupContributor @Inject constructor(
     }
 
     override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
+        require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<NutritionBackupPayload>(payload)
         restoreImages(decoded.meals.mapNotNull { it.imageFileName } + decoded.savedMeals.mapNotNull { it.imageUrl }, ctx)
         mealLogger.replaceAll(decoded.meals)
@@ -97,6 +100,7 @@ class NutritionBackupContributor @Inject constructor(
             activityLevel = decoded.profile.activityLevel,
             goal = decoded.profile.goal,
         )
+        localAnalysisScheduler.resumeRestoredPending()
     }
 
     /** Recognizes v1's bare `AppBackup` JSON: `{backupVersion, exportDate, userModelSelection, meals, targets}`. */
