@@ -61,7 +61,7 @@ class FinanceSharingBackupTest {
         return Fixture(
             db,
             SharingRepository(db, profiles, scheduler),
-            FinanceBackupContributor(repo, consent, db, profiles),
+            FinanceBackupContributor(repo, consent, db, profiles, mock()),
         )
     }
     private suspend fun queued(from: Fixture): SplitTransfer {
