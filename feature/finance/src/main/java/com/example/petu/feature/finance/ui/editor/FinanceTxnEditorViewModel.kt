@@ -8,6 +8,7 @@ import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.model.*
 import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
+import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.split.*
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,7 +32,9 @@ data class FinanceTxnEditorUiState(
     val rawMessageHash: String? = null, val sourceMessageBody: String? = null, val currency: String = "INR",
     val profile: LocalProfile = LocalProfile(), val people: List<SavedPerson> = emptyList(), val onlineIds: Set<String> = emptySet(),
     val outbox: List<PendingSplit> = emptyList(), val splitInfo: SplitInfo? = null,
-    val sharedRecord: Boolean = false, val legacyPlan: TxnSplitPlan? = null, val error: String? = null,
+    val sharedRecord: Boolean = false, val legacyPlan: TxnSplitPlan? = null,
+    val aiAnalysisStatus: String? = null, val aiModelId: String? = null, val aiAnalysisError: String? = null,
+    val error: String? = null,
 ) {
     val isEditingExisting get() = txnId != null
     val isShared get() = sharedRecord || splitInfo != null
@@ -71,7 +74,8 @@ private data class SharingSnapshot(val profile: LocalProfile, val people: List<S
 class FinanceTxnEditorViewModel @Inject constructor(
     private val repository: FinanceRepository, private val feedback: ActionFeedback,
     private val network: FinanceSplitNetwork, private val sharing: SharingRepository,
-    private val profiles: ProfileStore, savedStateHandle: SavedStateHandle,
+    private val profiles: ProfileStore, private val localAiScheduler: FinanceLocalAiScheduler,
+    savedStateHandle: SavedStateHandle,
 ) : PetuViewModel<FinanceTxnEditorUiState, FinanceTxnEditorEffect>(FinanceTxnEditorUiState()) {
     private val operationId = savedStateHandle.get<String>("split.operationId") ?: UUID.randomUUID().toString().also {
         savedStateHandle["split.operationId"] = it
@@ -105,7 +109,9 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     categorySource = existing.categorySource, rawMessageHash = existing.rawMessageHash,
                     sourceMessageBody = existing.sourceMessageBody, currency = existing.currency,
                     sharedRecord = existing.splitGroupId != null, splitInfo = existing.splitInfoOrNull(),
-                    legacyPlan = TxnSplitCodec.decode(existing.splitPlanJson)) }
+                    legacyPlan = TxnSplitCodec.decode(existing.splitPlanJson),
+                    aiAnalysisStatus = existing.aiAnalysisStatus, aiModelId = existing.aiModelId,
+                    aiAnalysisError = existing.aiAnalysisError) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { setState { copy(error = "Couldn't load this transaction. Go back and try again.") } }
             finally { loading = false }
@@ -185,6 +191,28 @@ class FinanceTxnEditorViewModel @Inject constructor(
             finally { setState { copy(isSaving = false) } }
         }
     }
+    fun onRetryLocalAnalysis() {
+        val id = state.value.txnId ?: return
+        viewModelScope.launch {
+            val latest = repository.getTxnById(id) ?: return@launch
+            if (latest.aiModelId.isNullOrBlank() || latest.sourceMessageBody.isNullOrBlank()) return@launch
+            repository.upsertTxn(
+                latest.copy(
+                    aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                    aiAnalysisError = null,
+                ),
+            )
+            setState {
+                copy(
+                    aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                    aiAnalysisError = null,
+                )
+            }
+            localAiScheduler.enqueue(id)
+            feedback.show("Transaction analysis queued")
+        }
+    }
+
     fun onDeleteClicked() {
         val id = state.value.txnId ?: return
         if (state.value.isSaving) return
