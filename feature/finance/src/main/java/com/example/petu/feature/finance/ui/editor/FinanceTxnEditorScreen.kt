@@ -182,6 +182,42 @@ fun FinanceTxnEditorScreen(
             }
         }
 
+        state.aiAnalysisStatus?.let { status ->
+            PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (status == "PENDING" || status == "RUNNING") {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            when (status) {
+                                "RUNNING" -> "Analyzing locally…"
+                                "FAILED" -> "Local analysis failed"
+                                else -> "Local analysis queued"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        )
+                        val detail = state.aiAnalysisError
+                            ?: if (status == "FAILED") "Retry the local model or edit the transaction yourself."
+                            else "You can leave this screen. Petu will update the transaction when analysis finishes."
+                        Text(
+                            detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (status == "FAILED") {
+                        TextButton(onClick = viewModel::onRetryLocalAnalysis) { Text("Retry") }
+                    }
+                }
+            }
+        }
+
         state.splitInfo?.let { split ->
             SharedExpenseSummary(
                 split = split,
