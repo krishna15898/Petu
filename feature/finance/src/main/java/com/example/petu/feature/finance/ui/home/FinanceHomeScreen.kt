@@ -47,6 +47,7 @@ import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.TxnAiStatus
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.data.model.label
 import com.example.petu.feature.finance.domain.split.SplitTransfer
@@ -302,6 +303,11 @@ private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, on
         append(txn.category.label)
         if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
+        when (txn.aiStatus) {
+            TxnAiStatus.PENDING -> append(" · Analyzing locally…")
+            TxnAiStatus.FAILED -> append(" · AI analysis failed")
+            else -> Unit
+        }
         if (splitLabel != null) append(" · $splitLabel")
     }
     PetuListRow(
