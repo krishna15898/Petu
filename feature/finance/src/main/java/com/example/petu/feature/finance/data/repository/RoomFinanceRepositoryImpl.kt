@@ -79,6 +79,7 @@ class RoomFinanceRepositoryImpl @Inject constructor(
 
     override suspend fun getAllAccountsSnapshot(): List<Account> = accountDao.getAllSnapshot()
     override suspend fun getAllTxnsSnapshot(): List<Txn> = txnDao.getAllSnapshot()
+    override suspend fun getPendingAiTxnsSnapshot(): List<Txn> = txnDao.getPendingAiSnapshot()
     override suspend fun getAllRawMessagesSnapshot(): List<RawMessageRecord> = rawMessageDao.getAllSnapshot()
     override suspend fun getAllCategoryRulesSnapshot(): List<CategoryRule> = categoryRuleDao.getAllSnapshot()
 
