@@ -184,6 +184,23 @@ parallel voice nutrition pipeline or add a Petu-owned `RECORD_AUDIO` permission
 unless the owner explicitly decides to replace the system recognizer. Because the OS
 speech provider may be cloud-backed, never label this path offline by default.
 
+Slow **local text inference is durable background work**, not screen-owned work.
+Nutrition text/voice analysis and Finance local title/category enrichment persist a
+pending row first, pin the exact local model id plus an opaque job-generation id,
+then run through foreground WorkManager. Every worker must re-read the row and match
+that job id before applying a result; backup restore/retry creates a fresh generation
+when needed so stale WorkManager executions cannot overwrite restored or newer data.
+The unique WorkManager name includes the generation id for the same reason. Keep
+local inference serialized inside `LocalLlmProvider` so separate feature workers do
+not drive one LiteRT-LM engine concurrently.
+
+Do not extend this pattern to Nutrition photos until a real local vision model is
+supported, and do not run AI for favourite-meal logging. Finance remains hard
+`LOCAL_ONLY`; backgrounding/pinning a model must never become an online privacy
+escape. Completion notifications are contextual/best-effort: request
+`POST_NOTIFICATIONS` when a user enables/queues the background feature, but the
+durable job must still finish if notification permission is denied.
+
 ## Backup coverage is part of every persistence change
 
 Any PR that adds or changes **durable user state** (Room entity/column/table,
