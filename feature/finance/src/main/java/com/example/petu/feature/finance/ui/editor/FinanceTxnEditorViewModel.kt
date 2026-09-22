@@ -33,7 +33,8 @@ data class FinanceTxnEditorUiState(
     val profile: LocalProfile = LocalProfile(), val people: List<SavedPerson> = emptyList(), val onlineIds: Set<String> = emptySet(),
     val outbox: List<PendingSplit> = emptyList(), val splitInfo: SplitInfo? = null,
     val sharedRecord: Boolean = false, val legacyPlan: TxnSplitPlan? = null,
-    val aiAnalysisStatus: String? = null, val aiModelId: String? = null, val aiAnalysisError: String? = null,
+    val aiAnalysisStatus: String? = null, val aiModelId: String? = null, val aiJobId: String? = null,
+    val aiAnalysisError: String? = null,
     val error: String? = null,
 ) {
     val isEditingExisting get() = txnId != null
@@ -111,7 +112,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     sharedRecord = existing.splitGroupId != null, splitInfo = existing.splitInfoOrNull(),
                     legacyPlan = TxnSplitCodec.decode(existing.splitPlanJson),
                     aiAnalysisStatus = existing.aiAnalysisStatus, aiModelId = existing.aiModelId,
-                    aiAnalysisError = existing.aiAnalysisError) }
+                    aiJobId = existing.aiJobId, aiAnalysisError = existing.aiAnalysisError) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { setState { copy(error = "Couldn't load this transaction. Go back and try again.") } }
             finally { loading = false }
