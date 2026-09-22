@@ -46,16 +46,18 @@ class FinanceTransactionsViewModel @Inject constructor(
                 sharing.people,
                 repository.getPendingAiTxnIds(),
             ) { txns, accounts, people, pendingIds ->
-                FinanceTransactionsUiState(
-                    allTxns = txns,
-                    accounts = accounts,
-                    people = people,
-                    pendingAiTxnIds = pendingIds.toSet(),
-                    searchQuery = state.value.searchQuery,
-                    categoryFilter = state.value.categoryFilter,
-                    selectedIds = state.value.selectedIds,
-                )
-            }.collect { newState -> setState { newState } }
+                (Triple(txns, accounts, people)) to pendingIds.toSet()
+            }.collect { (core, pendingIds) ->
+                val (txns, accounts, people) = core
+                setState {
+                    copy(
+                        allTxns = txns,
+                        accounts = accounts,
+                        people = people,
+                        pendingAiTxnIds = pendingIds,
+                    )
+                }
+            }
         }
     }
 
