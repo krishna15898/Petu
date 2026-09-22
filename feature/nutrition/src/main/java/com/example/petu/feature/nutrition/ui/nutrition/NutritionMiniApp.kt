@@ -37,6 +37,9 @@ import com.example.petu.feature.nutrition.ui.navigation.TextInputRoute
 import com.example.petu.feature.nutrition.ui.saved_meals.SavedMealsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionSettingsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionTargetsScreen
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,14 +114,22 @@ class NutritionMiniApp @Inject constructor(
                     navController.popBackStack()
                 },
                 viewModel = viewModel,
-                textAnalysisResultJson = route.textResultJson
+                textAnalysisResultJson = route.textResultJson,
+                initialDateEpochDay = route.dateEpochDay,
             )
         }
 
-        composable<CaptureRoute> {
+        composable<CaptureRoute> { entry ->
+            val route = entry.toRoute<CaptureRoute>()
+            val analysisTimestamp = route.dateEpochDay?.let(::timestampForDate)
             CaptureScreen(
                 onImageAvailable = { uri ->
-                    navController.navigate(AnalysisRoute(imageUri = uri.toString()))
+                    navController.navigate(
+                        AnalysisRoute(
+                            imageUri = uri.toString(),
+                            dateEpochDay = route.dateEpochDay,
+                        ),
+                    )
                 },
                 onNavigateBack = {
                     navController.navigate(DailyAnalysisRoute) {
@@ -127,13 +138,18 @@ class NutritionMiniApp @Inject constructor(
                     }
                 },
                 onNavigateToTextInput = {
-                    navController.navigate(TextInputRoute)
+                    navController.navigate(TextInputRoute(route.dateEpochDay))
                 },
                 onNavigateToSavedMeals = {
                     navController.navigate(SavedMealsRoute)
                 },
                 onTextAnalysisComplete = { jsonResult ->
-                    navController.navigate(AnalysisRoute(textResultJson = jsonResult)) {
+                    navController.navigate(
+                        AnalysisRoute(
+                            textResultJson = jsonResult,
+                            dateEpochDay = route.dateEpochDay,
+                        ),
+                    ) {
                         popUpTo(CaptureRoute::class) { inclusive = true }
                     }
                 },
@@ -143,13 +159,14 @@ class NutritionMiniApp @Inject constructor(
                         launchSingleTop = true
                     }
                 },
+                analysisTimestamp = analysisTimestamp,
             )
         }
 
         composable<DailyAnalysisRoute> {
             DailyAnalysisScreen(
-                onNavigateToCapture = {
-                    navController.navigate(CaptureRoute) {
+                onNavigateToCapture = { date ->
+                    navController.navigate(CaptureRoute(date.toEpochDay())) {
                         popUpTo(CaptureRoute::class) { inclusive = true }
                     }
                 },
@@ -165,11 +182,17 @@ class NutritionMiniApp @Inject constructor(
             )
         }
 
-        composable<TextInputRoute> {
+        composable<TextInputRoute> { entry ->
+            val route = entry.toRoute<TextInputRoute>()
             TextInputScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onAnalysisComplete = { jsonResult ->
-                    navController.navigate(AnalysisRoute(textResultJson = jsonResult)) {
+                    navController.navigate(
+                        AnalysisRoute(
+                            textResultJson = jsonResult,
+                            dateEpochDay = route.dateEpochDay,
+                        ),
+                    ) {
                         popUpTo(TextInputRoute::class) { inclusive = true }
                     }
                 },
@@ -179,6 +202,7 @@ class NutritionMiniApp @Inject constructor(
                         launchSingleTop = true
                     }
                 },
+                analysisTimestamp = route.dateEpochDay?.let(::timestampForDate),
             )
         }
 
@@ -232,3 +256,11 @@ class NutritionMiniApp @Inject constructor(
         }
     }
 }
+
+
+private fun timestampForDate(epochDay: Long): Long =
+    LocalDate.ofEpochDay(epochDay)
+        .atTime(LocalTime.now())
+        .atZone(ZoneId.systemDefault())
+        .toInstant()
+        .toEpochMilli()
