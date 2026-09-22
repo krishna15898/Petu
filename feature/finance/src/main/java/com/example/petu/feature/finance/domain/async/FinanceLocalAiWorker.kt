@@ -38,9 +38,11 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         ensureNotificationChannel()
         val txnId = inputData.getLong(FinanceLocalAiScheduler.KEY_TXN_ID, 0)
-        if (txnId <= 0) return Result.failure()
+        val jobId = inputData.getString(FinanceLocalAiScheduler.KEY_JOB_ID).orEmpty()
+        if (txnId <= 0 || jobId.isBlank()) return Result.failure()
 
         val original = repository.getTxnById(txnId) ?: return Result.success()
+        if (original.aiJobId != jobId) return Result.success()
         val modelId = original.aiModelId?.takeIf { it.isNotBlank() } ?: return Result.success()
         val message = original.sourceMessageBody?.takeIf { it.isNotBlank() } ?: return Result.success()
 
@@ -104,6 +106,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                 else -> "Local analysis failed"
             }
             val latest = repository.getTxnById(txnId) ?: return Result.success()
+            if (latest.aiJobId != jobId) return Result.success()
             if (runAttemptCount < MAX_RETRIES) {
                 repository.upsertTxn(
                     latest.copy(
@@ -124,7 +127,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
         }
 
         val latest = repository.getTxnById(txnId) ?: return Result.success()
-        if (latest.aiAnalysisStatus == null) return Result.success()
+        if (latest.aiAnalysisStatus == null || latest.aiJobId != jobId) return Result.success()
 
         val completed = latest.copy(
             merchant = title ?: latest.merchant,
@@ -132,6 +135,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             categorySource = if (category != null) CategorySource.LLM else latest.categorySource,
             aiAnalysisStatus = null,
             aiModelId = null,
+            aiJobId = null,
             aiAnalysisError = null,
         )
         repository.upsertTxn(completed)
