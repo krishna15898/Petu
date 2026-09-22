@@ -89,8 +89,14 @@ class FinanceMiniApp @Inject constructor(
         ChannelSpec(
             id = FinanceAiNotifications.CHANNEL_ID,
             name = FinanceAiNotifications.CHANNEL_NAME,
-            importance = NotificationManager.IMPORTANCE_DEFAULT,
+            importance = FinanceAiNotifications.CHANNEL_IMPORTANCE,
             description = "Completed local transaction analysis",
+        ),
+        ChannelSpec(
+            id = FinanceAiNotifications.PROCESSING_CHANNEL_ID,
+            name = FinanceAiNotifications.PROCESSING_CHANNEL_NAME,
+            importance = FinanceAiNotifications.PROCESSING_CHANNEL_IMPORTANCE,
+            description = "Ongoing local transaction analysis",
         ),
     )
 
