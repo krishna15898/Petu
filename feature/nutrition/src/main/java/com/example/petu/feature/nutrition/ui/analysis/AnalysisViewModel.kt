@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
+import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.common.toUserMessage
 import com.example.petu.feature.nutrition.util.toJpegBytes
@@ -118,7 +119,7 @@ class AnalysisViewModel @Inject constructor(
     // --- analyzeImage and saveMeal functions remain the same ---
     fun analyzeImage(imageBitmap: Bitmap, imageUri: android.net.Uri) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null, imageUri = imageUri) }
+            _uiState.update { it.copy(isLoading = true, error = null, errorKind = null, imageUri = imageUri) }
 
             PetuDiagnostics.event("nutrition.analysis", "image_request_started")
             val result = llmService.execute(
@@ -131,10 +132,21 @@ class AnalysisViewModel @Inject constructor(
             when (result) {
                 is AppResult.Success -> {
                     val finalResponse = NutritionResultNormalizer.normalize(result.value)
-                    _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
+                    _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse, error = null, errorKind = null) }
                 }
                 is AppResult.Failure -> {
-                    _uiState.update { it.copy(isLoading = false, error = result.error.toUserMessage()) }
+                    val kind =
+                        if (result.error is AppError.Llm.UnsupportedCapability &&
+                            result.error.capability == "image input"
+                        ) AnalysisErrorKind.IMAGE_UNSUPPORTED
+                        else AnalysisErrorKind.GENERIC
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            error = result.error.toUserMessage(),
+                            errorKind = kind,
+                        )
+                    }
                 }
             }
         }
