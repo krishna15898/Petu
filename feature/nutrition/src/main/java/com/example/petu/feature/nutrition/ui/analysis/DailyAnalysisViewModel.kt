@@ -99,13 +99,15 @@ class DailyAnalysisViewModel @Inject constructor(
         viewModelScope.launch {
             val meal = mealLogger.getMealById(mealId) ?: return@launch
             if (meal.analysisInputText.isNullOrBlank() || meal.analysisModelId.isNullOrBlank()) return@launch
+            val jobId = localAnalysisScheduler.newJobId()
             mealLogger.updateMeal(
                 meal.copy(
                     analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                    analysisJobId = jobId,
                     analysisError = null,
                 ),
             )
-            localAnalysisScheduler.enqueue(mealId)
+            localAnalysisScheduler.enqueue(mealId, jobId)
         }
     }
 }
