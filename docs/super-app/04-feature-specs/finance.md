@@ -100,6 +100,32 @@ the next delivery look permanently duplicate. Fuzzy cross-source matching still 
 amount/direction/time, but when no account tail is known it now also requires a
 matching normalized merchant.
 
+## 2026-09-22 durable local AI enrichment
+
+Finance keeps deterministic ingestion on the critical path and moves slow local LLM
+work behind the saved transaction:
+
+- relevance, dedupe, amount/direction/date/account parsing and known deterministic
+  category rules still run synchronously;
+- when a downloaded local model is available for Finance's hard-`LOCAL_ONLY` tasks,
+  the transaction is inserted immediately using the deterministic title/category
+  fallback plus `PENDING` AI metadata, then title/category enrichment runs in a
+  foreground WorkManager job;
+- Spends home/list/editor show that persisted pending/running/failed status. The
+  transaction itself is never hidden behind AI latency;
+- completion updates the same transaction and can learn the resulting category rule;
+  failure leaves deterministic data intact and exposes Retry;
+- the exact local model id and a job-generation id are persisted. Every worker checks
+  the generation again before writes, so process death, backup import, retry, or
+  replace-all cannot let stale output overwrite current finance data;
+- Finance backup includes this state and requeues restored pending work. Pinning a
+  model for WorkManager does not weaken the privacy boundary:
+  `LlmService.executeWithModelId` rejects a model whose provider violates the
+  task's `LOCAL_ONLY` policy.
+
+Completion notifications are optional UI delivery only; denying
+`POST_NOTIFICATIONS` never blocks capture or background analysis.
+
 ## 1. Ingestion (ADR-005, superseded in part by ADR-009)
 
 Petu is Play-only (ADR-009) - `NotificationListenerService` is the sole capture
