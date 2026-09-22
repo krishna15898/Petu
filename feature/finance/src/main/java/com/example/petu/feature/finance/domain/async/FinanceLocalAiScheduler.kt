@@ -31,7 +31,7 @@ class FinanceLocalAiScheduler @Inject constructor(
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
-            uniqueName(txnId),
+            uniqueName(txnId, jobId),
             ExistingWorkPolicy.KEEP,
             request,
         )
@@ -56,6 +56,6 @@ class FinanceLocalAiScheduler @Inject constructor(
         const val STATUS_FAILED = "FAILED"
         const val CHANNEL_ID = "finance.local_ai"
         const val CHANNEL_NAME = "Transaction analysis"
-        fun uniqueName(txnId: Long) = "finance.local-ai.$txnId"
+        fun uniqueName(txnId: Long, jobId: String) = "finance.local-ai.$txnId.$jobId"
     }
 }
