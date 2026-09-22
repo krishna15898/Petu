@@ -39,5 +39,7 @@ data class Txn(
     val aiAnalysisStatus: String? = null,
     /** Exact local model pinned when background title/category enrichment was queued. */
     val aiModelId: String? = null,
+    /** Invalidates stale WorkManager executions after retry/import/data replacement. */
+    val aiJobId: String? = null,
     val aiAnalysisError: String? = null,
 )
