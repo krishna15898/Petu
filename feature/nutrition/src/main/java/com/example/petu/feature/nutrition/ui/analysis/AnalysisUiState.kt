@@ -7,6 +7,7 @@ data class AnalysisUiState(
     val isLoading: Boolean = false,
     val analysisResult: ParsedNutritionResponse? = null,
     val error: String? = null,
+    val unsupportedImageModelName: String? = null,
     val isEditingLoggedMeal: Boolean = false,
     val imageUri: Uri? = null,
     val mealId: Long? = null,
