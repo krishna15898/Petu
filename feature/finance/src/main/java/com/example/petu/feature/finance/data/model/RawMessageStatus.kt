@@ -8,6 +8,12 @@ enum class RawMessageStatus {
     /** The last attempt failed before a transaction could be committed; safe to retry. */
     FAILED_RETRYABLE,
 
+    /** Deterministic transaction is committed; local title/category enrichment is queued. */
+    AI_PENDING,
+
+    /** Local enrichment could not produce a result; deterministic transaction remains valid. */
+    AI_FAILED,
+
     /** Didn't parse (or parsed with low confidence) - waiting on the review queue. */
     PENDING_REVIEW,
 
