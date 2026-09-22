@@ -14,5 +14,9 @@ data class LoggedMeal(
     val imageFileName: String?,
     val timestamp: Long,
     val nutrients: List<NutrientDetail>,
-    val fitbitLogId: Long? = null
+    val fitbitLogId: Long? = null,
+    val analysisStatus: MealAnalysisStatus = MealAnalysisStatus.COMPLETE,
+    /** Original text/voice transcript retained only while background analysis may need it. */
+    val analysisInputText: String? = null,
+    val analysisError: String? = null,
 )
