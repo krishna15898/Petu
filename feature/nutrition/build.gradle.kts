@@ -30,4 +30,5 @@ dependencies {
     ksp(libs.androidx.hilt.compiler)
 
     testImplementation(libs.robolectric)
+    testImplementation(libs.mockito.kotlin)
 }
