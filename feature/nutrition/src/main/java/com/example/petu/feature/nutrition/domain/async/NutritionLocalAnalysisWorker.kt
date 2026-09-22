@@ -1,0 +1,124 @@
+package com.example.petu.feature.nutrition.domain.async
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.example.petu.core.ai.provider.LlmPart
+import com.example.petu.core.ai.task.LlmService
+import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.toUserMessage
+import com.example.petu.feature.nutrition.data.model.LoggedMeal
+import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
+import com.example.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
+import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
+import com.example.petu.feature.nutrition.domain.repository.MealLogger
+import com.example.petu.feature.nutrition.domain.service.FitbitLogService
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import kotlin.math.roundToInt
+
+@HiltWorker
+class NutritionLocalAnalysisWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val llmService: LlmService,
+    private val mealLogger: MealLogger,
+    private val fitbitLogService: FitbitLogService,
+) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        val mealId = inputData.getLong(NutritionLocalAnalysisScheduler.KEY_MEAL_ID, 0)
+        if (mealId <= 0) return Result.failure()
+
+        val current = mealLogger.getMealById(mealId) ?: return Result.success()
+        val input = current.analysisInputText?.takeIf { it.isNotBlank() } ?: return Result.success()
+        val modelId = current.analysisModelId?.takeIf { it.isNotBlank() } ?: return Result.success()
+
+        mealLogger.updateMeal(current.copy(
+            analysisStatus = NutritionLocalAnalysisScheduler.STATUS_RUNNING,
+            analysisError = null,
+        ))
+
+        return when (val result = llmService.executeWithModelId(
+            modelId = modelId,
+            task = NutritionTasks.analyzeText,
+            system = NutritionPrompts.analyzeTextSystem(),
+            parts = listOf(LlmPart.Text(input)),
+        )) {
+            is AppResult.Success -> {
+                val normalized = NutritionResultNormalizer.normalize(result.value)
+                val latest = mealLogger.getMealById(mealId) ?: return Result.success()
+                val completed = latest.copy(
+                    foodName = normalized.foodName.ifBlank { input },
+                    nutrients = normalized.nutrients,
+                    analysisStatus = null,
+                    analysisInputText = null,
+                    analysisModelId = null,
+                    analysisError = null,
+                )
+                mealLogger.updateMeal(completed)
+                fitbitLogService.logMealToFitbitIfConnected(completed)
+                notifyCompleted(completed)
+                Result.success()
+            }
+            is AppResult.Failure -> {
+                val latest = mealLogger.getMealById(mealId) ?: return Result.success()
+                val message = result.error.toUserMessage()
+                if (runAttemptCount < MAX_RETRIES) {
+                    mealLogger.updateMeal(latest.copy(
+                        analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                        analysisError = message,
+                    ))
+                    Result.retry()
+                } else {
+                    mealLogger.updateMeal(latest.copy(
+                        analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
+                        analysisError = message,
+                    ))
+                    notifyFailure(latest.foodName)
+                    Result.failure()
+                }
+            }
+        }
+    }
+
+    private fun notifyCompleted(meal: LoggedMeal) {
+        if (!canNotify()) return
+        val calories = meal.nutrients.firstOrNull { it.name.equals("Calories", true) }?.amount?.roundToInt() ?: 0
+        val protein = meal.nutrients.firstOrNull { it.name.equals("Protein", true) }?.amount?.roundToInt() ?: 0
+        val carbs = meal.nutrients.firstOrNull { it.name.equals("Carbohydrates", true) }?.amount?.roundToInt() ?: 0
+        val fat = meal.nutrients.firstOrNull { it.name.equals("Fat", true) }?.amount?.roundToInt() ?: 0
+        val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setContentTitle("Meal analyzed: " + meal.foodName)
+            .setContentText(calories.toString() + " kcal · " + protein + "g protein · " + carbs + "g carbs · " + fat + "g fat")
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(applicationContext).notify(meal.id.hashCode(), notification)
+    }
+
+    private fun notifyFailure(title: String) {
+        if (!canNotify()) return
+        val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle("Meal analysis needs attention")
+            .setContentText(title + " couldn't be analyzed locally. Open Nutrition to retry.")
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(applicationContext).notify((title.hashCode() * 31) + 7, notification)
+    }
+
+    private fun canNotify(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private companion object { const val MAX_RETRIES = 2 }
+}
