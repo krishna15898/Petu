@@ -135,6 +135,7 @@ fun FinanceTransactionsScreen(
                             people = uiState.people,
                             isSelectionMode = uiState.isSelectionMode,
                             selected = txn.id in uiState.selectedIds,
+                            pendingAi = txn.id in uiState.pendingAiTxnIds,
                             onClick = {
                                 if (uiState.isSelectionMode) viewModel.onSelectionToggled(txn.id) else onNavigateToEditor(txn.id)
                             },
@@ -202,6 +203,7 @@ private fun TransactionRow(
     people: List<SavedPerson>,
     isSelectionMode: Boolean,
     selected: Boolean,
+    pendingAi: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -223,6 +225,7 @@ private fun TransactionRow(
     val subtitle = buildString {
         append(txn.category.label)
         if (accountName != null) append(" · $accountName")
+        if (pendingAi) append(" · Analyzing locally…")
         if (txn.needsReview) append(" · Needs review")
         if (splitLabel != null) append(" · $splitLabel")
     }
