@@ -30,7 +30,7 @@ class NutritionLocalAnalysisScheduler @Inject constructor(
             )
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(uniqueName(mealId), ExistingWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(uniqueName(mealId, jobId), ExistingWorkPolicy.KEEP, request)
     }
 
     suspend fun resumeRestoredPending() {
@@ -52,6 +52,6 @@ class NutritionLocalAnalysisScheduler @Inject constructor(
         const val STATUS_FAILED = "FAILED"
         const val CHANNEL_ID = "nutrition.analysis"
         const val CHANNEL_NAME = "Meal analysis"
-        fun uniqueName(mealId: Long) = "nutrition.local-analysis.$mealId"
+        fun uniqueName(mealId: Long, jobId: String) = "nutrition.local-analysis.$mealId.$jobId"
     }
 }
