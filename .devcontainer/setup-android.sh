@@ -11,24 +11,44 @@ export ANDROID_HOME="$ANDROID_SDK_ROOT"
 
 mkdir -p "$GRADLE_USER_HOME" "$ANDROID_SDK_ROOT"
 
-need_packages=()
-command -v curl >/dev/null 2>&1 || need_packages+=(curl)
-command -v unzip >/dev/null 2>&1 || need_packages+=(unzip)
-command -v java >/dev/null 2>&1 || need_packages+=(openjdk-17-jdk-headless)
+for required_cmd in curl unzip tar; do
+  if ! command -v "$required_cmd" >/dev/null 2>&1; then
+    echo "Required bootstrap command '$required_cmd' is unavailable in this Codespace recovery environment." >&2
+    exit 1
+  fi
+done
 
-if (("${#need_packages[@]}" > 0)); then
-  echo "Installing missing host packages: ${need_packages[*]}"
-  sudo apt-get update
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "${need_packages[@]}"
+JDK_ROOT="$CACHE_ROOT/jdk-17"
+if command -v java >/dev/null 2>&1; then
+  JAVA_BIN="$(readlink -f "$(command -v java)")"
+  export JAVA_HOME="$(dirname "$(dirname "$JAVA_BIN")")"
+elif [[ -x "$JDK_ROOT/bin/java" ]]; then
+  export JAVA_HOME="$JDK_ROOT"
+else
+  echo "Java is missing; downloading a private Temurin JDK 17 into persistent Codespaces storage..."
+  tmp_jdk="$(mktemp -d)"
+  curl -fL --retry 3 --retry-delay 2 \
+    "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse" \
+    -o "$tmp_jdk/jdk.tar.gz"
+  mkdir -p "$tmp_jdk/extracted"
+  tar -xzf "$tmp_jdk/jdk.tar.gz" -C "$tmp_jdk/extracted"
+  jdk_dir="$(find "$tmp_jdk/extracted" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+  if [[ -z "$jdk_dir" || ! -x "$jdk_dir/bin/java" ]]; then
+    echo "Downloaded JDK archive did not contain a usable Java 17 installation." >&2
+    exit 1
+  fi
+  rm -rf "$JDK_ROOT"
+  mv "$jdk_dir" "$JDK_ROOT"
+  rm -rf "$tmp_jdk"
+  export JAVA_HOME="$JDK_ROOT"
 fi
 
-if ! command -v java >/dev/null 2>&1; then
-  echo "Java installation failed." >&2
+export PATH="$JAVA_HOME/bin:$PATH"
+if ! "$JAVA_HOME/bin/java" -version 2>&1 | head -n 1 | grep -q '"17\.'; then
+  echo "Petu Codespaces requires JDK 17; resolved JAVA_HOME=$JAVA_HOME" >&2
+  "$JAVA_HOME/bin/java" -version >&2 || true
   exit 1
 fi
-
-JAVA_BIN="$(readlink -f "$(command -v java)")"
-export JAVA_HOME="$(dirname "$(dirname "$JAVA_BIN")")"
 
 SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
 if [[ ! -x "$SDKMANAGER" ]]; then
