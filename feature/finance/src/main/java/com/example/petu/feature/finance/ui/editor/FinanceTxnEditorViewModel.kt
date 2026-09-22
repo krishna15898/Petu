@@ -196,19 +196,22 @@ class FinanceTxnEditorViewModel @Inject constructor(
         viewModelScope.launch {
             val latest = repository.getTxnById(id) ?: return@launch
             if (latest.aiModelId.isNullOrBlank() || latest.sourceMessageBody.isNullOrBlank()) return@launch
+            val jobId = localAiScheduler.newJobId()
             repository.upsertTxn(
                 latest.copy(
                     aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                    aiJobId = jobId,
                     aiAnalysisError = null,
                 ),
             )
             setState {
                 copy(
                     aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                    aiJobId = jobId,
                     aiAnalysisError = null,
                 )
             }
-            localAiScheduler.enqueue(id)
+            localAiScheduler.enqueue(id, jobId)
             feedback.show("Transaction analysis queued")
         }
     }
@@ -241,6 +244,6 @@ class FinanceTxnEditorViewModel @Inject constructor(
             categorySource = current.categorySource, occurredAt = current.occurredAt, note = current.note.trim().ifEmpty { null },
             source = current.source, sourceApp = current.sourceApp, rawMessageHash = current.rawMessageHash,
             sourceMessageBody = current.sourceMessageBody, needsReview = false,
-            aiAnalysisStatus = null, aiModelId = null, aiAnalysisError = null)
+            aiAnalysisStatus = null, aiModelId = null, aiJobId = null, aiAnalysisError = null)
     }
 }
