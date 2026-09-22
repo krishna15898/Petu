@@ -14,7 +14,9 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.provider.LlmPart
+import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.common.toUserMessage
@@ -45,6 +47,16 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         val current = mealLogger.getMealById(mealId) ?: return Result.success()
         val input = current.analysisInputText?.takeIf { it.isNotBlank() } ?: return Result.success()
         val modelId = current.analysisModelId?.takeIf { it.isNotBlank() } ?: return Result.success()
+        val model = ModelCatalog.find(modelId)
+        if (model?.provider != ProviderId.LOCAL) {
+            mealLogger.updateMeal(
+                current.copy(
+                    analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
+                    analysisError = "The saved background job no longer points to a local model.",
+                ),
+            )
+            return Result.failure()
+        }
 
         setForeground(foregroundInfo(mealId, current.foodName))
         mealLogger.updateMeal(current.copy(
