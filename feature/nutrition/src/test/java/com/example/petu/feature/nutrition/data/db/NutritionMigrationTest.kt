@@ -66,12 +66,13 @@ class NutritionMigrationTest {
                     assertEquals(2200.0, cursor.getDouble(0), 0.0)
                 }
             }
-            db.query("SELECT analysisStatus,analysisInputText,analysisModelId,analysisError FROM logged_meals WHERE id=1").use { cursor ->
+            db.query("SELECT analysisStatus,analysisInputText,analysisModelId,analysisJobId,analysisError FROM logged_meals WHERE id=1").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertTrue(cursor.isNull(0))
                 assertTrue(cursor.isNull(1))
                 assertTrue(cursor.isNull(2))
                 assertTrue(cursor.isNull(3))
+                assertTrue(cursor.isNull(4))
             }
             db.query("PRAGMA table_info(logged_meals)").use { cursor ->
                 val nameIndex = cursor.getColumnIndexOrThrow("name")
