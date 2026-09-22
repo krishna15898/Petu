@@ -262,26 +262,34 @@ without crowding or wrapping the Spends summary controls.
 
 ## P15 — Durable background local-AI jobs
 
-**Scope:** deferred unless the fast text models still feel too slow on the owner's
-real device.
+**Scope:** activated after real-device Qwen testing confirmed text inference is useful
+but too slow to block interactive screens.
 
 - Persist local-AI job input/status/result so work survives leaving the screen or app.
-- Run with WorkManager/foreground execution as Android requires; UI observes progress
-  and consumes the persisted result later instead of holding a screen coroutine open.
-- Start with text-only tasks: Finance categorization/title extraction (highest
-  priority), Nutrition text analysis, and Nutrition target calculation.
-- Finance jobs remain hard local-only. Background execution must never become an
-  excuse to fall back to an online provider.
-- Deduplicate jobs by the durable source item/task so retries/process death cannot
-  produce duplicate transactions/meals or conflicting results.
-- Keep image analysis out of scope until a local vision model is deliberately added
-  and tested; today's small local catalog is text-only.
+- Run with foreground WorkManager as Android requires; UI observes persisted progress
+  instead of holding a screen coroutine open.
+- **Implemented first slice:** Nutrition text/voice meal analysis and Finance
+  title/category enrichment. A pending meal/transaction is visible immediately,
+  completion updates that same row, and a notification summarizes the result.
+- Pin the exact downloaded local model and an opaque job-generation id when queuing.
+  Workers re-check that generation before writes so restore/retry/replacement cannot
+  accept a stale result; unique work names include the generation as well.
+- Finance jobs remain hard local-only. Background execution and restored model ids
+  must never bypass `RoutingPolicy.LOCAL_ONLY`.
+- Serialize LiteRT-LM generations across feature workers; the cached engine is not a
+  concurrency boundary by itself.
+- Keep image analysis synchronous/unsupported for local text models until a real local
+  vision model is deliberately added and tested. Favourite meals bypass AI entirely.
+- **Still deferred:** backgrounding Nutrition target calculation; it was in the broad
+  P15 sketch but was not part of the owner's text/voice-meal + Finance request.
 
-**Exit:** a slow local model can complete useful text work after the initiating
-screen/app is backgrounded, with a recoverable result and no online privacy escape.
+**Exit for this slice:** a slow local model can finish Nutrition text/voice and
+Finance enrichment after the initiating screen/app backgrounds, with recoverable
+state, backup/restore coverage, stale-worker protection, and no Finance online
+privacy escape.
 
-**Status:** noted 2026-09-21; only pick up after measuring the new Qwen3 Direct and
-Qwen3.5 options on the real Samsung S24.
+**Status:** implementation in progress on the 2026-09-22 async-local-AI branch;
+physical-device/process-death verification and a real Android build remain required.
 
 ---
 
