@@ -11,8 +11,7 @@ import com.example.petu.feature.finance.data.model.RawMessageRecord
 import com.example.petu.feature.finance.data.model.RawMessageStatus
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
-import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
-import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
+import com.example.petu.feature.finance.domain.ai.FinanceAiEnrichmentQueue
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -113,38 +112,24 @@ private class FakeFinanceRepository : FinanceRepository {
     override suspend fun replaceAllCategoryRules(rules: List<CategoryRule>) { this.categoryRules.apply { clear(); addAll(rules) } }
 }
 
-/** Never calls a real LLM - just returns whatever [result] is configured, and counts calls. */
-private class FakeFinanceCategorizer(private val result: Category? = null) : FinanceCategorizer {
-    var callCount = 0
-        private set
-    var lastMessageBody: String? = null
-        private set
+private class FakeFinanceAiEnrichmentQueue(
+    private val throwsOnEnqueue: Boolean = false,
+) : FinanceAiEnrichmentQueue {
+    val queuedTxnIds = mutableListOf<Long>()
 
-    override suspend fun categorize(merchantRaw: String, messageBody: String): Category? {
-        callCount++
-        lastMessageBody = messageBody
-        return result
+    override suspend fun enqueueNew(txnId: Long): Boolean {
+        if (throwsOnEnqueue) error("simulated scheduling failure")
+        queuedTxnIds += txnId
+        return true
     }
-}
 
-/** Never calls a real LLM - defaults to null (simulating an unavailable model), which exercises the regex-merchant fallback in most tests. */
-private class FakeFinanceTitleExtractor(
-    private val result: String? = null,
-    private var failuresRemaining: Int = 0,
-) : FinanceTitleExtractor {
-    var callCount = 0
-        private set
-    var lastMessageBody: String? = null
-        private set
+    override fun resume(txnId: Long) {
+        queuedTxnIds += txnId
+    }
 
-    override suspend fun extractTitle(messageBody: String, merchantHint: String?): String? {
-        callCount++
-        if (failuresRemaining > 0) {
-            failuresRemaining--
-            error("simulated title extraction failure")
-        }
-        lastMessageBody = messageBody
-        return result
+    override suspend fun retry(txnId: Long): Boolean {
+        queuedTxnIds += txnId
+        return true
     }
 }
 
@@ -152,9 +137,8 @@ class IngestPipelineTest {
 
     private fun pipeline(
         repo: FinanceRepository,
-        categorizer: FinanceCategorizer = FakeFinanceCategorizer(),
-        titleExtractor: FinanceTitleExtractor = FakeFinanceTitleExtractor(),
-    ) = IngestPipeline(repo, categorizer, titleExtractor)
+        queue: FinanceAiEnrichmentQueue = FakeFinanceAiEnrichmentQueue(),
+    ) = IngestPipeline(repo, queue)
 
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
@@ -251,87 +235,56 @@ class IngestPipelineTest {
     }
 
     @Test
-    fun `an unrecognized merchant is sent to the LLM, tried before defaulting to OTHER`() = runBlocking {
+    fun `an unrecognized merchant is persisted immediately and queued for enrichment`() = runBlocking {
         val repo = FakeFinanceRepository()
-        val categorizer = FakeFinanceCategorizer(result = null) // simulates the LLM also finding nothing useful
+        val queue = FakeFinanceAiEnrichmentQueue()
 
-        val outcome = pipeline(repo, categorizer).process(sms("Rs.75.00 debited from A/c XX1234 to RANDOMSHOP123. Ref No 555"))
-
-        assertTrue(outcome is IngestOutcome.Created)
-        assertEquals(Category.OTHER, repo.txns.single().category)
-        assertEquals(1, categorizer.callCount)
-    }
-
-    @Test
-    fun `the categorizer receives the full message body, not just the regex-guessed merchant`() = runBlocking {
-        // The regex merchant alone ("your paytm wallet") has no signal about what the
-        // spend was actually for - the categorizer needs the full text to have any
-        // chance of inferring something better than OTHER.
-        val repo = FakeFinanceRepository()
-        val categorizer = FakeFinanceCategorizer(result = Category.CABS_TRANSPORT)
-        val body = "Rs. 56 debited from your paytm wallet on 14-07-2025 for irctc train booking"
-
-        pipeline(repo, categorizer).process(sms(body))
-
-        assertEquals(body, categorizer.lastMessageBody)
-        assertEquals(Category.CABS_TRANSPORT, repo.txns.single().category)
-    }
-
-    @Test
-    fun `an unrecognized merchant categorized by the LLM gets that category and caches a new rule`() = runBlocking {
-        val repo = FakeFinanceRepository()
-        val categorizer = FakeFinanceCategorizer(result = Category.SUBSCRIPTIONS)
-
-        val outcome = pipeline(repo, categorizer).process(sms("Rs.199.00 debited from A/c XX1234 to NEWSTREAMINGCO. Ref No 666"))
+        val outcome = pipeline(repo, queue).process(
+            sms("Rs.75.00 debited from A/c XX1234 to RANDOMSHOP123. Ref No 555"),
+        )
 
         assertTrue(outcome is IngestOutcome.Created)
         val txn = repo.txns.single()
-        assertEquals(Category.SUBSCRIPTIONS, txn.category)
-        assertEquals(CategorySource.LLM, txn.categorySource)
-        val rule = repo.categoryRules.single()
-        assertEquals(Category.SUBSCRIPTIONS, rule.category)
-        assertEquals(CategorySource.LLM, rule.source)
+        assertEquals(Category.OTHER, txn.category)
+        assertEquals("RANDOMSHOP123", txn.merchant)
+        assertEquals(listOf(txn.id), queue.queuedTxnIds)
     }
 
     @Test
-    fun `a second transaction from a newly-learned merchant uses the cached rule instead of calling the LLM again`() = runBlocking {
+    fun `full source message is persisted before background enrichment`() = runBlocking {
         val repo = FakeFinanceRepository()
-        val categorizer = FakeFinanceCategorizer(result = Category.SUBSCRIPTIONS)
-        val ingest = pipeline(repo, categorizer)
+        val queue = FakeFinanceAiEnrichmentQueue()
+        val body = "Rs. 56 debited from your paytm wallet on 14-07-2025 for irctc train booking"
 
-        // A month apart, like a recurring subscription charge - well outside the fuzzy
-        // dedupe window, so this must land as two distinct txns rather than being
-        // collapsed the way "two differently-worded notifications..." below deliberately is.
-        ingest.process(sms("Rs.199.00 debited from A/c XX1234 to NEWSTREAMINGCO. Ref No 777"))
-        ingest.process(
-            sms(
-                "Rs.199.00 debited from A/c XX1234 to NEWSTREAMINGCO. Ref No 888",
-                postedAt = Instant.parse("2026-08-22T10:00:00Z"),
-            ),
+        pipeline(repo, queue).process(sms(body))
+
+        val txn = repo.txns.single()
+        assertEquals(body, txn.sourceMessageBody)
+        assertEquals(listOf(txn.id), queue.queuedTxnIds)
+    }
+
+    @Test
+    fun `known category rules apply immediately before enrichment is queued`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val queue = FakeFinanceAiEnrichmentQueue()
+        repo.categoryRules.add(CategoryRule("UBER", Category.CABS_TRANSPORT, CategorySource.USER))
+
+        pipeline(repo, queue).process(
+            sms("Rs.150.00 debited from A/c XX9999 to UBER. Ref No 999"),
         )
 
-        assertEquals(1, categorizer.callCount)
-        assertEquals(2, repo.txns.size)
-        assertTrue(repo.txns.all { it.category == Category.SUBSCRIPTIONS && it.categorySource == CategorySource.LLM })
-    }
-
-    @Test
-    fun `a merchant already covered by a rule never reaches the LLM`() = runBlocking {
-        val repo = FakeFinanceRepository()
-        repo.categoryRules.add(CategoryRule("UBER", Category.CABS_TRANSPORT, CategorySource.RULE))
-        val categorizer = FakeFinanceCategorizer(result = Category.OTHER)
-
-        pipeline(repo, categorizer).process(sms("Rs.150.00 debited from A/c XX9999 to UBER. Ref No 999"))
-
-        assertEquals(0, categorizer.callCount)
+        val txn = repo.txns.single()
+        assertEquals(Category.CABS_TRANSPORT, txn.category)
+        assertEquals(CategorySource.USER, txn.categorySource)
+        assertEquals(listOf(txn.id), queue.queuedTxnIds)
     }
 
     @Test
     fun `a message with an amount but no determinable merchant still creates a partial transaction flagged for review`() = runBlocking {
         val repo = FakeFinanceRepository()
-        val categorizer = FakeFinanceCategorizer(result = Category.SHOPPING)
+        val queue = FakeFinanceAiEnrichmentQueue()
 
-        val outcome = pipeline(repo, categorizer).process(sms("Rs.200.00 debited. Ref No 998877."))
+        val outcome = pipeline(repo, queue).process(sms("Rs.200.00 debited. Ref No 998877."))
 
         assertTrue(outcome is IngestOutcome.Created)
         val txn = repo.txns.single()
@@ -340,8 +293,8 @@ class IngestPipelineTest {
         assertEquals("", txn.merchant)
         assertEquals(Category.OTHER, txn.category)
         assertTrue(txn.needsReview)
-        // Nothing to categorize without a merchant - the LLM must not be called for it.
-        assertEquals(0, categorizer.callCount)
+        // The visible stub lands first; local AI may still derive a useful title later.
+        assertEquals(listOf(txn.id), queue.queuedTxnIds)
     }
 
     @Test
@@ -432,20 +385,17 @@ class IngestPipelineTest {
     }
 
     @Test
-    fun `a failed ingest is marked retryable and the same captured message can succeed later`() = runBlocking {
+    fun `background scheduling failure does not roll back an already captured transaction`() = runBlocking {
         val repo = FakeFinanceRepository()
-        val extractor = FakeFinanceTitleExtractor(result = "Recovered title", failuresRemaining = 1)
-        val ingest = pipeline(repo, titleExtractor = extractor)
+        val queue = FakeFinanceAiEnrichmentQueue(throwsOnEnqueue = true)
         val message = sms("Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 515")
 
-        runCatching { ingest.process(message) }
-        assertEquals(RawMessageStatus.FAILED_RETRYABLE, repo.rawMessages.single().status)
-        assertTrue(repo.txns.isEmpty())
+        val outcome = pipeline(repo, queue).process(message)
 
-        val retry = ingest.process(message)
-        assertTrue(retry is IngestOutcome.Created)
+        assertTrue(outcome is IngestOutcome.Created)
+        assertEquals(1, repo.txns.size)
         assertEquals(RawMessageStatus.AUTO_MATCHED, repo.rawMessages.single().status)
-        assertEquals("Recovered title", repo.txns.single().merchant)
+        assertEquals(repo.txns.single().id, repo.rawMessages.single().resultingTxnId)
     }
 
     @Test
@@ -535,29 +485,17 @@ class IngestPipelineTest {
     }
 
     @Test
-    fun `the AI-extracted title is used as the transaction title when available`() = runBlocking {
+    fun `regex title is visible immediately while local enrichment is queued`() = runBlocking {
         val repo = FakeFinanceRepository()
-        val titleExtractor = FakeFinanceTitleExtractor(result = "Salary")
+        val queue = FakeFinanceAiEnrichmentQueue()
 
-        pipeline(repo, titleExtractor = titleExtractor).process(
-            sms("INR 50000 credited for salary to hdfc account 1234 on 22-Jul-26"),
-        )
-
-        val txn = repo.txns.single()
-        assertEquals("Salary", txn.merchant)
-        assertEquals(1, titleExtractor.callCount)
-    }
-
-    @Test
-    fun `title extraction failure falls back to the regex-parsed merchant`() = runBlocking {
-        val repo = FakeFinanceRepository()
-        val titleExtractor = FakeFinanceTitleExtractor(result = null)
-
-        pipeline(repo, titleExtractor = titleExtractor).process(
+        pipeline(repo, queue).process(
             sms("Rs.500.00 debited from A/c XX1234 to swiggy@ybl. Ref No 336"),
         )
 
-        assertEquals("swiggy@ybl", repo.txns.single().merchant)
+        val txn = repo.txns.single()
+        assertEquals("swiggy@ybl", txn.merchant)
+        assertEquals(listOf(txn.id), queue.queuedTxnIds)
     }
 
     @Test
