@@ -64,6 +64,7 @@ fun CaptureScreen(
     onNavigateToSavedMeals: () -> Unit,
     onTextAnalysisComplete: (String) -> Unit,
     onTextAnalysisQueued: () -> Unit,
+    analysisTimestamp: Long? = null,
     textViewModel: TextInputViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -154,7 +155,10 @@ fun CaptureScreen(
         if (spoken.isNotBlank()) {
             voiceError = null
             description = spoken
-            textViewModel.performTextAnalysis(spoken)
+            textViewModel.performTextAnalysis(
+                spoken,
+                analysisTimestamp ?: System.currentTimeMillis(),
+            )
         }
     }
 
@@ -319,7 +323,12 @@ fun CaptureScreen(
                     Spacer(Modifier.height(12.dp))
                     PetuPillButton(
                         text = if (textUiState.isLoading) "Analyzing…" else "Analyze description",
-                        onClick = { textViewModel.performTextAnalysis(description.trim()) },
+                        onClick = {
+                            textViewModel.performTextAnalysis(
+                                description.trim(),
+                                analysisTimestamp ?: System.currentTimeMillis(),
+                            )
+                        },
                         enabled = description.isNotBlank() && !textUiState.isLoading,
                         modifier = Modifier.fillMaxWidth(),
                     )
