@@ -41,10 +41,12 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         val mealId = inputData.getLong(NutritionLocalAnalysisScheduler.KEY_MEAL_ID, 0)
-        if (mealId <= 0) return Result.failure()
+        val jobId = inputData.getString(NutritionLocalAnalysisScheduler.KEY_JOB_ID).orEmpty()
+        if (mealId <= 0 || jobId.isBlank()) return Result.failure()
 
         ensureNotificationChannel()
         val current = mealLogger.getMealById(mealId) ?: return Result.success()
+        if (current.analysisJobId != jobId) return Result.success()
         val input = current.analysisInputText?.takeIf { it.isNotBlank() } ?: return Result.success()
         val modelId = current.analysisModelId?.takeIf { it.isNotBlank() } ?: return Result.success()
         val model = ModelCatalog.find(modelId)
@@ -73,12 +75,14 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             is AppResult.Success -> {
                 val normalized = NutritionResultNormalizer.normalize(result.value)
                 val latest = mealLogger.getMealById(mealId) ?: return Result.success()
+                if (latest.analysisJobId != jobId) return Result.success()
                 val completed = latest.copy(
                     foodName = normalized.foodName.ifBlank { input },
                     nutrients = normalized.nutrients,
                     analysisStatus = null,
                     analysisInputText = null,
                     analysisModelId = null,
+                    analysisJobId = null,
                     analysisError = null,
                 )
                 mealLogger.updateMeal(completed)
@@ -88,6 +92,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             }
             is AppResult.Failure -> {
                 val latest = mealLogger.getMealById(mealId) ?: return Result.success()
+                if (latest.analysisJobId != jobId) return Result.success()
                 val message = result.error.toUserMessage()
                 if (runAttemptCount < MAX_RETRIES) {
                     mealLogger.updateMeal(latest.copy(
