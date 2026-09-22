@@ -66,8 +66,12 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun AnalysisScreen(
-    imageUriToAnalyze: Uri?, onNavigateToLog: () -> Unit, textAnalysisResultJson: String?,
-    onNavigateBack: () -> Unit, viewModel: AnalysisViewModel = hiltViewModel(),
+    imageUriToAnalyze: Uri?,
+    onNavigateToLog: () -> Unit,
+    textAnalysisResultJson: String?,
+    onNavigateBack: () -> Unit,
+    onUseTextInstead: () -> Unit,
+    viewModel: AnalysisViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -152,6 +156,63 @@ fun AnalysisScreen(
         PetuDatePickerDialog(initialDate = initial, onDismiss = { showDate = false }, onDateSelected = {
             viewModel.setSelectedDate(it.year, it.monthValue - 1, it.dayOfMonth); showDate = false
         })
+    }
+
+    val unsupportedImageModel = state.unsupportedImageModelName
+    if (unsupportedImageModel != null && draft == null && !busy) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp)
+                .padding(top = 4.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            PetuTopBar(title = "Nutrients", onNavigateBack = onNavigateBack)
+
+            val uri = state.imageUri ?: imageUriToAnalyze
+            if (uri != null) {
+                val painter = rememberAsyncImagePainter(uri)
+                if (painter.state !is AsyncImagePainter.State.Error) {
+                    Image(
+                        painter = painter,
+                        contentDescription = "Meal photo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                            .clip(RoundedCornerShape(16.dp)),
+                    )
+                }
+            }
+
+            PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "This model can’t analyze photos",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "$unsupportedImageModel is a text-only local model. You can describe the meal instead, " +
+                        "or choose a vision-capable model from Settings > AI Models.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(16.dp))
+                PetuPillButton(
+                    text = "Describe meal instead",
+                    onClick = onUseTextInstead,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                PetuOutlinedPillButton(
+                    text = "Back to meal options",
+                    onClick = onNavigateBack,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        return
     }
 
     val configuration = LocalConfiguration.current
