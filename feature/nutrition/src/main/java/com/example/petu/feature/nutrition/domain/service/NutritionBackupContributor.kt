@@ -43,8 +43,9 @@ internal data class NutritionProfilePayload(
 
 /**
  * Nutrition's participation in `:core:backup` (see docs/super-app/02-data-and-backup.md).
- * Domain payload v1 covers what v1's ad hoc `AppBackup` JSON was missing: saved
- * meals, meal images, and the profile prefs used for AI target computation.
+ * Domain payload v1 covered saved meals/images/profile prefs. v2 adds the durable
+ * pending local-AI fields carried by [LoggedMeal], so text/voice work survives a
+ * backup -> reinstall -> import round-trip and is re-enqueued on app foreground.
  */
 @Singleton
 class NutritionBackupContributor @Inject constructor(
@@ -55,7 +56,7 @@ class NutritionBackupContributor @Inject constructor(
 ) : BackupContributor, LegacyV1BackupImporter {
 
     override val domain: String = "nutrition"
-    override val version: Int = 1
+    override val version: Int = 2
 
     private val json = Json { ignoreUnknownKeys = true }
 
