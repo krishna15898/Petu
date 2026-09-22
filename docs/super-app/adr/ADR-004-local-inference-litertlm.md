@@ -172,10 +172,9 @@ GPU startup/memory cost can dominate even when decode later becomes faster. Petu
 provider therefore stays CPU-first until a measured S24-specific backend change
 justifies complicating backend selection.
 
-If these faster models are still too slow for interactive UX, do **not** silently
-switch Finance online. The deferred next step is durable background local-AI jobs
-(roadmap P15): persist work/result state and let WorkManager finish text tasks while
-the app is inactive.
+Real-device testing confirmed these models are useful but still too slow to block
+interactive UX. Finance therefore still **does not** switch online; P15's first
+durable background slice was activated on 2026-09-22 (see the update below).
 
 
 ## Update (2026-09-21): LiteRT-LM 0.17.1 requires coroutines 1.11.0 at runtime
@@ -200,3 +199,38 @@ WorkManager crash.
 When LiteRT-LM is upgraded again, inspect its compile dependencies in the same PR
 and keep Kotlin/coroutines runtime versions compatible; compile-green alone is not
 enough to prove this path.
+
+
+## Update (2026-09-22): durable background text inference
+
+Slow local text inference now uses durable feature-owned WorkManager jobs instead of
+screen coroutines for two flows:
+
+- Nutrition typed/voice meal descriptions create a pending `LoggedMeal` immediately,
+  then background `nutrition.analyze_text` updates that same row and notifies with
+  macro totals.
+- Finance deterministic ingestion creates the transaction immediately, then local
+  `finance.extract_title` / `finance.categorize` enrichment updates it in the
+  background. Finance remains hard `LOCAL_ONLY`.
+
+The durable row stores the original text needed for rerun (Nutrition; Finance already
+stores the source message), exact local model id, status/error, and an opaque
+job-generation id. WorkManager input and unique-work name carry that generation too.
+Workers check it before starting and before terminal writes. That extra identity is
+required because WorkManager's own database survives app-domain replace/import and a
+stale worker can otherwise encounter a newly restored row with the same numeric id.
+
+`LlmService.executeWithModelId` executes the pinned model but still enforces the
+task's provider-class routing policy, so a restored/tampered Finance job cannot pin an
+online provider. `LocalLlmProvider` also serializes complete generations across
+feature workers around the one cached LiteRT-LM engine; a single-thread coroutine
+dispatcher alone does not prevent two suspended conversations from interleaving.
+
+Jobs use foreground WorkManager so they may continue while Petu is backgrounded.
+Completion notifications are best-effort and permission-gated; denying notifications
+does not cancel the durable job. Backup contributors carry pending job state and
+requeue it after restore. Model binaries remain excluded from backup.
+
+Local photo analysis remains intentionally unsupported: image tasks still hit the
+capability guard and show an actionable text/voice-or-vision-model error instead of
+being queued to a text-only local model.
