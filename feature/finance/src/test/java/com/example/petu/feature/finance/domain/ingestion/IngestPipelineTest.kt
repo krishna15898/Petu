@@ -166,6 +166,7 @@ class IngestPipelineTest {
     ): IngestPipeline {
         val policy = mock<LocalAiExecutionPolicy>()
         runBlocking { whenever(policy.readyLocalModelId(any())).thenReturn(localModelId) }
+        if (localModelId != null) whenever(scheduler.newJobId()).thenReturn("job-1")
         return IngestPipeline(repo, categorizer, titleExtractor, policy, scheduler)
     }
 
@@ -218,9 +219,10 @@ class IngestPipelineTest {
         val txn = repo.txns.single()
         assertEquals(FinanceLocalAiScheduler.STATUS_PENDING, txn.aiAnalysisStatus)
         assertEquals("local-qwen3-0.6b-direct", txn.aiModelId)
+        assertEquals("job-1", txn.aiJobId)
         assertEquals(0, categorizer.callCount)
         assertEquals(0, titleExtractor.callCount)
-        verify(scheduler).enqueue(txn.id)
+        verify(scheduler).enqueue(txn.id, "job-1")
     }
 
     @Test
