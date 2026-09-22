@@ -158,6 +158,32 @@ is a hard provider-class boundary:
 Finance's text tasks are `LOCAL_ONLY`; a global Gemini/OpenAI selection therefore
 does not move transaction message text off-device.
 
+### Durable local execution
+
+Interactive callers still use `LlmService.execute()`, but slow local **text** work
+that owns a durable domain row may hand off to foreground WorkManager:
+
+1. resolve a downloaded local model through `LocalAiExecutionPolicy`;
+2. persist the domain item immediately with pending status, exact local model id,
+   original text input (or Finance's already-retained source message), and a fresh
+   opaque job-generation id;
+3. enqueue feature-owned unique work whose name/input includes both row id and
+   generation;
+4. the worker re-reads the row before starting and again before every terminal write;
+   a generation mismatch is a successful no-op, preventing an old WorkManager
+   execution from corrupting data after retry/import/replace-all;
+5. call `LlmService.executeWithModelId()`, which preserves the task's routing
+   boundary even for a pinned/restored model id;
+6. update the same row, clear pending metadata, and post a completion/failure
+   notification when permission allows.
+
+`LocalLlmProvider` serializes generations across Nutrition and Finance so separate
+workers never use the cached LiteRT-LM engine concurrently. Nutrition currently uses
+this path only for typed/voice meal descriptions; photos stay on the synchronous
+vision-capability path and favourite meals need no inference. Finance uses it for its
+hard-local title/category enrichment after deterministic parsing has already created
+the transaction.
+
 ### Model catalog + key vault
 
 `ModelCatalog` is data (a list, later possibly remote-updatable), replacing
