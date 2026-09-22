@@ -49,6 +49,7 @@ import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.data.model.label
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiJobState
 import com.example.petu.feature.finance.domain.split.SplitTransfer
 import com.example.petu.feature.finance.domain.split.splitInfoOrNull
 import com.example.petu.feature.finance.domain.split.splitJson
@@ -201,6 +202,7 @@ fun FinanceHomeScreen(
                                 txn,
                                 accountName = accountName,
                                 people = uiState.people,
+                                aiState = uiState.aiJobStates[txn.id],
                                 onClick = { onNavigateToEditTxn(txn.id) },
                             )
                             if (index != uiState.recentTxns.lastIndex) PetuListDivider()
@@ -280,7 +282,13 @@ fun FinanceHomeScreen(
 }
 
 @Composable
-private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, onClick: () -> Unit) {
+private fun TxnRow(
+    txn: Txn,
+    accountName: String?,
+    people: List<SavedPerson>,
+    aiState: FinanceAiJobState?,
+    onClick: () -> Unit,
+) {
     val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
     val split = txn.splitInfoOrNull()
     val splitLabel = when {
@@ -302,6 +310,11 @@ private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, on
         append(txn.category.label)
         if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
+        when (aiState) {
+            FinanceAiJobState.PENDING, FinanceAiJobState.PROCESSING -> append(" · Analyzing locally…")
+            FinanceAiJobState.FAILED -> append(" · AI analysis failed")
+            null -> Unit
+        }
         if (splitLabel != null) append(" · $splitLabel")
     }
     PetuListRow(
