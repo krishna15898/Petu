@@ -73,15 +73,6 @@ fun CaptureScreen(
     var description by rememberSaveable { mutableStateOf("") }
     var voiceError by rememberSaveable { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(textViewModel) {
-        textViewModel.navigationEvent.collect { effect ->
-            when (effect) {
-                is TextAnalysisEffect.Completed -> onTextAnalysisComplete(effect.jsonResult)
-                TextAnalysisEffect.Queued -> onTextAnalysisQueued()
-            }
-        }
-    }
-
     val imageCapture = remember {
         ImageCapture.Builder()
             .setTargetAspectRatio(AspectRatio.RATIO_16_9)
@@ -123,6 +114,34 @@ fun CaptureScreen(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
         uri?.let(onImageAvailable)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {
+        // Completion notifications are optional; denial must never block the queued meal.
+        onTextAnalysisQueued()
+    }
+
+    fun showQueuedMeal() {
+        if (
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onTextAnalysisQueued()
+        }
+    }
+
+    LaunchedEffect(textViewModel) {
+        textViewModel.navigationEvent.collect { effect ->
+            when (effect) {
+                is TextAnalysisEffect.Completed -> onTextAnalysisComplete(effect.jsonResult)
+                TextAnalysisEffect.Queued -> showQueuedMeal()
+            }
+        }
     }
 
     val voiceLauncher = rememberLauncherForActivityResult(
