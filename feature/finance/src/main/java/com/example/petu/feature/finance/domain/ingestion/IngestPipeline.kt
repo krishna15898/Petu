@@ -125,8 +125,7 @@ class IngestPipeline @Inject constructor(
         }
 
         val categorization = inferPurposeCategory(message.body)
-            ?: if (merchantRaw != null) cachedCategory(merchantNormalized)
-            else null
+            ?: (if (merchantRaw != null) cachedCategory(merchantNormalized) else null)
             ?: Categorization(Category.OTHER, CategorySource.RULE)
 
         // Commit the deterministic transaction first. Slow local AI only enriches
