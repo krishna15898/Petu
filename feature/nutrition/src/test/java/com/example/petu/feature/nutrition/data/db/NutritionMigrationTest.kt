@@ -49,7 +49,7 @@ class NutritionMigrationTest {
         val name = "nutrition-migration-$origin-${UUID.randomUUID()}"
         createHistoricalDatabase(name, origin)
         val room = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
         try {
@@ -75,7 +75,13 @@ class NutritionMigrationTest {
                 }
                 assertTrue(imageNullable)
             }
-            assertEquals(5, db.version)
+            db.query("SELECT analysisStatus,analysisInputText,analysisError FROM logged_meals WHERE id=1").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("COMPLETE", cursor.getString(0))
+                assertTrue(cursor.isNull(1))
+                assertTrue(cursor.isNull(2))
+            }
+            assertEquals(6, db.version)
             db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='saved_meals'").use { cursor ->
                 assertFalse("saved_meals missing", !cursor.moveToFirst())
             }
@@ -88,5 +94,6 @@ class NutritionMigrationTest {
     @Test fun `v1 upgrades to v5 without losing meals`() = assertUpgradeFrom(1)
     @Test fun `v2 upgrades to v5 without losing targets`() = assertUpgradeFrom(2)
     @Test fun `v3 upgrades to v5 after nullable image transition`() = assertUpgradeFrom(3)
-    @Test fun `v4 upgrades to v5 preserving Fitbit ids`() = assertUpgradeFrom(4)
+    @Test fun `v4 upgrades to v6 preserving Fitbit ids`() = assertUpgradeFrom(4)
+    @Test fun `v5 upgrades to v6 with complete analysis defaults`() = assertUpgradeFrom(5)
 }
