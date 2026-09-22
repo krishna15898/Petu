@@ -21,5 +21,7 @@ data class LoggedMeal(
     val analysisInputText: String? = null,
     /** Exact local model chosen when the job was queued. */
     val analysisModelId: String? = null,
+    /** Invalidates stale WorkManager executions when data is replaced/retried. */
+    val analysisJobId: String? = null,
     val analysisError: String? = null,
 )
