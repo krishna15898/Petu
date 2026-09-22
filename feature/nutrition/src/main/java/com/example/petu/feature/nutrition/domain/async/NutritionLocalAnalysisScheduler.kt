@@ -22,7 +22,7 @@ class NutritionLocalAnalysisScheduler @Inject constructor(
             .setInputData(Data.Builder().putLong(KEY_MEAL_ID, mealId).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(uniqueName(mealId), ExistingWorkPolicy.REPLACE, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(uniqueName(mealId), ExistingWorkPolicy.KEEP, request)
     }
 
     suspend fun resumeRestoredPending() {
