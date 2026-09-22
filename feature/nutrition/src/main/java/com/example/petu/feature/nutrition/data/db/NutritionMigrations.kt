@@ -52,3 +52,14 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
         )
     }
 }
+
+
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisJobId TEXT")
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_logged_meals_analysisJobId " +
+                "ON logged_meals(analysisJobId)",
+        )
+    }
+}
