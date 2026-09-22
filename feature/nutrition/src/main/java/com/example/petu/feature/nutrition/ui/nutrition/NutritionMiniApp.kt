@@ -2,6 +2,7 @@ package com.example.petu.feature.nutrition.ui.nutrition
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Restaurant
+import com.example.petu.core.miniapp.ChannelSpec
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -15,6 +16,8 @@ import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.feature.nutrition.domain.analysis.NutritionAnalysisNotifications
+import com.example.petu.feature.nutrition.domain.analysis.NutritionAnalysisScheduler
 import com.example.petu.feature.nutrition.domain.service.NutritionBackupContributor
 import com.example.petu.feature.nutrition.ui.analysis.AnalysisScreen
 import com.example.petu.feature.nutrition.ui.analysis.AnalysisViewModel
@@ -34,10 +37,16 @@ import com.example.petu.feature.nutrition.ui.saved_meals.SavedMealsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionSettingsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionTargetsScreen
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class NutritionMiniApp @Inject constructor(
     private val nutritionBackupContributor: NutritionBackupContributor,
+    private val analysisScheduler: NutritionAnalysisScheduler,
 ) : MiniApp {
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override val manifest = MiniAppManifest(
         id = "nutrition",
@@ -57,6 +66,21 @@ class NutritionMiniApp @Inject constructor(
     override val settingsEntries: List<SettingsEntry> = emptyList()
 
     override val backupContributor: BackupContributor = nutritionBackupContributor
+
+    override val notificationChannels = listOf(
+        ChannelSpec(
+            id = NutritionAnalysisNotifications.CHANNEL_ID,
+            name = NutritionAnalysisNotifications.CHANNEL_NAME,
+            importance = NutritionAnalysisNotifications.CHANNEL_IMPORTANCE,
+            description = NutritionAnalysisNotifications.CHANNEL_DESCRIPTION,
+        ),
+    )
+
+    override fun onAppForegroundChanged(isForeground: Boolean) {
+        if (isForeground) {
+            backgroundScope.launch { analysisScheduler.reschedulePending() }
+        }
+    }
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<AnalysisRoute> { backStackEntry ->
@@ -81,8 +105,13 @@ class NutritionMiniApp @Inject constructor(
                 onNavigateBack = {
                     navController.popBackStack()
                 },
+                onUseTextInstead = {
+                    navController.navigate(TextInputRoute) {
+                        popUpTo(AnalysisRoute::class) { inclusive = true }
+                    }
+                },
                 viewModel = viewModel,
-                textAnalysisResultJson = route.textResultJson
+                textAnalysisResultJson = route.textResultJson,
             )
         }
 
@@ -106,6 +135,12 @@ class NutritionMiniApp @Inject constructor(
                 onTextAnalysisComplete = { jsonResult ->
                     navController.navigate(AnalysisRoute(textResultJson = jsonResult)) {
                         popUpTo(CaptureRoute::class) { inclusive = true }
+                    }
+                },
+                onPendingMealQueued = {
+                    navController.navigate(DailyAnalysisRoute) {
+                        popUpTo(CaptureRoute::class) { inclusive = true }
+                        launchSingleTop = true
                     }
                 },
             )
@@ -137,7 +172,13 @@ class NutritionMiniApp @Inject constructor(
                     navController.navigate(AnalysisRoute(textResultJson = jsonResult)) {
                         popUpTo(TextInputRoute::class) { inclusive = true }
                     }
-                }
+                },
+                onPendingMealQueued = {
+                    navController.navigate(DailyAnalysisRoute) {
+                        popUpTo(TextInputRoute::class) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
             )
         }
 
