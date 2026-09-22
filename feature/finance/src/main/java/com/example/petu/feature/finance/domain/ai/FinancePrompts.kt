@@ -3,6 +3,21 @@ package com.example.petu.feature.finance.domain.ai
 import com.example.petu.feature.finance.data.model.Category
 
 object FinancePrompts {
+    fun enrichTransactionSystem(): String =
+        "You improve one already-captured financial transaction entirely on-device. " +
+            "Return JSON with exactly two fields: title and category. " +
+            "The title must be short and human-readable (2-5 words), prefer the actual " +
+            "merchant/person/purpose over a bank/account descriptor, and never expose " +
+            "a full card/account number. The category must be exactly one name from: " +
+            "${Category.entries.joinToString(", ") { it.name }}. " +
+            "Use the full original message as the strongest evidence. The provided " +
+            "regex title/category are fallbacks and may be wrong. Use OTHER only when " +
+            "nothing else plausibly fits. FOOD_DELIVERY covers Swiggy/Zomato; " +
+            "RESTAURANTS is direct dining; CABS_TRANSPORT includes cabs/public transit/" +
+            "train/flight/bus bookings; UTILITIES includes electricity/water/gas/" +
+            "broadband/mobile/DTH; TRANSFERS is person-to-person money movement without " +
+            "a business; FEES_CHARGES is a bank/card fee, not a purchase."
+
     fun categorizeSystem(): String =
         "You categorize bank/UPI transactions into exactly one spend category for a " +
             "personal finance app. Respond with the single best-fitting category name " +
