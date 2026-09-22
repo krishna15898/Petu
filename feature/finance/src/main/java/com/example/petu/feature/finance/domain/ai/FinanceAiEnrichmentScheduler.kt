@@ -11,14 +11,19 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+interface FinanceAiEnrichmentScheduler {
+    fun enqueue(rawMessageId: Long, replace: Boolean = false)
+    suspend fun reschedulePending()
+}
+
 @Singleton
-class FinanceAiEnrichmentScheduler @Inject constructor(
+class WorkManagerFinanceAiEnrichmentScheduler @Inject constructor(
     @param:ApplicationContext context: Context,
     private val repository: FinanceRepository,
-) {
+) : FinanceAiEnrichmentScheduler {
     private val workManager = WorkManager.getInstance(context)
 
-    fun enqueue(rawMessageId: Long, replace: Boolean = false) {
+    override fun enqueue(rawMessageId: Long, replace: Boolean) {
         val request = OneTimeWorkRequestBuilder<FinanceAiEnrichmentWorker>()
             .setInputData(workDataOf(FinanceAiEnrichmentWorker.KEY_RAW_MESSAGE_ID to rawMessageId))
             .build()
@@ -29,7 +34,7 @@ class FinanceAiEnrichmentScheduler @Inject constructor(
         )
     }
 
-    suspend fun reschedulePending() {
+    override suspend fun reschedulePending() {
         repository.getAllRawMessagesSnapshot()
             .asSequence()
             .filter { it.status == RawMessageStatus.AI_PENDING && it.resultingTxnId != null }
