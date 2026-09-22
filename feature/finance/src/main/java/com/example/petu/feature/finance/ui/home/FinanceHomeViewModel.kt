@@ -44,6 +44,7 @@ data class FinanceHomeUiState(
     val periodSpendMinor: Long = 0,
     val categoryTotals: List<CategoryTotal> = emptyList(),
     val recentTxns: List<Txn> = emptyList(),
+    val pendingAiTxnIds: Set<Long> = emptySet(),
     val people: List<SavedPerson> = emptyList(),
     val outbox: List<PendingSplit> = emptyList(),
 )
@@ -69,13 +70,18 @@ class FinanceHomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            val txnState = combine(
+                repository.getAllTxns(),
+                repository.getPendingAiTxnIds(),
+            ) { txns, pendingIds -> txns to pendingIds.toSet() }
+
             combine(
                 repository.getActiveAccounts(),
-                repository.getAllTxns(),
+                txnState,
                 periodTotalsFlow,
                 sharing.people,
                 sharing.outbox,
-            ) { accounts, allTxns, periodTotals, people, outbox ->
+            ) { accounts, (allTxns, pendingAiTxnIds), periodTotals, people, outbox ->
                 FinanceHomeUiState(
                     accounts = accounts,
                     periodSelection = periodTotals.selection,
@@ -83,6 +89,7 @@ class FinanceHomeViewModel @Inject constructor(
                     periodSpendMinor = periodTotals.totals.sumOf { it.total },
                     categoryTotals = periodTotals.totals,
                     recentTxns = allTxns.take(5),
+                    pendingAiTxnIds = pendingAiTxnIds,
                     people = people,
                     outbox = outbox,
                 )
