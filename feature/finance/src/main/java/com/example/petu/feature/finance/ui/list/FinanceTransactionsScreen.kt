@@ -45,6 +45,7 @@ import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.TxnSource
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiJobState
 import com.example.petu.feature.finance.domain.split.splitInfoOrNull
 import com.example.petu.feature.finance.data.model.label
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
@@ -135,6 +136,7 @@ fun FinanceTransactionsScreen(
                             people = uiState.people,
                             isSelectionMode = uiState.isSelectionMode,
                             selected = txn.id in uiState.selectedIds,
+                            aiState = uiState.aiJobStates[txn.id],
                             onClick = {
                                 if (uiState.isSelectionMode) viewModel.onSelectionToggled(txn.id) else onNavigateToEditor(txn.id)
                             },
@@ -202,6 +204,7 @@ private fun TransactionRow(
     people: List<SavedPerson>,
     isSelectionMode: Boolean,
     selected: Boolean,
+    aiState: FinanceAiJobState?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -224,6 +227,11 @@ private fun TransactionRow(
         append(txn.category.label)
         if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
+        when (aiState) {
+            FinanceAiJobState.PENDING, FinanceAiJobState.PROCESSING -> append(" · Analyzing locally…")
+            FinanceAiJobState.FAILED -> append(" · AI analysis failed")
+            null -> Unit
+        }
         if (splitLabel != null) append(" · $splitLabel")
     }
     PetuListRow(
