@@ -67,7 +67,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun AnalysisScreen(
     imageUriToAnalyze: Uri?, onNavigateToLog: () -> Unit, textAnalysisResultJson: String?,
-    onNavigateBack: () -> Unit, initialDateEpochDay: Long? = null,
+    onNavigateBack: () -> Unit, onDescribeInstead: () -> Unit,
+    initialDateEpochDay: Long? = null,
     viewModel: AnalysisViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -262,7 +263,7 @@ fun AnalysisScreen(
                     item {
                         UnsupportedImageAnalysisCard(
                             message = state.error,
-                            onDescribeInstead = onNavigateBack,
+                            onDescribeInstead = onDescribeInstead,
                         )
                     }
                 }
@@ -287,7 +288,7 @@ fun AnalysisScreen(
                         state.errorKind == AnalysisErrorKind.IMAGE_UNSUPPORTED ->
                             UnsupportedImageAnalysisCard(
                                 message = state.error,
-                                onDescribeInstead = onNavigateBack,
+                                onDescribeInstead = onDescribeInstead,
                             )
                     }
                 }
