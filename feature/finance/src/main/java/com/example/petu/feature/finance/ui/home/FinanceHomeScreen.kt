@@ -201,6 +201,7 @@ fun FinanceHomeScreen(
                                 txn,
                                 accountName = accountName,
                                 people = uiState.people,
+                                pendingAi = txn.id in uiState.pendingAiTxnIds,
                                 onClick = { onNavigateToEditTxn(txn.id) },
                             )
                             if (index != uiState.recentTxns.lastIndex) PetuListDivider()
@@ -280,7 +281,13 @@ fun FinanceHomeScreen(
 }
 
 @Composable
-private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, onClick: () -> Unit) {
+private fun TxnRow(
+    txn: Txn,
+    accountName: String?,
+    people: List<SavedPerson>,
+    pendingAi: Boolean,
+    onClick: () -> Unit,
+) {
     val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
     val split = txn.splitInfoOrNull()
     val splitLabel = when {
@@ -301,6 +308,7 @@ private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, on
     val subtitle = buildString {
         append(txn.category.label)
         if (accountName != null) append(" · $accountName")
+        if (pendingAi) append(" · Analyzing locally…")
         if (txn.needsReview) append(" · Needs review")
         if (splitLabel != null) append(" · $splitLabel")
     }
