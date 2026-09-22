@@ -4,11 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
+import com.example.petu.feature.nutrition.domain.ai.background.PendingMealAnalysis
+import com.example.petu.feature.nutrition.domain.ai.background.PendingMealAnalysisStore
+import com.example.petu.feature.nutrition.domain.ai.background.NutritionTextAnalysisScheduler
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 // Data class to hold the calculated daily summary
@@ -25,14 +30,17 @@ data class DailyAnalysisUiState(
     val selectedDate: LocalDate = LocalDate.now(),
     val dailyTotals: DailyTotals = DailyTotals(),
     val mealsForDate: List<LoggedMeal> = emptyList(),
-    val isLoading: Boolean = true
+    val pendingMealsForDate: List<PendingMealAnalysis> = emptyList(),
+    val isLoading: Boolean = true,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class DailyAnalysisViewModel @Inject constructor(
     private val mealLogger: MealLogger,
-    private val targetRepository: NutritionTargetRepository
+    private val targetRepository: NutritionTargetRepository,
+    private val pendingStore: PendingMealAnalysisStore,
+    private val backgroundScheduler: NutritionTextAnalysisScheduler,
 ) : ViewModel() {
 
     // The StateFlow now holds a LocalDate object, which is a much cleaner approach.
@@ -44,9 +52,10 @@ class DailyAnalysisViewModel @Inject constructor(
         _selectedDate.flatMapLatest { date ->
             // Combine the flow of meals for the selected date with the flow of targets.
             combine(
-                mealLogger.getMealsForDate(date), // This now correctly calls the updated method
-                targetRepository.getAllTargets()
-            ) { meals, targets ->
+                mealLogger.getMealsForDate(date),
+                targetRepository.getAllTargets(),
+                pendingStore.jobs,
+            ) { meals, targets, pendingJobs ->
                 val targetMap = targets.associate { it.name.lowercase() to it.targetAmount.toFloat() }
 
                 var totalCalories = 0f
@@ -73,11 +82,17 @@ class DailyAnalysisViewModel @Inject constructor(
                 )
 
                 // The final UI state is created with all the calculated data.
+                val zone = ZoneId.systemDefault()
+                val pendingForDate = pendingJobs.filter { job ->
+                    Instant.ofEpochMilli(job.timestamp).atZone(zone).toLocalDate() == date
+                }
+
                 DailyAnalysisUiState(
                     selectedDate = date,
                     dailyTotals = dailyTotals,
                     mealsForDate = meals,
-                    isLoading = false
+                    pendingMealsForDate = pendingForDate,
+                    isLoading = false,
                 )
             }
         }.stateIn(
@@ -91,5 +106,9 @@ class DailyAnalysisViewModel @Inject constructor(
      */
     fun selectDate(date: LocalDate) {
         _selectedDate.value = date
+    }
+
+    fun retryPendingMeal(jobId: String) {
+        viewModelScope.launch { backgroundScheduler.retry(jobId) }
     }
 }
