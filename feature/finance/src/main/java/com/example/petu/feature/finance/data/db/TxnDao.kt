@@ -61,6 +61,9 @@ interface TxnDao {
     @Query("SELECT * FROM txns")
     suspend fun getAllSnapshot(): List<Txn>
 
+    @Query("SELECT * FROM txns WHERE aiAnalysisStatus IS NOT NULL")
+    suspend fun getPendingAiSnapshot(): List<Txn>
+
     @Query("DELETE FROM txns")
     suspend fun deleteAll()
 
