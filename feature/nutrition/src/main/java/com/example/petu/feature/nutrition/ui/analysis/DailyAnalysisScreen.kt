@@ -42,6 +42,8 @@ import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.designsystem.theme.TodoAccent
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
+import com.example.petu.feature.nutrition.domain.ai.background.PendingMealAnalysis
+import com.example.petu.feature.nutrition.domain.ai.background.PendingMealAnalysisState
 import java.io.File
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -120,7 +122,7 @@ fun DailyAnalysisScreen(
                 )
             }
 
-            if (uiState.mealsForDate.isEmpty()) {
+            if (uiState.pendingMealsForDate.isEmpty() && uiState.mealsForDate.isEmpty()) {
                 item {
                     Text(
                         "No meals logged for this day.",
@@ -133,7 +135,13 @@ fun DailyAnalysisScreen(
                     )
                 }
             } else {
-                items(uiState.mealsForDate) { meal ->
+                items(uiState.pendingMealsForDate, key = { "pending:${it.id}" }) { pending ->
+                    PendingMealItem(
+                        pending = pending,
+                        onRetry = { viewModel.retryPendingMeal(pending.id) },
+                    )
+                }
+                items(uiState.mealsForDate, key = { "meal:${it.id}" }) { meal ->
                     MealItem(
                         meal = meal,
                         onClick = { onNavigateToMealDetail(meal.id) }
@@ -323,6 +331,52 @@ fun NutrientProgressBar(
                         .clip(RoundedCornerShape(50))
                         .background(overflowColor),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingMealItem(
+    pending: PendingMealAnalysis,
+    onRetry: () -> Unit,
+) {
+    PetuOutlineCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = pending.description,
+                style = MaterialTheme.typography.titleMedium,
+                color = PetuInk,
+                maxLines = 2,
+            )
+            when (pending.state) {
+                PendingMealAnalysisState.PENDING,
+                PendingMealAnalysisState.PROCESSING -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Analyzing nutrition in the background…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PetuInkMuted,
+                        )
+                    }
+                }
+                PendingMealAnalysisState.FAILED -> {
+                    Text(
+                        pending.lastError ?: "Analysis failed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(onClick = onRetry) { Text("Retry analysis") }
+                }
             }
         }
     }
