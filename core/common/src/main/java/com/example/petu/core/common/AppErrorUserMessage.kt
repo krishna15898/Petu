@@ -16,7 +16,7 @@ fun AppError.toUserMessage(): String = when (this) {
     }
 
     is AppError.Api -> when (status) {
-        401, 403 -> "The AI service needs attention. Check its API key in Settings."
+        401, 403 -> "The selected AI service couldn't authenticate. Try another AI model in Settings."
         408 -> "The request took too long. Please try again."
         429 -> "The AI service is busy right now. Please wait a moment and try again."
         500, 502, 503, 504 -> "The AI service is temporarily unavailable. Please try again shortly."

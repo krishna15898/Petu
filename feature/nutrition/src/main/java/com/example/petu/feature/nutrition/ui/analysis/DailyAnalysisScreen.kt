@@ -42,6 +42,7 @@ import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.designsystem.theme.TodoAccent
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
+import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import java.io.File
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -136,7 +137,8 @@ fun DailyAnalysisScreen(
                 items(uiState.mealsForDate) { meal ->
                     MealItem(
                         meal = meal,
-                        onClick = { onNavigateToMealDetail(meal.id) }
+                        onClick = { onNavigateToMealDetail(meal.id) },
+                        onRetry = { viewModel.retryAnalysis(meal.id) },
                     )
                 }
             }
@@ -329,7 +331,7 @@ fun NutrientProgressBar(
 }
 
 @Composable
-fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
+fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}) {
     val context = LocalContext.current
     val imageFile = meal.imageFileName
         ?.takeIf { it.isNotBlank() }
@@ -341,7 +343,7 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
-            .clickable(onClick = onClick),
+            .clickable(enabled = meal.analysisStatus == null, onClick = onClick),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (imageFile != null) {
@@ -368,19 +370,50 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
                 )
                 Spacer(Modifier.height(10.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    val cal = meal.nutrients.find { it.name.equals("Calories", true) }?.amount?.roundToInt() ?: 0
-                    val protein = meal.nutrients.find { it.name.equals("Protein", true) }?.amount?.roundToInt() ?: 0
-                    val carbs = meal.nutrients.find { it.name.equals("Carbohydrates", true) }?.amount?.roundToInt() ?: 0
-                    val fat = meal.nutrients.find { it.name.equals("Fat", true) }?.amount?.roundToInt() ?: 0
+                when (meal.analysisStatus) {
+                    NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                    NutritionLocalAnalysisScheduler.STATUS_RUNNING -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (meal.analysisStatus == NutritionLocalAnalysisScheduler.STATUS_RUNNING) "Analyzing locally…" else "Waiting for local analysis…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    NutritionLocalAnalysisScheduler.STATUS_FAILED -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Local analysis failed",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onRetry) { Text("Retry") }
+                        }
+                    }
+                    else -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            val cal = meal.nutrients.find { it.name.equals("Calories", true) }?.amount?.roundToInt() ?: 0
+                            val protein = meal.nutrients.find { it.name.equals("Protein", true) }?.amount?.roundToInt() ?: 0
+                            val carbs = meal.nutrients.find { it.name.equals("Carbohydrates", true) }?.amount?.roundToInt() ?: 0
+                            val fat = meal.nutrients.find { it.name.equals("Fat", true) }?.amount?.roundToInt() ?: 0
 
-                    NutrientDisplay(value = "${cal}kcal", color = NutritionAccent)
-                    NutrientDisplay(value = "${carbs}g", color = FinanceAccent)
-                    NutrientDisplay(value = "${protein}g", color = TodoAccent)
-                    NutrientDisplay(value = "${fat}g", color = NotesOnContainer)
+                            NutrientDisplay(value = "${cal}kcal", color = NutritionAccent)
+                            NutrientDisplay(value = "${carbs}g", color = FinanceAccent)
+                            NutrientDisplay(value = "${protein}g", color = TodoAccent)
+                            NutrientDisplay(value = "${fat}g", color = NotesOnContainer)
+                        }
+                    }
                 }
             }
         }

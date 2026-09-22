@@ -1,5 +1,6 @@
 package com.example.petu.core.ai.task
 
+import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.catalog.ModelInfo
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.provider.LlmProvider
@@ -24,6 +25,48 @@ class LlmService @Inject constructor(
         parts: List<LlmPart>,
     ): AppResult<T> {
         val model = router.resolve(task)
+        val capabilities = buildSet {
+            addAll(task.requiredCapabilities)
+            if (parts.any { it is LlmPart.Image }) add(LlmCapability.VISION)
+        }
+        if (LlmCapability.VISION in capabilities && !model.supportsVision) {
+            return AppResult.Failure(
+                AppError.Llm.UnsupportedCapability(
+                    capability = "image input",
+                    modelName = model.displayName,
+                ),
+            )
+        }
+        return callProvider(model, task, system, parts)
+    }
+
+    /**
+     * Executes against the exact model captured when durable background work was
+     * queued. This prevents a user changing the global model while a job is pending
+     * from silently moving that already-queued input to another provider.
+     */
+    suspend fun <T> executeWithModelId(
+        modelId: String,
+        task: LlmTask<T>,
+        system: String? = null,
+        parts: List<LlmPart>,
+    ): AppResult<T> {
+        val model = ModelCatalog.find(modelId)
+            ?: return AppResult.Failure(
+                AppError.Unexpected(IllegalArgumentException("Unknown model id: $modelId")),
+            )
+        val routingMismatch =
+            (task.routing == RoutingPolicy.LOCAL_ONLY && model.provider != ProviderId.LOCAL) ||
+                (task.routing == RoutingPolicy.ONLINE_ONLY && model.provider == ProviderId.LOCAL)
+        if (routingMismatch) {
+            return AppResult.Failure(
+                AppError.Unexpected(
+                    IllegalStateException(
+                        "Pinned model ${model.id} violates ${task.routing} for task ${task.id}",
+                    ),
+                ),
+            )
+        }
         val capabilities = buildSet {
             addAll(task.requiredCapabilities)
             if (parts.any { it is LlmPart.Image }) add(LlmCapability.VISION)

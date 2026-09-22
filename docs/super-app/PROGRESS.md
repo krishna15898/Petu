@@ -1,5 +1,37 @@
 # Super-App Progress Tracker
 
+**2026-09-22 durable local-AI background processing (branch
+`feat/async-local-ai-processing`, PR #116):** real-device testing confirmed the
+new small local models work but are too slow for screen-blocking text workflows.
+Nutrition typed/voice analysis now persists a pending meal immediately, displays it
+in Daily Nutrition without nutrients, and finishes the pinned local-model request in
+foreground WorkManager. Completion updates the same meal, updates daily totals, syncs
+Fitbit when connected, and posts kcal/protein/carbs/fat when notification permission
+allows; failure remains visible with Retry. Online Nutrition text keeps the existing
+synchronous preview flow, favourite meals bypass AI, and image input is never queued
+to the text-only local catalog. The photo capability failure screen is now a centered
+actionable card that points back to text/voice or a vision-capable online model.
+
+Finance keeps deterministic parsing/dedupe/account creation synchronous and persists
+the transaction first, then queues local-only title/category enrichment when a
+downloaded local model is available. Spends surfaces pending/running/failed state and
+completion updates the existing row rather than delaying transaction creation.
+Nutrition/Finance jobs pin an exact model plus a job-generation id; unique work names
+include that generation and workers re-check it before writes so retry/import/process
+death cannot let stale WorkManager output overwrite newer/restored data. Pinned model
+execution still enforces `LOCAL_ONLY`, and `LocalLlmProvider` serializes inference
+across feature workers. Pending state participates in backup/restore and restore
+requeues it. Runtime notification permission is requested contextually but denying it
+does not block the job.
+
+Room migrations are Nutrition v5→v6 and Finance v7→v8; migration/routing/policy
+regressions are updated. The same PR removes the duplicate nested system-bar inset
+from Spends > Sources and replaces the obsolete AI-authentication copy that told
+users to edit an API key in Settings (that screen no longer exists) with model-selection
+guidance. Hosted GitHub Actions jobs are currently failing before a runner starts, so a
+real Android compile/lint/test/R8 run plus process-death/background/device validation
+remain required before merge.
+
 **2026-09-22 backup/Nutrition/Period device-feedback follow-up (PR #115):** manual backup import/export
 stream work now runs on `Dispatchers.IO` so the Backup & Restore progress UI keeps
 animating instead of freezing the Compose main thread, and terminal import/export
