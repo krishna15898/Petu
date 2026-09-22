@@ -1,5 +1,6 @@
 package com.example.petu.core.ai.task
 
+import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.catalog.ModelInfo
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.provider.LlmProvider
@@ -55,6 +56,27 @@ class LlmServiceTest {
         assertTrue(result is AppResult.Failure)
         assertTrue((result as AppResult.Failure).error is AppError.Llm.UnsupportedCapability)
         assertEquals(0, provider.calls)
+    }
+
+    @Test
+    fun `durable execution uses the pinned local model instead of resolving again`() = runBlocking {
+        val router = mock<LlmRouter>()
+        val selected = ModelCatalog.models.first { it.provider == ProviderId.LOCAL }
+        val task = task()
+        val provider = QueueProvider(
+            ProviderId.LOCAL,
+            ArrayDeque(listOf(AppResult.Success(LlmResponse("""{"value":"pinned"}""", null)))),
+        )
+        val service = LlmService(router, mapOf(ProviderId.LOCAL to provider))
+
+        val result = service.executeWithModelId(
+            task = task,
+            modelId = selected.id,
+            parts = listOf(LlmPart.Text("hello")),
+        )
+
+        assertEquals(AppResult.Success(TestPayload("pinned")), result)
+        assertEquals(1, provider.calls)
     }
 
     @Test
