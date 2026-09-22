@@ -96,6 +96,7 @@ class IngestPipeline @Inject constructor(
         message: RawMessage,
         localModelId: String?,
     ): IngestOutcome {
+        val jobId = localModelId?.let { localAiScheduler.newJobId() }
         val title = if (localModelId != null) "Analyzing transaction" else titleExtractor.extractTitle(message.body, null).orEmpty()
         val txnId = repository.upsertTxn(
             Txn(
@@ -111,10 +112,11 @@ class IngestPipeline @Inject constructor(
                 sourceMessageBody = message.body,
                 aiAnalysisStatus = localModelId?.let { FinanceLocalAiScheduler.STATUS_PENDING },
                 aiModelId = localModelId,
+                aiJobId = jobId,
             ),
         )
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
-        if (localModelId != null) localAiScheduler.enqueue(txnId)
+        if (jobId != null) localAiScheduler.enqueue(txnId, jobId)
         return IngestOutcome.Created(txnId)
     }
 
@@ -125,6 +127,7 @@ class IngestPipeline @Inject constructor(
         parsed: ParsedTxn,
         localModelId: String?,
     ): IngestOutcome {
+        val jobId = localModelId?.let { localAiScheduler.newJobId() }
         val accountId = resolveAccount(parsed)
         val merchantRaw = parsed.merchantRaw
         val merchantNormalized = merchantRaw?.let { MerchantNormalizer.normalize(it) }.orEmpty()
@@ -174,10 +177,11 @@ class IngestPipeline @Inject constructor(
                 sourceMessageBody = message.body,
                 aiAnalysisStatus = localModelId?.let { FinanceLocalAiScheduler.STATUS_PENDING },
                 aiModelId = localModelId,
+                aiJobId = jobId,
             ),
         )
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
-        if (localModelId != null) localAiScheduler.enqueue(txnId)
+        if (jobId != null) localAiScheduler.enqueue(txnId, jobId)
         return IngestOutcome.Created(txnId)
     }
 
