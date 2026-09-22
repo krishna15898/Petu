@@ -43,11 +43,17 @@ class LocalLlmProvider @Inject constructor(
     override val id: ProviderId = ProviderId.LOCAL
 
     private val inferenceDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val generationMutex = Mutex()
     private val engineMutex = Mutex()
     private var engine: Engine? = null
     private var loadedModelId: String? = null
 
-    override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> {
+    override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> =
+        generationMutex.withLock {
+            generateSerially(request)
+        }
+
+    private suspend fun generateSerially(request: LlmRequest): AppResult<LlmResponse> {
         if (isLikelyEmulator()) {
             // LiteRT-LM's XNNPACK delegate crashes with SIGILL on Android Studio's ARM64
             // emulator images (CPU feature detection picks a SIMD kernel the emulated CPU

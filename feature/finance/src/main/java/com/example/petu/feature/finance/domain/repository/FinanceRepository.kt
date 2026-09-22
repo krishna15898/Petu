@@ -46,6 +46,7 @@ interface FinanceRepository {
 
     suspend fun getAllAccountsSnapshot(): List<Account>
     suspend fun getAllTxnsSnapshot(): List<Txn>
+    suspend fun getPendingAiTxnsSnapshot(): List<Txn>
     suspend fun getAllRawMessagesSnapshot(): List<RawMessageRecord>
     suspend fun getAllCategoryRulesSnapshot(): List<CategoryRule>
 

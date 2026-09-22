@@ -12,7 +12,9 @@ import com.example.petu.feature.finance.data.model.RawMessageStatus
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
+import com.example.petu.core.ai.task.LocalAiExecutionPolicy
 import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
+import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -20,6 +22,10 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
+import org.mockito.kotlin.verify
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -104,6 +110,7 @@ private class FakeFinanceRepository : FinanceRepository {
 
     override suspend fun getAllAccountsSnapshot(): List<Account> = accounts.toList()
     override suspend fun getAllTxnsSnapshot(): List<Txn> = txns.toList()
+    override suspend fun getPendingAiTxnsSnapshot(): List<Txn> = txns.filter { it.aiAnalysisStatus != null }
     override suspend fun getAllRawMessagesSnapshot(): List<RawMessageRecord> = rawMessages.toList()
     override suspend fun getAllCategoryRulesSnapshot(): List<CategoryRule> = categoryRules.toList()
 
@@ -154,7 +161,14 @@ class IngestPipelineTest {
         repo: FinanceRepository,
         categorizer: FinanceCategorizer = FakeFinanceCategorizer(),
         titleExtractor: FinanceTitleExtractor = FakeFinanceTitleExtractor(),
-    ) = IngestPipeline(repo, categorizer, titleExtractor)
+        localModelId: String? = null,
+        scheduler: FinanceLocalAiScheduler = mock(),
+    ): IngestPipeline {
+        val policy = mock<LocalAiExecutionPolicy>()
+        runBlocking { whenever(policy.readyLocalModelId(any())).thenReturn(localModelId) }
+        if (localModelId != null) whenever(scheduler.newJobId()).thenReturn("job-1")
+        return IngestPipeline(repo, categorizer, titleExtractor, policy, scheduler)
+    }
 
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
@@ -182,6 +196,33 @@ class IngestPipelineTest {
         assertEquals(IngestOutcome.NotRelevant, outcome)
         assertTrue(repo.rawMessages.isEmpty())
         assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test
+    fun `downloaded local model creates transaction immediately and queues enrichment`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val categorizer = FakeFinanceCategorizer(Category.FOOD_DELIVERY)
+        val titleExtractor = FakeFinanceTitleExtractor("IRCTC Train Booking")
+        val scheduler = mock<FinanceLocalAiScheduler>()
+
+        val outcome = pipeline(
+            repo = repo,
+            categorizer = categorizer,
+            titleExtractor = titleExtractor,
+            localModelId = "local-qwen3-0.6b-direct",
+            scheduler = scheduler,
+        ).process(
+            sms("Rs. 56 debited from your paytm wallet on 14-07-2025 for irctc train booking"),
+        )
+
+        assertTrue(outcome is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(FinanceLocalAiScheduler.STATUS_PENDING, txn.aiAnalysisStatus)
+        assertEquals("local-qwen3-0.6b-direct", txn.aiModelId)
+        assertEquals("job-1", txn.aiJobId)
+        assertEquals(0, categorizer.callCount)
+        assertEquals(0, titleExtractor.callCount)
+        verify(scheduler).enqueue(txn.id, "job-1")
     }
 
     @Test

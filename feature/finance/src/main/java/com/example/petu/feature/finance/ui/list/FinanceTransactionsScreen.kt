@@ -225,6 +225,10 @@ private fun TransactionRow(
         if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
         if (splitLabel != null) append(" · $splitLabel")
+        when (txn.aiAnalysisStatus) {
+            "PENDING", "RUNNING" -> append(" · Analyzing locally…")
+            "FAILED" -> append(" · Local analysis failed")
+        }
     }
     PetuListRow(
         title = txn.merchant.ifBlank { "Unknown transaction" },

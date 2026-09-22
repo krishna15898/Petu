@@ -1,5 +1,6 @@
 package com.example.petu.feature.finance.ui.finance
 
+import android.app.NotificationManager
 import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -16,12 +17,14 @@ import androidx.work.PeriodicWorkRequestBuilder
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.miniapp.BackupContributor
+import com.example.petu.core.miniapp.ChannelSpec
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.ProfileRoute
 import com.example.petu.core.miniapp.SettingsEntry
 import com.example.petu.core.miniapp.WorkerRegistration
 import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.service.FinanceBackupContributor
 import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
 import com.example.petu.feature.finance.domain.split.FinanceSplitSyncWorker
@@ -79,6 +82,15 @@ class FinanceMiniApp @Inject constructor(
     )
 
     override val backupContributor: BackupContributor = financeBackupContributor
+
+    override val notificationChannels = listOf(
+        ChannelSpec(
+            FinanceLocalAiScheduler.CHANNEL_ID,
+            FinanceLocalAiScheduler.CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_DEFAULT,
+            "Completion and failure notifications for local transaction analysis",
+        ),
+    )
 
     override val workers = listOf(
         WorkerRegistration(

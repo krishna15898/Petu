@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -154,6 +155,7 @@ fun AnalysisScreen(
         })
     }
 
+    val terminalError = (state.error ?: loadError).takeIf { !busy && draft == null }
     val configuration = LocalConfiguration.current
     // A short landscape window or large accessibility font needs page scrolling, not a zero-height inner list.
     val pageScroll = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.fontScale >= 1.4f
@@ -170,7 +172,9 @@ fun AnalysisScreen(
                 }
             })
             val uri = state.imageUri ?: imageUriToAnalyze
-            if (uri != null) {
+            // On a terminal analysis error, lead with the actionable error state
+            // instead of leaving a small photo above a mostly-empty page.
+            if (uri != null && terminalError == null) {
                 val painter = rememberAsyncImagePainter(uri)
                 if (painter.state !is AsyncImagePainter.State.Error) Image(painter, contentDescription = "Meal photo", contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth().height(photoHeight).clip(RoundedCornerShape(16.dp)))
@@ -198,7 +202,16 @@ fun AnalysisScreen(
         }
         val footer: @Composable () -> Unit = {
             val error = state.error ?: loadError
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+            if (draft != null) {
+                error?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
             if (editing && parsed == null) Text("Enter a meal name and a valid, non-negative amount for every nutrient.",
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
             if (draft != null) Row(
@@ -239,7 +252,18 @@ fun AnalysisScreen(
         if (pageScroll) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 item { header() }
-                if (draft != null) items(draft.rows.size) { row(it) }
+                if (draft != null) {
+                    items(draft.rows.size) { row(it) }
+                } else if (!busy && (state.error != null || loadError != null)) {
+                    item {
+                        AnalysisErrorState(
+                            message = state.error ?: loadError.orEmpty(),
+                            imageInput = imageUriToAnalyze != null,
+                            onGoBack = onNavigateBack,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                }
                 item { footer() }
             }
         } else {
@@ -252,13 +276,85 @@ fun AnalysisScreen(
                         }
                         NutrientScrollbar(listState, Modifier.align(Alignment.CenterEnd))
                     }
-                } else Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (busy) CircularProgressIndicator()
+                } else Box(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        busy -> CircularProgressIndicator()
+                        state.error != null || loadError != null -> AnalysisErrorState(
+                            message = state.error ?: loadError.orEmpty(),
+                            imageInput = imageUriToAnalyze != null,
+                            onGoBack = onNavigateBack,
+                        )
+                    }
                 }
                 footer()
             }
         }
         if (busy && draft != null) LinearProgressIndicator(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth())
+    }
+}
+
+@Composable
+private fun AnalysisErrorState(
+    message: String,
+    imageInput: Boolean,
+    onGoBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val unsupportedPhoto =
+        imageInput && message.contains("doesn't support image input", ignoreCase = true)
+    val title = when {
+        unsupportedPhoto -> "This model handles text, not photos"
+        imageInput -> "Couldn't analyze this photo"
+        else -> "Couldn't analyze this meal"
+    }
+    val body = when {
+        unsupportedPhoto ->
+            "Describe the meal by text or voice instead. If you want photo analysis, select a vision-capable online model in Settings and choose the photo again."
+        imageInput ->
+            message.ifBlank { "Go back, choose the photo again, or describe the meal by text or voice." }
+        else ->
+            message.ifBlank { "The analysis didn't finish. Go back and try again." }
+    }
+
+    PetuOutlineCard(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 28.dp),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(14.dp).size(30.dp),
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            PetuPillButton(
+                text = if (imageInput) "Use text or voice instead" else "Go back and retry",
+                onClick = onGoBack,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

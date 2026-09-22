@@ -3,6 +3,7 @@ package com.example.petu.feature.nutrition.ui.analysis
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
+import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,7 +33,8 @@ data class DailyAnalysisUiState(
 @HiltViewModel
 class DailyAnalysisViewModel @Inject constructor(
     private val mealLogger: MealLogger,
-    private val targetRepository: NutritionTargetRepository
+    private val targetRepository: NutritionTargetRepository,
+    private val localAnalysisScheduler: NutritionLocalAnalysisScheduler,
 ) : ViewModel() {
 
     // The StateFlow now holds a LocalDate object, which is a much cleaner approach.
@@ -91,5 +93,21 @@ class DailyAnalysisViewModel @Inject constructor(
      */
     fun selectDate(date: LocalDate) {
         _selectedDate.value = date
+    }
+
+    fun retryAnalysis(mealId: Long) {
+        viewModelScope.launch {
+            val meal = mealLogger.getMealById(mealId) ?: return@launch
+            if (meal.analysisInputText.isNullOrBlank() || meal.analysisModelId.isNullOrBlank()) return@launch
+            val jobId = localAnalysisScheduler.newJobId()
+            mealLogger.updateMeal(
+                meal.copy(
+                    analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                    analysisJobId = jobId,
+                    analysisError = null,
+                ),
+            )
+            localAnalysisScheduler.enqueue(mealId, jobId)
+        }
     }
 }

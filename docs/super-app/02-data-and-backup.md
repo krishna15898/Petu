@@ -182,8 +182,8 @@ Current coverage after the audit:
 | Domain | Backed up |
 |---|---|
 | Shell | accent theme, selected AI model, profile name/photo, nearby-sharing preference |
-| Nutrition | logged meals, saved meals, targets, target-setting profile, referenced meal images |
-| Finance / Spends | accounts, transactions, original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts |
+| Nutrition | logged meals (including pending local-analysis input/status/model/job generation), saved meals, targets, target-setting profile, referenced meal images |
+| Finance / Spends | accounts and transactions (including pending local-enrichment status/model/job generation), original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts |
 | Todo | task lists and tasks, including archived/completed state |
 | Notes | notes, including pinned/archived state; FTS is rebuilt from notes |
 | Period | cycle entries, symptom logs, cycle/period-length overrides |
@@ -194,6 +194,15 @@ provider/API secrets and Fitbit OAuth tokens, the backup password and persisted 
 folder permission, the nearby-sharing private identity key, downloaded local-model
 binaries, temporary download parts, caches, and derived indexes. The selected local
 model id *is* backed up; the model file is re-downloaded after restore.
+
+Pending local-AI jobs are durable **domain state**, while WorkManager executions are
+disposable scheduling state. Backups carry the source row's pending/running/failed
+status, exact local model id, original text needed to rerun, and opaque job-generation
+id. After import the owning contributor requeues pending work. A worker must match the
+row's current generation before applying output; this prevents a pre-import worker
+with a reused numeric row id from writing into restored data. Local-model binaries
+remain deliberately excluded, so a restored job needs its pinned model downloaded on
+that installation before it can complete.
 
 Fresh-install split restore is special: Android/device identity keys are not exported.
 A pending outgoing split is therefore rebound to the new installation id during
