@@ -113,6 +113,11 @@ class NutritionMiniApp @Inject constructor(
                 onNavigateBack = {
                     navController.popBackStack()
                 },
+                onDescribeInstead = {
+                    navController.navigate(TextInputRoute(route.dateEpochDay)) {
+                        popUpTo(AnalysisRoute::class) { inclusive = true }
+                    }
+                },
                 viewModel = viewModel,
                 textAnalysisResultJson = route.textResultJson,
                 initialDateEpochDay = route.dateEpochDay,
