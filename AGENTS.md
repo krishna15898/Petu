@@ -162,13 +162,27 @@ control until the deferred roadmap follow-up is picked up.
 
 Primary clickable controls inside Petu mini-apps (filled/outlined pill CTAs,
 date/action pills, and floating action buttons) use the current theme accent rather
-than hardcoded dark/neutral styling. Destructive/back/navigation controls keep their
-semantic or neutral treatment.
+than hardcoded dark/neutral styling. Use the shared `PetuPillButton` for primary
+actions and `PetuOutlinedPillButton` for secondary actions instead of hand-styling
+screen-local pills. Even the outlined variant carries a light theme-tinted background
+(rather than a bare white button), so primary/secondary actions feel like one system.
+Destructive/back/navigation controls keep their semantic or neutral treatment.
 
 All mini-app date selection uses the shared `PetuDatePickerDialog`. Keep its main
 calendar surface white, title/accent interactions theme-colored, and month/year as
 separate directly-scrollable selectors; do not fork mini-app-specific calendar
 dialogs for normal date picking.
+
+Treat hardware/media permissions as capability-specific, not as gates for the whole
+screen. When a feature has a meaningful permissionless path (text entry, system file
+or gallery picker, saved data), keep that path usable and ask for the permission only
+when the user chooses the capability that needs it.
+
+Nutrition voice entry reuses Android's system speech-recognition activity and feeds
+the transcript through the existing text nutrition-analysis task. Do not create a
+parallel voice nutrition pipeline or add a Petu-owned `RECORD_AUDIO` permission
+unless the owner explicitly decides to replace the system recognizer. Because the OS
+speech provider may be cloud-backed, never label this path offline by default.
 
 ## Backup coverage is part of every persistence change
 

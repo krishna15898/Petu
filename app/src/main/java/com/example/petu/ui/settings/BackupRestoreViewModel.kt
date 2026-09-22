@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface BackupRestoreUiState {
     data object Idle : BackupRestoreUiState
@@ -70,14 +72,16 @@ class BackupRestoreViewModel @Inject constructor(
                     .getPackageInfo(context.packageName, 0)
                     .longVersionCode
                     .toInt()
-                val rawOutput = context.contentResolver.openOutputStream(uri)
-                    ?: return@launch fail("Could not open the selected file.")
-                val result = rawOutput.use { raw ->
-                    backupEngine.export(
-                        backupCrypto.encryptingStream(raw, passphrase),
-                        contributorRegistry.all,
-                        appVersionCode,
-                    )
+                val result = withContext(Dispatchers.IO) {
+                    val rawOutput = context.contentResolver.openOutputStream(uri)
+                        ?: return@withContext AppResult.Failure(AppError.Parsing("Could not open the selected file."))
+                    rawOutput.use { raw ->
+                        backupEngine.export(
+                            backupCrypto.encryptingStream(raw, passphrase),
+                            contributorRegistry.all,
+                            appVersionCode,
+                        )
+                    }
                 }
                 _uiState.value = when (result) {
                     is AppResult.Success -> BackupRestoreUiState.Success("Encrypted backup exported.")
@@ -93,11 +97,13 @@ class BackupRestoreViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = BackupRestoreUiState.InProgress
             try {
-                val rawInput = context.contentResolver.openInputStream(uri)
-                    ?: return@launch fail("Could not read from the selected file.")
-                val result = rawInput.use { raw ->
-                    backupCrypto.decryptingOrPlain(raw, passphrase.ifBlank { null }).use { decoded ->
-                        backupEngine.import(decoded, contributorRegistry.all)
+                val result = withContext(Dispatchers.IO) {
+                    val rawInput = context.contentResolver.openInputStream(uri)
+                        ?: return@withContext AppResult.Failure(AppError.Parsing("Could not read from the selected file."))
+                    rawInput.use { raw ->
+                        backupCrypto.decryptingOrPlain(raw, passphrase.ifBlank { null }).use { decoded ->
+                            backupEngine.import(decoded, contributorRegistry.all)
+                        }
                     }
                 }
                 _uiState.value = when (result) {

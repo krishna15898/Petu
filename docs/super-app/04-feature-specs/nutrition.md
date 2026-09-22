@@ -80,3 +80,34 @@ logging, theme, backup (v1 files import; new exports are v2 zips).
   target.
 - Text-created meals render as text-only cards. A missing/nonexistent image file
   never reserves an empty 72dp thumbnail slot.
+
+
+## 2026-09-22 voice meal entry
+
+- Capture exposes voice as another first-class meal input alongside camera, gallery,
+  saved meals, and typed text.
+- Petu launches Android's system speech-recognition activity, takes the first
+  non-blank transcript, then passes that text unchanged into the existing
+  `nutrition.analyze_text` task. There is no separate voice-specific nutrition
+  model or duplicate parser.
+- This does **not** add Petu's own `RECORD_AUDIO` permission. The system speech
+  provider owns microphone capture and may perform recognition on-device or through
+  its configured service/cloud. Do not describe voice meal entry as offline unless
+  Petu later owns an on-device speech recognizer and can guarantee that property.
+
+## 2026-09-22 capture + local-AI quality rules
+
+- Camera permission is optional for meal logging. If it is absent, Capture still
+  offers an inline text description field plus large **Take a photo** and
+  **Upload from gallery** actions; the system gallery picker remains usable without
+  granting camera access.
+- AI nutrient output is normalized before display/storage: only canonical
+  `Nutrients.allNutrients` rows survive, common aliases are canonicalized, unknown
+  schema-label rows such as `name` are dropped, missing nutrients are filled with
+  zero using canonical units, and obviously under-reported calories are raised to at
+  least the energy implied by returned protein/carbohydrates/fat.
+- Nutrition prompts include explicit portion/calorie calibration and the 4/4/9
+  macro-energy sanity check because tiny local text models otherwise tend to return
+  placeholder-like round values.
+- The meal detail footer keeps **Change date** and **Save/Update meal** as equal,
+  adjacent centered pill actions.
