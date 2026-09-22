@@ -58,6 +58,7 @@ class TextInputViewModel @Inject constructor(
             try {
                 val localModelId = localAiPolicy.readyLocalModelId(NutritionTasks.analyzeText)
                 if (localModelId != null) {
+                    val jobId = localAnalysisScheduler.newJobId()
                     val mealId = mealLogger.logMeal(
                         LoggedMeal(
                             foodName = input.take(120),
@@ -67,9 +68,10 @@ class TextInputViewModel @Inject constructor(
                             analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
                             analysisInputText = input,
                             analysisModelId = localModelId,
+                            analysisJobId = jobId,
                         ),
                     )
-                    localAnalysisScheduler.enqueue(mealId)
+                    localAnalysisScheduler.enqueue(mealId, jobId)
                     _uiState.update { it.copy(isLoading = false) }
                     _navigationEvent.send(TextInputNavigationEvent.Queued(mealId))
                     return@launch
