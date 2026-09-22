@@ -59,6 +59,7 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
         db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisStatus TEXT")
         db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisInputText TEXT")
         db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisModelId TEXT")
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisJobId TEXT")
         db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisError TEXT")
     }
 }
