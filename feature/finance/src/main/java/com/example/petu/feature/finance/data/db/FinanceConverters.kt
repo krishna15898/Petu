@@ -6,6 +6,7 @@ import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.CategorySource
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.RawMessageStatus
+import com.example.petu.feature.finance.data.model.TxnAiStatus
 import com.example.petu.feature.finance.data.model.TxnSource
 import java.time.Instant
 
@@ -45,6 +46,13 @@ class FinanceConverters {
 
     @TypeConverter
     fun toTxnSource(value: String): TxnSource = TxnSource.valueOf(value)
+
+    @TypeConverter
+    fun fromTxnAiStatus(value: TxnAiStatus): String = value.name
+
+    @TypeConverter
+    fun toTxnAiStatus(value: String): TxnAiStatus =
+        runCatching { TxnAiStatus.valueOf(value) }.getOrDefault(TxnAiStatus.NOT_REQUIRED)
 
     @TypeConverter
     fun fromRawMessageStatus(value: RawMessageStatus): String = value.name
