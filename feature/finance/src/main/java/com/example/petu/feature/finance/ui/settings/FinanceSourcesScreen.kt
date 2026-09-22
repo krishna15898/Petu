@@ -1,5 +1,10 @@
 package com.example.petu.feature.finance.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -46,11 +52,25 @@ fun FinanceSourcesScreen(
     // system settings screen and comes back, so this is re-checked on every resume
     // rather than routed through ViewModel state.
     var notificationAccessEnabled by remember { mutableStateOf(NotificationListenerAccess.isEnabled(context)) }
+    var analysisNotificationsEnabled by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val analysisNotificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> analysisNotificationsEnabled = granted }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationAccessEnabled = NotificationListenerAccess.isEnabled(context)
+                analysisNotificationsEnabled =
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                        PackageManager.PERMISSION_GRANTED
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -107,6 +127,22 @@ fun FinanceSourcesScreen(
                             }
                         },
                     )
+                    PetuListRow(
+                        title = "Analysis notifications",
+                        subtitle = if (analysisNotificationsEnabled) {
+                            "Enabled - notify when slow local transaction analysis finishes"
+                        } else {
+                            "Optional - tap to get completion notifications"
+                        },
+                        onClick = {
+                            if (
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !analysisNotificationsEnabled
+                            ) {
+                                analysisNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                    )
                 }
             }
 
@@ -146,11 +182,10 @@ private fun CaptureConsentDialog(
         text = {
             Text(
                 "Spends can read transaction notifications from your bank/UPI apps to detect " +
-                    "spending automatically. Amount and merchant are always parsed on this device. " +
-                    "Categorizing an unrecognized merchant uses whichever AI model you've picked in " +
-                    "Settings - if that's a local model, it never leaves this device; if it's an " +
-                    "online model, the merchant name is sent to that provider. You can turn " +
-                    "automatic capture off any time from this screen.",
+                    "spending automatically. Transaction text is processed on this device. " +
+                    "When local AI is available, slower title/category enrichment can continue " +
+                    "in the background; finance transaction text is never sent to an online AI provider. " +
+                    "You can turn automatic capture off any time from this screen.",
             )
         },
         confirmButton = { TextButton(onClick = onAllow) { Text("Allow") } },
