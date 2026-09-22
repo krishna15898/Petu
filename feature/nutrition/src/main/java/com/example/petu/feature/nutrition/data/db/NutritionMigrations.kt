@@ -52,3 +52,12 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
         )
     }
 }
+
+
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisStatus TEXT NOT NULL DEFAULT 'COMPLETE'")
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisInputText TEXT")
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisError TEXT")
+    }
+}
