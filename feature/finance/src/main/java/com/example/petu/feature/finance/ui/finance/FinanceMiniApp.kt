@@ -22,6 +22,7 @@ import com.example.petu.core.miniapp.ProfileRoute
 import com.example.petu.core.miniapp.SettingsEntry
 import com.example.petu.core.miniapp.WorkerRegistration
 import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.domain.ai.FinanceAiEnrichmentScheduler
 import com.example.petu.feature.finance.domain.service.FinanceBackupContributor
 import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
 import com.example.petu.feature.finance.domain.split.FinanceSplitSyncWorker
@@ -51,6 +52,7 @@ class FinanceMiniApp @Inject constructor(
     financeBackupContributor: FinanceBackupContributor,
     private val splitNetwork: FinanceSplitNetwork,
     private val profiles: ProfileStore,
+    private val aiScheduler: FinanceAiEnrichmentScheduler,
     @param:ApplicationContext private val context: Context,
 ) : MiniApp {
     private val foregroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -95,6 +97,7 @@ class FinanceMiniApp @Inject constructor(
     override fun onAppForegroundChanged(isForeground: Boolean) {
         if (isForeground) {
             splitNetwork.start()
+            foregroundScope.launch { aiScheduler.reschedulePending() }
             if (profileObserver?.isActive != true) {
                 profileObserver = foregroundScope.launch {
                     profiles.profile.map { it.nearbyEnabled }.distinctUntilChanged().collect { enabled ->
