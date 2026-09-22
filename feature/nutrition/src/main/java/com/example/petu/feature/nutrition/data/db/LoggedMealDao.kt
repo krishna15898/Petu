@@ -22,6 +22,9 @@ interface LoggedMealDao {
     @Query("SELECT * FROM logged_meals WHERE id = :mealId LIMIT 1")
     suspend fun getLoggedMealByIdOnce(mealId: Long): LoggedMeal?
 
+    @Query("SELECT * FROM logged_meals WHERE analysisJobId = :jobId LIMIT 1")
+    suspend fun getLoggedMealByAnalysisJobId(jobId: String): LoggedMeal?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLoggedMeal(loggedMeal: LoggedMeal): Long
 
