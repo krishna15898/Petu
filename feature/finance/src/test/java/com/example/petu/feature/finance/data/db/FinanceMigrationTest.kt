@@ -74,6 +74,7 @@ class FinanceMigrationTest {
             assertNull(room.sharingDao().peopleSnapshot().firstOrNull()?.publicKey)
             assertNull(txn.aiAnalysisStatus)
             assertNull(txn.aiModelId)
+            assertNull(txn.aiJobId)
             assertNull(txn.aiAnalysisError)
             assertEquals(8, room.openHelper.writableDatabase.version)
         } finally { room.close(); context.deleteDatabase(name) }
