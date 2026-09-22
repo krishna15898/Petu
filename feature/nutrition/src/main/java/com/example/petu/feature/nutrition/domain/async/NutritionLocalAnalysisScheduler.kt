@@ -1,0 +1,43 @@
+package com.example.petu.feature.nutrition.domain.async
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import com.example.petu.feature.nutrition.domain.repository.MealLogger
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class NutritionLocalAnalysisScheduler @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val mealLogger: MealLogger,
+) {
+    fun enqueue(mealId: Long) {
+        val request = OneTimeWorkRequestBuilder<NutritionLocalAnalysisWorker>()
+            .setInputData(Data.Builder().putLong(KEY_MEAL_ID, mealId).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(uniqueName(mealId), ExistingWorkPolicy.REPLACE, request)
+    }
+
+    suspend fun resumeRestoredPending() {
+        mealLogger.getPendingAnalysisMealsSnapshot()
+            .filter { it.analysisStatus in setOf(STATUS_PENDING, STATUS_RUNNING, STATUS_FAILED) }
+            .forEach { enqueue(it.id) }
+    }
+
+    companion object {
+        const val KEY_MEAL_ID = "meal_id"
+        const val STATUS_PENDING = "PENDING"
+        const val STATUS_RUNNING = "RUNNING"
+        const val STATUS_FAILED = "FAILED"
+        const val CHANNEL_ID = "nutrition.analysis"
+        const val CHANNEL_NAME = "Meal analysis"
+        fun uniqueName(mealId: Long) = "nutrition.local-analysis.$mealId"
+    }
+}
