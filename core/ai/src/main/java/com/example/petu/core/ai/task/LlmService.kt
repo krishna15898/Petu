@@ -1,5 +1,6 @@
 package com.example.petu.core.ai.task
 
+import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.catalog.ModelInfo
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.provider.LlmProvider
@@ -18,12 +19,45 @@ class LlmService @Inject constructor(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    suspend fun resolveModel(task: LlmTask<*>): ModelInfo = router.resolve(task)
+
     suspend fun <T> execute(
         task: LlmTask<T>,
         system: String? = null,
         parts: List<LlmPart>,
+    ): AppResult<T> =
+        executeWithModel(task, router.resolve(task).id, system, parts)
+
+    /**
+     * Executes against one exact catalog model. Durable background jobs persist the
+     * model id they were queued with so changing Settings while work is pending
+     * cannot silently move private/local work to a different provider.
+     */
+    suspend fun <T> executeWithModel(
+        task: LlmTask<T>,
+        modelId: String,
+        system: String? = null,
+        parts: List<LlmPart>,
     ): AppResult<T> {
-        val model = router.resolve(task)
+        val model = ModelCatalog.find(modelId)
+            ?: return AppResult.Failure(
+                AppError.Unexpected(IllegalArgumentException("Unknown model id: $modelId")),
+            )
+        val routingAllowed = when (task.routing) {
+            RoutingPolicy.DEFAULT -> true
+            RoutingPolicy.LOCAL_ONLY -> model.provider == ProviderId.LOCAL
+            RoutingPolicy.ONLINE_ONLY -> model.provider != ProviderId.LOCAL
+        }
+        if (!routingAllowed) {
+            return AppResult.Failure(
+                AppError.Unexpected(
+                    IllegalArgumentException(
+                        "Model ${model.id} is incompatible with task routing ${task.routing}",
+                    ),
+                ),
+            )
+        }
+
         val capabilities = buildSet {
             addAll(task.requiredCapabilities)
             if (parts.any { it is LlmPart.Image }) add(LlmCapability.VISION)
