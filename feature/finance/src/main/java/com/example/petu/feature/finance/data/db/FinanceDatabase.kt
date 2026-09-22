@@ -107,6 +107,7 @@ val MIGRATION_7_8: Migration = object : Migration(7, 8) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE txns ADD COLUMN aiAnalysisStatus TEXT")
         db.execSQL("ALTER TABLE txns ADD COLUMN aiModelId TEXT")
+        db.execSQL("ALTER TABLE txns ADD COLUMN aiJobId TEXT")
         db.execSQL("ALTER TABLE txns ADD COLUMN aiAnalysisError TEXT")
     }
 }
