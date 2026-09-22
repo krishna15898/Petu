@@ -67,7 +67,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun AnalysisScreen(
     imageUriToAnalyze: Uri?, onNavigateToLog: () -> Unit, textAnalysisResultJson: String?,
-    onNavigateBack: () -> Unit, viewModel: AnalysisViewModel = hiltViewModel(),
+    onNavigateBack: () -> Unit, initialDateEpochDay: Long? = null,
+    viewModel: AnalysisViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -89,6 +90,13 @@ fun AnalysisScreen(
     val parsed = draft?.parsedOrNull()
     val busy = state.isLoading || readingImage
     fun updateDraft(value: NutritionDraft) { draftJson = Json.encodeToString(NutritionDraft.serializer(), value) }
+
+    LaunchedEffect(initialDateEpochDay) {
+        initialDateEpochDay?.let { epochDay ->
+            val date = LocalDate.ofEpochDay(epochDay)
+            viewModel.setSelectedDate(date.year, date.monthValue - 1, date.dayOfMonth)
+        }
+    }
 
     LaunchedEffect(state.analysisResult, state.isLoading) {
         val result = state.analysisResult
