@@ -14,7 +14,7 @@ import com.example.petu.feature.finance.data.model.PendingSplit
 import com.example.petu.feature.finance.data.model.ReceivedSplit
 
 @Database(entities = [Account::class, Txn::class, RawMessageRecord::class, CategoryRule::class,
-    SavedPerson::class, PendingSplit::class, ReceivedSplit::class], version = 7, exportSchema = true)
+    SavedPerson::class, PendingSplit::class, ReceivedSplit::class], version = 8, exportSchema = true)
 @TypeConverters(FinanceConverters::class)
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
@@ -100,4 +100,13 @@ private fun SupportSQLiteDatabase.addColumnIfMissing(table: String, column: Stri
         found
     }
     if (!exists) execSQL("ALTER TABLE $table ADD COLUMN $column $type")
+}
+
+
+val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE txns ADD COLUMN aiStatus TEXT NOT NULL DEFAULT 'NOT_REQUIRED'")
+        db.execSQL("ALTER TABLE txns ADD COLUMN aiModelId TEXT")
+        db.execSQL("ALTER TABLE txns ADD COLUMN aiError TEXT")
+    }
 }
