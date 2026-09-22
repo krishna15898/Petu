@@ -32,6 +32,7 @@ fun TextInputScreen(
     onNavigateBack: () -> Unit,
     onAnalysisComplete: (String) -> Unit,
     onAnalysisQueued: () -> Unit,
+    analysisTimestamp: Long? = null,
     viewModel: TextInputViewModel = hiltViewModel(),
 ) {
     var text by remember { mutableStateOf("") }
@@ -104,7 +105,7 @@ fun TextInputScreen(
                     onDone = {
                         if (text.isNotBlank() && !uiState.isLoading) {
                             keyboardController?.hide()
-                            viewModel.performTextAnalysis(text)
+                            viewModel.performTextAnalysis(text, analysisTimestamp ?: System.currentTimeMillis())
                         }
                     }
                 ),
@@ -123,7 +124,7 @@ fun TextInputScreen(
                     onClick = {
                         if (text.isNotBlank()) {
                             keyboardController?.hide()
-                            viewModel.performTextAnalysis(text)
+                            viewModel.performTextAnalysis(text, analysisTimestamp ?: System.currentTimeMillis())
                         }
                     },
                     enabled = text.isNotBlank(),
