@@ -60,7 +60,7 @@ class TextInputViewModel @Inject constructor(
                 if (localModelId != null) {
                     val mealId = mealLogger.logMeal(
                         LoggedMeal(
-                            foodName = input,
+                            foodName = input.take(120),
                             imageFileName = null,
                             timestamp = timestamp,
                             nutrients = emptyList(),
