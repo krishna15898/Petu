@@ -8,6 +8,7 @@ import com.example.petu.feature.nutrition.data.db.MIGRATION_1_2
 import com.example.petu.feature.nutrition.data.db.MIGRATION_2_3
 import com.example.petu.feature.nutrition.data.db.MIGRATION_3_4
 import com.example.petu.feature.nutrition.data.db.MIGRATION_4_5
+import com.example.petu.feature.nutrition.data.db.MIGRATION_5_6
 import com.example.petu.feature.nutrition.data.db.NutritionTargetDao
 import com.example.petu.feature.nutrition.data.db.SavedMealDao
 import dagger.Module
@@ -30,6 +31,7 @@ object NutritionDatabaseModule {
             MIGRATION_2_3,
             MIGRATION_3_4,
             MIGRATION_4_5,
+            MIGRATION_5_6,
         )
 
     @Provides
