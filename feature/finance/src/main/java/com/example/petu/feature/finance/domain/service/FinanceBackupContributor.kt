@@ -7,6 +7,7 @@ import com.example.petu.core.miniapp.BackupReadContext
 import com.example.petu.core.miniapp.BackupWriteContext
 import com.example.petu.feature.finance.data.db.FinanceDatabase
 import com.example.petu.feature.finance.data.model.*
+import com.example.petu.feature.finance.domain.ai.FinanceAiEnrichmentScheduler
 import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.split.SplitTransfer
@@ -40,9 +41,10 @@ class FinanceBackupContributor @Inject constructor(
     private val consentState: FinanceConsentState,
     private val db: FinanceDatabase,
     private val profiles: ProfileStore,
+    private val aiScheduler: FinanceAiEnrichmentScheduler,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 5
+    override val version = 6
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
@@ -127,5 +129,6 @@ class FinanceBackupContributor @Inject constructor(
             db.sharingDao().restoreReceipts(decoded.splitReceipts)
         }
         consentState.setConsentGiven(decoded.captureConsentGiven)
+        aiScheduler.reschedulePending()
     }
 }
