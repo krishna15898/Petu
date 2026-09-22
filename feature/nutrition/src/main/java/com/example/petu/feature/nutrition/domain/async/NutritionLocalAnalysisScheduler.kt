@@ -8,6 +8,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,9 +18,16 @@ class NutritionLocalAnalysisScheduler @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val mealLogger: MealLogger,
 ) {
-    fun enqueue(mealId: Long) {
+    fun newJobId(): String = UUID.randomUUID().toString()
+
+    fun enqueue(mealId: Long, jobId: String) {
         val request = OneTimeWorkRequestBuilder<NutritionLocalAnalysisWorker>()
-            .setInputData(Data.Builder().putLong(KEY_MEAL_ID, mealId).build())
+            .setInputData(
+                Data.Builder()
+                    .putLong(KEY_MEAL_ID, mealId)
+                    .putString(KEY_JOB_ID, jobId)
+                    .build(),
+            )
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(uniqueName(mealId), ExistingWorkPolicy.KEEP, request)
@@ -28,11 +36,17 @@ class NutritionLocalAnalysisScheduler @Inject constructor(
     suspend fun resumeRestoredPending() {
         mealLogger.getPendingAnalysisMealsSnapshot()
             .filter { it.analysisStatus in setOf(STATUS_PENDING, STATUS_RUNNING, STATUS_FAILED) }
-            .forEach { enqueue(it.id) }
+            .forEach { meal ->
+                val jobId = meal.analysisJobId ?: newJobId().also { fresh ->
+                    mealLogger.updateMeal(meal.copy(analysisJobId = fresh, analysisStatus = STATUS_PENDING))
+                }
+                enqueue(meal.id, jobId)
+            }
     }
 
     companion object {
         const val KEY_MEAL_ID = "meal_id"
+        const val KEY_JOB_ID = "job_id"
         const val STATUS_PENDING = "PENDING"
         const val STATUS_RUNNING = "RUNNING"
         const val STATUS_FAILED = "FAILED"
