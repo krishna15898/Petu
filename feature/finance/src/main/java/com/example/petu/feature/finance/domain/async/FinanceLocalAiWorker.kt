@@ -151,7 +151,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     private fun ensureNotificationChannel() {
         val channel = NotificationChannelCompat.Builder(
             FinanceLocalAiScheduler.CHANNEL_ID,
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).setName(FinanceLocalAiScheduler.CHANNEL_NAME).build()
         NotificationManagerCompat.from(applicationContext).createNotificationChannel(channel)
     }
