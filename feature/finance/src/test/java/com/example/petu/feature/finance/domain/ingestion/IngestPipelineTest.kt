@@ -12,7 +12,9 @@ import com.example.petu.feature.finance.data.model.RawMessageStatus
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
+import com.example.petu.core.ai.task.LocalAiExecutionPolicy
 import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
+import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -20,6 +22,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -104,6 +109,7 @@ private class FakeFinanceRepository : FinanceRepository {
 
     override suspend fun getAllAccountsSnapshot(): List<Account> = accounts.toList()
     override suspend fun getAllTxnsSnapshot(): List<Txn> = txns.toList()
+    override suspend fun getPendingAiTxnsSnapshot(): List<Txn> = txns.filter { it.aiAnalysisStatus != null }
     override suspend fun getAllRawMessagesSnapshot(): List<RawMessageRecord> = rawMessages.toList()
     override suspend fun getAllCategoryRulesSnapshot(): List<CategoryRule> = categoryRules.toList()
 
@@ -154,7 +160,13 @@ class IngestPipelineTest {
         repo: FinanceRepository,
         categorizer: FinanceCategorizer = FakeFinanceCategorizer(),
         titleExtractor: FinanceTitleExtractor = FakeFinanceTitleExtractor(),
-    ) = IngestPipeline(repo, categorizer, titleExtractor)
+        localModelId: String? = null,
+        scheduler: FinanceLocalAiScheduler = mock(),
+    ): IngestPipeline {
+        val policy = mock<LocalAiExecutionPolicy>()
+        runBlocking { whenever(policy.readyLocalModelId(any())).thenReturn(localModelId) }
+        return IngestPipeline(repo, categorizer, titleExtractor, policy, scheduler)
+    }
 
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
