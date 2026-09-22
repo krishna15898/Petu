@@ -55,6 +55,18 @@ class LlmService @Inject constructor(
             ?: return AppResult.Failure(
                 AppError.Unexpected(IllegalArgumentException("Unknown model id: $modelId")),
             )
+        val routingMismatch =
+            (task.routing == RoutingPolicy.LOCAL_ONLY && model.provider != ProviderId.LOCAL) ||
+                (task.routing == RoutingPolicy.ONLINE_ONLY && model.provider == ProviderId.LOCAL)
+        if (routingMismatch) {
+            return AppResult.Failure(
+                AppError.Unexpected(
+                    IllegalStateException(
+                        "Pinned model ${model.id} violates ${task.routing} for task ${task.id}",
+                    ),
+                ),
+            )
+        }
         val capabilities = buildSet {
             addAll(task.requiredCapabilities)
             if (parts.any { it is LlmPart.Image }) add(LlmCapability.VISION)
