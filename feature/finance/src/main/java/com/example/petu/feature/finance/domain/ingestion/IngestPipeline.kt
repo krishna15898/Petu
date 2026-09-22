@@ -12,6 +12,8 @@ import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
 import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiEnrichmentQueue
+import com.example.petu.feature.finance.domain.ai.background.NoOpFinanceAiEnrichmentQueue
 import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
 import com.example.petu.feature.finance.domain.parsing.ParseConfidence
 import com.example.petu.feature.finance.domain.parsing.ParsedTxn
@@ -45,6 +47,7 @@ class IngestPipeline @Inject constructor(
     private val repository: FinanceRepository,
     private val categorizer: FinanceCategorizer,
     private val titleExtractor: FinanceTitleExtractor,
+    private val aiQueue: FinanceAiEnrichmentQueue = NoOpFinanceAiEnrichmentQueue,
 ) {
     private val dedupeWindow: Duration = Duration.ofMinutes(3)
     private val processingMutex = Mutex()
@@ -85,22 +88,28 @@ class IngestPipeline @Inject constructor(
     }
 
     private suspend fun ingestUnparsed(recordId: Long, hash: String, message: RawMessage): IngestOutcome {
-        val title = titleExtractor.extractTitle(message.body, null).orEmpty()
-        val txnId = repository.upsertTxn(
-            Txn(
-                amountMinor = 0,
-                direction = Direction.DEBIT,
-                merchant = title,
-                category = Category.OTHER,
-                occurredAt = message.postedAt,
-                source = TxnSource.NOTIFICATION,
-                sourceApp = message.sourceLabel,
-                needsReview = true,
-                rawMessageHash = hash,
-                sourceMessageBody = message.body,
-            ),
+        val asyncPlan = aiQueue.plan(needsTitle = true, needsCategory = false)
+        val title = if (asyncPlan == null) titleExtractor.extractTitle(message.body, null).orEmpty() else ""
+        val txn = Txn(
+            amountMinor = 0,
+            direction = Direction.DEBIT,
+            merchant = title,
+            category = Category.OTHER,
+            occurredAt = message.postedAt,
+            source = TxnSource.NOTIFICATION,
+            sourceApp = message.sourceLabel,
+            needsReview = true,
+            rawMessageHash = hash,
+            sourceMessageBody = message.body,
         )
+        val txnId = repository.upsertTxn(txn)
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
+        if (asyncPlan != null) {
+            // Transaction ingestion is complete before the slow local model starts.
+            // A queue failure must never make notification capture retry and create
+            // duplicate finance rows.
+            runCatching { aiQueue.enqueue(txn.copy(id = txnId), asyncPlan) }
+        }
         return IngestOutcome.Created(txnId)
     }
 
@@ -127,29 +136,42 @@ class IngestPipeline @Inject constructor(
             return IngestOutcome.MatchedExisting(existing.id)
         }
 
-        val categorization = inferPurposeCategory(message.body)
-            ?: if (merchantRaw != null) categorize(merchantRaw, merchantNormalized, message.body)
-            else Categorization(Category.OTHER, CategorySource.RULE)
+        val deterministicCategory = inferPurposeCategory(message.body)
+            ?: if (merchantRaw != null) lookupCategoryRule(merchantNormalized) else null
+        val needsCategoryAi = deterministicCategory == null && merchantRaw != null
+        val asyncPlan = aiQueue.plan(needsTitle = true, needsCategory = needsCategoryAi)
 
-        val title = titleExtractor.extractTitle(message.body, merchantRaw) ?: merchantRaw.orEmpty()
-        val txnId = repository.upsertTxn(
-            Txn(
-                accountId = accountId,
-                amountMinor = parsed.amountMinor,
-                direction = parsed.direction,
-                merchant = title,
-                merchantNormalized = merchantNormalized,
-                category = categorization.category,
-                categorySource = categorization.source,
-                occurredAt = resolveOccurredAt(message, parsed),
-                source = TxnSource.NOTIFICATION,
-                sourceApp = message.sourceLabel,
-                needsReview = parsed.confidence != ParseConfidence.HIGH,
-                rawMessageHash = hash,
-                sourceMessageBody = message.body,
-            ),
+        val categorization = when {
+            deterministicCategory != null -> deterministicCategory
+            merchantRaw == null -> Categorization(Category.OTHER, CategorySource.RULE)
+            asyncPlan != null -> Categorization(Category.OTHER, CategorySource.RULE)
+            else -> categorize(merchantRaw, merchantNormalized, message.body)
+        }
+        val title = if (asyncPlan != null) {
+            merchantRaw.orEmpty()
+        } else {
+            titleExtractor.extractTitle(message.body, merchantRaw) ?: merchantRaw.orEmpty()
+        }
+        val txn = Txn(
+            accountId = accountId,
+            amountMinor = parsed.amountMinor,
+            direction = parsed.direction,
+            merchant = title,
+            merchantNormalized = merchantNormalized,
+            category = categorization.category,
+            categorySource = categorization.source,
+            occurredAt = resolveOccurredAt(message, parsed),
+            source = TxnSource.NOTIFICATION,
+            sourceApp = message.sourceLabel,
+            needsReview = parsed.confidence != ParseConfidence.HIGH,
+            rawMessageHash = hash,
+            sourceMessageBody = message.body,
         )
+        val txnId = repository.upsertTxn(txn)
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
+        if (asyncPlan != null) {
+            runCatching { aiQueue.enqueue(txn.copy(id = txnId), asyncPlan) }
+        }
         return IngestOutcome.Created(txnId)
     }
 
@@ -192,15 +214,19 @@ class IngestPipeline @Inject constructor(
         } else null
     }
 
+    private suspend fun lookupCategoryRule(merchantNormalized: String): Categorization? {
+        repository.getCategoryRule(merchantNormalized)?.let { return Categorization(it.category, it.source) }
+        return repository.getAllCategoryRulesSnapshot()
+            .firstOrNull { rule -> merchantNormalized.contains(rule.merchantNormalized) }
+            ?.let { Categorization(it.category, it.source) }
+    }
+
     private suspend fun categorize(
         merchantRaw: String,
         merchantNormalized: String,
         messageBody: String,
     ): Categorization {
-        repository.getCategoryRule(merchantNormalized)?.let { return Categorization(it.category, it.source) }
-        repository.getAllCategoryRulesSnapshot()
-            .firstOrNull { rule -> merchantNormalized.contains(rule.merchantNormalized) }
-            ?.let { return Categorization(it.category, it.source) }
+        lookupCategoryRule(merchantNormalized)?.let { return it }
 
         val llmCategory = categorizer.categorize(merchantRaw, messageBody)
         if (llmCategory != null) {
