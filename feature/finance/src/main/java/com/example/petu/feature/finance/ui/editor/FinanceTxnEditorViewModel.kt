@@ -212,6 +212,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
             merchant = merchant, merchantNormalized = MerchantNormalizer.normalize(merchant), category = current.category,
             categorySource = current.categorySource, occurredAt = current.occurredAt, note = current.note.trim().ifEmpty { null },
             source = current.source, sourceApp = current.sourceApp, rawMessageHash = current.rawMessageHash,
-            sourceMessageBody = current.sourceMessageBody, needsReview = false)
+            sourceMessageBody = current.sourceMessageBody, needsReview = false,
+            aiAnalysisStatus = null, aiModelId = null, aiAnalysisError = null)
     }
 }
