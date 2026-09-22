@@ -1,6 +1,7 @@
 package com.example.petu.feature.nutrition.data.db
 
 import androidx.room.TypeConverter
+import com.example.petu.feature.nutrition.data.model.MealAnalysisStatus
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -15,4 +16,11 @@ class NutrientListConverter {
     fun toNutrientDetailList(value: String?): List<NutrientDetail>? {
         return value?.let { Json.decodeFromString<List<NutrientDetail>>(it) }
     }
+
+    @TypeConverter
+    fun fromMealAnalysisStatus(value: MealAnalysisStatus): String = value.name
+
+    @TypeConverter
+    fun toMealAnalysisStatus(value: String): MealAnalysisStatus =
+        MealAnalysisStatus.valueOf(value)
 }
