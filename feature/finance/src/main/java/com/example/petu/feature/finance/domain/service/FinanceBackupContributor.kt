@@ -7,6 +7,8 @@ import com.example.petu.core.miniapp.BackupReadContext
 import com.example.petu.core.miniapp.BackupWriteContext
 import com.example.petu.feature.finance.data.db.FinanceDatabase
 import com.example.petu.feature.finance.data.model.*
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiJob
+import com.example.petu.feature.finance.domain.ai.background.FinanceAiJobStore
 import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.split.SplitTransfer
@@ -32,6 +34,7 @@ internal data class FinanceBackupPayload(
     val pendingSplits: List<PendingSplit> = emptyList(),
     val splitReceipts: List<ReceivedSplit> = emptyList(),
     val ownerDeviceId: String? = null,
+    val pendingAiJobs: List<FinanceAiJob> = emptyList(),
 )
 
 @Singleton
@@ -40,18 +43,29 @@ class FinanceBackupContributor @Inject constructor(
     private val consentState: FinanceConsentState,
     private val db: FinanceDatabase,
     private val profiles: ProfileStore,
+    private val aiJobStore: FinanceAiJobStore,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 5
+    override val version = 6
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
         val owner = profiles.ensureDeviceId()
         val consent = consentState.consentGiven.first()
+        val aiJobs = aiJobStore.snapshot()
         val payload = db.withTransaction {
-            FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
-                repository.getAllRawMessagesSnapshot(), repository.getAllCategoryRulesSnapshot(), consent,
-                db.sharingDao().peopleSnapshot().filter { it.isSaved }, db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner)
+            FinanceBackupPayload(
+                accounts = repository.getAllAccountsSnapshot(),
+                txns = repository.getAllTxnsSnapshot(),
+                rawMessages = repository.getAllRawMessagesSnapshot(),
+                categoryRules = repository.getAllCategoryRulesSnapshot(),
+                captureConsentGiven = consent,
+                savedPeople = db.sharingDao().peopleSnapshot().filter { it.isSaved },
+                pendingSplits = db.sharingDao().outboxSnapshot(),
+                splitReceipts = db.sharingDao().receiptSnapshot(),
+                ownerDeviceId = owner,
+                pendingAiJobs = aiJobs,
+            )
         }
         return json.encodeToJsonElement(payload)
     }
@@ -127,5 +141,6 @@ class FinanceBackupContributor @Inject constructor(
             db.sharingDao().restoreReceipts(decoded.splitReceipts)
         }
         consentState.setConsentGiven(decoded.captureConsentGiven)
+        aiJobStore.replaceAll(decoded.pendingAiJobs)
     }
 }
