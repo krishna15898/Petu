@@ -21,6 +21,7 @@ data class FinanceTransactionsUiState(
     val categoryFilter: Category? = null,
     val selectedIds: Set<Long> = emptySet(),
     val people: List<SavedPerson> = emptyList(),
+    val pendingAiTxnIds: Set<Long> = emptySet(),
 ) {
     val visibleTxns: List<Txn>
         get() = allTxns
@@ -39,11 +40,22 @@ class FinanceTransactionsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(repository.getAllTxns(), repository.getActiveAccounts(), sharing.people) { txns, accounts, people ->
-                Triple(txns, accounts, people)
-            }.collect { (txns, accounts, people) ->
-                setState { copy(allTxns = txns, accounts = accounts, people = people) }
-            }
+            combine(
+                repository.getAllTxns(),
+                repository.getActiveAccounts(),
+                sharing.people,
+                repository.getPendingAiTxnIds(),
+            ) { txns, accounts, people, pendingIds ->
+                FinanceTransactionsUiState(
+                    allTxns = txns,
+                    accounts = accounts,
+                    people = people,
+                    pendingAiTxnIds = pendingIds.toSet(),
+                    searchQuery = state.value.searchQuery,
+                    categoryFilter = state.value.categoryFilter,
+                    selectedIds = state.value.selectedIds,
+                )
+            }.collect { newState -> setState { newState } }
         }
     }
 
