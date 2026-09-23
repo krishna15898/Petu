@@ -163,12 +163,22 @@ will otherwise re-run the same investigation from scratch.
 ## 4. Once you're building (skip if step 3 already ended the task)
 
 - When hosted Actions is blocked before runner allocation because the owner has
-  exhausted the monthly quota, use the checked-in Codespaces fallback instead:
-  run `bash scripts/codespaces-verify.sh` on the exact release commit and call the
-  result local CI-equivalent verification, never "CI green."
-- Treat CI as the only build oracle (`AGENTS.md`) — there is no local Android
-  SDK here. Don't claim something compiles without a green run of
-  `lintDebug`+`testDebugUnitTest`(+`assembleDebug` on main).
+  exhausted the monthly quota, switch the normal workflow to the Petu Codespace:
+  start `bash scripts/codespaces-runner.sh start`, set repository variable
+  `PETU_RUNNER=codespace`, and let `.github/workflows/android-ci.yml` run on the
+  `petu-codespace` self-hosted label. When the monthly hosted allowance resets,
+  remove/change the variable to return to `ubuntu-latest`. The Free personal
+  Codespaces allowance is a separate pool (currently 120 **core-hours**, not wall
+  hours; a 4-core machine uses 4 core-hours/hour).
+- If the Actions runner path itself is unavailable, use
+  `bash scripts/codespaces-verify.sh` and describe it as local CI-equivalent
+  verification, never "CI green."
+- Once a runner executes, own the routine failure loop: read the actual
+  compile/lint/test/R8 report, patch the root cause, push, and rerun until the latest
+  PR head passes. Do not stop and ask the owner to fix routine lint/compiler errors.
+- Treat a real hosted or self-hosted Actions run as the normal build oracle
+  (`AGENTS.md`). A manual Codespaces verification is the fallback when Actions
+  orchestration itself cannot be used.
 - Slice the phase into small, independently-buildable PRs rather than one
   large diff — this has consistently worked better here (see `AGENTS.md`'s
   "Working the roadmap"), and it's what makes step 2's parallelization safe in
