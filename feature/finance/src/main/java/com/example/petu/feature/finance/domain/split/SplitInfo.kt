@@ -30,6 +30,8 @@ data class SplitInfo(
     val senderName: String,
     val senderPhotoBase64: String? = null,
     val participants: List<SplitPerson>,
+    /** Percent weights used to calculate the current allocation. Null only for legacy payloads. */
+    val allocationPercents: List<Int>? = null,
     /** Revision 1 is the initial allocation. Each edit creates a new immutable revision. */
     val revision: Int = 1,
     /** Wall-clock time when the current allocation revision was committed. Zero only for legacy payloads. */
@@ -42,6 +44,10 @@ data class SplitInfo(
         require(originalAmountMinor > 0)
         require(revision >= 1)
         require(appliedAtEpochMs >= 0)
+        allocationPercents?.let { percents ->
+            require(percents.size == participants.size)
+            require(percents.all { it in 1..100 } && percents.sum() == 100)
+        }
         validateSplitPerson(senderDeviceId, senderName, senderPhotoBase64)
         validateParticipants(participants)
         require(editHistory.size <= 50)
