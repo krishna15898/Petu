@@ -14,6 +14,14 @@ if ! command -v java >/dev/null 2>&1; then
   exit 1
 fi
 
+if ! java -version 2>&1 | head -n 1 | grep -q '"17\.'; then
+  echo "Petu verification must use JDK 17 to match Android CI." >&2
+  echo "Current Java:" >&2
+  java -version >&2 || true
+  echo "Run: bash .devcontainer/setup-android.sh" >&2
+  exit 1
+fi
+
 if [[ -z "${ANDROID_SDK_ROOT:-}" || ! -d "${ANDROID_SDK_ROOT:-}" ]]; then
   echo "Android SDK is unavailable. Run: bash .devcontainer/setup-android.sh" >&2
   exit 1
