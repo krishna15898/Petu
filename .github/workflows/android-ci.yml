@@ -15,6 +15,10 @@ on:
 
 # Obsolete PR verification runs are wasted dev-loop time. Promotion/release and
 # direct-main verification must never be cancelled halfway through.
+#
+# PETU_RUNNER=codespace switches every job to the repository-level self-hosted
+# runner label "petu-codespace". Leave the variable unset (or any other value) for
+# normal GitHub-hosted ubuntu-latest execution.
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' }}
