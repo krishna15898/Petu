@@ -209,8 +209,12 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             .setContentText(title + " couldn't be analyzed locally. Open Spends to retry.")
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(applicationContext)
-            .notify(resultNotificationId(txnId), notification)
+        try {
+            NotificationManagerCompat.from(applicationContext)
+                .notify(resultNotificationId(txnId), notification)
+        } catch (_: SecurityException) {
+            // Best-effort failure notification; failed state remains visible in-app.
+        }
     }
 
     private fun foregroundNotificationId(txnId: Long): Int =
