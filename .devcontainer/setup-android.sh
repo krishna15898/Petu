@@ -19,13 +19,21 @@ for required_cmd in curl unzip tar; do
 done
 
 JDK_ROOT="$CACHE_ROOT/jdk-17"
+
+system_java_is_17=false
 if command -v java >/dev/null 2>&1; then
+  if java -version 2>&1 | head -n 1 | grep -q '"17\.'; then
+    system_java_is_17=true
+  fi
+fi
+
+if [[ -x "$JDK_ROOT/bin/java" ]]; then
+  export JAVA_HOME="$JDK_ROOT"
+elif [[ "$system_java_is_17" == "true" ]]; then
   JAVA_BIN="$(readlink -f "$(command -v java)")"
   export JAVA_HOME="$(dirname "$(dirname "$JAVA_BIN")")"
-elif [[ -x "$JDK_ROOT/bin/java" ]]; then
-  export JAVA_HOME="$JDK_ROOT"
 else
-  echo "Java is missing; downloading a private Temurin JDK 17 into persistent Codespaces storage..."
+  echo "Installing a private Temurin JDK 17 into persistent Codespaces storage..."
   tmp_jdk="$(mktemp -d)"
   curl -fL --retry 3 --retry-delay 2 \
     "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse" \
