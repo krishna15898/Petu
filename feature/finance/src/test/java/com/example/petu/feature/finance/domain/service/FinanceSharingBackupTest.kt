@@ -119,6 +119,31 @@ class FinanceSharingBackupTest {
         )
     }
 
+    @Test fun `backup preserves split edit history and original timestamp`() = runBlocking {
+        val from = fixture(sender)
+        queued(from)
+        val original = from.db.txnDao().getAllSnapshot().single()
+        from.splits.editSplit(original, listOf(60, 40))
+
+        val edited = from.db.txnDao().getAllSnapshot().single()
+        val split = edited.splitInfoOrNull()!!
+        assertEquals(2, split.revision)
+        assertEquals(1, split.editHistory.size)
+        assertEquals(original.occurredAt.toEpochMilli(), edited.originalOccurredAtEpochMs)
+
+        val exported = from.backup.export(writeContext)
+        from.db.txnDao().deleteAll()
+        from.db.sharingDao().clearOutbox()
+        from.backup.import(exported, from.backup.version, readContext)
+
+        val restored = from.db.txnDao().getAllSnapshot().single()
+        val restoredSplit = restored.splitInfoOrNull()!!
+        assertEquals(2, restoredSplit.revision)
+        assertEquals(1, restoredSplit.editHistory.size)
+        assertEquals(listOf(60, 40), restoredSplit.allocationPercents)
+        assertEquals(original.occurredAt.toEpochMilli(), restored.originalOccurredAtEpochMs)
+    }
+
     @Test fun `new installation restores pending queue under the new local identity`() = runBlocking {
         val from = fixture(sender)
         queued(from)
