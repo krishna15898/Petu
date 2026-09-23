@@ -13,7 +13,7 @@ actual Play Store release. Adding it earlier just slows down a project that's st
 finding its shape.
 
 ## Agent change process
-
+ 
 Every AI agent making a code or product change in this repo follows the same loop:
 
 1. **Orient before editing.** Read this file, `.claude/skills/petu/SKILL.md`,
