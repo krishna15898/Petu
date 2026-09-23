@@ -10,11 +10,11 @@ fi
 
 RELEASE_TAG="${1:-v2.11.0}"
 VERSION_NAME="${RELEASE_TAG#v}"
-RELEASE_SHA="${EXPECTED_RELEASE_SHA:-b884b31a49fac15f2eac911309147f2dc400d9ac}"
 REPO="${GITHUB_REPOSITORY:-krishna15898/Petu}"
 
 cd "$SOURCE_ROOT"
 git fetch origin main --tags
+RELEASE_SHA="${EXPECTED_RELEASE_SHA:-$(git rev-parse origin/main)}"
 git cat-file -e "$RELEASE_SHA^{commit}"
 
 if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
