@@ -190,11 +190,13 @@ The fix aligns Petu's global coroutines version to **1.11.0** and adds an explic
 cannot silently lag the LiteRT-LM dependency. The model downloader also stops using
 Ktor's blocking `ByteReadChannel.toInputStream()` adapter and copies the response
 channel directly to disk, removing the exact event-loop bridge shown in the crash
-stack. Small unit regressions cover both direct streaming/resume and the
-`EventLoopKt.processNextEventInCurrentThread` ABI that the newer runtime must
-provide. `ModelDownloadWorker` also handles `LinkageError` explicitly so a future
-ABI mismatch becomes a visible failed-download state instead of an uncaught
-WorkManager crash.
+stack. Small unit regressions cover direct streaming/resume and verify that the
+resolved coroutine runtime is **1.11.0**, matching LiteRT-LM 0.17.1's declared
+Android dependency. Do not assert the removed internal
+`EventLoopKt.processNextEventInCurrentThread` symbol itself: the safe fix is to
+avoid that bridge, not to depend on an internal coroutine ABI. `ModelDownloadWorker`
+also handles `LinkageError` explicitly so a future ABI mismatch becomes a visible
+failed-download state instead of an uncaught WorkManager crash.
 
 When LiteRT-LM is upgraded again, inspect its compile dependencies in the same PR
 and keep Kotlin/coroutines runtime versions compatible; compile-green alone is not
