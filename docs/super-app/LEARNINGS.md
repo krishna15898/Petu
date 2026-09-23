@@ -13,8 +13,16 @@ credentials, and can publish the GitHub Release.
 Actions allowance is exhausted. Persistent SDK and Gradle caches avoid re-downloading
 the Android toolchain and dependency graph on every emergency build.
 
-**Impact:** unmeasured until the first Codespaces build. Record cold-build and warm
-rebuild wall times after exercising the environment.
+**Impact:** the first usable Petu Codespace is a 4-core / 15 GiB machine. After
+the dependency/toolchain cache warmed, compile preflight fell to roughly **37-39s**
+with 482-483 of 485 tasks already up-to-date. The same environment now also supports
+a repository-level self-hosted Actions runner so Petu can reuse the normal workflow,
+repository secrets, artifacts, and release logic when hosted minutes are exhausted.
+
+**Quota note:** hosted Actions minutes and Codespaces are separate. As of 2026-09 a
+GitHub Free personal account includes 120 Codespaces core-hours/month and 15 GB-month
+storage; a 4-core machine therefore consumes four of those hours per wall-clock hour.
+Keep the Codespace stopped when idle and retain the persistent Gradle/SDK cache.
 
 ## CI: compile preflight + writable same-repo PR cache (2026-09-21)
 
