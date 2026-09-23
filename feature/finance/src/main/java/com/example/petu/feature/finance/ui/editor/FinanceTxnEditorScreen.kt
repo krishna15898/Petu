@@ -58,10 +58,12 @@ import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.data.model.label
 import com.example.petu.feature.finance.domain.split.SplitInfo
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
+import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private val EDITOR_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy")
+private val EDITOR_TIMESTAMP_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a")
 
 @Composable
 fun FinanceTxnEditorScreen(
@@ -80,6 +82,7 @@ fun FinanceTxnEditorScreen(
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showSplitDialog by remember { mutableStateOf(false) }
+    var showEditSplitDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var editingNote by remember(state.txnId, state.isLoaded) { mutableStateOf(false) }
     var noteDraft by remember(state.txnId, state.isLoaded) { mutableStateOf(state.note) }
@@ -111,6 +114,19 @@ fun FinanceTxnEditorScreen(
         )
     }
 
+    if (showEditSplitDialog) {
+        state.splitInfo?.let { split ->
+            EditSplitDialog(
+                split = split,
+                onDismiss = { showEditSplitDialog = false },
+                onConfirm = { percentages ->
+                    showEditSplitDialog = false
+                    viewModel.onEditSplitConfirmed(percentages)
+                },
+            )
+        }
+    }
+
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
@@ -139,9 +155,13 @@ fun FinanceTxnEditorScreen(
     }
 
     val fieldsEditable = !state.isIncomingShared && !state.isSaving
+    val amountEditable = !state.isShared && !state.isSaving
+    val typeEditable = !state.isShared && !state.isSaving
     val dateLabel = EDITOR_DATE_FORMAT.format(state.occurredAt.atZone(ZoneId.systemDefault()))
-    val accountName = state.accounts.firstOrNull { it.id == state.accountId }?.name ?: "No account"
-    val amountLabel = state.parsedAmountMinor?.let(::formatMinorAsRupees) ?: "₹${state.amountText}"
+    val originalTimestamp = Instant.ofEpochMilli(
+        state.originalOccurredAtEpochMs ?: state.occurredAt.toEpochMilli(),
+    ).atZone(ZoneId.systemDefault())
+    val originalTimestampLabel = EDITOR_TIMESTAMP_FORMAT.format(originalTimestamp)
 
     Column(
         modifier = Modifier
@@ -153,11 +173,7 @@ fun FinanceTxnEditorScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         PetuTopBar(
-            title = when {
-                !state.isEditingExisting -> "New transaction"
-                state.isIncomingShared -> "Transaction details"
-                else -> "Edit transaction"
-            },
+            title = if (state.isEditingExisting) "Edit transaction" else "New transaction",
             onNavigateBack = onNavigateBack,
             actions = {
                 if (state.isEditingExisting) {
@@ -228,87 +244,88 @@ fun FinanceTxnEditorScreen(
                 people = state.people,
                 outbox = state.outbox,
                 occurredAtLabel = EDITOR_DATE_FORMAT.format(state.occurredAt.atZone(ZoneId.systemDefault())),
+                onEditSplit = if (state.canEditSplit) ({ showEditSplitDialog = true }) else null,
             )
         }
 
-        if (state.isIncomingShared) {
-            ReadOnlyDetail(label = "Type", value = if (state.direction == Direction.DEBIT) "Spent" else "Received")
-            ReadOnlyDetail(label = "Amount — your share", value = amountLabel)
-            ReadOnlyDetail(label = "Title", value = state.merchant.ifBlank { "—" })
-            ReadOnlyDetail(label = "Category", value = state.category.label)
-            ReadOnlyDetail(label = "Account", value = accountName)
-            ReadOnlyDetail(label = "Date", value = dateLabel)
-        } else {
-            if (state.isOutgoingSplit) {
-                ReadOnlyDetail(label = "Type", value = if (state.direction == Direction.DEBIT) "Spent" else "Received")
-                ReadOnlyDetail(label = "Amount — your share", value = amountLabel)
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = state.direction == Direction.DEBIT,
-                        onClick = { viewModel.onDirectionSelected(Direction.DEBIT) },
-                        enabled = fieldsEditable,
-                        label = { Text("Spent") },
-                    )
-                    FilterChip(
-                        selected = state.direction == Direction.CREDIT,
-                        onClick = { viewModel.onDirectionSelected(Direction.CREDIT) },
-                        enabled = fieldsEditable,
-                        label = { Text("Received") },
-                    )
-                }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = state.direction == Direction.DEBIT,
+                onClick = { viewModel.onDirectionSelected(Direction.DEBIT) },
+                enabled = typeEditable,
+                label = { Text("Spent") },
+            )
+            FilterChip(
+                selected = state.direction == Direction.CREDIT,
+                onClick = { viewModel.onDirectionSelected(Direction.CREDIT) },
+                enabled = typeEditable,
+                label = { Text("Received") },
+            )
+        }
 
-                OutlinedTextField(
-                    value = state.amountText,
-                    onValueChange = viewModel::onAmountChanged,
-                    label = { Text("Amount (₹)") },
-                    singleLine = true,
-                    enabled = !state.isSaving,
-                    isError = state.needsReview && state.parsedAmountMinor == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
+        OutlinedTextField(
+            value = state.amountText,
+            onValueChange = viewModel::onAmountChanged,
+            label = { Text(if (state.isShared) "Amount — your share (₹)" else "Amount (₹)") },
+            singleLine = true,
+            readOnly = !amountEditable,
+            enabled = !state.isSaving,
+            isError = !state.isShared && state.needsReview && state.parsedAmountMinor == null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = state.merchant,
+            onValueChange = viewModel::onMerchantChanged,
+            label = { Text("Title") },
+            singleLine = true,
+            readOnly = !fieldsEditable,
+            enabled = !state.isSaving,
+            isError = !state.isShared && state.needsReview && state.merchant.isBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel(text = "Category")
+            CategoryDropdownField(
+                selected = state.category,
+                enabled = fieldsEditable,
+                onSelected = viewModel::onCategorySelected,
+            )
+        }
+
+        if (state.accounts.isNotEmpty() || state.isShared) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(text = "Account")
+                AccountDropdownField(
+                    accounts = state.accounts,
+                    selectedId = state.accountId,
+                    enabled = fieldsEditable,
+                    onSelected = viewModel::onAccountSelected,
                 )
             }
+        }
 
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel(text = "Date")
+            PetuPillButton(
+                text = dateLabel,
+                onClick = { showDatePicker = true },
+                enabled = fieldsEditable,
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel(text = "Original timestamp")
             OutlinedTextField(
-                value = state.merchant,
-                onValueChange = viewModel::onMerchantChanged,
-                label = { Text("Title") },
+                value = originalTimestampLabel,
+                onValueChange = {},
+                readOnly = true,
+                enabled = true,
                 singleLine = true,
-                enabled = !state.isSaving,
-                isError = !state.isShared && state.needsReview && state.merchant.isBlank(),
                 modifier = Modifier.fillMaxWidth(),
             )
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel(text = "Category")
-                CategoryDropdownField(
-                    selected = state.category,
-                    enabled = fieldsEditable,
-                    onSelected = viewModel::onCategorySelected,
-                )
-            }
-
-            if (state.accounts.isNotEmpty() || state.isShared) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel(text = "Account")
-                    AccountDropdownField(
-                        accounts = state.accounts,
-                        selectedId = state.accountId,
-                        enabled = fieldsEditable,
-                        onSelected = viewModel::onAccountSelected,
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel(text = "Date")
-                PetuPillButton(
-                    text = dateLabel,
-                    onClick = { showDatePicker = true },
-                    enabled = fieldsEditable,
-                )
-            }
         }
 
         if (!state.isShared && state.direction == Direction.DEBIT && state.source != TxnSource.NEARBY_SPLIT) {
