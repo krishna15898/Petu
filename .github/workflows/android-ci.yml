@@ -135,7 +135,10 @@ jobs:
   release-candidate:
     if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
-    timeout-minutes: 35
+    # R8 on the 4-core Codespaces runner can exceed the hosted-runner 35 minute budget.
+    # Keep the verification scope identical and allow enough wall time for the slower
+    # self-hosted machine; hosted runs normally finish well below this ceiling.
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
