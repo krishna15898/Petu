@@ -176,6 +176,12 @@ will otherwise re-run the same investigation from scratch.
 - Once a runner executes, own the routine failure loop: read the actual
   compile/lint/test/R8 report, patch the root cause, push, and rerun until the latest
   PR head passes. Do not stop and ask the owner to fix routine lint/compiler errors.
+- The Codespace-provided GitHub token does not have repository Administration/Variables
+  write access. On first runner setup, use repository Settings > Actions > Runners >
+  New self-hosted runner to obtain the one-hour registration token; the helper prompts
+  for it with hidden input. Set `PETU_RUNNER=codespace` in repository Actions
+  Variables through the GitHub UI. HTTP 403 from those admin endpoints is expected
+  with the built-in Codespaces integration token, not an application failure.
 - Treat a real hosted or self-hosted Actions run as the normal build oracle
   (`AGENTS.md`). A manual Codespaces verification is the fallback when Actions
   orchestration itself cannot be used.
