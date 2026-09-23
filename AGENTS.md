@@ -132,6 +132,15 @@ or compiler errors back to the owner as a TODO; only escalate genuine external
 blockers, missing credentials that cannot be accessed safely, or physical-device-only
 checks.
 
+The Codespace's built-in GitHub integration token is intentionally not repository-admin
+credential: it cannot create self-hosted-runner registration tokens or write repository
+Actions variables. Do not treat the resulting HTTP 403 as a repo failure. For first-time
+runner registration, open repository Settings > Actions > Runners > New self-hosted
+runner and paste the short-lived registration token into
+`scripts/codespaces-runner.sh start` when prompted. Set `PETU_RUNNER=codespace`
+through Settings > Secrets and variables > Actions > Variables. Never paste runner,
+PAT, signing, or API secrets into chat or commit them.
+
 ## Module conventions
 
 - New Gradle modules apply the `petu.*` convention plugins from `build-logic/`
