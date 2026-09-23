@@ -1,6 +1,5 @@
 {
   "name": "Petu Android",
-  "image": "mcr.microsoft.com/devcontainers/universal:2",
   "containerEnv": {
     "GRADLE_USER_HOME": "/workspaces/.petu-cache/gradle",
     "ANDROID_SDK_ROOT": "/workspaces/.petu-cache/android-sdk",
