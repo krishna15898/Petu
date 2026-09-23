@@ -132,6 +132,7 @@ class SharingRepository @Inject constructor(
                     recipients.mapIndexed { index, person ->
                         SplitPerson(person.deviceId, person.profileName, person.photoBase64, amounts[index + 1])
                     },
+                allocationPercents = customPercents ?: equalSplitPercentages(recipients.size + 1),
                 revision = 1,
                 appliedAtEpochMs = System.currentTimeMillis(),
             )
@@ -200,6 +201,7 @@ class SharingRepository @Inject constructor(
                 participants = current.participants.mapIndexed { index, person ->
                     person.copy(amountMinor = amounts[index])
                 },
+                allocationPercents = customPercents,
                 revision = current.revision + 1,
                 appliedAtEpochMs = System.currentTimeMillis(),
                 editHistory = (current.editHistory + priorRevision).takeLast(50),
