@@ -42,7 +42,7 @@ install_runner() {
     tag="$(printf '%s' "$release_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
     version="${tag#v}"
     asset="actions-runner-linux-x64-${version}.tar.gz"
-    url="$(printf '%s' "$release_json" | python3 -c 'import json,sys,os; d=json.load(sys.stdin); a=os.environ["ASSET"]; print(next(x["browser_download_url"] for x in d["assets"] if x["name"]==a))' ASSET="$asset")"
+    url="$(printf '%s' "$release_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); a=sys.argv[1]; print(next(x["browser_download_url"] for x in d["assets"] if x["name"]==a))' "$asset")"
     tmp="$(mktemp)"
     curl -fL --retry 3 --retry-delay 2 "$url" -o "$tmp"
     tar -xzf "$tmp" -C "$RUNNER_ROOT"
