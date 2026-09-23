@@ -1,5 +1,16 @@
 # Super-App Progress Tracker
 
+**2026-09-24 Codespaces verification follow-up (PR #117):** with hosted
+Actions unable to allocate runners, a persistent Codespaces Android environment now
+runs the same preflight/verify/release-R8 gates locally. The first real compile caught
+four missing imports/nullability issues from #116; those are fixed. The next full
+unit-test pass exposed an older #114 regression test that incorrectly required
+`EventLoopKt.processNextEventInCurrentThread` while the pinned LiteRT-LM 0.17.1
+runtime itself declares kotlinx-coroutines 1.11.0. The test now verifies the resolved
+1.11.0 runtime marker instead; the actual crash prevention remains the direct
+ByteReadChannel-to-file downloader path that avoids the removed internal event-loop
+bridge.
+
 **2026-09-22 durable local-AI background processing (branch
 `feat/async-local-ai-processing`, PR #116):** real-device testing confirmed the
 new small local models work but are too slow for screen-blocking text workflows.
