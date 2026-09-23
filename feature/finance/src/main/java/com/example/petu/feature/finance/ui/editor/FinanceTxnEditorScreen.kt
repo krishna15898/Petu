@@ -481,12 +481,22 @@ private fun SharedExpenseSummary(
     people: List<SavedPerson>,
     outbox: List<com.example.petu.feature.finance.data.model.PendingSplit>,
     occurredAtLabel: String,
+    onEditSplit: (() -> Unit)?,
 ) {
     val selfDeviceId = if (isSender) split.senderDeviceId else localDeviceId
     val counterpartyNames = split.participants
         .filterNot { it.deviceId == selfDeviceId }
         .map { participant ->
             people.firstOrNull { it.deviceId == participant.deviceId }?.displayName ?: participant.name
+        }
+
+    fun displayName(deviceId: String, fallback: String): String =
+        if (deviceId == selfDeviceId) "You"
+        else people.firstOrNull { it.deviceId == deviceId }?.displayName ?: fallback
+
+    fun revisionAllocations(participants: List<com.example.petu.feature.finance.domain.split.SplitPerson>): String =
+        participants.joinToString(" · ") { person ->
+            "${displayName(person.deviceId, person.name)} ${formatMinorAsRupees(person.amountMinor)}"
         }
 
     PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
@@ -508,7 +518,7 @@ private fun SharedExpenseSummary(
 
         split.participants.forEachIndexed { index, participant ->
             val person = people.firstOrNull { it.deviceId == participant.deviceId }
-            val name = if (participant.deviceId == selfDeviceId) "You" else person?.displayName ?: participant.name
+            val name = displayName(participant.deviceId, participant.name)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -518,6 +528,8 @@ private fun SharedExpenseSummary(
                     Text(name, style = MaterialTheme.typography.bodyMedium)
                     if (isSender && participant.deviceId != selfDeviceId) {
                         val delivery = outbox.firstOrNull {
+                            it.transferId == split.transferIdFor(participant.deviceId)
+                        } ?: outbox.lastOrNull {
                             it.groupId == split.groupId && it.recipientDeviceId == participant.deviceId
                         }
                         Text(
@@ -534,6 +546,51 @@ private fun SharedExpenseSummary(
                 Text(formatMinorAsRupees(participant.amountMinor), style = MaterialTheme.typography.bodyMedium)
             }
             if (index != split.participants.lastIndex) PetuListDivider()
+        }
+
+        if (onEditSplit != null) {
+            PetuOutlinedPillButton(
+                text = "Edit split",
+                onClick = onEditSplit,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+        }
+
+        if (split.editHistory.isNotEmpty() || split.revision > 1) {
+            PetuListDivider(modifier = Modifier.padding(vertical = 10.dp))
+            Text("Split edit history", style = MaterialTheme.typography.titleSmall)
+            split.editHistory.forEach { snapshot ->
+                val stamp = snapshot.appliedAtEpochMs.takeIf { it > 0 }?.let {
+                    EDITOR_TIMESTAMP_FORMAT.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))
+                } ?: "Original split"
+                Text(
+                    "Revision ${snapshot.revision} · $stamp",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    revisionAllocations(snapshot.participants),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (split.revision > 1) {
+                val stamp = split.appliedAtEpochMs.takeIf { it > 0 }?.let {
+                    EDITOR_TIMESTAMP_FORMAT.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))
+                } ?: "Latest edit"
+                Text(
+                    "Revision ${split.revision} · $stamp",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    revisionAllocations(split.participants),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
