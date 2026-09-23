@@ -133,7 +133,7 @@ set_local_property "FITBIT_CLIENT_ID" "${FITBIT_CLIENT_ID:-}"
 set_local_property "GEMINI_API_KEY" "${GEMINI_API_KEY:-}"
 set_local_property "OPENAI_API_KEY" "${OPENAI_API_KEY:-}"
 
-chmod +x gradlew scripts/*.sh .devcontainer/*.sh
+chmod +x gradlew
 
 echo "Warming the persistent Gradle wrapper cache..."
 ./gradlew --version
