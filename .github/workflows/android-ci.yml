@@ -35,18 +35,17 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Set up JDK 17
+        if: vars.PETU_RUNNER != 'codespace'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Gradle
+        if: vars.PETU_RUNNER != 'codespace'
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-          # The Codespace keeps GRADLE_USER_HOME on persistent storage already.
-          # Avoid uploading/downloading multi-GB Gradle state to the remote Actions cache.
-          cache-disabled: ${{ vars.PETU_RUNNER == 'codespace' }}
           # Same-repository PRs are trusted in this personal repo. Persist their
           # compile/test/lint outputs so the next push can reuse them; forks stay
           # read-only.
@@ -145,18 +144,17 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Set up JDK 17
+        if: vars.PETU_RUNNER != 'codespace'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Gradle
+        if: vars.PETU_RUNNER != 'codespace'
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-          # The Codespace keeps GRADLE_USER_HOME on persistent storage already.
-          # Avoid uploading/downloading multi-GB Gradle state to the remote Actions cache.
-          cache-disabled: ${{ vars.PETU_RUNNER == 'codespace' }}
           # verify-debug is the sole PR cache writer; this parallel release job reads
           # the previous iteration's cache without racing another cache save.
           cache-read-only: true
@@ -393,20 +391,17 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose dist/petu-release.apk
 
       - name: Set up JDK 17 for fallback build
-        if: steps.candidate.outputs.reuse != 'true'
+        if: vars.PETU_RUNNER != 'codespace' && steps.candidate.outputs.reuse != 'true'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Gradle for fallback build
-        if: steps.candidate.outputs.reuse != 'true'
+        if: vars.PETU_RUNNER != 'codespace' && steps.candidate.outputs.reuse != 'true'
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-          # The Codespace keeps GRADLE_USER_HOME on persistent storage already.
-          # Avoid uploading/downloading multi-GB Gradle state to the remote Actions cache.
-          cache-disabled: ${{ vars.PETU_RUNNER == 'codespace' }}
 
       - name: Prepare release inputs for fallback build
         if: steps.candidate.outputs.reuse != 'true'
@@ -495,20 +490,17 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Set up JDK 17
-        if: steps.origin.outputs.pr_merge != 'true'
+        if: vars.PETU_RUNNER != 'codespace' && steps.origin.outputs.pr_merge != 'true'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Gradle
-        if: steps.origin.outputs.pr_merge != 'true'
+        if: vars.PETU_RUNNER != 'codespace' && steps.origin.outputs.pr_merge != 'true'
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-          # The Codespace keeps GRADLE_USER_HOME on persistent storage already.
-          # Avoid uploading/downloading multi-GB Gradle state to the remote Actions cache.
-          cache-disabled: ${{ vars.PETU_RUNNER == 'codespace' }}
 
       - name: Prepare release inputs
         if: steps.origin.outputs.pr_merge != 'true'
