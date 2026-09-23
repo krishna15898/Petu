@@ -24,6 +24,14 @@ GitHub Free personal account includes 120 Codespaces core-hours/month and 15 GB-
 storage; a 4-core machine therefore consumes four of those hours per wall-clock hour.
 Keep the Codespace stopped when idle and retain the persistent Gradle/SDK cache.
 
+**Auth gotcha:** Codespaces injects an integration-scoped GitHub token that can clone,
+push, and use ordinary repository APIs but cannot perform repository-admin runner
+registration or write Actions variables. The first self-hosted runner registration
+therefore needs the short-lived token from Settings > Actions > Runners > New
+self-hosted runner; repository variable `PETU_RUNNER=codespace` is set via the
+Actions Variables UI. The helper intentionally prompts for the registration token
+without echoing it.
+
 ## CI: compile preflight + writable same-repo PR cache (2026-09-21)
 
 **Baseline:** PR #111's successful run #401 spent **26m59s** inside
