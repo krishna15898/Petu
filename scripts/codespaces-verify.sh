@@ -27,17 +27,42 @@ if [[ -z "${ANDROID_SDK_ROOT:-}" || ! -d "${ANDROID_SDK_ROOT:-}" ]]; then
   exit 1
 fi
 
+echo "== Codespaces build resources =="
+echo "CPU: $(nproc 2>/dev/null || echo unknown)"
+if command -v free >/dev/null 2>&1; then
+  free -h
+fi
+
+# Codespaces can have materially less RAM than GitHub-hosted Android runners.
+# Keep the verification semantics identical while limiting concurrency and avoiding
+# a long-lived 3 GiB daemon plus parallel Kotlin/lint workers being OOM-killed.
+GRADLE_COMMON_ARGS=(
+  --stacktrace
+  --no-daemon
+  --no-parallel
+  --max-workers=2
+  "-Dorg.gradle.jvmargs=-Xmx2304m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+  "-Pkotlin.compiler.execution.strategy=in-process"
+)
+
+run_gradle() {
+  ./gradlew "$@" "${GRADLE_COMMON_ARGS[@]}"
+}
+
 echo "== Release-note renderer tests =="
 python3 .github/scripts/test_render_release_notes.py
 
 echo "== Fast compile preflight =="
-bash scripts/preflight.sh
+./gradlew --stop >/dev/null 2>&1 || true
+run_gradle preflight
 
 echo "== Full debug/lint/unit-test verification =="
-./gradlew verify --stacktrace
+./gradlew --stop >/dev/null 2>&1 || true
+run_gradle verify
 
 echo "== Release/R8 candidate =="
-./gradlew :app:assembleRelease --stacktrace
+./gradlew --stop >/dev/null 2>&1 || true
+run_gradle :app:assembleRelease
 
 MAPPING="app/build/outputs/mapping/release/mapping.txt"
 test -f "$MAPPING"
