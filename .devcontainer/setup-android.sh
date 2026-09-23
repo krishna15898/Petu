@@ -83,7 +83,17 @@ if [[ -z "$COMPILE_SDK" ]]; then
 fi
 
 echo "Accepting Android SDK licenses..."
+# sdkmanager exits after consuming the required confirmations, which causes `yes`
+# to receive SIGPIPE. With `set -o pipefail` that otherwise aborts this bootstrap
+# even though sdkmanager itself succeeded.
+set +o pipefail
 yes | "$SDKMANAGER" --licenses >/dev/null
+license_status=${PIPESTATUS[1]}
+set -o pipefail
+if [[ "$license_status" -ne 0 ]]; then
+  echo "Android SDK license acceptance failed with status $license_status." >&2
+  exit "$license_status"
+fi
 
 echo "Installing Android SDK platform/build tools..."
 "$SDKMANAGER"   "platform-tools"   "platforms;android-$COMPILE_SDK"   "build-tools;36.0.0"
