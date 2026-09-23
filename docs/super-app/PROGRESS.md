@@ -11,6 +11,8 @@ runtime itself declares kotlinx-coroutines 1.11.0. The test now verifies the res
 ByteReadChannel-to-file downloader path that avoids the removed internal event-loop
 bridge.
 
+The same local gate then exposed Android 13+ notification lint failures in the new background workers; Finance/Nutrition completion notifications now explicitly tolerate permission revocation and both feature manifests declare their data-sync foreground-service permissions.
+
 **2026-09-22 durable local-AI background processing (branch
 `feat/async-local-ai-processing`, PR #116):** real-device testing confirmed the
 new small local models work but are too slow for screen-blocking text workflows.
