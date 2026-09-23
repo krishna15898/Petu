@@ -51,8 +51,21 @@ install_runner() {
 
   if [[ ! -f "$RUNNER_ROOT/.runner" ]]; then
     echo "Registering repository-level runner for $REPO..."
-    local token
-    token="$(gh api --method POST "repos/$REPO/actions/runners/registration-token" --jq .token)"
+    local token=""
+    if token="$(gh api --method POST "repos/$REPO/actions/runners/registration-token" --jq .token 2>/dev/null)"; then
+      :
+    else
+      echo
+      echo "The Codespaces integration token cannot create runner registration tokens."
+      echo "Open: https://github.com/$REPO/settings/actions/runners/new"
+      echo "Choose Linux / x64, then copy only the short-lived token shown after --token."
+      read -r -s -p "Paste runner registration token (input hidden): " token
+      echo
+    fi
+    if [[ -z "$token" ]]; then
+      echo "No runner registration token supplied." >&2
+      exit 1
+    fi
     (
       cd "$RUNNER_ROOT"
       ./config.sh         --url "https://github.com/$REPO"         --token "$token"         --name "$RUNNER_NAME"         --labels "petu-codespace"         --work "_work"         --unattended         --replace
@@ -140,7 +153,10 @@ status_runner() {
     echo "Local runner process: stopped"
   fi
 
-  gh api "repos/$REPO/actions/runners"     --jq '.runners[] | select(.labels[].name == "petu-codespace") | {name,status,busy,labels:[.labels[].name]}'     || true
+  if ! gh api "repos/$REPO/actions/runners"     --jq '.runners[] | select(.labels[].name == "petu-codespace") | {name,status,busy,labels:[.labels[].name]}' 2>/dev/null; then
+    echo "GitHub runner-list API is unavailable to the Codespaces integration token."
+    echo "Use repository Settings > Actions > Runners to confirm server-side status."
+  fi
 }
 
 remove_runner() {
