@@ -321,7 +321,7 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 - Runtime notification-listener access is requested/explained by Finance's own
   Sources UI. The unused speculative `MiniApp.requiredPermissions` contract was
   removed in PR #99.
-- `backupContributor`: domain `finance` v5, including accounts/transactions,
+- `backupContributor`: domain `finance` v7, including accounts/transactions,
   captured messages/rules, saved people, outbox and replay receipts. Raw message
   bodies make the exported archive sensitive.
 - AI routing: categorization/title extraction are hard `LOCAL_ONLY`; a local
