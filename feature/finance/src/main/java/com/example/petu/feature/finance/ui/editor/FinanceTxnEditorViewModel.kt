@@ -27,7 +27,7 @@ data class FinanceTxnEditorUiState(
     val txnId: Long? = null, val amountText: String = "", val direction: Direction = Direction.DEBIT,
     val merchant: String = "", val category: Category = Category.OTHER, val accountId: Long? = null,
     val accounts: List<Account> = emptyList(), val occurredAt: Instant = Instant.now(),
-    val originalOccurredAtEpochMs: Long? = null, val note: String = "",
+    val originalOccurredAtEpochMs: Long? = Instant.now().toEpochMilli(), val note: String = "",
     val isLoaded: Boolean = false, val isSaving: Boolean = false, val needsReview: Boolean = false, val categoryEdited: Boolean = false,
     val source: TxnSource = TxnSource.MANUAL, val sourceApp: String? = null, val categorySource: CategorySource = CategorySource.USER,
     val rawMessageHash: String? = null, val sourceMessageBody: String? = null, val currency: String = "INR",
