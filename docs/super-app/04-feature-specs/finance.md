@@ -174,15 +174,27 @@ message so a recipient can see “Shared by …” and the source message. Priva
 nicknames stay local to the person who created them, and free-form notes are not
 used as attribution.
 
-Transaction details intentionally distinguish ownership: the sender/creator may
-edit local transaction metadata (title, category, account, date and private note)
-after splitting; the money allocation/direction stays fixed once shares are
-committed. A pending recipient payload may inherit those metadata edits only while
-it has **never been attempted**. Once any delivery attempt occurs, the payload under
-that stable transfer ID is immutable because the recipient may already have committed
-it and only the ACK may be missing. A received shared transaction is read-only except
-for its private device-local note, and read-only values render as plain detail text
-rather than disabled outlined inputs.
+Transaction details use one editor layout for manual, captured, sent-split,
+and received-split records; only the split panel and write permissions differ.
+The sender/creator may edit local transaction metadata (title, category, account,
+date and private note). A received shared transaction remains read-only except for
+its private device-local note, but it uses the same field geometry as every other
+transaction so shared records no longer look like a separate screen.
+
+The sender may also edit **share percentages for the existing participant set**.
+Participant add/remove is deliberately not part of split editing yet because
+removing a participant needs an explicit revocation contract. Every allocation edit
+creates a monotonically increasing split revision with a new transfer id per
+recipient, persists the previous allocation plus its applied timestamp in the split
+history, and queues the new revision. Receivers apply only newer revisions; a late
+older revision is acknowledged but cannot roll the ledger backwards. This keeps
+ACK-loss retries idempotent while making allocations editable. Pending metadata
+edits that do not change allocation still inherit into a transfer only before its
+first delivery attempt.
+
+Transactions also retain an immutable original capture/creation timestamp separately
+from the user-editable transaction date. The editor shows both the current Date and
+the Original timestamp.
 
 Networking is DNS-SD/TCP on Wi-Fi; foreground app sessions
 sync immediately and a periodic WorkManager pass provides best-effort retry while
