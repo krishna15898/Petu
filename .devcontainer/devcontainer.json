@@ -9,5 +9,6 @@
     "cpus": 4,
     "memory": "8gb"
   },
-  "postCreateCommand": "bash .devcontainer/setup-android.sh"
+  "postCreateCommand": "bash .devcontainer/setup-android.sh",
+  "postStartCommand": "bash scripts/codespaces-runner.sh start"
 }
