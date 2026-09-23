@@ -8,7 +8,19 @@ import java.security.MessageDigest
 import java.util.UUID
 
 @Serializable
-data class SplitPerson(val deviceId: String, val name: String, val photoBase64: String? = null, val amountMinor: Long)
+data class SplitPerson(
+    val deviceId: String,
+    val name: String,
+    val photoBase64: String? = null,
+    val amountMinor: Long,
+)
+
+@Serializable
+data class SplitRevision(
+    val revision: Int,
+    val appliedAtEpochMs: Long,
+    val participants: List<SplitPerson>,
+)
 
 @Serializable
 data class SplitInfo(
@@ -18,22 +30,47 @@ data class SplitInfo(
     val senderName: String,
     val senderPhotoBase64: String? = null,
     val participants: List<SplitPerson>,
+    /** Revision 1 is the initial allocation. Each edit creates a new immutable revision. */
+    val revision: Int = 1,
+    /** Wall-clock time when the current allocation revision was committed. Zero only for legacy payloads. */
+    val appliedAtEpochMs: Long = 0,
+    /** Prior allocation revisions, oldest first. Kept in the split payload so both peers see the same audit trail. */
+    val editHistory: List<SplitRevision> = emptyList(),
 ) {
     fun validate() {
         require(UUID.fromString(groupId).toString() == groupId)
         require(originalAmountMinor > 0)
+        require(revision >= 1)
+        require(appliedAtEpochMs >= 0)
         validateSplitPerson(senderDeviceId, senderName, senderPhotoBase64)
-        require(participants.size in 2..8 && participants.map { it.deviceId }.distinct().size == participants.size)
-        require(participants.first().deviceId == senderDeviceId)
+        validateParticipants(participants)
+        require(editHistory.size <= 50)
+        var previousRevision = 0
+        editHistory.forEach { snapshot ->
+            require(snapshot.revision in 1 until revision && snapshot.revision > previousRevision)
+            require(snapshot.appliedAtEpochMs >= 0)
+            validateParticipants(snapshot.participants)
+            previousRevision = snapshot.revision
+        }
+    }
+
+    private fun validateParticipants(value: List<SplitPerson>) {
+        require(value.size in 2..8 && value.map { it.deviceId }.distinct().size == value.size)
+        require(value.first().deviceId == senderDeviceId)
         var remaining = originalAmountMinor
-        participants.forEach { person ->
+        value.forEach { person ->
             validateSplitPerson(person.deviceId, person.name, person.photoBase64)
             require(person.amountMinor > 0 && person.amountMinor <= remaining)
             remaining -= person.amountMinor
         }
-        require(remaining == 0L) // Subtraction avoids an overflowing sum accepting a corrupt total.
+        require(remaining == 0L)
     }
+
     fun amountFor(deviceId: String): Long = participants.single { it.deviceId == deviceId }.amountMinor
+
+    fun transferIdFor(recipientDeviceId: String): String =
+        if (revision == 1) "$groupId:$recipientDeviceId"
+        else "$groupId:r$revision:$recipientDeviceId"
 }
 
 @Serializable
@@ -47,18 +84,22 @@ data class SplitTransfer(
     val occurredAtEpochMs: Long,
     val currency: String,
     val sourceMessageBody: String? = null,
+    /** Capture/original transaction timestamp; added after split revision support. */
+    val originalOccurredAtEpochMs: Long? = null,
 ) {
     fun validate() {
         require(protocolVersion == 2)
         split.validate()
         require(recipientDeviceId != split.senderDeviceId)
-        require(transferId == "${split.groupId}:$recipientDeviceId")
+        require(transferId == split.transferIdFor(recipientDeviceId))
         require(split.participants.any { it.deviceId == recipientDeviceId })
         require(merchant.isNotBlank() && merchant.length <= 120 && merchant.none(Char::isISOControl))
         require(Category.entries.any { it.name == category } && currency == "INR")
         require(occurredAtEpochMs in 0..32_503_680_000_000L)
+        require(originalOccurredAtEpochMs == null || originalOccurredAtEpochMs in 0..32_503_680_000_000L)
         require(sourceMessageBody == null || sourceMessageBody.length <= 20_000)
     }
+
     fun digest(): String = MessageDigest.getInstance("SHA-256")
         .digest(splitJson.encodeToString(serializer(), this).toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
