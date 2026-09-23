@@ -193,8 +193,12 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             .setContentText(title + " · " + displayCategory)
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(applicationContext)
-            .notify(resultNotificationId(txnId), notification)
+        try {
+            NotificationManagerCompat.from(applicationContext)
+                .notify(resultNotificationId(txnId), notification)
+        } catch (_: SecurityException) {
+            // Best-effort completion/failure notification; durable transaction state is already saved.
+        }
     }
 
     private fun notifyFailure(title: String, txnId: Long) {
