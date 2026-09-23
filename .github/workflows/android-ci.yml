@@ -22,7 +22,7 @@ concurrency:
 jobs:
   verify-debug:
     if: github.event_name == 'pull_request' && github.event.action != 'closed'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
     timeout-minutes: 35
     permissions:
       contents: read
@@ -129,7 +129,7 @@ jobs:
 
   release-candidate:
     if: github.event_name == 'pull_request' && github.event.action != 'closed'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
     timeout-minutes: 35
     permissions:
       contents: read
@@ -257,7 +257,7 @@ jobs:
   verify-pr:
     if: ${{ always() && github.event_name == 'pull_request' && github.event.action != 'closed' }}
     needs: [verify-debug, release-candidate]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
     permissions:
       contents: read
     steps:
@@ -273,7 +273,7 @@ jobs:
 
   promote-merged-pr:
     if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
     timeout-minutes: 35
     permissions:
       actions: read
@@ -458,7 +458,7 @@ jobs:
 
   direct-main-fallback:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
     timeout-minutes: 35
     permissions:
       contents: read
