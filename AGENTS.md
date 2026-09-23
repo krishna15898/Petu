@@ -25,8 +25,9 @@ Every AI agent making a code or product change in this repo follows the same loo
    dependency involved. For device logs, fix the exact failing path shown by the log
    rather than guessing from the visible symptom.
 3. **State the invariants before changing code.** Examples: Finance data stays
-   local-only, split money allocation is immutable after commit, durable user state
-   survives export/import, and read-only UI must not look editable.
+   local-only, split allocation edits use versioned/replay-safe revisions rather
+   than mutating an already-delivered transfer in place, durable user state survives
+   export/import, and read-only UI must not accidentally enable writes.
 4. **Implement the smallest coherent change.** Update all affected layers in the
    same PR: code, tests, backup/restore, migrations, docs, release notes, and runtime
    dependency constraints as applicable. Do not leave known follow-up breakage for
