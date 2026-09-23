@@ -107,11 +107,30 @@ Prefer several small, independently-buildable PRs over one giant one — see "Sl
 below.
 
 When GitHub-hosted Actions cannot allocate a runner because the owner's monthly
-minutes are exhausted, the repository's Codespaces environment is the approved
-fallback for an owner-directed release. Run `bash scripts/codespaces-verify.sh` on
-the exact release commit and report the result as **local CI-equivalent verification**,
-not "CI green." Keep `GRADLE_USER_HOME` and the Android SDK under
-`/workspaces/.petu-cache` so subsequent builds reuse the same Gradle/SDK downloads.
+minutes are exhausted, use the Petu Codespace as the fallback **self-hosted Actions
+runner**, not an ad-hoc reduced check. Start it with
+`bash scripts/codespaces-runner.sh start` and set repository Actions variable
+`PETU_RUNNER=codespace`; the normal `.github/workflows/android-ci.yml` then targets
+the `petu-codespace` label and keeps the same secrets/checks/release flow. Remove or
+change that variable when hosted minutes reset. If the self-hosted runner cannot be
+used, `bash scripts/codespaces-verify.sh` remains the manual equivalent and must be
+reported as **local CI-equivalent verification**, not "CI green."
+
+Hosted Actions minutes and Codespaces allowance are separate pools. As of 2026-09,
+GitHub Free personal accounts include **120 Codespaces core-hours/month + 15 GB-month
+storage** (GitHub Pro: 180 core-hours + 20 GB-month). This is not 120 wall-clock hours:
+a 4-core Codespace consumes 4 core-hours per active wall-clock hour, so a completely
+unused Free allowance is about 30 hours on the current 4-core Petu machine. Do not
+assume the whole allowance remains; check usage when switching over. Keep
+`GRADLE_USER_HOME` and the Android SDK under `/workspaces/.petu-cache` so hosted
+fallback builds reuse the same Gradle/SDK downloads.
+
+Routine build failures are agent-owned work. During PR creation/update, once a real
+runner executes, inspect the first compile/lint/unit-test/R8 failure, make the smallest
+correct fix, push, and rerun until the latest head passes. Do not hand ordinary lint
+or compiler errors back to the owner as a TODO; only escalate genuine external
+blockers, missing credentials that cannot be accessed safely, or physical-device-only
+checks.
 
 ## Module conventions
 
