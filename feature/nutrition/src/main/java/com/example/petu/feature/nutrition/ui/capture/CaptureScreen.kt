@@ -475,6 +475,7 @@ private fun takePhoto(
 
 internal fun firstVoiceMealDescription(results: List<String>?): String? =
     results
+        .orEmpty()
         .asSequence()
         .map(String::trim)
         .firstOrNull(String::isNotBlank)
