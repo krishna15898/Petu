@@ -1,6 +1,7 @@
 package com.example.petu.ui.settings
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.designsystem.theme.AccentColor
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
@@ -16,6 +17,7 @@ sealed interface ThemeEffect
 @HiltViewModel
 class ThemeViewModel @Inject constructor(
     private val themeSettings: ThemeSettings,
+    private val autoBackupScheduler: AutoBackupScheduler,
     private val feedback: ActionFeedback,
 ) : PetuViewModel<ThemeUiState, ThemeEffect>(ThemeUiState()) {
 
@@ -28,6 +30,7 @@ class ThemeViewModel @Inject constructor(
     fun setAccentColor(accentColor: AccentColor) {
         viewModelScope.launch {
             themeSettings.setAccentColor(accentColor)
+            autoBackupScheduler.requestBackup()
             feedback.show("${accentColor.label} theme selected")
         }
     }

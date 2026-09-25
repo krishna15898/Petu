@@ -1,5 +1,112 @@
 # SDLC / Workflow Learnings
 
+## Codespaces fallback for Android builds when hosted Actions quota is exhausted (2026-09-23)
+
+**Change:** added a checked-in Codespaces dev container that installs JDK 17 plus the
+project's Android 36 SDK/build-tools and keeps both the Android SDK and
+`GRADLE_USER_HOME` under `/workspaces/.petu-cache`. `scripts/codespaces-verify.sh`
+reproduces preflight, full `verify`, release/R8, and route-keep checks. The release
+helper builds an exact detached release commit, signs it with the existing release
+credentials, and can publish the GitHub Release.
+
+**Why:** hosted jobs can fail before runner allocation when the private repo's monthly
+Actions allowance is exhausted. Persistent SDK and Gradle caches avoid re-downloading
+the Android toolchain and dependency graph on every emergency build.
+
+**Impact:** the first usable Petu Codespace is a 4-core / 15 GiB machine. After
+the dependency/toolchain cache warmed, compile preflight fell to roughly **37-39s**
+with 482-483 of 485 tasks already up-to-date. The same environment now also supports
+a repository-level self-hosted Actions runner so Petu can reuse the normal workflow,
+repository secrets, artifacts, and release logic when hosted minutes are exhausted.
+
+**Quota note:** hosted Actions minutes and Codespaces are separate. As of 2026-09 a
+GitHub Free personal account includes 120 Codespaces core-hours/month and 15 GB-month
+storage; a 4-core machine therefore consumes four of those hours per wall-clock hour.
+Keep the Codespace stopped when idle and retain the persistent Gradle/SDK cache.
+
+**Auth gotcha:** Codespaces injects an integration-scoped GitHub token that can clone,
+push, and use ordinary repository APIs but cannot perform repository-admin runner
+registration or write Actions variables. The first self-hosted runner registration
+therefore needs the short-lived token from Settings > Actions > Runners > New
+self-hosted runner; repository variable `PETU_RUNNER=codespace` is set via the
+Actions Variables UI. The helper intentionally prompts for the registration token
+without echoing it.
+
+## CI: compile preflight + writable same-repo PR cache (2026-09-21)
+
+**Baseline:** PR #111's successful run #401 spent **26m59s** inside
+`./gradlew verify :app:assembleRelease` (1,582 actionable tasks; 300 restored from
+cache). The setup-gradle summary also showed the PR cache was **read-only**, so work
+produced by one PR iteration could not be persisted for the next push. The release
+tail alone had roughly a 4m22s resource-shrink/R8 gap after release lint metadata,
+so waiting for the full gate is a poor place to discover a missing constructor
+argument.
+
+**Change:** add a root `preflight` task that compiles production, unit-test, and
+androidTest sources plus the cheap module-boundary/source-hygiene checks.
+`scripts/preflight.sh` exposes the same gate locally and
+`scripts/install-git-hooks.sh` can install it as a source/build-only pre-commit
+hook. Same-repository PRs now explicitly allow setup-gradle cache writes; fork PRs
+remain read-only.
+
+The old single PR job serialized debug lint/tests and the release/R8 tail on one
+runner. PR verification is now split into **two parallel jobs**: `verify-debug`
+(preflight + full debug/lint/unit-test gate, the sole PR cache writer) and
+`release-candidate` (release/R8 + reusable candidate, cache read-only). A tiny
+final `verify-pr` aggregator preserves the existing required-check name and fails
+unless both halves are green. This spends some extra runner CPU to reduce wall-clock
+latency without dropping a check.
+
+**Measured context:** PR #111's post-merge promotion reused the candidate and took
+only about **19 seconds**, so the CD/publish side is already cheap; the meaningful
+latency target is the ~27-minute pre-merge verification.
+
+**Expected impact:** compile/signature mistakes fail materially earlier, repeated PR
+pushes can reuse outputs that were previously thrown away, and the first successful
+PR run should approach the slower of debug verification vs release/R8 rather than
+their combined tail. Record actual parallel-job and second-run wall times once this
+PR has green runs.
+
+**Next safe candidates to measure rather than guess:** (1) configuration cache after
+making the root custom verification tasks configuration-cache-safe; (2)
+dependency-aware changed-module lint/test selection only if an impact graph can
+prove no affected downstream module is skipped.
+
+## Release notes: PR body is the release source (2026-09-21)
+
+GitHub's generated notes reduced a one-PR release such as v2.10.4 to the PR title,
+which hid the actual features, bug fixes, and runtime upgrades. PRs now have an
+explicit `## Release notes` section. The merge workflow publishes those concrete
+bullets into the semantic `v*` release and falls back to the PR's What changed /
+Summary sections when authors leave Release notes blank. The release body also links
+the source PR and tag-to-tag changelog.
+
+## CI: semantic release on merge + one Dependabot roll-up
+
+**What:** Merged PR promotion now creates the semantic `vX.Y.Z` tag and GitHub
+Release directly from the already-verified release candidate. PR CI resolves the
+planned version before building; merge promotion recomputes it and refuses artifact
+reuse if another release changed the expected tag in the meantime. GitHub-generated
+release notes start from the most recently published release tag, while the next
+version number still bumps from the highest semantic `vX.Y.Z` tag. This keeps notes
+focused even when an older semantic tag predates newer legacy `build-*` releases.
+
+Dependabot now uses one weekly multi-ecosystem group for all Gradle and GitHub
+Actions version updates instead of separate PRs per dependency/ecosystem.
+
+**Why:** #99 correctly removed the duplicate post-merge Gradle build, but it also
+changed merged-main delivery from GitHub Releases to Actions artifacts only. That
+made installable builds harder to find. Semantic release creation belongs in the
+cheap promotion step; it does not require rebuilding.
+
+**Version rule:** explicit `release:major|minor|patch` labels override; otherwise
+breaking conventional commits are major, `feat:` is minor, and maintenance/fixes
+are patch. Semantic impact wins over raw diff size.
+
+**Expected impact:** normal merges retain the no-duplicate-build path while restoring
+a discoverable GitHub Release. Dependabot should collapse routine version-update
+noise from many PRs to one scheduled roll-up PR.
+
 ## CI: verify once, promote the exact candidate after merge (#99)
 
 **What:** PR CI now tests the synthetic GitHub merge ref and builds both debug and

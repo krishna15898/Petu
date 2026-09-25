@@ -5,9 +5,11 @@ import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.db.CategoryTotal
 import com.example.petu.feature.finance.data.model.Account
-import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.PendingSplit
 import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
 import com.example.petu.feature.finance.domain.split.SharingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,6 +26,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
+/**
+ * WEEK remains supported by the range logic for the deferred weekly-aggregation
+ * roadmap item. The current Spends UI intentionally exposes monthly aggregation only.
+ */
 enum class SpendPeriod { WEEK, MONTH }
 
 /** [offset] periods back from the current one (0 = current); never positive - no browsing into the future. */
@@ -39,6 +45,7 @@ data class FinanceHomeUiState(
     val categoryTotals: List<CategoryTotal> = emptyList(),
     val recentTxns: List<Txn> = emptyList(),
     val people: List<SavedPerson> = emptyList(),
+    val outbox: List<PendingSplit> = emptyList(),
 )
 
 private data class PeriodCategoryTotals(val selection: PeriodSelection, val totals: List<CategoryTotal>)
@@ -49,6 +56,7 @@ class FinanceHomeViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val feedback: ActionFeedback,
     private val sharing: SharingRepository,
+    private val splitNetwork: FinanceSplitNetwork,
 ) : PetuViewModel<FinanceHomeUiState, Nothing>(FinanceHomeUiState()) {
 
     private val zone = ZoneId.systemDefault()
@@ -66,7 +74,8 @@ class FinanceHomeViewModel @Inject constructor(
                 repository.getAllTxns(),
                 periodTotalsFlow,
                 sharing.people,
-            ) { accounts, allTxns, periodTotals, people ->
+                sharing.outbox,
+            ) { accounts, allTxns, periodTotals, people, outbox ->
                 FinanceHomeUiState(
                     accounts = accounts,
                     periodSelection = periodTotals.selection,
@@ -75,14 +84,15 @@ class FinanceHomeViewModel @Inject constructor(
                     categoryTotals = periodTotals.totals,
                     recentTxns = allTxns.take(5),
                     people = people,
+                    outbox = outbox,
                 )
             }.collect { newState -> setState { newState } }
         }
     }
 
     fun onPeriodTypeSelected(period: SpendPeriod) {
-        // Resets to the current period on a granularity switch - "3 months back" carrying
-        // over as "3 weeks back" would silently jump to a different actual date range.
+        // Kept for the deferred Week/Month UI. Switching granularity resets to the
+        // current period so an offset never silently changes its real-world meaning.
         periodSelectionFlow.value = PeriodSelection(period = period, offset = 0)
     }
 
@@ -94,6 +104,11 @@ class FinanceHomeViewModel @Inject constructor(
     fun onNextPeriod() {
         val current = periodSelectionFlow.value
         if (!current.isCurrent) periodSelectionFlow.value = current.copy(offset = current.offset + 1)
+    }
+
+    fun retrySharedExpenses() {
+        splitNetwork.syncNow()
+        feedback.show("Checking shared expenses")
     }
 
     /** Gives an auto-detected account/card a friendly user-facing name. */
@@ -109,7 +124,7 @@ class FinanceHomeViewModel @Inject constructor(
         }
     }
 
-    /** End is the last millisecond of the period, matching the existing "frozen end-of-period, not Instant.now()" fix - a live query bound that never advances mid-period. */
+    /** End is the last millisecond of the period, so browsing a period stays stable while the screen is open. */
     private fun rangeFor(selection: PeriodSelection): Pair<Instant, Instant> = when (selection.period) {
         SpendPeriod.MONTH -> {
             val start = LocalDate.now(zone).withDayOfMonth(1).plusMonths(selection.offset.toLong())

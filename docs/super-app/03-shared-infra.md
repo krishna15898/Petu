@@ -59,8 +59,8 @@ Providers (all thin Ktor adapters over one shared `HttpClient` from `:core:netwo
 
 ### Layer 2 — Local inference (`LocalLlmProvider` + `ModelManager`)
 
-Runtime: **LiteRT-LM Android** (`com.google.ai.edge.litertlm:litertlm-android`) —
-ADR-004, updated 2026-07-25. MediaPipe LLM Inference (`tasks-genai`) was the
+Runtime: **LiteRT-LM Android 0.17.1** (`com.google.ai.edge.litertlm:litertlm-android`) —
+ADR-004, updated through 2026-09-21. MediaPipe LLM Inference (`tasks-genai`) was the
 codebase's original pick, but Google's docs now mark it maintenance-only with
 LiteRT-LM as the recommended successor, and the swap happened before any
 `tasks-genai` code shipped.
@@ -76,7 +76,9 @@ add another (`ModelManager`/`ModelDownloadWorker` are already keyed by model id)
 
 | Catalog entry | Model | Size | Role |
 |---|---|---|---|
-| `local-qwen3-0.6b` | Qwen3 0.6B (mixed int4) | ~475 MB | Fastest/smallest option |
+| `local-qwen3-0.6b-direct` | Qwen3 0.6B no-think INT4 | ~332 MB | **Fastest text option**; direct answers, no reasoning preamble |
+| `local-qwen3-0.6b` | Qwen3 0.6B (mixed int4) | ~475 MB | Small reasoning-capable option |
+| `local-qwen3.5-0.8b` | Qwen3.5 0.8B text INT8 | ~963 MB | Newer hybrid architecture; text-only |
 | `local-qwen2.5-1.5b` | Qwen2.5 1.5B Instruct (q8) | ~1.5 GB | Original P8 default |
 | `local-lfm2.5-1.2b-thinking` | LFM2.5 1.2B Thinking (int4) | ~700 MB | Reasoning-tuned middle ground |
 | `local-smollm3-3b` | SmolLM3 3B (q4) | ~1.9 GB | Highest-quality local option |
@@ -142,13 +144,45 @@ class LlmService @Inject constructor(
 
 ### Layer 4 — Routing (`LlmRouter`)
 
-Resolution order for `task → (provider, model)`, tried exactly once - no
-cross-provider fallback if the call fails (see ADR-003's 2026-07-26 update):
+Resolution is tried exactly once; there is no cross-provider retry. Routing policy
+is a hard provider-class boundary:
 
-1. **Per-task user override** (Settings > AI lets the user pin any task to any model)
-2. **Task's declared `RoutingPolicy`** (`DEFAULT` uses the user's global default model,
-   `LOCAL_ONLY`/`ONLINE_ONLY` constrain to that provider class)
-3. **Global default model** (successor of today's `selected_model_id`)
+1. Read a per-task override, but only honor it when it is compatible with the task's
+   `RoutingPolicy`.
+2. `LOCAL_ONLY` chooses a downloaded local model when possible (otherwise a local
+   catalog entry that will fail locally with `LocalModelUnavailable`); it never
+   substitutes an online model.
+3. `ONLINE_ONLY` rejects local overrides/defaults and chooses an online model.
+4. `DEFAULT` honors a compatible per-task override or the user's global default.
+
+Finance's text tasks are `LOCAL_ONLY`; a global Gemini/OpenAI selection therefore
+does not move transaction message text off-device.
+
+### Durable local execution
+
+Interactive callers still use `LlmService.execute()`, but slow local **text** work
+that owns a durable domain row may hand off to foreground WorkManager:
+
+1. resolve a downloaded local model through `LocalAiExecutionPolicy`;
+2. persist the domain item immediately with pending status, exact local model id,
+   original text input (or Finance's already-retained source message), and a fresh
+   opaque job-generation id;
+3. enqueue feature-owned unique work whose name/input includes both row id and
+   generation;
+4. the worker re-reads the row before starting and again before every terminal write;
+   a generation mismatch is a successful no-op, preventing an old WorkManager
+   execution from corrupting data after retry/import/replace-all;
+5. call `LlmService.executeWithModelId()`, which preserves the task's routing
+   boundary even for a pinned/restored model id;
+6. update the same row, clear pending metadata, and post a completion/failure
+   notification when permission allows.
+
+`LocalLlmProvider` serializes generations across Nutrition and Finance so separate
+workers never use the cached LiteRT-LM engine concurrently. Nutrition currently uses
+this path only for typed/voice meal descriptions; photos stay on the synchronous
+vision-capability path and favourite meals need no inference. Finance uses it for its
+hard-local title/category enrichment after deterministic parsing has already created
+the transaction.
 
 ### Model catalog + key vault
 
@@ -298,7 +332,7 @@ access) get a guided settings-redirect flow.
 | App | Leaves the device |
 |---|---|
 | Nutrition | Meal photos/descriptions to the *user-selected* online LLM; food logs to Fitbit if connected |
-| Finance | Nothing by default. Transaction text to an online LLM **only** if the off-by-default toggle is enabled |
+| Finance | **Nothing.** Transaction categorization/title extraction are hard `LOCAL_ONLY`; failure falls back to deterministic parsing/defaults, never online |
 | Todo / Notes | Nothing |
 | Shell | Nothing (no analytics; API calls only to user-configured providers) |
 
@@ -314,5 +348,7 @@ access) get a guided settings-redirect flow.
 - Local model downloads are resumable through `.part` files + HTTP Range, check
   free space before transfer, and keep checksum verification as the final trust
   boundary.
-- Finance routing/privacy remains the ADR-003 2026-07-26 policy by explicit owner
-  decision: the app-wide selected model runs; PR #99 does not change that policy.
+- **2026-09-21 owner change:** Finance transaction AI is now a hard local-only
+  boundary. `finance.categorize` and `finance.extract_title` never resolve to an
+  online provider, even if the global model or a stale task override points online.
+  A local failure remains a local failure and the deterministic fallback handles it.

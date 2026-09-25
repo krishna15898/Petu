@@ -5,6 +5,36 @@ description: Workflow playbook for working on the Petu Android super-app repo (k
 
 # Petu development playbook
 
+## 0. The mandatory change loop
+
+For **any** Petu change, not only roadmap phases:
+
+1. Read `AGENTS.md`, this skill, current `PROGRESS.md`, and relevant feature/ADR docs.
+2. Check live branch/PR/main state before trusting a hand-written status note.
+3. Trace the production path end-to-end before editing: caller -> state/repository ->
+   persistence/network/runtime -> backup/import -> tests.
+4. Write down the invariants the change must preserve, then implement the smallest
+   coherent change across every affected layer.
+5. Run the fastest verification first, then the full CI gate; diagnose the exact
+   failing step rather than patching around a red check. If a GitHub Actions job has
+   no steps, no runner (`runner_id: 0`), and ends almost immediately, treat that as
+   runner/account infrastructure until proven otherwise. Cross-check an unrelated
+   workflow on the same commit; if it has the same zero-step failure, application
+   code did not run and cannot be the cause.
+6. Before finishing, run the **future-agent retention test**: would a fresh agent
+   likely repeat a mistake, violate a user preference, or lose an architectural/
+   workflow decision if this fact is not documented? If yes, update the durable docs
+   in the same PR. Cross-cutting rules go to `AGENTS.md`; workflow procedure belongs
+   here; architecture in ADR/shared-infra; feature behavior in the feature spec;
+   current state in `PROGRESS.md`; measured workflow improvements in `LEARNINGS.md`.
+7. Do not declare done until the latest branch head has the required green checks,
+   except when an external GitHub/runner/account condition prevents jobs from
+   starting; in that case report the external blocker explicitly and do not pretend
+   it is a code-green result.
+
+When this process itself changes, update both this skill and the matching standing
+rule in `AGENTS.md` so future agents receive the new workflow automatically.
+
 Petu already has three living docs that are the actual source of truth — this
 skill does not repeat their content, it tells you which one to reach for and
 when. If this skill and one of those docs ever disagree, the doc wins; come
@@ -132,9 +162,29 @@ will otherwise re-run the same investigation from scratch.
 
 ## 4. Once you're building (skip if step 3 already ended the task)
 
-- Treat CI as the only build oracle (`AGENTS.md`) — there is no local Android
-  SDK here. Don't claim something compiles without a green run of
-  `lintDebug`+`testDebugUnitTest`(+`assembleDebug` on main).
+- When hosted Actions is blocked before runner allocation because the owner has
+  exhausted the monthly quota, switch the normal workflow to the Petu Codespace:
+  start `bash scripts/codespaces-runner.sh start`, set repository variable
+  `PETU_RUNNER=codespace`, and let `.github/workflows/android-ci.yml` run on the
+  `petu-codespace` self-hosted label. When the monthly hosted allowance resets,
+  remove/change the variable to return to `ubuntu-latest`. The Free personal
+  Codespaces allowance is a separate pool (currently 120 **core-hours**, not wall
+  hours; a 4-core machine uses 4 core-hours/hour).
+- If the Actions runner path itself is unavailable, use
+  `bash scripts/codespaces-verify.sh` and describe it as local CI-equivalent
+  verification, never "CI green."
+- Once a runner executes, own the routine failure loop: read the actual
+  compile/lint/test/R8 report, patch the root cause, push, and rerun until the latest
+  PR head passes. Do not stop and ask the owner to fix routine lint/compiler errors.
+- The Codespace-provided GitHub token does not have repository Administration/Variables
+  write access. On first runner setup, use repository Settings > Actions > Runners >
+  New self-hosted runner to obtain the one-hour registration token; the helper prompts
+  for it with hidden input. Set `PETU_RUNNER=codespace` in repository Actions
+  Variables through the GitHub UI. HTTP 403 from those admin endpoints is expected
+  with the built-in Codespaces integration token, not an application failure.
+- Treat a real hosted or self-hosted Actions run as the normal build oracle
+  (`AGENTS.md`). A manual Codespaces verification is the fallback when Actions
+  orchestration itself cannot be used.
 - Slice the phase into small, independently-buildable PRs rather than one
   large diff — this has consistently worked better here (see `AGENTS.md`'s
   "Working the roadmap"), and it's what makes step 2's parallelization safe in

@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.domain.service
 
 import android.content.Context
 import androidx.room.Room
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.miniapp.BackupReadContext
@@ -49,8 +50,19 @@ class FinanceSharingBackupTest {
         whenever(profiles.snapshot()).thenReturn(LocalProfile(id, if (id == sender) "Alice" else "Bob", null, true))
         val consent = mock<FinanceConsentState>()
         whenever(consent.consentGiven).thenReturn(flowOf(true))
-        val repo = RoomFinanceRepositoryImpl(db.accountDao(), db.txnDao(), db.rawMessageDao(), db.categoryRuleDao())
-        return Fixture(db, SharingRepository(db, profiles), FinanceBackupContributor(repo, consent, db, profiles))
+        val scheduler = mock<AutoBackupScheduler>()
+        val repo = RoomFinanceRepositoryImpl(
+            db.accountDao(),
+            db.txnDao(),
+            db.rawMessageDao(),
+            db.categoryRuleDao(),
+            scheduler,
+        )
+        return Fixture(
+            db,
+            SharingRepository(db, profiles, scheduler),
+            FinanceBackupContributor(repo, consent, db, profiles, mock()),
+        )
     }
     private suspend fun queued(from: Fixture): SplitTransfer {
         from.splits.remember(NearbyProfile(receiver, "Bob", publicKey = testPublicKey(2)))
@@ -75,14 +87,100 @@ class FinanceSharingBackupTest {
         assertEquals("My private nickname", from.db.sharingDao().person(receiver)!!.nickname)
     }
 
-    @Test fun `new installation restores history but cannot send under old identity`() = runBlocking {
+    @Test fun `backup preserves pending local AI enrichment state`() = runBlocking {
+        val from = fixture(sender)
+        from.db.txnDao().upsert(
+            Txn(
+                id = 42,
+                amountMinor = 5600,
+                direction = Direction.DEBIT,
+                merchant = "your paytm wallet",
+                category = Category.OTHER,
+                occurredAt = Instant.parse("2026-09-22T10:00:00Z"),
+                source = TxnSource.NOTIFICATION,
+                sourceMessageBody = "Rs. 56 debited from your paytm wallet for irctc train booking",
+                aiAnalysisStatus = "PENDING",
+                aiModelId = "local-qwen3-0.6b-direct",
+                aiJobId = "finance-job-42",
+            ),
+        )
+
+        val exported = from.backup.export(writeContext)
+        from.db.txnDao().deleteAll()
+        from.backup.import(exported, from.backup.version, readContext)
+
+        val restored = from.db.txnDao().getById(42)!!
+        assertEquals("PENDING", restored.aiAnalysisStatus)
+        assertEquals("local-qwen3-0.6b-direct", restored.aiModelId)
+        assertEquals("finance-job-42", restored.aiJobId)
+        assertEquals(
+            "Rs. 56 debited from your paytm wallet for irctc train booking",
+            restored.sourceMessageBody,
+        )
+    }
+
+    @Test fun `backup preserves split edit history and original timestamp`() = runBlocking {
         val from = fixture(sender)
         queued(from)
-        val other = fixture("00000000-0000-0000-0000-000000000003")
+        val original = from.db.txnDao().getAllSnapshot().single()
+        from.splits.editSplit(original, listOf(60, 40))
+
+        val edited = from.db.txnDao().getAllSnapshot().single()
+        val split = edited.splitInfoOrNull()!!
+        assertEquals(2, split.revision)
+        assertEquals(1, split.editHistory.size)
+        assertEquals(original.occurredAt.toEpochMilli(), edited.originalOccurredAtEpochMs)
+
+        val exported = from.backup.export(writeContext)
+        from.db.txnDao().deleteAll()
+        from.db.sharingDao().clearOutbox()
+        from.backup.import(exported, from.backup.version, readContext)
+
+        val restored = from.db.txnDao().getAllSnapshot().single()
+        val restoredSplit = restored.splitInfoOrNull()!!
+        assertEquals(2, restoredSplit.revision)
+        assertEquals(1, restoredSplit.editHistory.size)
+        assertEquals(listOf(60, 40), restoredSplit.allocationPercents)
+        assertEquals(original.occurredAt.toEpochMilli(), restored.originalOccurredAtEpochMs)
+    }
+
+    @Test fun `new installation rebinds split edit history to the fresh local identity`() = runBlocking {
+        val from = fixture(sender)
+        queued(from)
+        val original = from.db.txnDao().getAllSnapshot().single()
+        from.splits.editSplit(original, listOf(60, 40))
+
+        val newSender = "00000000-0000-0000-0000-000000000004"
+        val other = fixture(newSender)
         other.backup.import(from.backup.export(writeContext), from.backup.version, readContext)
-        assertEquals(16_960L, other.db.txnDao().getAllSnapshot().single().amountMinor)
-        assertEquals("NEEDS_REPAIR", other.db.sharingDao().outboxSnapshot().single().status)
-        assertTrue(other.splits.dueFor(receiver).isEmpty())
+
+        val restored = other.db.txnDao().getAllSnapshot().single().splitInfoOrNull()!!
+        assertEquals(newSender, restored.senderDeviceId)
+        assertEquals(newSender, restored.participants.first().deviceId)
+        assertEquals(newSender, restored.editHistory.single().participants.first().deviceId)
+
+        val pending = other.db.sharingDao().outboxSnapshot().single()
+        val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), pending.payloadJson)
+        assertEquals(newSender, transfer.split.senderDeviceId)
+        assertEquals(newSender, transfer.split.editHistory.single().participants.first().deviceId)
+    }
+
+    @Test fun `new installation restores pending queue under the new local identity`() = runBlocking {
+        val from = fixture(sender)
+        queued(from)
+        val newSender = "00000000-0000-0000-0000-000000000003"
+        val other = fixture(newSender)
+        other.backup.import(from.backup.export(writeContext), from.backup.version, readContext)
+
+        val restoredTxn = other.db.txnDao().getAllSnapshot().single()
+        assertEquals(16_960L, restoredTxn.amountMinor)
+        assertEquals(newSender, restoredTxn.splitInfoOrNull()!!.senderDeviceId)
+
+        val pending = other.db.sharingDao().outboxSnapshot().single()
+        assertEquals("PENDING", pending.status)
+        val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), pending.payloadJson)
+        assertEquals(newSender, transfer.split.senderDeviceId)
+        assertEquals(pending.transferId, other.splits.dueFor(receiver).single().transferId)
     }
 
     @Test fun `restoring an older receiver backup keeps replay tombstones`() = runBlocking {

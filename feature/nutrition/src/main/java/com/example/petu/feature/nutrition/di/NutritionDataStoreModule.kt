@@ -2,6 +2,7 @@ package com.example.petu.feature.nutrition.di
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.datastore.DataStoreFactory
 import com.example.petu.feature.nutrition.data.repository.DataStorePreferencesRepositoryImpl
 import com.example.petu.feature.nutrition.domain.repository.UserPreferencesRepository
@@ -22,7 +23,9 @@ object NutritionDataStoreModule {
 
     @Provides
     @Singleton
-    fun provideUserPreferencesRepository(dataStore: DataStore<Preferences>): UserPreferencesRepository {
-        return DataStorePreferencesRepositoryImpl(dataStore)
-    }
+    fun provideUserPreferencesRepository(
+        dataStore: DataStore<Preferences>,
+        autoBackupScheduler: AutoBackupScheduler,
+    ): UserPreferencesRepository =
+        DataStorePreferencesRepositoryImpl(dataStore, autoBackupScheduler)
 }

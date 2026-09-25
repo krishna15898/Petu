@@ -139,6 +139,10 @@ plain relative path and can never collide with another domain's files.
 
 Engine behavior:
 
+- Manual export/import opens, encrypts/decrypts, stages, validates and copies backup
+  streams on an IO dispatcher. The ViewModel may expose progress on the main thread,
+  but backup ZIP/file work must never block Compose animation/recomposition.
+
 - **Export**: iterate `MiniAppRegistry` contributors + a built-in `shell` contributor;
   stream the zip through SAF exactly as today (`ACTION_CREATE_DOCUMENT`, and the
   auto-backup `DocumentFile` tree flow carries over, writing `.zip` instead of `.json`).
@@ -165,6 +169,50 @@ Engine behavior:
 - Fitbit OAuth tokens are deliberately **excluded** from backups (they're
   device-scoped secrets; re-auth after restore).
 
+
+## 2026-09-21 complete-state audit
+
+Backup is a **cross-cutting persistence contract**, not a feature that is finished
+once a contributor exists. Any newly persisted user state must be added to export
+and import in the same change, and successful mutations must request the debounced
+automatic backup so the configured backup file converges to current app state.
+
+Current coverage after the audit:
+
+| Domain | Backed up |
+|---|---|
+| Shell | accent theme, selected AI model, profile name/photo, nearby-sharing preference |
+| Nutrition | logged meals (including pending local-analysis input/status/model/job generation), saved meals, targets, target-setting profile, referenced meal images |
+| Finance / Spends | accounts and transactions (including pending local-enrichment status/model/job generation), original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts |
+| Todo | task lists and tasks, including archived/completed state |
+| Notes | notes, including pinned/archived state; FTS is rebuilt from notes |
+| Period | cycle entries, symptom logs, cycle/period-length overrides |
+| Net Worth | instruments, liabilities, valuation snapshots, captured-message audit state, capture consent |
+
+Deliberate exclusions are device-bound or re-creatable rather than user content:
+provider/API secrets and Fitbit OAuth tokens, the backup password and persisted SAF
+folder permission, the nearby-sharing private identity key, downloaded local-model
+binaries, temporary download parts, caches, and derived indexes. The selected local
+model id *is* backed up; the model file is re-downloaded after restore.
+
+Pending local-AI jobs are durable **domain state**, while WorkManager executions are
+disposable scheduling state. Backups carry the source row's pending/running/failed
+status, exact local model id, original text needed to rerun, and opaque job-generation
+id. After import the owning contributor requeues pending work. A worker must match the
+row's current generation before applying output; this prevents a pre-import worker
+with a reused numeric row id from writing into restored data. Local-model binaries
+remain deliberately excluded, so a restored job needs its pinned model downloaded on
+that installation before it can complete.
+
+Fresh-install split restore is special: Android/device identity keys are not exported.
+A pending outgoing split is therefore rebound to the new installation id during
+import and remains pending instead of disappearing. The other person must save the
+new installation again before secure delivery succeeds. Delivered receipts/tombstones
+remain the replay authority so restore cannot duplicate a previously accepted split.
+
+The standing implementation rule is in root `AGENTS.md`: new Room/DataStore/file
+state, its backup payload/import path, an auto-backup trigger, and a restore test ship
+together.
 
 ## 2026-09-20 migration + backup hardening
 

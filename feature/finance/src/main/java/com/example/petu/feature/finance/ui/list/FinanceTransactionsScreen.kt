@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +39,6 @@ import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
-import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
@@ -53,10 +53,15 @@ import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
 fun FinanceTransactionsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToEditor: (Long) -> Unit,
+    initialCategory: Category? = null,
     viewModel: FinanceTransactionsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialCategory) {
+        viewModel.onCategoryFilterSelected(initialCategory)
+    }
 
     if (showDeleteConfirm) {
         AlertDialog(
@@ -220,6 +225,10 @@ private fun TransactionRow(
         if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
         if (splitLabel != null) append(" · $splitLabel")
+        when (txn.aiAnalysisStatus) {
+            "PENDING", "RUNNING" -> append(" · Analyzing locally…")
+            "FAILED" -> append(" · Local analysis failed")
+        }
     }
     PetuListRow(
         title = txn.merchant.ifBlank { "Unknown transaction" },

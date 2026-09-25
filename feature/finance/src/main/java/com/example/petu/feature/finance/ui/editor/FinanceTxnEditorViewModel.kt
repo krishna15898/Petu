@@ -8,6 +8,7 @@ import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.model.*
 import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
+import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.split.*
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,23 +26,33 @@ import javax.inject.Inject
 data class FinanceTxnEditorUiState(
     val txnId: Long? = null, val amountText: String = "", val direction: Direction = Direction.DEBIT,
     val merchant: String = "", val category: Category = Category.OTHER, val accountId: Long? = null,
-    val accounts: List<Account> = emptyList(), val occurredAt: Instant = Instant.now(), val note: String = "",
+    val accounts: List<Account> = emptyList(), val occurredAt: Instant = Instant.now(),
+    val originalOccurredAtEpochMs: Long? = Instant.now().toEpochMilli(), val note: String = "",
     val isLoaded: Boolean = false, val isSaving: Boolean = false, val needsReview: Boolean = false, val categoryEdited: Boolean = false,
     val source: TxnSource = TxnSource.MANUAL, val sourceApp: String? = null, val categorySource: CategorySource = CategorySource.USER,
     val rawMessageHash: String? = null, val sourceMessageBody: String? = null, val currency: String = "INR",
     val profile: LocalProfile = LocalProfile(), val people: List<SavedPerson> = emptyList(), val onlineIds: Set<String> = emptySet(),
     val outbox: List<PendingSplit> = emptyList(), val splitInfo: SplitInfo? = null,
-    val sharedRecord: Boolean = false, val legacyPlan: TxnSplitPlan? = null, val error: String? = null,
+    val sharedRecord: Boolean = false, val legacyPlan: TxnSplitPlan? = null,
+    val aiAnalysisStatus: String? = null, val aiModelId: String? = null, val aiJobId: String? = null,
+    val aiAnalysisError: String? = null,
+    val error: String? = null,
 ) {
     val isEditingExisting get() = txnId != null
     val isShared get() = sharedRecord || splitInfo != null
+    val isIncomingShared get() = source == TxnSource.NEARBY_SPLIT
+    val isOutgoingSplit get() = splitInfo != null && !isIncomingShared
     val parsedAmountMinor: Long? get() = runCatching {
         val value = amountText.trim()
         require(value.length in 1..24 && Regex("[0-9]+(?:\\.[0-9]{0,2})?").matches(value))
         BigDecimal(value).movePointRight(2).longValueExact().takeIf { it > 0 }
     }.getOrNull()
-    val canSave get() = isLoaded && !isSaving && (isShared || (merchant.isNotBlank() && parsedAmountMinor != null))
+    val canSave get() =
+        isLoaded &&
+            !isSaving &&
+            (isIncomingShared || (merchant.isNotBlank() && parsedAmountMinor != null))
     val canSplit get() = canSave && !isShared && direction == Direction.DEBIT && source != TxnSource.NEARBY_SPLIT && currency == "INR"
+    val canEditSplit get() = isOutgoingSplit && !isSaving && splitInfo?.senderDeviceId == profile.deviceId
     val reviewMessage: String? get() {
         if (isShared) return null
         legacyPlan?.takeIf { it.isSplit }?.let { plan ->
@@ -66,7 +77,8 @@ private data class SharingSnapshot(val profile: LocalProfile, val people: List<S
 class FinanceTxnEditorViewModel @Inject constructor(
     private val repository: FinanceRepository, private val feedback: ActionFeedback,
     private val network: FinanceSplitNetwork, private val sharing: SharingRepository,
-    private val profiles: ProfileStore, savedStateHandle: SavedStateHandle,
+    private val profiles: ProfileStore, private val localAiScheduler: FinanceLocalAiScheduler,
+    savedStateHandle: SavedStateHandle,
 ) : PetuViewModel<FinanceTxnEditorUiState, FinanceTxnEditorEffect>(FinanceTxnEditorUiState()) {
     private val operationId = savedStateHandle.get<String>("split.operationId") ?: UUID.randomUUID().toString().also {
         savedStateHandle["split.operationId"] = it
@@ -95,25 +107,43 @@ class FinanceTxnEditorViewModel @Inject constructor(
                 if (existing == null) setState { copy(accounts = accounts, accountId = accounts.firstOrNull()?.id, isLoaded = true) }
                 else setState { copy(txnId = existing.id, amountText = BigDecimal.valueOf(existing.amountMinor, 2).stripTrailingZeros().toPlainString(),
                     direction = existing.direction, merchant = existing.merchant, category = existing.category, accountId = existing.accountId,
-                    accounts = accounts, occurredAt = existing.occurredAt, note = existing.note.orEmpty(), isLoaded = true,
+                    accounts = accounts, occurredAt = existing.occurredAt,
+                    originalOccurredAtEpochMs = existing.originalOccurredAtEpochMs ?: existing.occurredAt.toEpochMilli(),
+                    note = existing.note.orEmpty(), isLoaded = true,
                     needsReview = existing.needsReview, source = existing.source, sourceApp = existing.sourceApp,
                     categorySource = existing.categorySource, rawMessageHash = existing.rawMessageHash,
                     sourceMessageBody = existing.sourceMessageBody, currency = existing.currency,
                     sharedRecord = existing.splitGroupId != null, splitInfo = existing.splitInfoOrNull(),
-                    legacyPlan = TxnSplitCodec.decode(existing.splitPlanJson)) }
+                    legacyPlan = TxnSplitCodec.decode(existing.splitPlanJson),
+                    aiAnalysisStatus = existing.aiAnalysisStatus, aiModelId = existing.aiModelId,
+                    aiJobId = existing.aiJobId, aiAnalysisError = existing.aiAnalysisError) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { setState { copy(error = "Couldn't load this transaction. Go back and try again.") } }
             finally { loading = false }
         }
     }
-    fun onAmountChanged(text: String) = setState { if (isShared || isSaving) this else copy(amountText = text, error = null) }
-    fun onDirectionSelected(value: Direction) = setState { if (isShared || isSaving) this else copy(direction = value) }
-    fun onMerchantChanged(value: String) = setState { if (isShared || isSaving) this else copy(merchant = value.take(120), error = null) }
-    fun onCategorySelected(value: Category) = setState { if (isShared || isSaving) this else copy(category = value, categorySource = CategorySource.USER, categoryEdited = true) }
-    fun onAccountSelected(value: Long?) = setState { if (isShared || isSaving) this else copy(accountId = value) }
+    // Money allocation becomes an immutable ledger operation once a transaction is
+    // split. The sender may still edit local transaction metadata; the recipient's
+    // imported transaction remains read-only apart from its private note.
+    fun onAmountChanged(text: String) = setState {
+        if (isShared || isSaving) this else copy(amountText = text, error = null)
+    }
+    fun onDirectionSelected(value: Direction) = setState {
+        if (isShared || isSaving) this else copy(direction = value)
+    }
+    fun onMerchantChanged(value: String) = setState {
+        if (isIncomingShared || isSaving) this else copy(merchant = value.take(120), error = null)
+    }
+    fun onCategorySelected(value: Category) = setState {
+        if (isIncomingShared || isSaving) this
+        else copy(category = value, categorySource = CategorySource.USER, categoryEdited = true)
+    }
+    fun onAccountSelected(value: Long?) = setState {
+        if (isIncomingShared || isSaving) this else copy(accountId = value)
+    }
     fun onNoteChanged(value: String) = setState { if (isSaving) this else copy(note = value.take(1000)) }
     fun onDateSelected(date: LocalDate) = setState {
-        if (isShared || isSaving) this else {
+        if (isIncomingShared || isSaving) this else {
             val zone = ZoneId.systemDefault()
             copy(occurredAt = date.atTime(occurredAt.atZone(zone).toLocalTime()).atZone(zone).toInstant())
         }
@@ -127,15 +157,22 @@ class FinanceTxnEditorViewModel @Inject constructor(
         setState { copy(isSaving = true, error = null) }
         viewModelScope.launch {
             try {
-                if (current.isShared) {
+                if (current.isIncomingShared) {
                     val latest = checkNotNull(repository.getTxnById(checkNotNull(current.txnId)))
                     repository.upsertTxn(latest.copy(note = current.note.trim().ifEmpty { null }))
                 } else {
                     val txn = buildTxn(current)
                     repository.upsertTxn(txn)
+                    if (current.isOutgoingSplit) {
+                        sharing.refreshPendingSplitMetadata(txn)
+                    }
                     rememberCategory(current, txn.merchantNormalized)
                 }
-                feedback.show(if (current.isShared) "Private note saved" else if (current.isEditingExisting) "Transaction saved" else "Transaction added")
+                feedback.show(
+                    if (current.isIncomingShared) "Private note saved"
+                    else if (current.isEditingExisting) "Transaction saved"
+                    else "Transaction added",
+                )
                 sendEffect(FinanceTxnEditorEffect.NavigateBack)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { setState { copy(error = "Couldn't save this transaction. Please try again.") } }
@@ -159,6 +196,65 @@ class FinanceTxnEditorViewModel @Inject constructor(
             finally { setState { copy(isSaving = false) } }
         }
     }
+    fun onEditSplitConfirmed(percentages: List<Int>) {
+        val current = state.value
+        if (!current.canEditSplit) return
+        setState { copy(isSaving = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val txn = buildTxn(current)
+                val result = sharing.editSplit(txn, percentages)
+                network.syncNow()
+                val latest = checkNotNull(repository.getTxnById(result.txnId))
+                original = latest
+                setState {
+                    copy(
+                        amountText = BigDecimal.valueOf(latest.amountMinor, 2).stripTrailingZeros().toPlainString(),
+                        splitInfo = latest.splitInfoOrNull(),
+                        originalOccurredAtEpochMs = latest.originalOccurredAtEpochMs,
+                        isSaving = false,
+                    )
+                }
+                feedback.show("Split updated · changes are queued for the other device")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                setState {
+                    copy(
+                        isSaving = false,
+                        error = if (e.message == "Split is unchanged.") "The split percentages are unchanged."
+                        else "Couldn't update this split. Please try again.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun onRetryLocalAnalysis() {
+        val id = state.value.txnId ?: return
+        viewModelScope.launch {
+            val latest = repository.getTxnById(id) ?: return@launch
+            if (latest.aiModelId.isNullOrBlank() || latest.sourceMessageBody.isNullOrBlank()) return@launch
+            val jobId = localAiScheduler.newJobId()
+            repository.upsertTxn(
+                latest.copy(
+                    aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                    aiJobId = jobId,
+                    aiAnalysisError = null,
+                ),
+            )
+            setState {
+                copy(
+                    aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                    aiJobId = jobId,
+                    aiAnalysisError = null,
+                )
+            }
+            localAiScheduler.enqueue(id, jobId)
+            feedback.show("Transaction analysis queued")
+        }
+    }
+
     fun onDeleteClicked() {
         val id = state.value.txnId ?: return
         if (state.value.isSaving) return
@@ -184,8 +280,13 @@ class FinanceTxnEditorViewModel @Inject constructor(
             category = current.category, occurredAt = current.occurredAt)).copy(
             id = current.txnId ?: 0, accountId = current.accountId, amountMinor = amount, direction = current.direction,
             merchant = merchant, merchantNormalized = MerchantNormalizer.normalize(merchant), category = current.category,
-            categorySource = current.categorySource, occurredAt = current.occurredAt, note = current.note.trim().ifEmpty { null },
+            categorySource = current.categorySource, occurredAt = current.occurredAt,
+            originalOccurredAtEpochMs = original?.originalOccurredAtEpochMs
+                ?: current.originalOccurredAtEpochMs
+                ?: current.occurredAt.toEpochMilli(),
+            note = current.note.trim().ifEmpty { null },
             source = current.source, sourceApp = current.sourceApp, rawMessageHash = current.rawMessageHash,
-            sourceMessageBody = current.sourceMessageBody, needsReview = false)
+            sourceMessageBody = current.sourceMessageBody, needsReview = false,
+            aiAnalysisStatus = null, aiModelId = null, aiJobId = null, aiAnalysisError = null)
     }
 }

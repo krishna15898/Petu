@@ -9,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -28,6 +27,12 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
 
+private enum class PasswordRequest {
+    SET_AUTOMATIC,
+    ENABLE_AUTOMATIC,
+    EXPORT,
+}
+
 @Composable
 fun BackupRestoreScreen(
     onNavigateBack: () -> Unit,
@@ -38,13 +43,15 @@ fun BackupRestoreScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var backupPassword by rememberSaveable { mutableStateOf("") }
+    var passwordRequest by remember { mutableStateOf<PasswordRequest?>(null) }
+    var pendingExportPassword by remember { mutableStateOf("") }
+    var pendingImportPassword by remember { mutableStateOf("") }
+    var importPassword by remember { mutableStateOf("") }
     var showAutoBackupDialog by remember { mutableStateOf(false) }
     var showOverrideDialog by remember { mutableStateOf(false) }
     var showImportConfirmDialog by remember { mutableStateOf(false) }
 
-    val canUseTypedPassword = backupPassword.length >= BackupCrypto.MIN_PASSWORD_LENGTH
-    val canEnableAuto = autoBackupState.hasPassword || canUseTypedPassword
+    val busy = uiState is BackupRestoreUiState.InProgress
 
     val folderPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(viewModel::onFolderSelected)
@@ -52,34 +59,42 @@ fun BackupRestoreScreen(
 
     LaunchedEffect(uiState) {
         when (val state = uiState) {
-            is BackupRestoreUiState.Success -> scope.launch {
-                snackbarHostState.showSnackbar(state.message)
+            is BackupRestoreUiState.Success -> {
+                // Clear InProgress immediately. Snackbar display is intentionally
+                // detached from this effect because showSnackbar suspends for its
+                // visible duration; waiting for it used to leave "Processing…" stuck
+                // on screen after import/export had already completed.
                 viewModel.resetState()
+                scope.launch { snackbarHostState.showSnackbar(state.message) }
             }
-            is BackupRestoreUiState.Error -> scope.launch {
-                snackbarHostState.showSnackbar(state.message, withDismissAction = true)
+            is BackupRestoreUiState.Error -> {
                 viewModel.resetState()
+                scope.launch { snackbarHostState.showSnackbar(state.message, withDismissAction = true) }
             }
             else -> Unit
         }
     }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val password = pendingExportPassword
+        pendingExportPassword = ""
         if (result.resultCode == Activity.RESULT_OK) {
-            result.data?.data?.let { viewModel.exportData(it, backupPassword) }
+            result.data?.data?.let { viewModel.exportData(it, password) }
         }
     }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val password = pendingImportPassword
+        pendingImportPassword = ""
         if (result.resultCode == Activity.RESULT_OK) {
-            result.data?.data?.let { viewModel.importData(it, backupPassword) }
+            result.data?.data?.let { viewModel.importData(it, password) }
         }
     }
 
     if (showAutoBackupDialog) {
         ConfirmationDialog(
-            title = "Disable Automatic Backups?",
-            text = "If you delete the app without another backup, local data can be lost. Disable automatic backups?",
+            title = "Disable automatic backups?",
+            text = "If you delete Petu without another backup, local data can be lost.",
             onConfirm = {
                 viewModel.onAutoBackupToggled(false)
                 showAutoBackupDialog = false
@@ -87,15 +102,52 @@ fun BackupRestoreScreen(
             onDismiss = { showAutoBackupDialog = false },
         )
     }
+
     if (showOverrideDialog) {
         ConfirmationDialog(
-            title = "Disable Override?",
-            text = "Every backup will create a separate encrypted file and may use more storage. Continue?",
+            title = "Keep separate backup files?",
+            text = "Petu will keep each automatic backup as a separate file.",
             onConfirm = {
                 viewModel.onOverrideToggled(false)
                 showOverrideDialog = false
             },
             onDismiss = { showOverrideDialog = false },
+        )
+    }
+
+    passwordRequest?.let { request ->
+        PasswordEntryDialog(
+            title = when (request) {
+                PasswordRequest.SET_AUTOMATIC -> if (autoBackupState.hasPassword) "Change backup password" else "Set backup password"
+                PasswordRequest.ENABLE_AUTOMATIC -> "Set backup password"
+                PasswordRequest.EXPORT -> "Export encrypted backup"
+            },
+            confirmLabel = when (request) {
+                PasswordRequest.EXPORT -> "Continue"
+                else -> "Save password"
+            },
+            onConfirm = { password ->
+                when (request) {
+                    PasswordRequest.SET_AUTOMATIC -> viewModel.saveAutoBackupPassword(password)
+                    PasswordRequest.ENABLE_AUTOMATIC -> {
+                        viewModel.enableAutoBackup(password)
+                        folderPickerLauncher.launch(null)
+                    }
+                    PasswordRequest.EXPORT -> {
+                        pendingExportPassword = password
+                        val fileName = "petu_backup_" + SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) + ".petu"
+                        exportLauncher.launch(
+                            Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/octet-stream"
+                                putExtra(Intent.EXTRA_TITLE, fileName)
+                            },
+                        )
+                    }
+                }
+                passwordRequest = null
+            },
+            onDismiss = { passwordRequest = null },
         )
     }
 
@@ -112,32 +164,20 @@ fun BackupRestoreScreen(
 
             SectionLabel(text = "Backup password", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
             PetuOutlineCard(Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = backupPassword,
-                    onValueChange = { backupPassword = it.take(256) },
-                    label = { Text("Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    supportingText = {
-                        Text("At least ${BackupCrypto.MIN_PASSWORD_LENGTH} characters. Needed to open new .petu backups on another device.")
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 Text(
-                    "Petu never puts this password inside the backup. Keep it somewhere safe. Historical plaintext ZIP/JSON backups can still be imported with this field blank.",
-                    style = MaterialTheme.typography.bodySmall,
+                    "Use a password to create encrypted backups and decrypt protected imports.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
                 )
                 PetuOutlinedPillButton(
-                    text = if (autoBackupState.hasPassword) "Update automatic-backup password" else "Save for automatic backups",
-                    onClick = { viewModel.saveAutoBackupPassword(backupPassword) },
-                    enabled = canUseTypedPassword,
+                    text = if (autoBackupState.hasPassword) "Change backup password" else "Set backup password",
+                    onClick = { passwordRequest = PasswordRequest.SET_AUTOMATIC },
+                    enabled = !busy,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
                 if (autoBackupState.hasPassword) {
                     Text(
-                        "An automatic-backup password is securely stored on this device.",
+                        "A backup password is set on this device.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp),
@@ -151,13 +191,14 @@ fun BackupRestoreScreen(
                 SettingRow(
                     text = "Enable automatic backups",
                     checked = autoBackupState.isEnabled,
+                    enabled = !busy,
                     onCheckedChange = { checked ->
                         if (checked) {
-                            if (canEnableAuto) {
-                                viewModel.enableAutoBackup(backupPassword)
+                            if (autoBackupState.hasPassword) {
+                                viewModel.enableAutoBackup("")
                                 folderPickerLauncher.launch(null)
                             } else {
-                                viewModel.enableAutoBackup("")
+                                passwordRequest = PasswordRequest.ENABLE_AUTOMATIC
                             }
                         } else {
                             showAutoBackupDialog = true
@@ -168,6 +209,7 @@ fun BackupRestoreScreen(
                     SettingRow(
                         text = "Override existing backup file",
                         checked = autoBackupState.shouldOverride,
+                        enabled = !busy,
                         onCheckedChange = { checked ->
                             if (checked) viewModel.onOverrideToggled(true) else showOverrideDialog = true
                         },
@@ -180,11 +222,12 @@ fun BackupRestoreScreen(
                 PetuOutlinedPillButton(
                     text = if (autoBackupState.folderUri == null) "Select backup folder" else "Change backup folder",
                     onClick = { folderPickerLauncher.launch(null) },
+                    enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (autoBackupState.folderUri == null) {
                     Text(
-                        "No folder selected. Auto-backups cannot run yet.",
+                        "Choose a folder before automatic backups can run.",
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(top = 8.dp, start = 4.dp),
@@ -195,7 +238,7 @@ fun BackupRestoreScreen(
             Spacer(Modifier.height(24.dp))
             SectionLabel(text = "Manual actions", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
 
-            if (uiState is BackupRestoreUiState.InProgress) {
+            if (busy) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
@@ -204,50 +247,96 @@ fun BackupRestoreScreen(
             } else {
                 PetuPillButton(
                     text = "Export encrypted data",
-                    enabled = canUseTypedPassword,
-                    onClick = {
-                        val fileName = "petu_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.petu"
-                        exportLauncher.launch(
-                            Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "application/octet-stream"
-                                putExtra(Intent.EXTRA_TITLE, fileName)
-                            },
-                        )
-                    },
+                    onClick = { passwordRequest = PasswordRequest.EXPORT },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
                 PetuOutlinedPillButton(
                     text = "Import data",
-                    onClick = { showImportConfirmDialog = true },
+                    onClick = {
+                        importPassword = ""
+                        showImportConfirmDialog = true
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
 
         if (showImportConfirmDialog) {
+            val passwordValid = importPassword.isBlank() || importPassword.length >= BackupCrypto.MIN_PASSWORD_LENGTH
             AlertDialog(
                 onDismissRequest = { showImportConfirmDialog = false },
-                title = { Text("Confirm Import") },
+                title = { Text("Import backup?") },
                 text = {
-                    Text("This replaces current app data. Enter the password above for a .petu backup; leave it blank only for a historical plaintext backup.")
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("This replaces current Petu data. Enter the backup password if this backup has one.")
+                        OutlinedTextField(
+                            value = importPassword,
+                            onValueChange = { importPassword = it.take(256) },
+                            label = { Text("Backup password") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            supportingText = {
+                                Text(
+                                    "Use at least " + BackupCrypto.MIN_PASSWORD_LENGTH +
+                                        " characters, or leave blank for an older unencrypted backup.",
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 },
                 confirmButton = {
-                    Button(onClick = {
-                        showImportConfirmDialog = false
-                        importLauncher.launch(
-                            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "*/*"
-                            },
-                        )
-                    }) { Text("Continue & Overwrite") }
+                    Button(
+                        enabled = passwordValid,
+                        onClick = {
+                            pendingImportPassword = importPassword
+                            importPassword = ""
+                            showImportConfirmDialog = false
+                            importLauncher.launch(
+                                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                    addCategory(Intent.CATEGORY_OPENABLE)
+                                    type = "*/*"
+                                },
+                            )
+                        },
+                    ) { Text("Import and replace") }
                 },
                 dismissButton = { TextButton(onClick = { showImportConfirmDialog = false }) { Text("Cancel") } },
             )
         }
     }
+}
+
+@Composable
+private fun PasswordEntryDialog(
+    title: String,
+    confirmLabel: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var password by remember(title) { mutableStateOf("") }
+    val valid = password.length >= BackupCrypto.MIN_PASSWORD_LENGTH
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it.take(256) },
+                label = { Text("Backup password") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                supportingText = { Text("At least " + BackupCrypto.MIN_PASSWORD_LENGTH + " characters.") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            Button(enabled = valid, onClick = { onConfirm(password) }) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -268,7 +357,7 @@ private fun ConfirmationDialog(title: String, text: String, onConfirm: () -> Uni
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { Button(onClick = onConfirm) { Text("Yes, I'm Sure") } },
+        confirmButton = { Button(onClick = onConfirm) { Text("Confirm") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

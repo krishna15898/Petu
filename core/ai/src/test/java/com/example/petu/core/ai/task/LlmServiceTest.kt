@@ -34,11 +34,15 @@ private class QueueProvider(
 
 class LlmServiceTest {
     private val schema = buildJsonObject { put("type", "object") }
-    private fun task(vararg capabilities: LlmCapability) = LlmTask(
+    private fun task(
+        vararg capabilities: LlmCapability,
+        routing: RoutingPolicy = RoutingPolicy.DEFAULT,
+    ) = LlmTask(
         id = "test.task",
         serializer = TestPayload.serializer(),
         jsonSchema = schema,
         requiredCapabilities = capabilities.toSet(),
+        routing = routing,
     )
 
     @Test
@@ -54,6 +58,26 @@ class LlmServiceTest {
 
         assertTrue(result is AppResult.Failure)
         assertTrue((result as AppResult.Failure).error is AppError.Llm.UnsupportedCapability)
+        assertEquals(0, provider.calls)
+    }
+
+    @Test
+    fun `pinned model cannot bypass a LOCAL_ONLY task`() = runBlocking {
+        val router = mock<LlmRouter>()
+        val task = task(routing = RoutingPolicy.LOCAL_ONLY)
+        val provider = QueueProvider(
+            ProviderId.GEMINI,
+            ArrayDeque(listOf(AppResult.Success(LlmResponse("""{"value":"should-not-run"}""", null)))),
+        )
+        val service = LlmService(router, mapOf(ProviderId.GEMINI to provider))
+
+        val result = service.executeWithModelId(
+            modelId = "gemini-2.5-flash",
+            task = task,
+            parts = listOf(LlmPart.Text("sensitive")),
+        )
+
+        assertTrue(result is AppResult.Failure)
         assertEquals(0, provider.calls)
     }
 

@@ -4,11 +4,10 @@ import kotlinx.serialization.Serializable
 
 @Serializable object FinanceHomeRoute
 
-@Serializable object FinanceTransactionsRoute
+@Serializable data class FinanceTransactionsRoute(val category: String? = null)
 
 @Serializable data class FinanceTxnEditorRoute(val txnId: Long? = null)
 
 @Serializable object FinanceSourcesRoute
 
 @Serializable object FinancePeopleRoute
-

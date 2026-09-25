@@ -4,13 +4,61 @@ Petu is a side project mid-refactor from a single-purpose nutrition tracker into
 modular "super app." Read `docs/super-app/00-overview.md` and `docs/super-app/PROGRESS.md`
 before touching architecture — they're the source of truth for the plan and for what's
 already done.
-
+ 
 This is a **pre-launch side project**, not a company codebase. The rules below are
 kept deliberately light. Don't add process, tooling, or ceremony beyond what's here —
 save full production rigor (strict lint gates, 100% coverage, formal security review,
 release signing) for the P10 hardening phase in `05-roadmap.md`, right before the
 actual Play Store release. Adding it earlier just slows down a project that's still
 finding its shape.
+
+## Agent change process
+ 
+Every AI agent making a code or product change in this repo follows the same loop:
+
+1. **Orient before editing.** Read this file, `.claude/skills/petu/SKILL.md`,
+   `docs/super-app/PROGRESS.md`, and the relevant feature/ADR docs. Check current
+   `main`, the target branch, and open PRs so work is not duplicated or based on
+   stale assumptions.
+2. **Trace the real behavior first.** Find the production entry point, persistence
+   path, tests, backup contributor, navigation/UI caller, and any external/runtime
+   dependency involved. For device logs, fix the exact failing path shown by the log
+   rather than guessing from the visible symptom.
+3. **State the invariants before changing code.** Examples: Finance data stays
+   local-only, split allocation edits use versioned/replay-safe revisions rather
+   than mutating an already-delivered transfer in place, durable user state survives
+   export/import, and read-only UI must not accidentally enable writes.
+4. **Implement the smallest coherent change.** Update all affected layers in the
+   same PR: code, tests, backup/restore, migrations, docs, release notes, and runtime
+   dependency constraints as applicable. Do not leave known follow-up breakage for
+   another agent.
+5. **Run the fastest useful verification first.** Use the repo preflight/local hook
+   when available, then CI. Treat CI as authoritative for Android compilation. Read
+   the actual failing step/log and iterate until the latest head is green; do not call
+   work complete because an older commit passed. First distinguish a code failure
+   from a GitHub runner/account failure: a job that finishes in seconds with
+   `steps: []`, `runner_id: 0`, and no job logs never executed the repo. If an
+   unrelated GitHub-managed workflow fails the same way, do not churn application
+   code to “fix” it; report the external Actions/billing/runner blocker and retry only
+   after runner execution is available.
+6. **Record what future agents must retain.** Before considering the task complete,
+   ask: “Would a fresh agent need to know this rule, invariant, user preference,
+   failure mode, or workflow decision to avoid repeating a mistake?” If yes, update
+   the durable agent/docs surface in this same PR:
+   - cross-cutting standing rule or user preference -> `AGENTS.md`;
+   - Petu/Claude workflow procedure -> `.claude/skills/petu/SKILL.md`;
+   - architecture/rationale/runtime compatibility -> the relevant ADR/shared-infra doc;
+   - feature behavior contract -> `04-feature-specs/*.md`;
+   - current landed/in-progress state -> `PROGRESS.md`;
+   - measured CI/dev-loop improvement -> `LEARNINGS.md`.
+7. **Keep agent docs signal-dense.** Do not dump one-off implementation trivia into
+   AGENTS.md. Promote information only when it is a reusable rule, invariant, or
+   recurring gotcha. If a standing rule changes, update or replace the old rule
+   instead of appending a contradictory one.
+8. **Land with a truthful PR.** Keep release notes concrete, list real device checks,
+   and never claim green/buildable until the latest relevant CI run actually passed.
+
+This loop is part of the definition of done for agent-authored changes.
 
 ## Keeping this file current
 
@@ -29,6 +77,19 @@ actual CI run beat an estimate. This is a different kind of doc than the rule
 above: `LEARNINGS.md` is a changelog of process/performance improvements, not
 standing rules to follow (those still go here, in `AGENTS.md`).
 
+## Fast local/pre-PR compilation gate
+
+Before opening or updating a PR, run `bash scripts/preflight.sh` whenever Kotlin,
+Java, Gradle, TOML, or manifest files changed. It compiles production + unit-test +
+androidTest source sets and runs the cheap architecture/source-hygiene checks, but
+does not replace full CI.
+
+Developers can run `bash scripts/install-git-hooks.sh` once to install a local
+pre-commit hook that runs this preflight only for source/build changes (docs-only
+commits skip it). Agent sandboxes without an Android SDK still use CI as the build
+oracle, but the PR workflow itself runs the same preflight first so compile failures
+surface before lint/tests/R8.
+
 ## The one build-verification oracle: CI
 
 There is no local Android SDK in most agent sandboxes here. **You cannot compile or
@@ -45,6 +106,41 @@ that would slow it down without real benefit.
 Because of this, keep changes to a size where a single CI failure is easy to diagnose.
 Prefer several small, independently-buildable PRs over one giant one — see "Slicing"
 below.
+
+When GitHub-hosted Actions cannot allocate a runner because the owner's monthly
+minutes are exhausted, use the Petu Codespace as the fallback **self-hosted Actions
+runner**, not an ad-hoc reduced check. Start it with
+`bash scripts/codespaces-runner.sh start` and set repository Actions variable
+`PETU_RUNNER=codespace`; the normal `.github/workflows/android-ci.yml` then targets
+the `petu-codespace` label and keeps the same secrets/checks/release flow. Remove or
+change that variable when hosted minutes reset. If the self-hosted runner cannot be
+used, `bash scripts/codespaces-verify.sh` remains the manual equivalent and must be
+reported as **local CI-equivalent verification**, not "CI green."
+
+Hosted Actions minutes and Codespaces allowance are separate pools. As of 2026-09,
+GitHub Free personal accounts include **120 Codespaces core-hours/month + 15 GB-month
+storage** (GitHub Pro: 180 core-hours + 20 GB-month). This is not 120 wall-clock hours:
+a 4-core Codespace consumes 4 core-hours per active wall-clock hour, so a completely
+unused Free allowance is about 30 hours on the current 4-core Petu machine. Do not
+assume the whole allowance remains; check usage when switching over. Keep
+`GRADLE_USER_HOME` and the Android SDK under `/workspaces/.petu-cache` so hosted
+fallback builds reuse the same Gradle/SDK downloads.
+
+Routine build failures are agent-owned work. During PR creation/update, once a real
+runner executes, inspect the first compile/lint/unit-test/R8 failure, make the smallest
+correct fix, push, and rerun until the latest head passes. Do not hand ordinary lint
+or compiler errors back to the owner as a TODO; only escalate genuine external
+blockers, missing credentials that cannot be accessed safely, or physical-device-only
+checks.
+
+The Codespace's built-in GitHub integration token is intentionally not repository-admin
+credential: it cannot create self-hosted-runner registration tokens or write repository
+Actions variables. Do not treat the resulting HTTP 403 as a repo failure. For first-time
+runner registration, open repository Settings > Actions > Runners > New self-hosted
+runner and paste the short-lived registration token into
+`scripts/codespaces-runner.sh start` when prompted. Set `PETU_RUNNER=codespace`
+through Settings > Secrets and variables > Actions > Variables. Never paste runner,
+PAT, signing, or API secrets into chat or commit them.
 
 ## Module conventions
 
@@ -77,13 +173,89 @@ were explicitly declined for this pass and must not be reintroduced opportunisti
 
 - **AI provider secrets in owner-produced builds:** keep the current baked-key
   behavior plus per-device overrides unless the owner explicitly revisits it.
-- **Finance online-AI privacy/default-model policy:** keep "the selected model is the
-  model that runs"; do not add a finance-only privacy gate or change the fresh-install
-  model choice as part of unrelated work.
+- **Finance AI privacy:** finance transaction text is now a hard local-only boundary.
+  `finance.categorize` and `finance.extract_title` must never resolve to an online
+  provider, including through a per-task override or fallback. A missing/slow local
+  model degrades to deterministic parsing/defaults instead of sending finance data
+  off-device. Do not weaken this without an explicit owner decision.
 
 Other audit follow-ups that genuinely need external evidence or an owner decision
 belong in `PROGRESS.md` rather than being guessed (notably the final package-id
 rename and physical-device acceptance).
+
+## User-facing copy and controls
+
+Keep normal product UI focused on what a feature does, what the user needs to do,
+and the visible consequence. Avoid exposing implementation details such as install
+IDs, cryptographic keys/fingerprints, storage formats, queue mechanics, parser
+internals, or similar jargon unless the user needs that detail for a concrete
+decision or troubleshooting step. Technical detail belongs in engineering docs and
+logs, not routine screen copy.
+
+Spends home is intentionally **monthly-only in the visible UI for now**. Weekly
+aggregation may remain dormant in the range logic, but do not re-add a Week/Month
+control until the deferred roadmap follow-up is picked up.
+
+Primary clickable controls inside Petu mini-apps (filled/outlined pill CTAs,
+date/action pills, and floating action buttons) use the current theme accent rather
+than hardcoded dark/neutral styling. Use the shared `PetuPillButton` for primary
+actions and `PetuOutlinedPillButton` for secondary actions instead of hand-styling
+screen-local pills. Even the outlined variant carries a light theme-tinted background
+(rather than a bare white button), so primary/secondary actions feel like one system.
+Destructive/back/navigation controls keep their semantic or neutral treatment.
+
+All mini-app date selection uses the shared `PetuDatePickerDialog`. Keep its main
+calendar surface white, title/accent interactions theme-colored, and month/year as
+separate directly-scrollable selectors; do not fork mini-app-specific calendar
+dialogs for normal date picking.
+
+Treat hardware/media permissions as capability-specific, not as gates for the whole
+screen. When a feature has a meaningful permissionless path (text entry, system file
+or gallery picker, saved data), keep that path usable and ask for the permission only
+when the user chooses the capability that needs it.
+
+Nutrition voice entry reuses Android's system speech-recognition activity and feeds
+the transcript through the existing text nutrition-analysis task. Do not create a
+parallel voice nutrition pipeline or add a Petu-owned `RECORD_AUDIO` permission
+unless the owner explicitly decides to replace the system recognizer. Because the OS
+speech provider may be cloud-backed, never label this path offline by default.
+
+Slow **local text inference is durable background work**, not screen-owned work.
+Nutrition text/voice analysis and Finance local title/category enrichment persist a
+pending row first, pin the exact local model id plus an opaque job-generation id,
+then run through foreground WorkManager. Every worker must re-read the row and match
+that job id before applying a result; backup restore/retry creates a fresh generation
+when needed so stale WorkManager executions cannot overwrite restored or newer data.
+The unique WorkManager name includes the generation id for the same reason. Keep
+local inference serialized inside `LocalLlmProvider` so separate feature workers do
+not drive one LiteRT-LM engine concurrently.
+
+Do not extend this pattern to Nutrition photos until a real local vision model is
+supported, and do not run AI for favourite-meal logging. Finance remains hard
+`LOCAL_ONLY`; backgrounding/pinning a model must never become an online privacy
+escape. Completion notifications are contextual/best-effort: request
+`POST_NOTIFICATIONS` when a user enables/queues the background feature, but the
+durable job must still finish if notification permission is denied.
+
+## Backup coverage is part of every persistence change
+
+Any PR that adds or changes **durable user state** (Room entity/column/table,
+DataStore preference, app-private user file, queue/outbox/receipt, or similar) must
+update backup/export+import in the same PR. Do not leave this as a later cleanup.
+
+For each durable change:
+- update the owning `BackupContributor` payload/version/import defaults as needed;
+- make automatic backup request a debounced `AutoBackupScheduler.requestBackup()`
+  after the successful durable mutation (normally at the repository/persistence
+  boundary so every caller is covered);
+- add/extend a round-trip or restore regression test for the new state;
+- document any deliberate exclusion. Device-bound secrets/credentials, backup
+  password/folder permissions, downloaded local-model binaries, and caches are not
+  backup payload data.
+- after a successful import, automatic backup must represent the restored state too.
+
+A feature is not complete merely because its Room migration is correct: its new
+state must survive export -> app-data wipe/reinstall -> import.
 
 ## CI artifact promotion
 
@@ -92,6 +264,37 @@ release/R8 candidate. When a PR merges, CI should promote/sign those exact bytes
 only when the recorded Git tree equals final `main`; otherwise it must fall back
 to a full rebuild and verification. Do not restore an unconditional duplicate
 post-merge Gradle build.
+
+## Release/versioning convention
+
+Normal product releases are created automatically when a non-docs PR merges to
+`main`. PR verification builds the exact semantic version that will be released,
+and post-merge promotion signs/reuses that candidate when source + planned version
+still match.
+
+Version bump rules:
+- `release:major`, `release:minor`, or `release:patch` labels explicitly override.
+  A PR-body line `Release-Bump: major|minor|patch` is the equivalent override when
+  those labels are not present.
+- Otherwise a conventional breaking title (`type!:`) or `BREAKING CHANGE:` body
+  marker is major.
+- `feat:` is minor.
+- Everything else (fix/refactor/test/docs/build/ci/dependency maintenance) is patch.
+- Bump from the highest existing `vX.Y.Z` tag. Only a repository with no semantic
+  history at all falls back to `v0.1.0`; never reset Petu's existing version line.
+- Do not use changed-line counts as a SemVer signal: compatibility/product impact is
+  what determines major/minor/patch.
+
+Every non-doc PR should keep its `## Release notes` section brief and concrete:
+features added, bugs fixed, and meaningful dependency/runtime upgrades. The merge
+workflow publishes that section into the semantic `v*` GitHub Release (falling back
+to the PR's What changed/Summary only when Release notes is blank). Avoid release
+bodies that merely repeat the PR title.
+
+Dependabot version updates are intentionally configured as one weekly
+multi-ecosystem roll-up PR covering both Gradle and GitHub Actions. Do not split
+routine version bumps back into one PR per dependency unless a specific dependency
+needs isolation for debugging or security urgency.
 
 ## Working the roadmap
 
@@ -153,6 +356,15 @@ When more than one session is running at once:
 - The win is overlapping CI round-trips across independent features, not making any
   one feature build faster — CI is still the only build oracle (see above), so each
   session still pays its own several-minute feedback loop per push.
+
+## Runtime dependency compatibility
+
+For native/runtime-heavy libraries such as LiteRT-LM, do not treat compile-green as
+sufficient when bumping versions. Inspect the artifact's declared runtime
+dependencies in the same PR and align any explicitly pinned Kotlin/coroutines/native
+runtime versions. Keep a small regression test for any ABI that has previously
+failed on-device; a `NoSuchMethodError`/linkage crash is a dependency-graph bug,
+not a network/model-download failure.
 
 ## Delegating research to a background agent
 
