@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.feature.nutrition.data.model.NutritionTarget
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
-import com.example.petu.core.backup.AutoBackupScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,7 +17,6 @@ import javax.inject.Inject
 @HiltViewModel
 class NutritionTargetsViewModel @Inject constructor(
     private val repository: NutritionTargetRepository,
-    private val autoBackupScheduler: AutoBackupScheduler
 ) : ViewModel() {
 
     private val _saveEvent = Channel<String>(Channel.BUFFERED)
@@ -46,7 +44,6 @@ class NutritionTargetsViewModel @Inject constructor(
             }
             if (targetsToSave.isNotEmpty()) {
                 repository.saveTargets(targetsToSave)
-                autoBackupScheduler.requestBackup()
                 _saveEvent.send("Nutrition targets saved")
             }
         }

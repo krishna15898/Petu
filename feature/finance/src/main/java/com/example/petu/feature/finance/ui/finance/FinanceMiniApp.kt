@@ -1,5 +1,6 @@
 package com.example.petu.feature.finance.ui.finance
 
+import android.app.NotificationManager
 import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -16,10 +17,14 @@ import androidx.work.PeriodicWorkRequestBuilder
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.miniapp.BackupContributor
+import com.example.petu.core.miniapp.ChannelSpec
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
+import com.example.petu.core.miniapp.ProfileRoute
 import com.example.petu.core.miniapp.SettingsEntry
 import com.example.petu.core.miniapp.WorkerRegistration
+import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.service.FinanceBackupContributor
 import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
 import com.example.petu.feature.finance.domain.split.FinanceSplitSyncWorker
@@ -62,11 +67,31 @@ class FinanceMiniApp @Inject constructor(
         entryRoute = FinanceHomeRoute,
         order = 4,
     )
-    override val dashboardCard: (@Composable (onOpenApp: () -> Unit) -> Unit) = { FinanceDashboardCard(onOpenApp = it) }
+
+    override val dashboardCard: (@Composable (onOpenApp: () -> Unit) -> Unit) = {
+        FinanceDashboardCard(onOpenApp = it)
+    }
+
     override val settingsEntries = listOf(
-        SettingsEntry("People & sharing", "Saved people, pairing and queued shared expenses", Icons.Filled.People, FinancePeopleRoute),
+        SettingsEntry(
+            "People & sharing",
+            "Profile, saved people and nearby pairing",
+            Icons.Filled.People,
+            FinancePeopleRoute,
+        ),
     )
+
     override val backupContributor: BackupContributor = financeBackupContributor
+
+    override val notificationChannels = listOf(
+        ChannelSpec(
+            FinanceLocalAiScheduler.CHANNEL_ID,
+            FinanceLocalAiScheduler.CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_DEFAULT,
+            "Completion and failure notifications for local transaction analysis",
+        ),
+    )
+
     override val workers = listOf(
         WorkerRegistration(
             uniqueName = "finance.shared-expense-sync",
@@ -100,25 +125,41 @@ class FinanceMiniApp @Inject constructor(
         composable<FinanceHomeRoute> {
             FinanceHomeScreen(
                 onNavigateBack = { navController.popBackStack() },
-                onNavigateToTransactions = { navController.navigate(FinanceTransactionsRoute) },
+                onNavigateToTransactions = { category ->
+                    navController.navigate(FinanceTransactionsRoute(category?.name))
+                },
                 onNavigateToEditor = { navController.navigate(FinanceTxnEditorRoute()) },
                 onNavigateToEditTxn = { navController.navigate(FinanceTxnEditorRoute(it)) },
                 onNavigateToSources = { navController.navigate(FinanceSourcesRoute) },
             )
         }
-        composable<FinanceTransactionsRoute> {
+        composable<FinanceTransactionsRoute> { entry ->
+            val route = entry.toRoute<FinanceTransactionsRoute>()
+            val initialCategory = route.category?.let { name ->
+                Category.entries.firstOrNull { it.name == name }
+            }
             FinanceTransactionsScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToEditor = { navController.navigate(FinanceTxnEditorRoute(it)) },
+                initialCategory = initialCategory,
             )
         }
         composable<FinanceTxnEditorRoute> { entry ->
             val route = entry.toRoute<FinanceTxnEditorRoute>()
-            FinanceTxnEditorScreen(route.txnId, { navController.popBackStack() }, { navController.navigate(FinancePeopleRoute) })
+            FinanceTxnEditorScreen(
+                route.txnId,
+                { navController.popBackStack() },
+                { navController.navigate(FinancePeopleRoute) },
+            )
         }
-        composable<FinanceSourcesRoute> { FinanceSourcesScreen(onNavigateBack = { navController.popBackStack() }) }
+        composable<FinanceSourcesRoute> {
+            FinanceSourcesScreen(onNavigateBack = { navController.popBackStack() })
+        }
         composable<FinancePeopleRoute> {
-            FinancePeopleScreen(onNavigateBack = { navController.popBackStack() })
+            FinancePeopleScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onEditProfile = { navController.navigate(ProfileRoute) },
+            )
         }
     }
 }

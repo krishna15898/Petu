@@ -31,17 +31,18 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuDatePickerDialog
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.FinanceAccent
 import com.example.petu.core.designsystem.theme.NotesOnContainer
 import com.example.petu.core.designsystem.theme.NutritionAccent
-import com.example.petu.core.designsystem.theme.PetuCream
 import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.designsystem.theme.TodoAccent
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
+import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import java.io.File
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -71,8 +72,8 @@ fun DailyAnalysisScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onNavigateToCapture,
-                containerColor = PetuInk,
-                contentColor = PetuCream,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Add New Meal")
             }
@@ -136,7 +137,8 @@ fun DailyAnalysisScreen(
                 items(uiState.mealsForDate) { meal ->
                     MealItem(
                         meal = meal,
-                        onClick = { onNavigateToMealDetail(meal.id) }
+                        onClick = { onNavigateToMealDetail(meal.id) },
+                        onRetry = { viewModel.retryAnalysis(meal.id) },
                     )
                 }
             }
@@ -144,14 +146,16 @@ fun DailyAnalysisScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
     var showDatePicker by remember { mutableStateOf(false) }
+    val today = LocalDate.now()
+    val yesterday = today.minusDays(1)
 
     if (showDatePicker) {
         PetuDatePickerDialog(
-            initialDate = selectedDate,
+            initialDate = if (selectedDate.isBefore(today)) selectedDate else yesterday,
+            maxDate = yesterday,
             onDismiss = { showDatePicker = false },
             onDateSelected = { date ->
                 showDatePicker = false
@@ -160,9 +164,48 @@ fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
         )
     }
 
-    val formatter = DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault())
-    val label = if (selectedDate == LocalDate.now()) "Today" else selectedDate.format(formatter)
-    PetuPillButton(text = label, onClick = { showDatePicker = true })
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        DateShortcutButton(
+            text = "Today",
+            selected = selectedDate == today,
+            onClick = { onDateSelected(today) },
+            modifier = Modifier.weight(1f),
+        )
+        DateShortcutButton(
+            text = "Yesterday",
+            selected = selectedDate == yesterday,
+            onClick = { onDateSelected(yesterday) },
+            modifier = Modifier.weight(1f),
+        )
+        val pastDateSelected = selectedDate.isBefore(yesterday)
+        DateShortcutButton(
+            text = if (pastDateSelected) {
+                selectedDate.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+            } else {
+                "Past date"
+            },
+            selected = pastDateSelected,
+            onClick = { showDatePicker = true },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun DateShortcutButton(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (selected) {
+        PetuPillButton(text = text, onClick = onClick, modifier = modifier)
+    } else {
+        PetuOutlinedPillButton(text = text, onClick = onClick, modifier = modifier)
+    }
 }
 
 @Composable
@@ -288,7 +331,7 @@ fun NutrientProgressBar(
 }
 
 @Composable
-fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
+fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}) {
     val context = LocalContext.current
     val imageFile = meal.imageFileName
         ?.takeIf { it.isNotBlank() }
@@ -300,7 +343,7 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
-            .clickable(onClick = onClick),
+            .clickable(enabled = meal.analysisStatus == null, onClick = onClick),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (imageFile != null) {
@@ -327,19 +370,50 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit) {
                 )
                 Spacer(Modifier.height(10.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    val cal = meal.nutrients.find { it.name.equals("Calories", true) }?.amount?.roundToInt() ?: 0
-                    val protein = meal.nutrients.find { it.name.equals("Protein", true) }?.amount?.roundToInt() ?: 0
-                    val carbs = meal.nutrients.find { it.name.equals("Carbohydrates", true) }?.amount?.roundToInt() ?: 0
-                    val fat = meal.nutrients.find { it.name.equals("Fat", true) }?.amount?.roundToInt() ?: 0
+                when (meal.analysisStatus) {
+                    NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                    NutritionLocalAnalysisScheduler.STATUS_RUNNING -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (meal.analysisStatus == NutritionLocalAnalysisScheduler.STATUS_RUNNING) "Analyzing locally…" else "Waiting for local analysis…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    NutritionLocalAnalysisScheduler.STATUS_FAILED -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Local analysis failed",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onRetry) { Text("Retry") }
+                        }
+                    }
+                    else -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            val cal = meal.nutrients.find { it.name.equals("Calories", true) }?.amount?.roundToInt() ?: 0
+                            val protein = meal.nutrients.find { it.name.equals("Protein", true) }?.amount?.roundToInt() ?: 0
+                            val carbs = meal.nutrients.find { it.name.equals("Carbohydrates", true) }?.amount?.roundToInt() ?: 0
+                            val fat = meal.nutrients.find { it.name.equals("Fat", true) }?.amount?.roundToInt() ?: 0
 
-                    NutrientDisplay(value = "${cal}kcal", color = NutritionAccent)
-                    NutrientDisplay(value = "${carbs}g", color = FinanceAccent)
-                    NutrientDisplay(value = "${protein}g", color = TodoAccent)
-                    NutrientDisplay(value = "${fat}g", color = NotesOnContainer)
+                            NutrientDisplay(value = "${cal}kcal", color = NutritionAccent)
+                            NutrientDisplay(value = "${carbs}g", color = FinanceAccent)
+                            NutrientDisplay(value = "${protein}g", color = TodoAccent)
+                            NutrientDisplay(value = "${fat}g", color = NotesOnContainer)
+                        }
+                    }
                 }
             }
         }

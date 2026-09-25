@@ -29,13 +29,9 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
-import io.ktor.utils.io.jvm.javaio.toInputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Resumable, checksum-verified local-model download. A network failure or user
@@ -107,6 +103,14 @@ class ModelDownloadWorker @AssistedInject constructor(
         } catch (cancelled: CancellationException) {
             // Keep the partial for a user-initiated retry.
             throw cancelled
+        } catch (linkage: LinkageError) {
+            // Dependency ABI mismatches (for example LiteRT-LM vs kotlinx.coroutines)
+            // are Errors, not Exceptions. Keep the partial and fail gracefully so the
+            // Settings row can explain the problem instead of WorkManager crashing.
+            failure(
+                "Local AI runtime mismatch. Update Petu and retry; the partial download was kept.",
+                modelInfo.displayName,
+            )
         } catch (e: Exception) {
             failure(
                 "Download paused. Retry will resume it. ${e.message ?: "Network error"}",
@@ -144,11 +148,11 @@ class ModelDownloadWorker @AssistedInject constructor(
                 resumeFrom = 0L
             }
 
-            withContext(Dispatchers.IO) {
-                response.bodyAsChannel().toInputStream().use { input ->
-                    FileOutputStream(target, append).use { out -> input.copyTo(out) }
-                }
-            }
+            copyDownloadChannelToFile(
+                channel = response.bodyAsChannel(),
+                target = target,
+                append = append,
+            )
         }
     }
 

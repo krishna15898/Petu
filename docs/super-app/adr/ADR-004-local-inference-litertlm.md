@@ -21,8 +21,8 @@ so callers can't tell the difference. `ModelManager` handles download (WorkManag
 resumable via unique work, SHA-256-verified), storage in app-private files
 (`filesDir/models/`, never external/shared storage), and download-state tracking;
 `LocalLlmProvider` owns the `Engine`/`Conversation` lifecycle (lazy init, kept alive
-for the process lifetime — reload cost is real at this file size). Default catalog
-model: **Qwen2.5 1.5B Instruct (q8, ~1.5 GB)**, one of several ungated
+for the process lifetime — reload cost is real at this file size). Catalog includes **Qwen3 0.6B Direct/no-think (~332 MB)** as the fastest text-first
+option, plus Qwen3.5 0.8B and larger alternatives. Qwen2.5 1.5B remains one of several ungated
 `litert-community` models verified to work with the pinned toolchain (see the
 "local model catalog expanded" update below for the rest of the catalog) — Gemma
 isn't among them at any size, see that update for why.
@@ -151,3 +151,88 @@ PR #99 closes two hardening gaps:
   vision, and `LlmService` refuses a text-only selected model with a clear
   `UnsupportedCapability` error instead of sending an image into a provider that
   cannot consume it. This does **not** silently route to an online provider.
+
+
+## Update (2026-09-21): faster text models + LiteRT-LM 0.17.1
+
+The local runtime is bumped from 0.14.0 to **0.17.1**. Two catalog entries are added
+specifically for the owner's real-device latency problem on flagship Android:
+
+- **Qwen3 0.6B Direct/no-think INT4** (~332 MB). Its baked no-thinking template avoids
+  emitting/reasoning through a `<think>` section and the model card reports roughly
+  2× faster CPU responses than the thinking build. This is the first model to try for
+  Finance title/category extraction and other short text tasks.
+- **Qwen3.5 0.8B text INT8** (~963 MB), a newer hybrid GatedDeltaNet model with a
+  smaller long-context memory slope than ordinary full-attention models. It is a
+  second quality/speed point, not the fastest default.
+
+Both are text-only in Petu today. Do not route image tasks to them. On Snapdragon
+phones, CPU remains the conservative backend: available Qwen3.5 measurements show
+GPU startup/memory cost can dominate even when decode later becomes faster. Petu's
+provider therefore stays CPU-first until a measured S24-specific backend change
+justifies complicating backend selection.
+
+Real-device testing confirmed these models are useful but still too slow to block
+interactive UX. Finance therefore still **does not** switch online; P15's first
+durable background slice was activated on 2026-09-22 (see the update below).
+
+
+## Update (2026-09-21): LiteRT-LM 0.17.1 requires coroutines 1.11.0 at runtime
+
+A real-device model download crashed inside Ktor's blocking channel bridge with
+`NoSuchMethodError: processNextEventInCurrentThread()`. This was a runtime ABI
+mismatch rather than a bad model URL or network failure: Petu still pinned
+`kotlinx-coroutines` 1.8.1 while LiteRT-LM 0.17.1 declares
+`kotlinx-coroutines-android` 1.11.0.
+
+The fix aligns Petu's global coroutines version to **1.11.0** and adds an explicit
+`kotlinx-coroutines-android` dependency in `:core:ai` so the Android runtime
+cannot silently lag the LiteRT-LM dependency. The model downloader also stops using
+Ktor's blocking `ByteReadChannel.toInputStream()` adapter and copies the response
+channel directly to disk, removing the exact event-loop bridge shown in the crash
+stack. Small unit regressions cover direct streaming/resume and verify that the
+resolved coroutine runtime is **1.11.0**, matching LiteRT-LM 0.17.1's declared
+Android dependency. Do not assert the removed internal
+`EventLoopKt.processNextEventInCurrentThread` symbol itself: the safe fix is to
+avoid that bridge, not to depend on an internal coroutine ABI. `ModelDownloadWorker`
+also handles `LinkageError` explicitly so a future ABI mismatch becomes a visible
+failed-download state instead of an uncaught WorkManager crash.
+
+When LiteRT-LM is upgraded again, inspect its compile dependencies in the same PR
+and keep Kotlin/coroutines runtime versions compatible; compile-green alone is not
+enough to prove this path.
+
+
+## Update (2026-09-22): durable background text inference
+
+Slow local text inference now uses durable feature-owned WorkManager jobs instead of
+screen coroutines for two flows:
+
+- Nutrition typed/voice meal descriptions create a pending `LoggedMeal` immediately,
+  then background `nutrition.analyze_text` updates that same row and notifies with
+  macro totals.
+- Finance deterministic ingestion creates the transaction immediately, then local
+  `finance.extract_title` / `finance.categorize` enrichment updates it in the
+  background. Finance remains hard `LOCAL_ONLY`.
+
+The durable row stores the original text needed for rerun (Nutrition; Finance already
+stores the source message), exact local model id, status/error, and an opaque
+job-generation id. WorkManager input and unique-work name carry that generation too.
+Workers check it before starting and before terminal writes. That extra identity is
+required because WorkManager's own database survives app-domain replace/import and a
+stale worker can otherwise encounter a newly restored row with the same numeric id.
+
+`LlmService.executeWithModelId` executes the pinned model but still enforces the
+task's provider-class routing policy, so a restored/tampered Finance job cannot pin an
+online provider. `LocalLlmProvider` also serializes complete generations across
+feature workers around the one cached LiteRT-LM engine; a single-thread coroutine
+dispatcher alone does not prevent two suspended conversations from interleaving.
+
+Jobs use foreground WorkManager so they may continue while Petu is backgrounded.
+Completion notifications are best-effort and permission-gated; denying notifications
+does not cancel the durable job. Backup contributors carry pending job state and
+requeue it after restore. Model binaries remain excluded from backup.
+
+Local photo analysis remains intentionally unsupported: image tasks still hit the
+capability guard and show an actionable text/voice-or-vision-model error instead of
+being queued to a text-only local model.

@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.AutoBackupPreferences
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.backup.BackupContributorRegistry
 import com.example.petu.core.backup.BackupCrypto
 import com.example.petu.core.backup.BackupEngine
@@ -21,7 +22,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface BackupRestoreUiState {
     data object Idle : BackupRestoreUiState
@@ -44,6 +47,7 @@ class BackupRestoreViewModel @Inject constructor(
     private val passphraseStore: BackupPassphraseStore,
     private val contributorRegistry: BackupContributorRegistry,
     private val autoBackupPreferences: AutoBackupPreferences,
+    private val autoBackupScheduler: AutoBackupScheduler,
     @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -68,21 +72,23 @@ class BackupRestoreViewModel @Inject constructor(
                     .getPackageInfo(context.packageName, 0)
                     .longVersionCode
                     .toInt()
-                val rawOutput = context.contentResolver.openOutputStream(uri)
-                    ?: return@launch fail("Could not open the selected file.")
-                val result = rawOutput.use { raw ->
-                    backupEngine.export(
-                        backupCrypto.encryptingStream(raw, passphrase),
-                        contributorRegistry.all,
-                        appVersionCode,
-                    )
+                val result = withContext(Dispatchers.IO) {
+                    val rawOutput = context.contentResolver.openOutputStream(uri)
+                        ?: return@withContext AppResult.Failure(AppError.Parsing("Could not open the selected file."))
+                    rawOutput.use { raw ->
+                        backupEngine.export(
+                            backupCrypto.encryptingStream(raw, passphrase),
+                            contributorRegistry.all,
+                            appVersionCode,
+                        )
+                    }
                 }
                 _uiState.value = when (result) {
                     is AppResult.Success -> BackupRestoreUiState.Success("Encrypted backup exported.")
-                    is AppResult.Failure -> BackupRestoreUiState.Error("Export failed: ${friendlyError(result)}")
+                    is AppResult.Failure -> BackupRestoreUiState.Error("Export failed: " + friendlyError(result))
                 }
             } catch (e: Exception) {
-                _uiState.value = BackupRestoreUiState.Error("Export failed: ${friendlyThrowable(e)}")
+                _uiState.value = BackupRestoreUiState.Error("Export failed: " + friendlyThrowable(e))
             }
         }
     }
@@ -91,19 +97,24 @@ class BackupRestoreViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = BackupRestoreUiState.InProgress
             try {
-                val rawInput = context.contentResolver.openInputStream(uri)
-                    ?: return@launch fail("Could not read from the selected file.")
-                val result = rawInput.use { raw ->
-                    backupCrypto.decryptingOrPlain(raw, passphrase.ifBlank { null }).use { decoded ->
-                        backupEngine.import(decoded, contributorRegistry.all)
+                val result = withContext(Dispatchers.IO) {
+                    val rawInput = context.contentResolver.openInputStream(uri)
+                        ?: return@withContext AppResult.Failure(AppError.Parsing("Could not read from the selected file."))
+                    rawInput.use { raw ->
+                        backupCrypto.decryptingOrPlain(raw, passphrase.ifBlank { null }).use { decoded ->
+                            backupEngine.import(decoded, contributorRegistry.all)
+                        }
                     }
                 }
                 _uiState.value = when (result) {
-                    is AppResult.Success -> BackupRestoreUiState.Success("Import successful! All data has been replaced.")
-                    is AppResult.Failure -> BackupRestoreUiState.Error("Import failed: ${friendlyError(result)}")
+                    is AppResult.Success -> {
+                        autoBackupScheduler.requestBackup()
+                        BackupRestoreUiState.Success("Import successful. Petu data was replaced.")
+                    }
+                    is AppResult.Failure -> BackupRestoreUiState.Error("Import failed: " + friendlyError(result))
                 }
             } catch (e: Exception) {
-                _uiState.value = BackupRestoreUiState.Error("Import failed: ${friendlyThrowable(e)}")
+                _uiState.value = BackupRestoreUiState.Error("Import failed: " + friendlyThrowable(e))
             }
         }
     }
@@ -111,10 +122,9 @@ class BackupRestoreViewModel @Inject constructor(
     fun saveAutoBackupPassword(passphrase: String) {
         viewModelScope.launch {
             try {
+                BackupCrypto.validatePassphrase(passphrase)
                 passphraseStore.setPassphrase(passphrase)
-                _uiState.value = BackupRestoreUiState.Success(
-                    "Automatic backups will use this password. Keep it somewhere safe.",
-                )
+                _uiState.value = BackupRestoreUiState.Success("Backup password saved.")
             } catch (e: Exception) {
                 _uiState.value = BackupRestoreUiState.Error(friendlyThrowable(e))
             }
@@ -124,9 +134,12 @@ class BackupRestoreViewModel @Inject constructor(
     fun enableAutoBackup(passphrase: String) {
         viewModelScope.launch {
             try {
-                if (passphrase.isNotBlank()) passphraseStore.setPassphrase(passphrase)
+                if (passphrase.isNotBlank()) {
+                    BackupCrypto.validatePassphrase(passphrase)
+                    passphraseStore.setPassphrase(passphrase)
+                }
                 if (passphraseStore.getPassphrase().isNullOrBlank()) {
-                    return@launch fail("Set an automatic-backup password first.")
+                    return@launch fail("Set a backup password first.")
                 }
                 autoBackupPreferences.setEnabled(true)
             } catch (e: Exception) {

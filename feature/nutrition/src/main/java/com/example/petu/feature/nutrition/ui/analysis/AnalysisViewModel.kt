@@ -9,15 +9,13 @@ import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.common.toUserMessage
-import com.example.petu.feature.nutrition.domain.model.NutrientDetail
-import com.example.petu.feature.nutrition.domain.model.Nutrients
 import com.example.petu.feature.nutrition.util.toJpegBytes
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.data.model.SavedMeal
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
+import com.example.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
-import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.feature.nutrition.domain.service.FitbitLogService
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
@@ -38,7 +36,6 @@ class AnalysisViewModel @Inject constructor(
     private val llmService: LlmService,
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor,
-    private val autoBackupScheduler: AutoBackupScheduler,
     private val fitbitLogService: FitbitLogService,
 ) : ViewModel() {
 
@@ -118,19 +115,6 @@ class AnalysisViewModel @Inject constructor(
         }
     }
 
-    private fun standardize(parsedData: ParsedNutritionResponse): ParsedNutritionResponse {
-        val receivedNutrients = parsedData.nutrients.associateBy { it.name.lowercase() }
-        val standardizedNutrients = Nutrients.allNutrients.map { nutrientName ->
-            receivedNutrients[nutrientName.lowercase()]
-                ?: NutrientDetail(
-                    name = nutrientName,
-                    amount = 0.0,
-                    unit = Nutrients.defaultUnits[nutrientName] ?: "g"
-                )
-        }
-        return parsedData.copy(nutrients = standardizedNutrients)
-    }
-
     // --- analyzeImage and saveMeal functions remain the same ---
     fun analyzeImage(imageBitmap: Bitmap, imageUri: android.net.Uri) {
         viewModelScope.launch {
@@ -146,7 +130,7 @@ class AnalysisViewModel @Inject constructor(
 
             when (result) {
                 is AppResult.Success -> {
-                    val finalResponse = standardize(result.value)
+                    val finalResponse = NutritionResultNormalizer.normalize(result.value)
                     _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
                 }
                 is AppResult.Failure -> {
@@ -169,7 +153,7 @@ class AnalysisViewModel @Inject constructor(
 
             when (result) {
                 is AppResult.Success -> {
-                    val finalResponse = standardize(result.value)
+                    val finalResponse = NutritionResultNormalizer.normalize(result.value)
                     _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse) }
                 }
                 is AppResult.Failure -> {
@@ -183,7 +167,6 @@ class AnalysisViewModel @Inject constructor(
         val savedMealId = mealLogger.logMeal(meal)
         val savedMeal = meal.copy(id = savedMealId)
         fitbitLogService.logMealToFitbitIfConnected(savedMeal)
-        autoBackupScheduler.requestBackup()
         _feedbackEvent.send("Meal saved")
         _navigationEvent.send(Unit)
     }
@@ -191,7 +174,6 @@ class AnalysisViewModel @Inject constructor(
     private suspend fun processMealUpdate(meal: LoggedMeal) {
         mealLogger.updateMeal(meal)
         fitbitLogService.logMealToFitbitIfConnected(meal)
-        autoBackupScheduler.requestBackup()
         _feedbackEvent.send("Meal updated")
         _navigationEvent.send(Unit)
     }
@@ -254,7 +236,6 @@ class AnalysisViewModel @Inject constructor(
                 }
 
                 mealLogger.deleteMealById(mealIdToDelete)
-                autoBackupScheduler.requestBackup()
                 _feedbackEvent.send("Meal deleted")
                 _navigateBackEvent.send(Unit)
             }

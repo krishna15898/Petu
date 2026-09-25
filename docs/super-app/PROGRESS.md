@@ -1,5 +1,161 @@
 # Super-App Progress Tracker
 
+**2026-09-24 Codespaces verification follow-up (PR #117):** with hosted
+Actions unable to allocate runners, a persistent Codespaces Android environment now
+runs the same preflight/verify/release-R8 gates locally. The first real compile caught
+four missing imports/nullability issues from #116; those are fixed. The next full
+unit-test pass exposed an older #114 regression test that incorrectly required
+`EventLoopKt.processNextEventInCurrentThread` while the pinned LiteRT-LM 0.17.1
+runtime itself declares kotlinx-coroutines 1.11.0. The test now verifies the resolved
+1.11.0 runtime marker instead; the actual crash prevention remains the direct
+ByteReadChannel-to-file downloader path that avoids the removed internal event-loop
+bridge.
+
+The same local gate then exposed Android 13+ notification lint failures in the new background workers; Finance/Nutrition completion notifications now explicitly tolerate permission revocation and both feature manifests declare their data-sync foreground-service permissions.
+
+The same PR now also folds the latest Spends transaction-screen feedback into one
+editor layout: normal, sent-split, and received-split transactions use the same field
+geometry, while write permissions remain ownership-aware. Transactions preserve and
+show the original capture/creation timestamp separately from the editable Date. Sender
+split allocations are editable for the existing participant set through versioned
+revisions; every revision gets new transfer ids, prior allocations plus applied
+timestamps stay in the shared split history, receivers apply only newer revisions,
+and delayed older revisions are acknowledged without rolling the ledger backwards.
+Finance Room moves v8→v9 for the original timestamp field and finance backup moves
+v6→v7; migration, replay, and backup regression coverage is included.
+
+**2026-09-22 durable local-AI background processing (branch
+`feat/async-local-ai-processing`, PR #116):** real-device testing confirmed the
+new small local models work but are too slow for screen-blocking text workflows.
+Nutrition typed/voice analysis now persists a pending meal immediately, displays it
+in Daily Nutrition without nutrients, and finishes the pinned local-model request in
+foreground WorkManager. Completion updates the same meal, updates daily totals, syncs
+Fitbit when connected, and posts kcal/protein/carbs/fat when notification permission
+allows; failure remains visible with Retry. Online Nutrition text keeps the existing
+synchronous preview flow, favourite meals bypass AI, and image input is never queued
+to the text-only local catalog. The photo capability failure screen is now a centered
+actionable card that points back to text/voice or a vision-capable online model.
+
+Finance keeps deterministic parsing/dedupe/account creation synchronous and persists
+the transaction first, then queues local-only title/category enrichment when a
+downloaded local model is available. Spends surfaces pending/running/failed state and
+completion updates the existing row rather than delaying transaction creation.
+Nutrition/Finance jobs pin an exact model plus a job-generation id; unique work names
+include that generation and workers re-check it before writes so retry/import/process
+death cannot let stale WorkManager output overwrite newer/restored data. Pinned model
+execution still enforces `LOCAL_ONLY`, and `LocalLlmProvider` serializes inference
+across feature workers. Pending state participates in backup/restore and restore
+requeues it. Runtime notification permission is requested contextually but denying it
+does not block the job.
+
+Room migrations are Nutrition v5→v6 and Finance v7→v8; migration/routing/policy
+regressions are updated. The same PR removes the duplicate nested system-bar inset
+from Spends > Sources and replaces the obsolete AI-authentication copy that told
+users to edit an API key in Settings (that screen no longer exists) with model-selection
+guidance. Hosted GitHub Actions jobs are currently failing before a runner starts, so a
+real Android compile/lint/test/R8 run plus process-death/background/device validation
+remain required before merge.
+
+**2026-09-22 backup/Nutrition/Period device-feedback follow-up (PR #115):** manual backup import/export
+stream work now runs on `Dispatchers.IO` so the Backup & Restore progress UI keeps
+animating instead of freezing the Compose main thread, and terminal import/export
+state is cleared before the snackbar is shown so “Processing…” disappears as soon as
+the work actually finishes. Nutrition capture remains fully usable without camera
+permission: inline text analysis, gallery upload, and saved meals are available before
+the user opts into the camera. Local-AI meal output is normalized to canonical
+nutrient rows, bogus rows such as `name` are discarded, macro-impossible low calorie
+totals are corrected, and prompts now include portion/macro sanity anchors for small
+local models. The meal detail footer now uses two equal adjacent date/save pill
+actions. Nutrition capture now also supports **voice meal entry** through
+Android's system speech recognizer; the first usable transcript is sent directly
+through the existing text nutrition-analysis task, avoiding a second AI path and a
+new Petu-owned microphone permission.
+
+Period detail screens drop their duplicate nested Scaffold top inset; symptom notes
+are explicit-save-only (tag selection no longer commits the typed draft, successful
+save clears the field), Save note is right-aligned using the shared primary pill,
+cycle-history dates use readable `d MMM` / `d MMM yyyy` formatting, and the shared
+outlined pill style now carries a light theme-tinted background for consistent button
+treatment across mini-apps.
+
+**2026-09-21 post-#113 device fixes (PR #114):** a real Samsung device exposed a
+LiteRT-LM 0.17.1 runtime ABI crash during local-model download
+(`NoSuchMethodError: processNextEventInCurrentThread`). Petu was still pinning
+kotlinx-coroutines 1.8.1 while LiteRT-LM 0.17.1 requires coroutines-android 1.11.0;
+the runtime is now aligned to 1.11.0, `:core:ai` explicitly depends on the Android
+artifact, the downloader avoids Ktor's blocking channel-to-InputStream bridge, and
+regression tests cover the required ABI plus direct/resumable file streaming. AI
+Models also drops the nested-Scaffold bottom inset that left visible dead space and
+now surfaces the real download error text.
+
+The same follow-up adjusts shared-transaction details: received shares show plain
+read-only detail text instead of disabled outlined fields; the original sender can
+edit title/category/account/date/private note while the committed split
+amount/direction remain fixed. Metadata edits refresh only never-attempted pending
+transfer payloads; once delivery has been attempted, the stable transfer payload is
+immutable so ACK-loss retries cannot become conflicting replays. Delivered recipient
+records are never rewritten. The repository agent
+docs now also define one mandatory AI-agent change loop and require future-relevant
+rules/invariants/preferences to be retained in durable agent/docs files in the same
+PR.
+
+**2026-09-21 calendar/navigation follow-up (PR #113, merged):** the shared
+`PetuDatePickerDialog` is being replaced with one consistent white calendar surface,
+a theme-colored “Select date” heading, separate scrollable month/year selectors, and
+direct previous/next-month controls. Because the picker stays in
+`:core:designsystem`, Nutrition, Todo, Spends, Period, and Net Worth all inherit the
+same behavior. Daily Nutrition also gains one-tap Today and Yesterday shortcuts plus
+a Past date button that opens the shared calendar (past-only for that screen).
+
+**2026-09-21 follow-up (branch `fix/backup-integrity-split-ui-local-models-dashboard`):**
+audited durable state across every mini-app and made automatic backups converge after
+successful Room/DataStore mutations, including Finance split outbox/receipts and
+Investments capture consent. A fresh-install Finance import now preserves pending
+outgoing splits by rebinding them to the new installation identity instead of
+dropping/permanently pausing the queue; the peer must save the new installation
+again before delivery. Root AGENTS.md now makes backup/export+import coverage a
+standing requirement for every future persistence change.
+
+The same follow-up unifies split/non-split transaction detail layout, removes stale
+pairing-code copy, tightens Home (no username under Petu, equal paired cards, clearer
+Period wording, visible mini-app launcher section), and updates local AI: LiteRT-LM
+0.17.1, Qwen3 0.6B Direct/no-think (~332 MB), and Qwen3.5 0.8B text. Finance
+categorization/title extraction are now hard `LOCAL_ONLY` with router tests that
+prevent online overrides/fallbacks. Durable background local-AI execution is noted
+as roadmap P15 only if real-device latency is still unacceptable. CI and a physical
+Samsung S24 local-inference/backup round-trip remain required before merge.
+
+**2026-09-20 device-UI feedback follow-up (PR #110):** applies the latest annotated
+phone screenshots across Spends, sharing, profile, and backup/restore. Spends is
+monthly-only in the visible UI, centers the period total, makes category rows open
+the filtered transaction list, keeps Recent transactions/View all aligned, and now
+owns pending shared-expense delivery status instead of the app-wide People screen.
+People & sharing is reduced to profile/pairing/saved people with a same-Wi-Fi pairing
+guide and a clickable Edit profile card; technical install/security-key copy is
+removed from the profile and pairing flows. Backup passwords are requested in the
+action that needs them instead of living as a permanent field on the page. The split
+dialog now reserves equal leading space for every participant row. Weekly aggregation
+is explicitly deferred to roadmap P14, and the repo's standing UI-copy rule now keeps
+routine implementation jargon out of user-facing screens. CI plus an on-device
+visual/navigation pass are still required before merging this UX batch.
+
+**Additional device feedback folded into PR #110:** primary pill CTAs/date buttons
+and FABs now use the selected theme accent instead of hardcoded dark ink, so controls
+such as Nutrition's Today/+ and Spends' date/save actions follow the same theme as
+the shell. Shared-expense private notes are read-only in a soft surface by default;
+Add note/Edit note explicitly enters editing instead of always showing a text field.
+The split-dialog equal participant indentation fix remains part of this PR.
+
+**2026-09-20 release/dependency workflow follow-up:** #99's artifact-only
+post-merge publication is being corrected so merged PRs again create discoverable
+GitHub Releases without restoring the duplicate Gradle build. PR CI resolves and
+builds the intended SemVer; merge promotion signs/reuses that candidate and creates
+the `vX.Y.Z` tag + generated release notes. Petu already has semantic history
+through `v2.10.1`, so the first automated release continues from that line instead
+of resetting version numbers. Dependabot is also moving to one weekly Gradle + GitHub Actions
+multi-ecosystem roll-up PR; the existing #100–#107 PRs predate that config and will
+need closing/superseding after the roll-up config lands.
+
 **Deferred product follow-up (2026-09-20):** add a first-run Petu welcome
 tour plus independent first-open tours for each mini-app. Each tour should be
 skippable, replayable/resettable from Settings without touching feature data, and
@@ -36,10 +192,12 @@ Landed on the branch:
 - PR CI builds/tests the synthetic merge ref once, including the unsigned release/R8
   candidate. The merged event promotes/signs that artifact when its Git tree exactly
   matches final `main`; any mismatch or direct-main push falls back to a full build;
-- CI builds have monotonic run-number version codes; merged-main builds are signed
-  workflow artifacts and only explicit `v*` tags create GitHub Releases. Dependabot,
-  README/CONTRIBUTING/SECURITY/CODEOWNERS/PR template, repository cleanup, migration
-  coverage, and recursive reports are included.
+- CI builds have monotonic run-number version codes. #99 initially published
+  merged-main builds only as signed workflow artifacts; the 2026-09-20 follow-up
+  restores automatic semantic GitHub Releases from those already-verified candidates
+  without a duplicate build. Dependabot is consolidated into one weekly Gradle +
+  GitHub Actions roll-up PR. README/CONTRIBUTING/SECURITY/CODEOWNERS/PR template,
+  repository cleanup, migration coverage, and recursive reports are included.
 
 **Explicitly not changed in #99:** build-baked Gemini/OpenAI credentials for
 owner-produced builds; Finance's current "selected model is the model that runs"

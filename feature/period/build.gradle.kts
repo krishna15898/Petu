@@ -9,6 +9,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:backup"))
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
 

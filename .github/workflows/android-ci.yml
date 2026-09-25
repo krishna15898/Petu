@@ -9,21 +9,24 @@ on:
       - 'docs/**'
   push:
     branches: [ main ]
-    tags: [ 'v*' ]
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
 
-# Obsolete PR verification runs are wasted dev-loop time. Promotion, direct-main
-# verification, and explicit tagged releases must never be cancelled halfway through.
+# Obsolete PR verification runs are wasted dev-loop time. Promotion/release and
+# direct-main verification must never be cancelled halfway through.
+#
+# PETU_RUNNER=codespace switches every job to the repository-level self-hosted
+# runner label "petu-codespace". Leave the variable unset (or any other value) for
+# normal GitHub-hosted ubuntu-latest execution.
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' }}
 
 jobs:
-  verify-pr:
+  verify-debug:
     if: github.event_name == 'pull_request' && github.event.action != 'closed'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
     timeout-minutes: 35
     permissions:
       contents: read
@@ -38,17 +41,19 @@ jobs:
           java-version: '17'
 
       - name: Setup Gradle
+        if: vars.PETU_RUNNER != 'codespace'
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
+          # Same-repository PRs are trusted in this personal repo. Persist their
+          # compile/test/lint outputs so the next push can reuse them; forks stay
+          # read-only.
+          cache-read-only: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Keep the current owner-selected baked-key release behavior, but never expose
-      # those release inputs to fork PRs. The release signing key remains post-merge.
-      - name: Prepare existing release inputs
-        id: release-inputs
+      - name: Prepare existing build inputs
         if: github.event.pull_request.head.repo.full_name == github.repository
         env:
           FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
@@ -61,73 +66,33 @@ jobs:
           GEMINI_API_KEY=$GEMINI_API_KEY
           OPENAI_API_KEY=$OPENAI_API_KEY
           EOF
-            echo "candidate_ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "candidate_ready=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # pull_request checkout tests refs/pull/<n>/merge, so the expensive build is
-      # already the merged source result. R8/resource shrinking run before merge too.
-      - name: Verify merge result and build release candidate
-        run: ./gradlew verify :app:assembleRelease --stacktrace
-
-      - name: Verify R8 kept type-safe navigation routes
+      - name: Resolve semantic release version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
         run: |
           set -euo pipefail
-          MAPPING="app/build/outputs/mapping/release/mapping.txt"
-          test -f "$MAPPING"
-          while IFS= read -r class_name; do
-            grep -Fqx "$class_name -> $class_name:" "$MAPPING" || {
-              echo "::error::R8 changed or removed type-safe navigation route $class_name"
-              exit 1
-            }
-          done <<'EOF'
-          com.example.petu.ui.navigation.HomeRoute
-          com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute
-          com.example.petu.feature.todo.ui.navigation.TodoEditorRoute
-          com.example.petu.feature.notes.ui.navigation.NoteEditorRoute
-          com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
-          com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
-          com.example.petu.feature.investments.ui.navigation.InstrumentEditorRoute
-          EOF
+          python3 .github/scripts/resolve_release_version.py | tee "$RUNNER_TEMP/release-version.env"
+          cat "$RUNNER_TEMP/release-version.env" >> "$GITHUB_OUTPUT"
+          VERSION="$(sed -n 's/^version=//p' "$RUNNER_TEMP/release-version.env")"
+          echo "PETU_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Package reusable release candidate
-        if: steps.release-inputs.outputs.candidate_ready == 'true'
-        run: |
-          mkdir -p release-candidate
-          CANDIDATE="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
-          test -n "$CANDIDATE"
-          cp "$CANDIDATE" release-candidate/petu-release-unsigned.apk
-          git rev-parse 'HEAD^{tree}' > release-candidate/source-tree.txt
-          printf '%s\n' "$GITHUB_SHA" > release-candidate/tested-merge-sha.txt
-          python3 - <<'PY' > release-candidate/build-input-hash.txt
-          import hashlib
-          import subprocess
+      - name: Verify release-note renderer
+        run: python3 .github/scripts/test_render_release_notes.py
 
-          digest = hashlib.sha256()
-          files = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
-          for raw in files:
-              if not raw:
-                  continue
-              path = raw.decode()
-              if path.startswith("docs/") or path.endswith(".md"):
-                  continue
-              digest.update(raw)
-              digest.update(b"\0")
-              digest.update(subprocess.check_output(["git", "hash-object", path]).strip())
-              digest.update(b"\0")
-          print(digest.hexdigest())
-          PY
-          (cd release-candidate && sha256sum petu-release-unsigned.apk > sha256.txt)
+      # Fail on constructor/signature/source-set compilation mistakes before spending
+      # time on lint and unit-test execution. The next Gradle invocation reuses these
+      # outputs on the same runner.
+      - name: Fast compile preflight
+        run: ./gradlew preflight --stacktrace
 
-      - name: Upload reusable release candidate
-        if: steps.release-inputs.outputs.candidate_ready == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-candidate-pr-${{ github.event.pull_request.number }}
-          path: release-candidate/
-          retention-days: 14
-          if-no-files-found: error
+      - name: Verify debug, lint and unit tests
+        run: ./gradlew verify --stacktrace
 
       - name: Upload lint reports
         if: always()
@@ -167,19 +132,181 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  release-candidate:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
+    # R8 on the 4-core Codespaces runner can exceed the hosted-runner 35 minute budget.
+    # Keep the verification scope identical and allow enough wall time for the slower
+    # self-hosted machine; hosted runs normally finish well below this ceiling.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout tested merge result
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        if: vars.PETU_RUNNER != 'codespace'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          # verify-debug is the sole PR cache writer; this parallel release job reads
+          # the previous iteration's cache without racing another cache save.
+          cache-read-only: true
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Prepare existing release inputs
+        id: release-inputs
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [[ -n "$FITBIT_CLIENT_ID" && -n "$GEMINI_API_KEY" && -n "$OPENAI_API_KEY" ]]; then
+            cat > local.properties <<EOF
+          FITBIT_CLIENT_ID=$FITBIT_CLIENT_ID
+          GEMINI_API_KEY=$GEMINI_API_KEY
+          OPENAI_API_KEY=$OPENAI_API_KEY
+          EOF
+            echo "candidate_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "candidate_ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve semantic release version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/resolve_release_version.py | tee "$RUNNER_TEMP/release-version.env"
+          cat "$RUNNER_TEMP/release-version.env" >> "$GITHUB_OUTPUT"
+          VERSION="$(sed -n 's/^version=//p' "$RUNNER_TEMP/release-version.env")"
+          echo "PETU_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+
+      # R8/resource shrinking is a large independent tail of the old single job.
+      # Build it in parallel with debug lint/tests to reduce PR wall-clock time.
+      - name: Build release candidate
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Verify R8 kept type-safe navigation routes
+        run: |
+          set -euo pipefail
+          MAPPING="app/build/outputs/mapping/release/mapping.txt"
+          test -f "$MAPPING"
+          while IFS= read -r class_name; do
+            grep -Fqx "$class_name -> $class_name:" "$MAPPING" || {
+              echo "::error::R8 changed or removed type-safe navigation route $class_name"
+              exit 1
+            }
+          done <<'EOF'
+          com.example.petu.ui.navigation.HomeRoute
+          com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute
+          com.example.petu.feature.todo.ui.navigation.TodoEditorRoute
+          com.example.petu.feature.notes.ui.navigation.NoteEditorRoute
+          com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
+          com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+          com.example.petu.feature.investments.ui.navigation.InstrumentEditorRoute
+          EOF
+
+      - name: Package reusable release candidate
+        if: steps.release-inputs.outputs.candidate_ready == 'true'
+        run: |
+          mkdir -p release-candidate
+          CANDIDATE="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          test -n "$CANDIDATE"
+          cp "$CANDIDATE" release-candidate/petu-release-unsigned.apk
+          git rev-parse 'HEAD^{tree}' > release-candidate/source-tree.txt
+          printf '%s\n' "$GITHUB_SHA" > release-candidate/tested-merge-sha.txt
+          printf '%s\n' "${{ steps.version.outputs.tag }}" > release-candidate/release-tag.txt
+          printf '%s\n' "${{ steps.version.outputs.bump }}" > release-candidate/release-bump.txt
+          python3 - <<'PY' > release-candidate/build-input-hash.txt
+          import hashlib
+          import subprocess
+
+          digest = hashlib.sha256()
+          files = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+          for raw in files:
+              if not raw:
+                  continue
+              path = raw.decode()
+              if path.startswith("docs/") or path.endswith(".md"):
+                  continue
+              digest.update(raw)
+              digest.update(b"\0")
+              digest.update(subprocess.check_output(["git", "hash-object", path]).strip())
+              digest.update(b"\0")
+          print(digest.hexdigest())
+          PY
+          (cd release-candidate && sha256sum petu-release-unsigned.apk > sha256.txt)
+
+      - name: Upload reusable release candidate
+        if: steps.release-inputs.outputs.candidate_ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-candidate-pr-${{ github.event.pull_request.number }}
+          path: release-candidate/
+          retention-days: 14
+          if-no-files-found: error
+
+  # Keep the historical required-check name stable while the heavy work runs in
+  # parallel. This job fails unless both halves succeeded.
+  verify-pr:
+    if: ${{ always() && github.event_name == 'pull_request' && github.event.action != 'closed' }}
+    needs: [verify-debug, release-candidate]
+    runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+    steps:
+      - name: Require debug verification and release candidate
+        env:
+          DEBUG_RESULT: ${{ needs['verify-debug'].result }}
+          RELEASE_RESULT: ${{ needs['release-candidate'].result }}
+        run: |
+          set -euo pipefail
+          echo "verify-debug=$DEBUG_RESULT"
+          echo "release-candidate=$RELEASE_RESULT"
+          [[ "$DEBUG_RESULT" == "success" && "$RELEASE_RESULT" == "success" ]]
+
   promote-merged-pr:
     if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
     timeout-minutes: 35
     permissions:
       actions: read
-      contents: read
+      contents: write
     steps:
       - name: Checkout final merged commit
         uses: actions/checkout@v6
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 1
+
+      - name: Resolve semantic release version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/resolve_release_version.py | tee "$RUNNER_TEMP/release-version.env"
+          cat "$RUNNER_TEMP/release-version.env" >> "$GITHUB_OUTPUT"
+          VERSION="$(sed -n 's/^version=//p' "$RUNNER_TEMP/release-version.env")"
+          echo "PETU_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
 
       # Reuse is allowed only when the successful artifact belongs to this PR and
       # build-relevant tracked files still match. Markdown/docs-only follow-ups do
@@ -189,6 +316,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
           RUN_ID="$(gh api \
@@ -233,6 +361,13 @@ jobs:
             exit 0
           fi
 
+          CANDIDATE_RELEASE_TAG="$(cat "$DEST/release-tag.txt")"
+          if [[ "$CANDIDATE_RELEASE_TAG" != "$EXPECTED_RELEASE_TAG" ]]; then
+            echo "PR candidate planned $CANDIDATE_RELEASE_TAG but current release is $EXPECTED_RELEASE_TAG; rebuilding."
+            echo "reuse=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           (cd "$DEST" && sha256sum -c sha256.txt)
           echo "reuse=true" >> "$GITHUB_OUTPUT"
           echo "path=$DEST/petu-release-unsigned.apk" >> "$GITHUB_OUTPUT"
@@ -264,7 +399,7 @@ jobs:
           java-version: '17'
 
       - name: Setup Gradle for fallback build
-        if: steps.candidate.outputs.reuse != 'true'
+        if: vars.PETU_RUNNER != 'codespace' && steps.candidate.outputs.reuse != 'true'
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
@@ -303,9 +438,36 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+      - name: Publish semantic GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          python3 .github/scripts/render_release_notes.py \
+            --version "$RELEASE_TAG" \
+            --pr-title "$PR_TITLE" \
+            --pr-body-file "$RUNNER_TEMP/pr-body.md" \
+            --pr-number "$PR_NUMBER" \
+            --repository "$GITHUB_REPOSITORY" \
+            --previous-tag "$PREVIOUS_TAG" \
+            --output "$RUNNER_TEMP/release-notes.md"
+
+          gh release create "$RELEASE_TAG" dist/petu-release.apk \
+            --target "$MERGE_SHA" \
+            --title "Petu $RELEASE_TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --latest
+
   direct-main-fallback:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
     timeout-minutes: 35
     permissions:
       contents: read
@@ -336,7 +498,7 @@ jobs:
           java-version: '17'
 
       - name: Setup Gradle
-        if: steps.origin.outputs.pr_merge != 'true'
+        if: vars.PETU_RUNNER != 'codespace' && steps.origin.outputs.pr_merge != 'true'
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic

@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.domain.split
 
 import android.content.Context
 import androidx.room.Room
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.feature.finance.data.db.FinanceDatabase
@@ -41,7 +42,7 @@ class SharingRepositoryTest {
         val profiles = mock<ProfileStore>()
         whenever(profiles.snapshot()).thenReturn(LocalProfile(id, name, null, true))
         whenever(profiles.ensureDeviceId()).thenReturn(id)
-        return db to SharingRepository(db, profiles)
+        return db to SharingRepository(db, profiles, mock<AutoBackupScheduler>())
     }
     private fun transaction() = Txn(amountMinor = 33_920, direction = Direction.DEBIT, merchant = "Dinner",
         category = Category.OTHER, occurredAt = Instant.parse("2026-09-19T10:00:00Z"), sourceMessageBody = "Original transaction notification")
@@ -69,6 +70,49 @@ class SharingRepositoryTest {
         assertEquals("Original transaction notification", transfer.sourceMessageBody)
     }
 
+    @Test fun `editing sender metadata refreshes only pending delivery payloads`() = runBlocking {
+        val (from, _, transfer) = prepare()
+        val originalTxn = from.first.txnDao().getAllSnapshot().single()
+        val updatedTxn = originalTxn.copy(
+            merchant = "Updated dinner",
+            category = Category.FOOD_DELIVERY,
+            occurredAt = Instant.parse("2026-09-20T12:30:00Z"),
+        )
+
+        from.second.refreshPendingSplitMetadata(updatedTxn)
+        val pending = from.first.sharingDao().outboxSnapshot().single()
+        val refreshed = splitJson.decodeFromString(SplitTransfer.serializer(), pending.payloadJson)
+        assertEquals("Updated dinner", refreshed.merchant)
+        assertEquals(Category.FOOD_DELIVERY.name, refreshed.category)
+        assertEquals(updatedTxn.occurredAt.toEpochMilli(), refreshed.occurredAtEpochMs)
+
+        from.second.markDelivered(transfer.transferId)
+        from.second.refreshPendingSplitMetadata(updatedTxn.copy(merchant = "Should not resend"))
+        val delivered = from.first.sharingDao().outboxSnapshot().single()
+        val deliveredPayload = splitJson.decodeFromString(SplitTransfer.serializer(), delivered.payloadJson)
+        assertEquals("Updated dinner", deliveredPayload.merchant)
+        assertEquals("DELIVERED", delivered.status)
+    }
+
+    @Test fun `sender edit does not mutate a transfer after delivery was attempted`() = runBlocking {
+        val (from, _, transfer) = prepare()
+        val originalTxn = from.first.txnDao().getAllSnapshot().single()
+
+        from.second.markFailed(transfer.transferId)
+        from.second.refreshPendingSplitMetadata(
+            originalTxn.copy(
+                merchant = "Local edit after attempt",
+                category = Category.FOOD_DELIVERY,
+            ),
+        )
+
+        val item = from.first.sharingDao().outboxSnapshot().single()
+        val unchanged = splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson)
+        assertEquals("Dinner", unchanged.merchant)
+        assertEquals(Category.OTHER.name, unchanged.category)
+        assertTrue(item.attempts > 0)
+    }
+
     @Test fun `lost acknowledgement and concurrent retries never duplicate the recipient`() = runBlocking {
         val (from, to, transfer) = prepare()
         val results = coroutineScope { (1..6).map { async { to.second.receiveSplit(sender, transfer) } }.awaitAll() }
@@ -79,6 +123,52 @@ class SharingRepositoryTest {
         from.second.markDelivered(transfer.transferId)
         assertEquals("DELIVERED", from.first.sharingDao().outboxSnapshot().single().status)
         assertEquals(16_960L, from.first.txnDao().getAllSnapshot().single().amountMinor)
+    }
+
+    @Test fun `editing split creates a revision and updates the receiver share`() = runBlocking {
+        val (from, to, firstTransfer) = prepare()
+        to.second.receiveSplit(sender, firstTransfer)
+        from.second.markDelivered(firstTransfer.transferId)
+
+        val senderTxn = from.first.txnDao().getAllSnapshot().single()
+        from.second.editSplit(senderTxn, listOf(60, 40))
+        val editedSender = from.first.txnDao().getAllSnapshot().single()
+        val senderInfo = editedSender.splitInfoOrNull()!!
+        assertEquals(2, senderInfo.revision)
+        assertEquals(1, senderInfo.editHistory.size)
+        assertEquals(listOf(60, 40), senderInfo.allocationPercents)
+        assertEquals(20_352L, editedSender.amountMinor)
+
+        val secondTransfer = from.first.sharingDao().outboxSnapshot()
+            .map { splitJson.decodeFromString(SplitTransfer.serializer(), it.payloadJson) }
+            .single { it.split.revision == 2 }
+        assertNotEquals(firstTransfer.transferId, secondTransfer.transferId)
+        to.second.receiveSplit(sender, secondTransfer)
+
+        val received = to.first.txnDao().getAllSnapshot().single()
+        assertEquals(13_568L, received.amountMinor)
+        assertEquals(2, received.splitInfoOrNull()!!.revision)
+        assertEquals(
+            transaction().occurredAt.toEpochMilli(),
+            received.originalOccurredAtEpochMs,
+        )
+    }
+
+    @Test fun `late older split revision is acknowledged without rolling receiver back`() = runBlocking {
+        val (from, to, firstTransfer) = prepare()
+        val senderTxn = from.first.txnDao().getAllSnapshot().single()
+        from.second.editSplit(senderTxn, listOf(60, 40))
+        val secondTransfer = from.first.sharingDao().outboxSnapshot()
+            .map { splitJson.decodeFromString(SplitTransfer.serializer(), it.payloadJson) }
+            .single { it.split.revision == 2 }
+
+        assertTrue(to.second.receiveSplit(sender, secondTransfer).created)
+        assertFalse(to.second.receiveSplit(sender, firstTransfer).created)
+
+        val received = to.first.txnDao().getAllSnapshot().single()
+        assertEquals(13_568L, received.amountMinor)
+        assertEquals(2, received.splitInfoOrNull()!!.revision)
+        assertEquals(2, to.first.sharingDao().receiptSnapshot().size)
     }
 
     @Test fun `receipt survives deletion and replay does not resurrect a transaction`() = runBlocking {
@@ -172,7 +262,7 @@ class SharingRepositoryTest {
         val profiles = mock<ProfileStore>()
         whenever(profiles.snapshot()).thenReturn(LocalProfile(senderId, sender.name, null, true))
         whenever(profiles.ensureDeviceId()).thenReturn(senderId)
-        val restarted = SharingRepository(from.first, profiles)
+        val restarted = SharingRepository(from.first, profiles, mock<AutoBackupScheduler>())
         assertEquals(transfer.transferId, restarted.dueFor(receiverId).single().transferId)
         to.second.receiveSplit(sender, transfer)
         val txn = to.first.txnDao().getAllSnapshot().single()

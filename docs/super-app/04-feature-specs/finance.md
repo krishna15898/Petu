@@ -9,11 +9,12 @@ the local LLM (decisions #3 and #4).
 > ingestion (§1, notification listener only - see ADR-009), the parsing pipeline
 > through the template parser (§2, minus `LlmExtractor`), the consent flow, and the
 > screens in §5 are merged to `main` (#66). **Categorization (§3) is now fully
-> wired** (`finance.categorize`, PR #67), and its routing was simplified in a
-> follow-up round: no local-first/online-fallback split and no separate finance
-> privacy toggle any more (see ADR-003's 2026-07-26 update and `PROGRESS.md`) -
-> `finance.categorize` runs, once, against whichever model is selected in
-> Settings > AI Models, same as every other task. **`finance.extract_title`
+> wired** (`finance.categorize`, PR #67). **As of 2026-09-21 both Finance AI
+> tasks are hard local-only**: `finance.categorize` and `finance.extract_title`
+> never send transaction message text to an online provider, regardless of the
+> app-wide selected model or a stale task override. A local failure falls back to
+> deterministic parsing/defaults. See ADR-003's 2026-09-21 update.
+> **`finance.extract_title`
 > is now also wired in** - a narrower task than the `LlmExtractor` originally
 > envisioned here: it extracts only a human-readable title (e.g. "Salary",
 > "Uber", "Odyssey Movie Ticket") from the raw message, called once per ingested
@@ -99,6 +100,32 @@ the next delivery look permanently duplicate. Fuzzy cross-source matching still 
 amount/direction/time, but when no account tail is known it now also requires a
 matching normalized merchant.
 
+## 2026-09-22 durable local AI enrichment
+
+Finance keeps deterministic ingestion on the critical path and moves slow local LLM
+work behind the saved transaction:
+
+- relevance, dedupe, amount/direction/date/account parsing and known deterministic
+  category rules still run synchronously;
+- when a downloaded local model is available for Finance's hard-`LOCAL_ONLY` tasks,
+  the transaction is inserted immediately using the deterministic title/category
+  fallback plus `PENDING` AI metadata, then title/category enrichment runs in a
+  foreground WorkManager job;
+- Spends home/list/editor show that persisted pending/running/failed status. The
+  transaction itself is never hidden behind AI latency;
+- completion updates the same transaction and can learn the resulting category rule;
+  failure leaves deterministic data intact and exposes Retry;
+- the exact local model id and a job-generation id are persisted. Every worker checks
+  the generation again before writes, so process death, backup import, retry, or
+  replace-all cannot let stale output overwrite current finance data;
+- Finance backup includes this state and requeues restored pending work. Pinning a
+  model for WorkManager does not weaken the privacy boundary:
+  `LlmService.executeWithModelId` rejects a model whose provider violates the
+  task's `LOCAL_ONLY` policy.
+
+Completion notifications are optional UI delivery only; denying
+`POST_NOTIFICATIONS` never blocks capture or background analysis.
+
 ## 1. Ingestion (ADR-005, superseded in part by ADR-009)
 
 Petu is Play-only (ADR-009) - `NotificationListenerService` is the sole capture
@@ -145,7 +172,31 @@ summaries use the personal `amountMinor` share.
 The wire payload carries participant profile names/photos and the original captured
 message so a recipient can see “Shared by …” and the source message. Private
 nicknames stay local to the person who created them, and free-form notes are not
-used as attribution. Networking is DNS-SD/TCP on Wi-Fi; foreground app sessions
+used as attribution.
+
+Transaction details use one editor layout for manual, captured, sent-split,
+and received-split records; only the split panel and write permissions differ.
+The sender/creator may edit local transaction metadata (title, category, account,
+date and private note). A received shared transaction remains read-only except for
+its private device-local note, but it uses the same field geometry as every other
+transaction so shared records no longer look like a separate screen.
+
+The sender may also edit **share percentages for the existing participant set**.
+Participant add/remove is deliberately not part of split editing yet because
+removing a participant needs an explicit revocation contract. Every allocation edit
+creates a monotonically increasing split revision with a new transfer id per
+recipient, persists the previous allocation plus its applied timestamp in the split
+history, and queues the new revision. Receivers apply only newer revisions; a late
+older revision is acknowledged but cannot roll the ledger backwards. This keeps
+ACK-loss retries idempotent while making allocations editable. Pending metadata
+edits that do not change allocation still inherit into a transfer only before its
+first delivery attempt.
+
+Transactions also retain an immutable original capture/creation timestamp separately
+from the user-editable transaction date. The editor shows both the current Date and
+the Original timestamp.
+
+Networking is DNS-SD/TCP on Wi-Fi; foreground app sessions
 sync immediately and a periodic WorkManager pass provides best-effort retry while
 the app is backgrounded. Android may defer background work, so same-Wi-Fi delivery
 is eventual rather than real-time when both apps are closed.
@@ -171,8 +222,9 @@ RawMessage
   `{amount, currency, direction, merchant, accountTail, isTransaction}` —
   `isTransaction=false` lets the model reject non-transactional messages the
   relevance filter let through. Runs against whichever model is selected in
-  Settings > AI Models (`03-shared-infra.md` §1.4) - same as `finance.categorize`,
-  no separate local-vs-online policy for finance specifically.
+  a local model only (`03-shared-infra.md` §1.4). Finance has an explicit
+  no-online boundary; unavailable/slow local inference degrades to deterministic
+  parsing rather than crossing providers.
 - **Dedupe**: unique index on `sha256(sender + normalizedBody + dayBucket)` kills
   exact re-scans; a fuzzy pass collapses cross-source duplicates within ±3 min.
   With an account tail it matches amount+direction+account; without an account it
@@ -250,6 +302,13 @@ Pipeline per transaction:
 | ~~Investments~~ | Superseded - now `:feature:investments`'s own home screen, see `investments.md` §5 |
 | Finance settings (via `settingsEntries`) | Sources (enable listener / SMS scan, sender allowlist), Categories & rules editor, Data (delete-all). Which model runs categorization/extraction is set once, app-wide, in Settings > AI Models - no finance-specific AI toggle |
 
+Current Spends home intentionally exposes **monthly aggregation only**. Category
+rows are drill-down controls into the transaction list with that category preselected.
+The existing weekly range capability is dormant until roadmap P14; do not show a
+Week/Month selector before that follow-up. Pending shared-expense delivery belongs on
+Spends home, while People & sharing stays focused on profile, pairing, and saved
+people.
+
 Dashboard card: current-month spend + tiny category sparkline; tap → finance home.
 
 ## 6. MiniApp wiring
@@ -262,11 +321,12 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 - Runtime notification-listener access is requested/explained by Finance's own
   Sources UI. The unused speculative `MiniApp.requiredPermissions` contract was
   removed in PR #99.
-- `backupContributor`: domain `finance` v5, including accounts/transactions,
+- `backupContributor`: domain `finance` v7, including accounts/transactions,
   captured messages/rules, saved people, outbox and replay receipts. Raw message
   bodies make the exported archive sensitive.
-- AI routing: categorization/title extraction use the app-wide selected model exactly
-  once; no finance-only online gate or provider fallback (ADR-003).
+- AI routing: categorization/title extraction are hard `LOCAL_ONLY`; a local
+  failure falls back to deterministic handling rather than an online provider
+  (ADR-003's 2026-09-21 update).
 
 ## 7. Testing focus
 

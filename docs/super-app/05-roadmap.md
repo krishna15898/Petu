@@ -141,9 +141,8 @@ low; inference behind its own dispatcher with a watchdog timeout.
 - **P9a — Ledger:** `finance.db` entities, manual entry, accounts, transactions
   list + edit, dashboard card, month/category summaries. No ingestion yet.
 - **P9b — Ingestion + parsing + categorization:** notification listener source
-  (the only source - see ADR-009), template bank + fixtures, LLM extraction +
-  categorization tasks (runs against whichever model is selected app-wide - see
-  ADR-003's 2026-07-26 update), review queue, rules editor.
+  (the only source - see ADR-009), template bank + fixtures, local-only title +
+  categorization tasks (ADR-003's 2026-09-21 update), review queue, rules editor.
 - **P9c — Investments:** superseded — split out to its own phase, P12, as a fully
   independent mini-app rather than a `:feature:finance` slice (ADR-010).
 
@@ -244,6 +243,53 @@ normal use.
 
 **Status:** noted 2026-09-20 at owner request; intentionally deferred until after
 the current hardening/device-verification work.
+
+## P14 — Spends weekly aggregation
+
+**Scope:** deferred UI option; the current Spends home stays monthly-only.
+
+- Keep the existing weekly range capability dormant so it does not need to be
+  rediscovered or rebuilt from scratch.
+- Reintroduce Week/Month selection only when this phase is picked up, with a layout
+  that keeps the month total and category drill-down visually clear on a phone.
+- Preserve the same previous/next-period browsing semantics and category filtering
+  when weekly aggregation returns.
+
+**Exit:** users can deliberately switch between monthly and weekly aggregation
+without crowding or wrapping the Spends summary controls.
+
+**Status:** noted 2026-09-20 from device UI feedback; intentionally deferred.
+
+## P15 — Durable background local-AI jobs
+
+**Scope:** activated after real-device Qwen testing confirmed text inference is useful
+but too slow to block interactive screens.
+
+- Persist local-AI job input/status/result so work survives leaving the screen or app.
+- Run with foreground WorkManager as Android requires; UI observes persisted progress
+  instead of holding a screen coroutine open.
+- **Implemented first slice:** Nutrition text/voice meal analysis and Finance
+  title/category enrichment. A pending meal/transaction is visible immediately,
+  completion updates that same row, and a notification summarizes the result.
+- Pin the exact downloaded local model and an opaque job-generation id when queuing.
+  Workers re-check that generation before writes so restore/retry/replacement cannot
+  accept a stale result; unique work names include the generation as well.
+- Finance jobs remain hard local-only. Background execution and restored model ids
+  must never bypass `RoutingPolicy.LOCAL_ONLY`.
+- Serialize LiteRT-LM generations across feature workers; the cached engine is not a
+  concurrency boundary by itself.
+- Keep image analysis synchronous/unsupported for local text models until a real local
+  vision model is deliberately added and tested. Favourite meals bypass AI entirely.
+- **Still deferred:** backgrounding Nutrition target calculation; it was in the broad
+  P15 sketch but was not part of the owner's text/voice-meal + Finance request.
+
+**Exit for this slice:** a slow local model can finish Nutrition text/voice and
+Finance enrichment after the initiating screen/app backgrounds, with recoverable
+state, backup/restore coverage, stale-worker protection, and no Finance online
+privacy escape.
+
+**Status:** implementation in progress on the 2026-09-22 async-local-AI branch;
+physical-device/process-death verification and a real Android build remain required.
 
 ---
 

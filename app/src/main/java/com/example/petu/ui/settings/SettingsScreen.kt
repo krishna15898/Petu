@@ -55,7 +55,7 @@ fun SettingsScreen(
                     PetuAvatar(profileState.profile.name, profileState.profile.photoBase64, size = 52.dp)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(profileState.profile.name, style = MaterialTheme.typography.titleMedium)
-                        Text("Your profile · name, photo and pairing code", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+                        Text("Your profile · name and photo", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
                     }
                     RowChevron()
                 }
