@@ -4,7 +4,7 @@ Petu is a side project mid-refactor from a single-purpose nutrition tracker into
 modular "super app." Read `docs/super-app/00-overview.md` and `docs/super-app/PROGRESS.md`
 before touching architecture — they're the source of truth for the plan and for what's
 already done.
-
+ 
 This is a **pre-launch side project**, not a company codebase. The rules below are
 kept deliberately light. Don't add process, tooling, or ceremony beyond what's here —
 save full production rigor (strict lint gates, 100% coverage, formal security review,
