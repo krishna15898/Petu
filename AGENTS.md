@@ -4,7 +4,7 @@ Petu is a side project mid-refactor from a single-purpose nutrition tracker into
 modular "super app." Read `docs/super-app/00-overview.md` and `docs/super-app/PROGRESS.md`
 before touching architecture — they're the source of truth for the plan and for what's
 already done.
-
+ 
 This is a **pre-launch side project**, not a company codebase. The rules below are
 kept deliberately light. Don't add process, tooling, or ceremony beyond what's here —
 save full production rigor (strict lint gates, 100% coverage, formal security review,
@@ -13,7 +13,7 @@ actual Play Store release. Adding it earlier just slows down a project that's st
 finding its shape.
 
 ## Agent change process
-
+ 
 Every AI agent making a code or product change in this repo follows the same loop:
 
 1. **Orient before editing.** Read this file, `.claude/skills/petu/SKILL.md`,
@@ -25,8 +25,9 @@ Every AI agent making a code or product change in this repo follows the same loo
    dependency involved. For device logs, fix the exact failing path shown by the log
    rather than guessing from the visible symptom.
 3. **State the invariants before changing code.** Examples: Finance data stays
-   local-only, split money allocation is immutable after commit, durable user state
-   survives export/import, and read-only UI must not look editable.
+   local-only, split allocation edits use versioned/replay-safe revisions rather
+   than mutating an already-delivered transfer in place, durable user state survives
+   export/import, and read-only UI must not accidentally enable writes.
 4. **Implement the smallest coherent change.** Update all affected layers in the
    same PR: code, tests, backup/restore, migrations, docs, release notes, and runtime
    dependency constraints as applicable. Do not leave known follow-up breakage for
@@ -105,6 +106,41 @@ that would slow it down without real benefit.
 Because of this, keep changes to a size where a single CI failure is easy to diagnose.
 Prefer several small, independently-buildable PRs over one giant one — see "Slicing"
 below.
+
+When GitHub-hosted Actions cannot allocate a runner because the owner's monthly
+minutes are exhausted, use the Petu Codespace as the fallback **self-hosted Actions
+runner**, not an ad-hoc reduced check. Start it with
+`bash scripts/codespaces-runner.sh start` and set repository Actions variable
+`PETU_RUNNER=codespace`; the normal `.github/workflows/android-ci.yml` then targets
+the `petu-codespace` label and keeps the same secrets/checks/release flow. Remove or
+change that variable when hosted minutes reset. If the self-hosted runner cannot be
+used, `bash scripts/codespaces-verify.sh` remains the manual equivalent and must be
+reported as **local CI-equivalent verification**, not "CI green."
+
+Hosted Actions minutes and Codespaces allowance are separate pools. As of 2026-09,
+GitHub Free personal accounts include **120 Codespaces core-hours/month + 15 GB-month
+storage** (GitHub Pro: 180 core-hours + 20 GB-month). This is not 120 wall-clock hours:
+a 4-core Codespace consumes 4 core-hours per active wall-clock hour, so a completely
+unused Free allowance is about 30 hours on the current 4-core Petu machine. Do not
+assume the whole allowance remains; check usage when switching over. Keep
+`GRADLE_USER_HOME` and the Android SDK under `/workspaces/.petu-cache` so hosted
+fallback builds reuse the same Gradle/SDK downloads.
+
+Routine build failures are agent-owned work. During PR creation/update, once a real
+runner executes, inspect the first compile/lint/unit-test/R8 failure, make the smallest
+correct fix, push, and rerun until the latest head passes. Do not hand ordinary lint
+or compiler errors back to the owner as a TODO; only escalate genuine external
+blockers, missing credentials that cannot be accessed safely, or physical-device-only
+checks.
+
+The Codespace's built-in GitHub integration token is intentionally not repository-admin
+credential: it cannot create self-hosted-runner registration tokens or write repository
+Actions variables. Do not treat the resulting HTTP 403 as a repo failure. For first-time
+runner registration, open repository Settings > Actions > Runners > New self-hosted
+runner and paste the short-lived registration token into
+`scripts/codespaces-runner.sh start` when prompted. Set `PETU_RUNNER=codespace`
+through Settings > Secrets and variables > Actions > Variables. Never paste runner,
+PAT, signing, or API secrets into chat or commit them.
 
 ## Module conventions
 

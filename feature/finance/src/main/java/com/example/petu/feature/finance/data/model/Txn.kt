@@ -19,6 +19,8 @@ data class Txn(
     val merchant: String,
     val category: Category,
     @Serializable(with = InstantSerializer::class) val occurredAt: Instant,
+    /** Original capture/creation timestamp, preserved when the user changes the displayed transaction date. */
+    val originalOccurredAtEpochMs: Long? = null,
     val note: String? = null,
     // SQL defaults must match the v1 -> v2 migration for in-place upgrades.
     @ColumnInfo(defaultValue = "'INR'") val currency: String = "INR",

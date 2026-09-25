@@ -8,6 +8,7 @@ import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.*
 import java.time.LocalDate
 import javax.inject.Inject

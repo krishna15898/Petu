@@ -44,7 +44,7 @@ class FinanceBackupContributor @Inject constructor(
     private val localAiScheduler: FinanceLocalAiScheduler,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 6
+    override val version = 7
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
@@ -79,6 +79,13 @@ class FinanceBackupContributor @Inject constructor(
                     participants = split.participants.mapIndexed { index, person ->
                         if (index == 0) person.copy(deviceId = localId) else person
                     },
+                    editHistory = split.editHistory.map { snapshot ->
+                        snapshot.copy(
+                            participants = snapshot.participants.mapIndexed { index, person ->
+                                if (index == 0) person.copy(deviceId = localId) else person
+                            },
+                        )
+                    },
                 ).also { it.validate() }
                 txn.copy(splitInfoJson = splitJson.encodeToString(com.example.petu.feature.finance.domain.split.SplitInfo.serializer(), rebound))
             } else {
@@ -101,6 +108,13 @@ class FinanceBackupContributor @Inject constructor(
                     senderDeviceId = localId,
                     participants = transfer.split.participants.mapIndexed { index, person ->
                         if (index == 0) person.copy(deviceId = localId) else person
+                    },
+                    editHistory = transfer.split.editHistory.map { snapshot ->
+                        snapshot.copy(
+                            participants = snapshot.participants.mapIndexed { index, person ->
+                                if (index == 0) person.copy(deviceId = localId) else person
+                            },
+                        )
                     },
                 ).also { it.validate() }
                 val rebound = transfer.copy(split = reboundSplit).also { it.validate() }

@@ -147,7 +147,11 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             .setContentText(calories.toString() + " kcal · " + protein + "g protein · " + carbs + "g carbs · " + fat + "g fat")
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(applicationContext).notify(resultNotificationId(meal.id), notification)
+        try {
+            NotificationManagerCompat.from(applicationContext).notify(resultNotificationId(meal.id), notification)
+        } catch (_: SecurityException) {
+            // Best-effort completion notification; durable meal state is already saved.
+        }
     }
 
     private fun notifyFailure(title: String, mealId: Long) {
@@ -158,7 +162,11 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             .setContentText(title + " couldn't be analyzed locally. Open Nutrition to retry.")
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(applicationContext).notify(resultNotificationId(mealId), notification)
+        try {
+            NotificationManagerCompat.from(applicationContext).notify(resultNotificationId(mealId), notification)
+        } catch (_: SecurityException) {
+            // Best-effort failure notification; failed state remains visible in-app.
+        }
     }
 
     private fun foregroundNotificationId(mealId: Long): Int =

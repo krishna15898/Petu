@@ -119,6 +119,52 @@ class FinanceSharingBackupTest {
         )
     }
 
+    @Test fun `backup preserves split edit history and original timestamp`() = runBlocking {
+        val from = fixture(sender)
+        queued(from)
+        val original = from.db.txnDao().getAllSnapshot().single()
+        from.splits.editSplit(original, listOf(60, 40))
+
+        val edited = from.db.txnDao().getAllSnapshot().single()
+        val split = edited.splitInfoOrNull()!!
+        assertEquals(2, split.revision)
+        assertEquals(1, split.editHistory.size)
+        assertEquals(original.occurredAt.toEpochMilli(), edited.originalOccurredAtEpochMs)
+
+        val exported = from.backup.export(writeContext)
+        from.db.txnDao().deleteAll()
+        from.db.sharingDao().clearOutbox()
+        from.backup.import(exported, from.backup.version, readContext)
+
+        val restored = from.db.txnDao().getAllSnapshot().single()
+        val restoredSplit = restored.splitInfoOrNull()!!
+        assertEquals(2, restoredSplit.revision)
+        assertEquals(1, restoredSplit.editHistory.size)
+        assertEquals(listOf(60, 40), restoredSplit.allocationPercents)
+        assertEquals(original.occurredAt.toEpochMilli(), restored.originalOccurredAtEpochMs)
+    }
+
+    @Test fun `new installation rebinds split edit history to the fresh local identity`() = runBlocking {
+        val from = fixture(sender)
+        queued(from)
+        val original = from.db.txnDao().getAllSnapshot().single()
+        from.splits.editSplit(original, listOf(60, 40))
+
+        val newSender = "00000000-0000-0000-0000-000000000004"
+        val other = fixture(newSender)
+        other.backup.import(from.backup.export(writeContext), from.backup.version, readContext)
+
+        val restored = other.db.txnDao().getAllSnapshot().single().splitInfoOrNull()!!
+        assertEquals(newSender, restored.senderDeviceId)
+        assertEquals(newSender, restored.participants.first().deviceId)
+        assertEquals(newSender, restored.editHistory.single().participants.first().deviceId)
+
+        val pending = other.db.sharingDao().outboxSnapshot().single()
+        val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), pending.payloadJson)
+        assertEquals(newSender, transfer.split.senderDeviceId)
+        assertEquals(newSender, transfer.split.editHistory.single().participants.first().deviceId)
+    }
+
     @Test fun `new installation restores pending queue under the new local identity`() = runBlocking {
         val from = fixture(sender)
         queued(from)
