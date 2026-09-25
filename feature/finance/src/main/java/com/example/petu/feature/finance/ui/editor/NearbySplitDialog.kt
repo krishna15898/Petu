@@ -12,7 +12,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.petu.core.designsystem.components.PetuAvatar
 import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.feature.finance.domain.split.SplitInfo
 import com.example.petu.feature.finance.domain.split.equalSplitPercentages
+
+import kotlin.math.roundToInt
 
 private const val SELF_ID = "__self__"
 
@@ -91,4 +94,73 @@ private fun ShareRow(name: String, photo: String?, subtitle: String, selected: B
         if (percentage != null) OutlinedTextField(percentage, { value -> onPercentage(value.filter(Char::isDigit).take(3)) },
             suffix = { Text("%") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(90.dp))
     }
+}
+
+
+@Composable
+fun EditSplitDialog(
+    split: SplitInfo,
+    onDismiss: () -> Unit,
+    onConfirm: (List<Int>) -> Unit,
+) {
+    val initial = remember(split.revision) {
+        split.allocationPercents ?: run {
+            val derived = split.participants.map {
+                ((it.amountMinor.toDouble() * 100.0) / split.originalAmountMinor.toDouble())
+                    .roundToInt()
+                    .coerceAtLeast(1)
+            }.toMutableList()
+            if (derived.isNotEmpty()) {
+                derived[0] = (derived[0] + (100 - derived.sum())).coerceAtLeast(1)
+            }
+            derived
+        }
+    }
+    var values by remember(split.revision) {
+        mutableStateOf(initial.map(Int::toString))
+    }
+    val parsed = values.map { it.toIntOrNull() ?: 0 }
+    val valid = parsed.size == split.participants.size &&
+        parsed.all { it in 1..100 } &&
+        parsed.sum() == 100
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit split") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    "Adjust each person's share. Participants stay fixed so previously delivered split records remain replay-safe.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                split.participants.forEachIndexed { index, person ->
+                    ShareRow(
+                        name = person.name,
+                        photo = person.photoBase64,
+                        subtitle = if (index == 0) "You" else "Shared participant",
+                        selected = true,
+                        onSelect = null,
+                        percentage = values.getOrElse(index) { "" },
+                        onPercentage = { next ->
+                            values = values.toMutableList().also { list -> list[index] = next }
+                        },
+                    )
+                }
+                Text(
+                    "Total: ${parsed.sum()}%",
+                    color = if (valid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid && parsed != initial,
+                onClick = { onConfirm(parsed) },
+            ) { Text("Save split") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

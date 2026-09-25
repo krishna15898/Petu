@@ -1,5 +1,29 @@
 # Super-App Progress Tracker
 
+**2026-09-24 Codespaces verification follow-up (PR #117):** with hosted
+Actions unable to allocate runners, a persistent Codespaces Android environment now
+runs the same preflight/verify/release-R8 gates locally. The first real compile caught
+four missing imports/nullability issues from #116; those are fixed. The next full
+unit-test pass exposed an older #114 regression test that incorrectly required
+`EventLoopKt.processNextEventInCurrentThread` while the pinned LiteRT-LM 0.17.1
+runtime itself declares kotlinx-coroutines 1.11.0. The test now verifies the resolved
+1.11.0 runtime marker instead; the actual crash prevention remains the direct
+ByteReadChannel-to-file downloader path that avoids the removed internal event-loop
+bridge.
+
+The same local gate then exposed Android 13+ notification lint failures in the new background workers; Finance/Nutrition completion notifications now explicitly tolerate permission revocation and both feature manifests declare their data-sync foreground-service permissions.
+
+The same PR now also folds the latest Spends transaction-screen feedback into one
+editor layout: normal, sent-split, and received-split transactions use the same field
+geometry, while write permissions remain ownership-aware. Transactions preserve and
+show the original capture/creation timestamp separately from the editable Date. Sender
+split allocations are editable for the existing participant set through versioned
+revisions; every revision gets new transfer ids, prior allocations plus applied
+timestamps stay in the shared split history, receivers apply only newer revisions,
+and delayed older revisions are acknowledged without rolling the ledger backwards.
+Finance Room moves v8→v9 for the original timestamp field and finance backup moves
+v6→v7; migration, replay, and backup regression coverage is included.
+
 **2026-09-22 durable local-AI background processing (branch
 `feat/async-local-ai-processing`, PR #116):** real-device testing confirmed the
 new small local models work but are too slow for screen-blocking text workflows.

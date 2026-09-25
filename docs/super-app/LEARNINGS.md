@@ -1,5 +1,37 @@
 # SDLC / Workflow Learnings
 
+## Codespaces fallback for Android builds when hosted Actions quota is exhausted (2026-09-23)
+
+**Change:** added a checked-in Codespaces dev container that installs JDK 17 plus the
+project's Android 36 SDK/build-tools and keeps both the Android SDK and
+`GRADLE_USER_HOME` under `/workspaces/.petu-cache`. `scripts/codespaces-verify.sh`
+reproduces preflight, full `verify`, release/R8, and route-keep checks. The release
+helper builds an exact detached release commit, signs it with the existing release
+credentials, and can publish the GitHub Release.
+
+**Why:** hosted jobs can fail before runner allocation when the private repo's monthly
+Actions allowance is exhausted. Persistent SDK and Gradle caches avoid re-downloading
+the Android toolchain and dependency graph on every emergency build.
+
+**Impact:** the first usable Petu Codespace is a 4-core / 15 GiB machine. After
+the dependency/toolchain cache warmed, compile preflight fell to roughly **37-39s**
+with 482-483 of 485 tasks already up-to-date. The same environment now also supports
+a repository-level self-hosted Actions runner so Petu can reuse the normal workflow,
+repository secrets, artifacts, and release logic when hosted minutes are exhausted.
+
+**Quota note:** hosted Actions minutes and Codespaces are separate. As of 2026-09 a
+GitHub Free personal account includes 120 Codespaces core-hours/month and 15 GB-month
+storage; a 4-core machine therefore consumes four of those hours per wall-clock hour.
+Keep the Codespace stopped when idle and retain the persistent Gradle/SDK cache.
+
+**Auth gotcha:** Codespaces injects an integration-scoped GitHub token that can clone,
+push, and use ordinary repository APIs but cannot perform repository-admin runner
+registration or write Actions variables. The first self-hosted runner registration
+therefore needs the short-lived token from Settings > Actions > Runners > New
+self-hosted runner; repository variable `PETU_RUNNER=codespace` is set via the
+Actions Variables UI. The helper intentionally prompts for the registration token
+without echoing it.
+
 ## CI: compile preflight + writable same-repo PR cache (2026-09-21)
 
 **Baseline:** PR #111's successful run #401 spent **26m59s** inside

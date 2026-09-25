@@ -41,6 +41,8 @@ interface SharingDao {
     @Query("UPDATE split_outbox SET nextAttemptAt = 0 WHERE status = 'PENDING'") suspend fun retryAll()
     @Query("SELECT COUNT(*) FROM split_outbox WHERE status = 'PENDING'") suspend fun pendingCount(): Int
     @Query("DELETE FROM split_outbox") suspend fun clearOutbox()
+    @Query("DELETE FROM split_outbox WHERE groupId = :groupId AND status = 'PENDING'")
+    suspend fun deletePendingForGroup(groupId: String)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreOutbox(items: List<PendingSplit>)
 
     @Query("SELECT * FROM split_receipts WHERE transferId = :transferId") suspend fun receipt(transferId: String): ReceivedSplit?
