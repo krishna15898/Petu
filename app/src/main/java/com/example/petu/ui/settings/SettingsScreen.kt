@@ -67,7 +67,7 @@ fun SettingsScreen(
             ) {
                 PetuListRow(title = "Theme", subtitle = "Accent colour: ${currentAccent.label}", onClick = { showThemeDialog = true }, trailing = { RowChevron() })
                 PetuListDivider()
-                PetuListRow(title = "AI Model Settings", subtitle = "Choose between online and local models", onClick = onNavigateToModelSelection, trailing = { RowChevron() })
+                PetuListRow(title = "AI Model Settings", subtitle = "Choose an AI provider, then a model", onClick = onNavigateToModelSelection, trailing = { RowChevron() })
                 PetuListDivider()
                 PetuListRow(title = "AI Provider Keys", subtitle = "Add your Gemini, OpenAI, Anthropic, or other API keys", onClick = onNavigateToAiProviderKeys, trailing = { RowChevron() })
                 miniAppSettingsEntries.forEach { entry ->
