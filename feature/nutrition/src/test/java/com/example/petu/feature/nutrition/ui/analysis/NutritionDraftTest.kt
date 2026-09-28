@@ -21,6 +21,21 @@ class NutritionDraftTest {
         }
         assertNull(valid.copy(name = "   ").parsedOrNull())
     }
+    @Test fun `canonical units replace verbose model units in detail UI and saves`() {
+        val response = ParsedNutritionResponse(
+            "Meal",
+            listOf(
+                NutrientDetail("Vitamin A", 12.0, "u (micro-ug)"),
+                NutrientDetail("Protein", 8.0, "grams"),
+            ),
+        )
+
+        val draft = NutritionDraft.from(response)
+
+        assertEquals(listOf("mcg", "g"), draft.rows.map { it.unit })
+        assertEquals(listOf("mcg", "g"), draft.parsedOrNull()!!.nutrients.map { it.unit })
+    }
+
     @Test fun `read and edit formatting use the same values and preserve zero`() {
         val response = ParsedNutritionResponse("Buttermilk", listOf(NutrientDetail("Calories", 97.5, "kcal"), NutrientDetail("Sugar", 0.0, "g")))
         val draft = NutritionDraft.from(response)
