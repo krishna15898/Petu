@@ -273,7 +273,7 @@ jobs:
   verify-self-hosted:
     if: github.event_name == 'pull_request' && github.event.action != 'closed' && vars.PETU_RUNNER == 'codespace'
     runs-on: petu-codespace
-    timeout-minutes: 90
+    timeout-minutes: 180
     permissions:
       contents: read
     steps:
@@ -333,7 +333,7 @@ jobs:
 
       - name: Upload lint reports
         continue-on-error: true
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: lint-reports-pr-${{ github.event.pull_request.number }}
@@ -343,7 +343,7 @@ jobs:
 
       - name: Upload test results
         continue-on-error: true
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: unit-test-results-pr-${{ github.event.pull_request.number }}
@@ -355,23 +355,13 @@ jobs:
 
       - name: Upload Room schemas
         continue-on-error: true
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: room-schemas-pr-${{ github.event.pull_request.number }}
           path: '**/schemas/**/*.json'
           retention-days: 14
           if-no-files-found: warn
-
-      - name: Upload PR debug APK
-        continue-on-error: true
-        if: success()
-        uses: actions/upload-artifact@v7
-        with:
-          name: petu-debug-pr-${{ github.event.pull_request.number }}
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 14
-          if-no-files-found: error
 
       - name: Build release candidate
         run: ./gradlew :app:assembleRelease --stacktrace
@@ -434,6 +424,16 @@ jobs:
         with:
           name: release-candidate-pr-${{ github.event.pull_request.number }}
           path: release-candidate/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload PR debug APK
+        continue-on-error: true
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: petu-debug-pr-${{ github.event.pull_request.number }}
+          path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
           if-no-files-found: error
 
