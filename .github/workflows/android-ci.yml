@@ -89,10 +89,10 @@ jobs:
       # time on lint and unit-test execution. The next Gradle invocation reuses these
       # outputs on the same runner.
       - name: Fast compile preflight
-        run: ./gradlew preflight --stacktrace $PETU_AAPT2_ARG
+        run: ./gradlew preflight --stacktrace
 
       - name: Verify debug, lint and unit tests
-        run: ./gradlew verify --stacktrace $PETU_AAPT2_ARG
+        run: ./gradlew verify --stacktrace
 
       - name: Upload lint reports
         continue-on-error: true
@@ -352,10 +352,10 @@ jobs:
         run: python3 .github/scripts/test_render_release_notes.py
 
       - name: Fast compile preflight
-        run: ./gradlew preflight --stacktrace
+        run: ./gradlew preflight --stacktrace $PETU_AAPT2_ARG
 
       - name: Verify debug, lint and unit tests
-        run: ./gradlew verify --stacktrace
+        run: ./gradlew verify --stacktrace $PETU_AAPT2_ARG
 
       - name: Upload lint reports
         continue-on-error: true
