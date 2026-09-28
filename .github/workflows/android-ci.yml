@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   verify-debug:
-    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && vars.PETU_RUNNER != 'codespace'
     runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
     timeout-minutes: 35
     permissions:
@@ -133,7 +133,7 @@ jobs:
           if-no-files-found: error
 
   release-candidate:
-    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && vars.PETU_RUNNER != 'codespace'
     runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
     # R8 on the 4-core Codespaces runner can exceed the hosted-runner 35 minute budget.
     # Keep the verification scope identical and allow enough wall time for the slower
@@ -261,23 +261,194 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  # Keep the historical required-check name stable while the heavy work runs in
-  # parallel. This job fails unless both halves succeeded.
+  # A Codespace/self-hosted fallback normally has only one runner. Running the
+  # debug and release halves as separate jobs only leaves one queued behind the
+  # other and repeats checkout/JDK setup. Use one sequential job there; hosted CI
+  # keeps the parallel jobs above.
+  verify-self-hosted:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && vars.PETU_RUNNER == 'codespace'
+    runs-on: petu-codespace
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout tested merge result
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Prepare existing build inputs
+        id: release-inputs
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [[ -n "$FITBIT_CLIENT_ID" && -n "$GEMINI_API_KEY" && -n "$OPENAI_API_KEY" ]]; then
+            cat > local.properties <<EOF
+          FITBIT_CLIENT_ID=$FITBIT_CLIENT_ID
+          GEMINI_API_KEY=$GEMINI_API_KEY
+          OPENAI_API_KEY=$OPENAI_API_KEY
+          EOF
+            echo "candidate_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "candidate_ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve semantic release version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/resolve_release_version.py | tee "$RUNNER_TEMP/release-version.env"
+          cat "$RUNNER_TEMP/release-version.env" >> "$GITHUB_OUTPUT"
+          VERSION="$(sed -n 's/^version=//p' "$RUNNER_TEMP/release-version.env")"
+          echo "PETU_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Verify release-note renderer
+        run: python3 .github/scripts/test_render_release_notes.py
+
+      - name: Fast compile preflight
+        run: ./gradlew preflight --stacktrace
+
+      - name: Verify debug, lint and unit tests
+        run: ./gradlew verify --stacktrace
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lint-reports-pr-${{ github.event.pull_request.number }}
+          path: '**/build/reports/lint-results-*'
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-results-pr-${{ github.event.pull_request.number }}
+          path: |
+            **/build/reports/tests/test*UnitTest/**
+            **/build/test-results/test*UnitTest/TEST-*.xml
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload Room schemas
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: room-schemas-pr-${{ github.event.pull_request.number }}
+          path: '**/schemas/**/*.json'
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload PR debug APK
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: petu-debug-pr-${{ github.event.pull_request.number }}
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Build release candidate
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Verify R8 kept type-safe navigation routes
+        run: |
+          set -euo pipefail
+          MAPPING="app/build/outputs/mapping/release/mapping.txt"
+          test -f "$MAPPING"
+          while IFS= read -r class_name; do
+            grep -Fqx "$class_name -> $class_name:" "$MAPPING" || {
+              echo "::error::R8 changed or removed type-safe navigation route $class_name"
+              exit 1
+            }
+          done <<'EOF'
+          com.example.petu.ui.navigation.HomeRoute
+          com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute
+          com.example.petu.feature.todo.ui.navigation.TodoEditorRoute
+          com.example.petu.feature.notes.ui.navigation.NoteEditorRoute
+          com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
+          com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+          com.example.petu.feature.investments.ui.navigation.InstrumentEditorRoute
+          EOF
+
+      - name: Package reusable release candidate
+        if: steps.release-inputs.outputs.candidate_ready == 'true'
+        run: |
+          mkdir -p release-candidate
+          CANDIDATE="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          test -n "$CANDIDATE"
+          cp "$CANDIDATE" release-candidate/petu-release-unsigned.apk
+          git rev-parse 'HEAD^{tree}' > release-candidate/source-tree.txt
+          printf '%s\n' "$GITHUB_SHA" > release-candidate/tested-merge-sha.txt
+          printf '%s\n' "${{ steps.version.outputs.tag }}" > release-candidate/release-tag.txt
+          printf '%s\n' "${{ steps.version.outputs.bump }}" > release-candidate/release-bump.txt
+          python3 - <<'PY' > release-candidate/build-input-hash.txt
+          import hashlib
+          import subprocess
+
+          digest = hashlib.sha256()
+          files = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+          for raw in files:
+              if not raw:
+                  continue
+              path = raw.decode()
+              if path.startswith("docs/") or path.endswith(".md"):
+                  continue
+              digest.update(raw)
+              digest.update(b"\0")
+              digest.update(subprocess.check_output(["git", "hash-object", path]).strip())
+              digest.update(b"\0")
+          print(digest.hexdigest())
+          PY
+          (cd release-candidate && sha256sum petu-release-unsigned.apk > sha256.txt)
+
+      - name: Upload reusable release candidate
+        if: steps.release-inputs.outputs.candidate_ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-candidate-pr-${{ github.event.pull_request.number }}
+          path: release-candidate/
+          retention-days: 14
+          if-no-files-found: error
+
+  # Keep the historical required-check name stable. Hosted CI requires both
+  # parallel halves; the one-runner self-hosted path requires its combined job.
   verify-pr:
     if: ${{ always() && github.event_name == 'pull_request' && github.event.action != 'closed' }}
-    needs: [verify-debug, release-candidate]
+    needs: [verify-debug, release-candidate, verify-self-hosted]
     runs-on: ${{ vars.PETU_RUNNER == 'codespace' && 'petu-codespace' || 'ubuntu-latest' }}
     permissions:
       contents: read
     steps:
-      - name: Require debug verification and release candidate
+      - name: Require successful verification path
         env:
           DEBUG_RESULT: ${{ needs['verify-debug'].result }}
           RELEASE_RESULT: ${{ needs['release-candidate'].result }}
+          SELF_HOSTED_RESULT: ${{ needs['verify-self-hosted'].result }}
         run: |
           set -euo pipefail
           echo "verify-debug=$DEBUG_RESULT"
           echo "release-candidate=$RELEASE_RESULT"
+          echo "verify-self-hosted=$SELF_HOSTED_RESULT"
+          if [[ "$SELF_HOSTED_RESULT" == "success" ]]; then
+            exit 0
+          fi
           [[ "$DEBUG_RESULT" == "success" && "$RELEASE_RESULT" == "success" ]]
 
   promote-merged-pr:
