@@ -2,6 +2,8 @@ package com.example.petu.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ai.catalog.ModelCatalog
+import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.ai.provider.local.ModelManager
 import com.example.petu.core.ai.settings.AiSettings
 import com.example.petu.core.backup.AutoBackupScheduler
@@ -21,6 +23,11 @@ class SettingsViewModel @Inject constructor(
     val selectedModelId = aiSettings.defaultModelId
 
     fun onModelSelected(modelId: String) {
+        val model = ModelCatalog.find(modelId) ?: return
+        if (model.provider == ProviderId.LOCAL && !modelManager.isDownloaded(modelId)) {
+            feedback.show("Download this local model before selecting it")
+            return
+        }
         viewModelScope.launch {
             aiSettings.setDefaultModelId(modelId)
             autoBackupScheduler.requestBackup()
