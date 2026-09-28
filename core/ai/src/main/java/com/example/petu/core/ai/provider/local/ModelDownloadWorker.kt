@@ -66,7 +66,8 @@ class ModelDownloadWorker @AssistedInject constructor(
             // A stale/corrupt partial from a prior catalog entry must not poison resume.
             tmpFile.delete()
         }
-        val remaining = remainingDownloadBytes(localSpec.sizeMb, tmpFile.length())
+        val initialPartialBytes = tmpFile.length()
+        val remaining = remainingDownloadBytes(localSpec.sizeMb, initialPartialBytes)
         val usable = targetFile.parentFile?.usableSpace ?: 0L
         if (!hasEnoughDownloadSpace(usable, remaining)) {
             return failure(
@@ -84,10 +85,25 @@ class ModelDownloadWorker @AssistedInject constructor(
             downloadToFile(downloadUrl, tmpFile, modelInfo.displayName)
 
             localSpec.sha256?.let { expectedSha ->
-                val actual = ChecksumVerifier.sha256Hex(tmpFile)
+                var actual = ChecksumVerifier.sha256Hex(tmpFile)
+                if (!actual.equals(expectedSha, ignoreCase = true) && initialPartialBytes > 0L) {
+                    // The upstream file behind a mutable URL can change while an old
+                    // .part file is still on disk. A valid Range response would then
+                    // produce old-prefix + new-suffix bytes. Retry once from byte zero
+                    // before blaming the catalog or the network.
+                    tmpFile.delete()
+                    setProgress(workDataOf(KEY_PROGRESS_PERCENT to 0))
+                    setForeground(foregroundInfo(0, modelInfo.displayName))
+                    downloadToFile(downloadUrl, tmpFile, modelInfo.displayName)
+                    actual = ChecksumVerifier.sha256Hex(tmpFile)
+                }
                 if (!actual.equals(expectedSha, ignoreCase = true)) {
                     tmpFile.delete()
-                    return failure("Checksum mismatch after download; partial file was discarded.", modelInfo.displayName)
+                    return failure(
+                        "Checksum mismatch after a fresh download (expected ${expectedSha.take(8)}…, got ${actual.take(8)}…). " +
+                            "The model file may have changed upstream; update Petu or try again later.",
+                        modelInfo.displayName,
+                    )
                 }
             }
 
@@ -120,40 +136,61 @@ class ModelDownloadWorker @AssistedInject constructor(
     }
 
     private suspend fun downloadToFile(url: String, target: File, modelName: String) {
-        var resumeFrom = target.length().coerceAtLeast(0L)
-        var lastReportedPercent = -1
+        var allowResume = true
 
-        httpClient.prepareGet(url) {
-            if (resumeFrom > 0) header(HttpHeaders.Range, "bytes=$resumeFrom-")
-            onDownload { receivedForResponse, responseLength ->
-                val total = resumeFrom + receivedForResponse
-                val expectedTotal = responseLength?.takeIf { it > 0 }?.plus(resumeFrom)
-                if (expectedTotal != null && expectedTotal > 0) {
-                    val percent = ((total * 100) / expectedTotal).toInt().coerceIn(0, 100)
-                    if (percent != lastReportedPercent) {
-                        lastReportedPercent = percent
-                        setProgress(workDataOf(KEY_PROGRESS_PERCENT to percent))
-                        setForeground(foregroundInfo(percent, modelName))
+        repeat(2) {
+            val resumeFrom = if (allowResume) target.length().coerceAtLeast(0L) else 0L
+            if (!allowResume && target.exists()) target.delete()
+            var lastReportedPercent = -1
+            var restartFresh = false
+
+            httpClient.prepareGet(url) {
+                // Byte ranges are defined over the stored representation. Avoid a
+                // transparent content encoding changing the bytes under our checksum.
+                header(HttpHeaders.AcceptEncoding, "identity")
+                if (resumeFrom > 0) header(HttpHeaders.Range, "bytes=$resumeFrom-")
+                onDownload { receivedForResponse, responseLength ->
+                    val total = resumeFrom + receivedForResponse
+                    val expectedTotal = responseLength?.takeIf { it > 0 }?.plus(resumeFrom)
+                    if (expectedTotal != null && expectedTotal > 0) {
+                        val percent = ((total * 100) / expectedTotal).toInt().coerceIn(0, 100)
+                        if (percent != lastReportedPercent) {
+                            lastReportedPercent = percent
+                            setProgress(workDataOf(KEY_PROGRESS_PERCENT to percent))
+                            setForeground(foregroundInfo(percent, modelName))
+                        }
                     }
                 }
-            }
-        }.execute { response ->
-            if (!response.status.isSuccess()) {
-                throw IOException("HTTP ${response.status.value}")
+            }.execute { response ->
+                if (!response.status.isSuccess()) {
+                    throw IOException("HTTP ${response.status.value}")
+                }
+
+                val partial = response.status == HttpStatusCode.PartialContent
+                if (
+                    resumeFrom > 0 &&
+                    partial &&
+                    contentRangeStart(response.headers[HttpHeaders.ContentRange]) != resumeFrom
+                ) {
+                    // Never append bytes unless the server proves they start exactly
+                    // where our local prefix ends. Retry once as a clean download.
+                    restartFresh = true
+                    return@execute
+                }
+
+                val append = resumeFrom > 0 && partial
+                copyDownloadChannelToFile(
+                    channel = response.bodyAsChannel(),
+                    target = target,
+                    append = append,
+                )
             }
 
-            val append = resumeFrom > 0 && response.status == HttpStatusCode.PartialContent
-            if (resumeFrom > 0 && !append) {
-                // Host ignored Range; overwrite safely rather than appending a full file.
-                resumeFrom = 0L
-            }
-
-            copyDownloadChannelToFile(
-                channel = response.bodyAsChannel(),
-                target = target,
-                append = append,
-            )
+            if (!restartFresh) return
+            allowResume = false
         }
+
+        throw IOException("Server returned an invalid resume range twice")
     }
 
     private fun ensureNotificationChannel() {
