@@ -30,7 +30,7 @@ data class SplitInfo(
     val senderName: String,
     val senderPhotoBase64: String? = null,
     val participants: List<SplitPerson>,
-    /** Percent weights used to calculate the current allocation. Null only for legacy payloads. */
+    /** Percent weights when percentage mode was used; null for exact-amount (and legacy) splits. */
     val allocationPercents: List<Int>? = null,
     /** Revision 1 is the initial allocation. Each edit creates a new immutable revision. */
     val revision: Int = 1,
