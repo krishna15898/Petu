@@ -347,7 +347,10 @@ access) get a guided settings-redirect flow.
   new strategy only when a real task needs it.
 - Local model downloads are resumable through `.part` files + HTTP Range, check
   free space before transfer, and keep checksum verification as the final trust
-  boundary.
+  boundary. Resume appends only when the server's `Content-Range` begins exactly at
+  the local file length and requests use identity encoding. If a resumed file still
+  fails SHA-256, Petu automatically retries once from byte zero; a fresh mismatch is
+  surfaced as likely upstream/catalog drift instead of repeatedly reusing bad bytes.
 - **2026-09-21 owner change:** Finance transaction AI is now a hard local-only
   boundary. `finance.categorize` and `finance.extract_title` never resolve to an
   online provider, even if the global model or a stale task override points online.
