@@ -179,14 +179,24 @@ class FinanceTxnEditorViewModel @Inject constructor(
             finally { setState { copy(isSaving = false) } }
         }
     }
-    fun onSplitConfirmed(recipientIds: List<String>, percentages: List<Int>?) {
+    fun onSplitConfirmed(
+        recipientIds: List<String>,
+        percentages: List<Int>?,
+        amountsMinor: List<Long>?,
+    ) {
         val current = state.value
         if (!current.canSplit || recipientIds.isEmpty()) return
         setState { copy(isSaving = true, error = null) }
         viewModelScope.launch {
             try {
                 val txn = buildTxn(current)
-                sharing.queueSplit(txn, recipientIds, percentages, operationId)
+                sharing.queueSplit(
+                    input = txn,
+                    recipientIds = recipientIds,
+                    customPercents = percentages,
+                    customAmountsMinor = amountsMinor,
+                    operationId = operationId,
+                )
                 rememberCategory(current, txn.merchantNormalized)
                 network.syncNow()
                 feedback.show("Split saved · your share is recorded and delivery is queued")
@@ -196,14 +206,18 @@ class FinanceTxnEditorViewModel @Inject constructor(
             finally { setState { copy(isSaving = false) } }
         }
     }
-    fun onEditSplitConfirmed(percentages: List<Int>) {
+    fun onEditSplitConfirmed(percentages: List<Int>?, amountsMinor: List<Long>?) {
         val current = state.value
         if (!current.canEditSplit) return
         setState { copy(isSaving = true, error = null) }
         viewModelScope.launch {
             try {
                 val txn = buildTxn(current)
-                val result = sharing.editSplit(txn, percentages)
+                val result = sharing.editSplit(
+                    input = txn,
+                    customPercents = percentages,
+                    customAmountsMinor = amountsMinor,
+                )
                 network.syncNow()
                 val latest = checkNotNull(repository.getTxnById(result.txnId))
                 original = latest
@@ -222,7 +236,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                 setState {
                     copy(
                         isSaving = false,
-                        error = if (e.message == "Split is unchanged.") "The split percentages are unchanged."
+                        error = if (e.message == "Split is unchanged.") "The split is unchanged."
                         else "Couldn't update this split. Please try again.",
                     )
                 }
