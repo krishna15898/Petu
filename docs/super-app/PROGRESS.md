@@ -1,5 +1,26 @@
 # Super-App Progress Tracker
 
+**2026-09-28 split/Nutrition/model-download device-feedback follow-up (branch
+`fix/split-amount-nutrition-downloads`):** Spends split creation and sender-side
+revision editing now support exact rupee/paise amounts in addition to equal and
+percentage modes. Amount mode keeps every paise exact and recomputes the final
+participant's amount after every keystroke so the shares always close against the
+original expense. The existing revision/outbox protocol is unchanged: an amount edit
+still creates a new replay-safe split revision.
+
+Nutrition meal detail/edit rows now force known nutrients back to Petu's canonical
+short units (`g`, `mg`, `mcg`, `kcal`) and render the unit column on one line,
+including for historical meals that stored verbose model-produced units. Local model
+downloads now request identity encoding, validate the server's `Content-Range`
+before appending a resume, and automatically retry a checksum-failed resumed download
+once from byte zero. A checksum failure after a clean download is reported as likely
+upstream/catalog drift instead of silently retrying stale bytes.
+
+The requested non-blocking local text/voice meal flow is already the durable
+WorkManager path merged in #116: it inserts a pending meal immediately, returns to
+Daily Nutrition, and fills/notifies when inference finishes. This follow-up keeps that
+path rather than introducing a second queue.
+
 **2026-09-24 Codespaces verification follow-up (PR #117):** with hosted
 Actions unable to allocate runners, a persistent Codespaces Android environment now
 runs the same preflight/verify/release-R8 gates locally. The first real compile caught
