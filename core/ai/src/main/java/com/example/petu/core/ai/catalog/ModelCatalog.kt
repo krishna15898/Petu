@@ -31,7 +31,7 @@ object ModelCatalog {
             supportsVision = false,
             local = LocalModelSpec(
                 downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/" +
-                    "6aa2daf8aba4aa456797fb8040b36a3948bcfda7/"
+                    "6aa2daf8aba4aa456797fb8040b36a3948bcfda7/" +
                     "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
                 sizeMb = 332,
                 sha256 = "2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139",
@@ -68,7 +68,7 @@ object ModelCatalog {
             supportsVision = false,
             local = LocalModelSpec(
                 downloadUrl = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/" +
-                    "19edb84c69a0212f29a6ef17ba0d6f278b6a1614/"
+                    "19edb84c69a0212f29a6ef17ba0d6f278b6a1614/" +
                     "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm",
                 sizeMb = 1524,
                 sha256 = "faa60663b333290c1496c499828b21d3e3254a788cacd8cce917ce0f761a2dc9",
