@@ -208,6 +208,12 @@ API keys move from `BuildConfig` to the `KeyVault` (`:core:security`,
 `FitbitAuthRepositoryImpl`). Settings > AI gains per-provider key entry, plus base
 URL for `OPENAI_COMPAT`. `BuildConfig` keys remain as a debug-build seed only.
 
+Settings > AI Models is provider-first: one dropdown selects Google Gemini, OpenAI,
+Anthropic, or Local, and a second dropdown is populated only with models for that
+provider. Local entries stay unselectable until their verified model file is
+downloaded; download/cancel/delete management remains directly below the selector
+when Local is chosen.
+
 ### Who consumes what
 
 | Task id | Owner | Routing | Modality |
