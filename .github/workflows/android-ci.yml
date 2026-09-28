@@ -302,7 +302,7 @@ jobs:
             TERMUX_AAPT2="$TERMUX_PREFIX/bin/aapt2"
             test -x "$TERMUX_AAPT2"
 
-            AAPT2_WRAPPER="$RUNNER_TEMP/petu-aapt2"
+            AAPT2_WRAPPER="$RUNNER_TEMP/aapt2"
             cat > "$AAPT2_WRAPPER" <<'EOF'
           #!/bin/sh
           unset LD_LIBRARY_PATH
