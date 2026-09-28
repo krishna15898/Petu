@@ -290,21 +290,36 @@ jobs:
         run: chmod +x gradlew
 
       # Google's Android SDK/Maven AAPT2 is x86_64, while this fallback runner is
-      # ARM64. Do not point Gradle at /data/data/com.termux/... from inside Ubuntu:
-      # that escapes proot and Android's linker cannot load Ubuntu glibc. Use the
-      # Ubuntu ARM64 aapt2 package inside the runner filesystem instead.
+      # ARM64. Ubuntu's distro AAPT2 is native ARM64 but too old to parse the
+      # Android 36 resources table. Use Termux's newer native ARM64 AAPT2, but
+      # scrub the GitHub runner's glibc LD_LIBRARY_PATH before entering Bionic.
       - name: Configure native ARM64 AAPT2
         shell: bash
         run: |
           set -euo pipefail
           if [[ "$(uname -m)" == "aarch64" || "$(uname -m)" == "arm64" ]]; then
-            if [[ ! -x /usr/bin/aapt2 ]] || ! /usr/bin/aapt2 version >/dev/null 2>&1; then
-              export DEBIAN_FRONTEND=noninteractive
-              apt-get update
-              apt-get install -y --no-install-recommends aapt
-            fi
-            /usr/bin/aapt2 version
-            echo "PETU_AAPT2_ARG=-Pandroid.aapt2FromMavenOverride=/usr/bin/aapt2" >> "$GITHUB_ENV"
+            TERMUX_PREFIX="/data/data/com.termux/files/usr"
+            TERMUX_AAPT2="$TERMUX_PREFIX/bin/aapt2"
+            test -x "$TERMUX_AAPT2"
+
+            AAPT2_WRAPPER="$RUNNER_TEMP/petu-aapt2"
+            cat > "$AAPT2_WRAPPER" <<'EOF'
+          #!/bin/sh
+          unset LD_LIBRARY_PATH
+          unset LD_PRELOAD
+          export PATH="/data/data/com.termux/files/usr/bin:/system/bin"
+          export TMPDIR="/data/data/com.termux/files/usr/tmp"
+          exec /data/data/com.termux/files/usr/bin/aapt2 "$@"
+          EOF
+            chmod +x "$AAPT2_WRAPPER"
+
+            "$AAPT2_WRAPPER" version
+            SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
+            ANDROID_JAR="$SDK_ROOT/platforms/android-36/android.jar"
+            test -f "$ANDROID_JAR"
+            "$AAPT2_WRAPPER" dump resources "$ANDROID_JAR" >/dev/null
+
+            echo "PETU_AAPT2_ARG=-Pandroid.aapt2FromMavenOverride=$AAPT2_WRAPPER" >> "$GITHUB_ENV"
           else
             echo "PETU_AAPT2_ARG=" >> "$GITHUB_ENV"
           fi
