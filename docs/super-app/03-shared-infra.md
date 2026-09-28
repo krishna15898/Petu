@@ -86,10 +86,11 @@ add another (`ModelManager`/`ModelDownloadWorker` are already keyed by model id)
 Adding another local model: confirm it's ungated (`gated: false` from
 `https://huggingface.co/api/models/<repo>`) *and* actually ships a `.litertlm`
 file (some `litert-community` repos only have the older MediaPipe `.task`/
-`.tflite` formats, which this project's LiteRT-LM runtime can't load) before
-pulling the download URL/SHA-256/size from an HTTP HEAD's
-`x-linked-etag`/`x-linked-size` - `ModelCatalog.kt`'s comment above the local
-entries has the full checklist.
+`.tflite` formats, which this project's LiteRT-LM runtime can't load). Record the
+current bundle SHA-256/size from the upstream file/manifest, then pin the download URL
+to the exact 40-character Hugging Face commit that contains those bytes. Do not pair a
+fixed checksum with `resolve/main`: upstream metadata-only repacks can change the
+bundle SHA under the same filename. `ModelCatalogTest` enforces immutable revisions.
 
 `ModelManager` (in `:core:ai`) owns the local-model lifecycle:
 
