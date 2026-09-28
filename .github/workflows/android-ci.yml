@@ -289,28 +289,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # The current petu-codespace label is also used by the Termux/Ubuntu ARM64
-      # runner. Gradle is configured there to use Termux's native aapt2 because
-      # Google's Maven aapt2 binary is x86_64. The GitHub runner itself injects a
-      # glibc LD_LIBRARY_PATH for its .NET runtime; if that leaks into the Bionic
-      # aapt2 process Android's linker tries to load Ubuntu libc and aborts.
-      # Wrap aapt2 so only the Termux libraries are visible to that native process.
-      - name: Configure Termux AAPT2 bridge
+      # Google's Android SDK/Maven AAPT2 is x86_64, while this fallback runner is
+      # ARM64. Do not point Gradle at /data/data/com.termux/... from inside Ubuntu:
+      # that escapes proot and Android's linker cannot load Ubuntu glibc. Use the
+      # Ubuntu ARM64 aapt2 package inside the runner filesystem instead.
+      - name: Configure native ARM64 AAPT2
         shell: bash
         run: |
           set -euo pipefail
-          TERMUX_PREFIX="/data/data/com.termux/files/usr"
-          if [[ "$(uname -m)" == "aarch64" && -x "$TERMUX_PREFIX/bin/aapt2" ]]; then
-            AAPT2_WRAPPER="$RUNNER_TEMP/petu-termux-aapt2"
-            cat > "$AAPT2_WRAPPER" <<'EOF'
-          #!/bin/sh
-          unset LD_PRELOAD
-          export LD_LIBRARY_PATH="/data/data/com.termux/files/usr/lib"
-          exec /data/data/com.termux/files/usr/bin/aapt2 "$@"
-          EOF
-            chmod +x "$AAPT2_WRAPPER"
-            "$AAPT2_WRAPPER" version
-            echo "PETU_AAPT2_ARG=-Pandroid.aapt2FromMavenOverride=$AAPT2_WRAPPER" >> "$GITHUB_ENV"
+          if [[ "$(uname -m)" == "aarch64" || "$(uname -m)" == "arm64" ]]; then
+            if [[ ! -x /usr/bin/aapt2 ]] || ! /usr/bin/aapt2 version >/dev/null 2>&1; then
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends aapt
+            fi
+            /usr/bin/aapt2 version
+            echo "PETU_AAPT2_ARG=-Pandroid.aapt2FromMavenOverride=/usr/bin/aapt2" >> "$GITHUB_ENV"
           else
             echo "PETU_AAPT2_ARG=" >> "$GITHUB_ENV"
           fi
