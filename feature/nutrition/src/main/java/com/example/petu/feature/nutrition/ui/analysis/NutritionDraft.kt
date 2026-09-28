@@ -2,6 +2,7 @@ package com.example.petu.feature.nutrition.ui.analysis
 
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
+import com.example.petu.feature.nutrition.domain.model.Nutrients
 import kotlinx.serialization.Serializable
 import java.math.BigDecimal
 
@@ -11,13 +12,25 @@ internal data class NutritionDraft(val name: String, val rows: List<NutritionDra
     fun parsedOrNull(): ParsedNutritionResponse? {
         if (name.isBlank() || rows.isEmpty()) return null
         val nutrients = rows.map { row ->
-            NutrientDetail(row.name, parseNutrientAmount(row.text) ?: return null, row.unit)
+            NutrientDetail(
+                row.name,
+                parseNutrientAmount(row.text) ?: return null,
+                canonicalUnit(row.name, row.unit),
+            )
         }
         return ParsedNutritionResponse(name.trim(), nutrients)
     }
     companion object {
-        fun from(response: ParsedNutritionResponse) = NutritionDraft(response.foodName,
-            response.nutrients.map { NutritionDraftRow(it.name, formatNutrientAmount(it.amount), it.unit) })
+        fun from(response: ParsedNutritionResponse) = NutritionDraft(
+            response.foodName,
+            response.nutrients.map {
+                NutritionDraftRow(
+                    it.name,
+                    formatNutrientAmount(it.amount),
+                    canonicalUnit(it.name, it.unit),
+                )
+            },
+        )
     }
 }
 @Serializable
@@ -30,3 +43,6 @@ internal fun parseNutrientAmount(raw: String): Double? {
 }
 internal fun formatNutrientAmount(value: Double): String =
     if (value.isFinite() && value >= 0) BigDecimal.valueOf(value).stripTrailingZeros().toPlainString() else ""
+
+private fun canonicalUnit(name: String, fallback: String): String =
+    Nutrients.defaultUnits[name] ?: fallback.trim()
