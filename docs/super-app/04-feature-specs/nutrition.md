@@ -130,7 +130,10 @@ log them.
   `Nutrients.allNutrients` rows survive, common aliases are canonicalized, unknown
   schema-label rows such as `name` are dropped, missing nutrients are filled with
   zero using canonical units, and obviously under-reported calories are raised to at
-  least the energy implied by returned protein/carbohydrates/fat.
+  least the energy implied by returned protein/carbohydrates/fat. Meal detail/edit
+  drafts also reapply the canonical unit for known nutrients, so historical verbose
+  model strings such as "milligrams" cannot wrap through the narrow unit column; the
+  unit label itself is single-line.
 - Nutrition prompts include explicit portion/calorie calibration and the 4/4/9
   macro-energy sanity check because tiny local text models otherwise tend to return
   placeholder-like round values.
