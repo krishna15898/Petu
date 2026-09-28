@@ -43,10 +43,11 @@ object ModelCatalog {
             displayName = "Qwen3.5 0.8B (offline, newer)",
             supportsVision = false,
             local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/" +
+                downloadUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/" +
+                    "03d910d3643b5ef29babed32327bdfad39fd1aef/" +
                     "Qwen3.5-0.8B_int8.litertlm",
                 sizeMb = 963,
-                sha256 = "684d4d34adf7176eb47f6026ff65c33d42584737254e5524a8d1ad62edc21b98",
+                sha256 = "64ed396fcdae75e5158945c77a08142b1322ce1bbf1be4d2198783119a1169e8",
             ),
         ),
         ModelInfo(
@@ -55,10 +56,11 @@ object ModelCatalog {
             displayName = "Qwen3 0.6B Mixed INT4 (offline)",
             supportsVision = false,
             local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/" +
+                downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/" +
+                    "154c5de0fc0fc5002a7da570ba8c67edffa32ca2/" +
                     "qwen3_0_6b_mixed_int4.litertlm",
                 sizeMb = 475,
-                sha256 = "b1baab462f6be49d70eada79d715c2c52cd9ece0cad00bddf6a2c097d23498e9",
+                sha256 = "7900eb4e7362d88c58782c6f9999bb7a129e03544aa98b8f338ea0cc5d8c22c1",
             ),
         ),
         ModelInfo(
