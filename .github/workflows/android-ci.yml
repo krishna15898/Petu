@@ -95,6 +95,7 @@ jobs:
         run: ./gradlew verify --stacktrace
 
       - name: Upload lint reports
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -104,6 +105,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload test results
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -115,6 +117,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload Room schemas
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -124,6 +127,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload PR debug APK
+        continue-on-error: true
         if: success()
         uses: actions/upload-artifact@v7
         with:
@@ -253,6 +257,7 @@ jobs:
           (cd release-candidate && sha256sum petu-release-unsigned.apk > sha256.txt)
 
       - name: Upload reusable release candidate
+        continue-on-error: true
         if: steps.release-inputs.outputs.candidate_ready == 'true'
         uses: actions/upload-artifact@v7
         with:
@@ -327,6 +332,7 @@ jobs:
         run: ./gradlew verify --stacktrace
 
       - name: Upload lint reports
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -336,6 +342,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload test results
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -347,6 +354,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload Room schemas
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -356,6 +364,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload PR debug APK
+        continue-on-error: true
         if: success()
         uses: actions/upload-artifact@v7
         with:
@@ -419,6 +428,7 @@ jobs:
           (cd release-candidate && sha256sum petu-release-unsigned.apk > sha256.txt)
 
       - name: Upload reusable release candidate
+        continue-on-error: true
         if: steps.release-inputs.outputs.candidate_ready == 'true'
         uses: actions/upload-artifact@v7
         with:
