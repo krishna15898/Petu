@@ -9,6 +9,7 @@ import com.example.petu.core.ai.settings.AiSettings
 import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.ui.feedback.ActionFeedback
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -47,6 +48,14 @@ class SettingsViewModel @Inject constructor(
 
     fun deleteLocalModel(modelId: String) {
         modelManager.delete(modelId)
-        feedback.show("Local model deleted")
+        viewModelScope.launch {
+            if (aiSettings.defaultModelId.first() == modelId) {
+                aiSettings.setDefaultModelId(ModelCatalog.default.id)
+                autoBackupScheduler.requestBackup()
+                feedback.show("Local model deleted · switched to ${ModelCatalog.default.displayName}")
+            } else {
+                feedback.show("Local model deleted")
+            }
+        }
     }
 }
