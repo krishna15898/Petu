@@ -268,7 +268,10 @@ class SharingRepository @Inject constructor(
     private fun requireExactSplitAmounts(totalMinor: Long, amounts: List<Long>, participantCount: Int) {
         require(amounts.size == participantCount)
         require(amounts.all { it > 0 && it <= totalMinor })
-        require(amounts.sum() == totalMinor) { "Split amounts must add up to the original expense." }
+        val exactTotal = runCatching {
+            amounts.fold(0L) { subtotal, amount -> Math.addExact(subtotal, amount) }
+        }.getOrNull()
+        require(exactTotal == totalMinor) { "Split amounts must add up to the original expense." }
     }
 
     suspend fun refreshPendingSplitMetadata(txn: Txn) {
