@@ -160,9 +160,12 @@ nickname such as “Rahul's iPhone”. Changing Wi-Fi/IP, username, or profile p
 does not change the saved installation ID.
 
 A split is a durable ledger operation, not a best-effort network copy. The sender
-allocates the original amount into integer-paise shares (equal by default, or
-user-entered percentages totaling 100) and commits **its reduced transaction plus
-one fixed-ID outbox delivery per recipient in the same Room transaction**. Saved
+allocates the original amount into integer-paise shares (equal by default, by
+user-entered percentages totaling 100, or by exact rupee/paise amounts). In amount
+mode every share except the final participant is editable and the final share
+recomputes on every keystroke as the exact remainder, so no paise can be lost. The
+sender commits **its reduced transaction plus one fixed-ID outbox delivery per
+recipient in the same Room transaction**. Saved
 people remain selectable while offline. Delivery retries reuse the same transfer
 ID, and the receiver commits its transaction and a receipt atomically; losing an
 ACK therefore causes a replay/ACK, not a duplicate transaction. A later bank
@@ -181,8 +184,10 @@ date and private note). A received shared transaction remains read-only except f
 its private device-local note, but it uses the same field geometry as every other
 transaction so shared records no longer look like a separate screen.
 
-The sender may also edit **share percentages for the existing participant set**.
-Participant add/remove is deliberately not part of split editing yet because
+The sender may also edit the allocation for the existing participant set using
+either **percentages or exact amounts**; amount mode again auto-fills the final
+participant from the original total. Participant add/remove is deliberately not part
+of split editing yet because
 removing a participant needs an explicit revocation contract. Every allocation edit
 creates a monotonically increasing split revision with a new transfer id per
 recipient, persists the previous allocation plus its applied timestamp in the split
