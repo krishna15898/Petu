@@ -10,11 +10,14 @@ still creates a new replay-safe split revision.
 
 Nutrition meal detail/edit rows now force known nutrients back to Petu's canonical
 short units (`g`, `mg`, `mcg`, `kcal`) and render the unit column on one line,
-including for historical meals that stored verbose model-produced units. Local model
-downloads now request identity encoding, validate the server's `Content-Range`
-before appending a resume, and automatically retry a checksum-failed resumed download
-once from byte zero. A checksum failure after a clean download is reported as likely
-upstream/catalog drift instead of silently retrying stale bytes.
+including for historical meals that stored verbose model-produced units. The checksum
+audit also found four genuinely stale catalog entries: Qwen3.5 0.8B, Qwen3 Mixed INT4,
+LFM2.5 1.2B Thinking, and SmolLM3 3B had been repacked upstream while Petu still
+downloaded mutable `resolve/main` URLs with older hashes. Their SHA-256 values are
+refreshed and every local-model URL is now pinned to an immutable upstream commit;
+a unit test prevents `resolve/main` from returning. Downloads additionally request
+identity encoding, validate the server's `Content-Range` before appending a resume,
+and retry a checksum-failed resumed download once from byte zero.
 
 The requested non-blocking local text/voice meal flow is already the durable
 WorkManager path merged in #116: it inserts a pending meal immediately, returns to
