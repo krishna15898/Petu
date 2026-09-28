@@ -534,6 +534,26 @@ PR description — it's just not blocking the merge during this run.
 
   **Follow-up, in progress on this branch (restarted from `main` again per the merged-PR protocol) - a real on-device crash, reported directly by the owner via a pasted logcat**: `FATAL EXCEPTION: main` / `IllegalStateException: Migration didn't properly handle: accounts(...)` on first launch after the #81/#83 upgrade. Root cause: `Account.balanceSetAt` (added by `MIGRATION_3_4`) declared `@ColumnInfo(defaultValue = "NULL")`, but the migration adds the column via a bare `ALTER TABLE accounts ADD COLUMN balanceSetAt INTEGER` with no `DEFAULT` clause at all - Room only validates a column's default against the live schema when the annotation explicitly sets one, and an explicit `"NULL"` doesn't reconcile against a genuinely-omitted default, so validation throws on first launch post-upgrade. `Account` is declared first in `@Database(entities = [...])`, so its table is validated (and fails) before `Txn`'s - which has the *identical* latent bug on two of its own columns (`sourceApp`, `sourceMessageBody`, both added by the same v2->v3/v3->v4 migrations the same bare-`ALTER TABLE`-no-`DEFAULT` way) that just hadn't surfaced yet. Fixed all three by removing the `defaultValue` annotation entirely, matching `Txn.rawMessageHash`'s already-working precedent (same bare-`ALTER TABLE`-added, nullable, no-`@ColumnInfo` shape, never crashed) - Room skips default-value validation when the annotation leaves it unspecified. CI-verifiable (compiles + existing tests), but **the actual fix can only be confirmed by the owner reinstalling on the real device that hit the crash** - no sandbox here has a device/emulator to reproduce a Room migration crash against a real upgraded on-disk database.
 
+
+**2026-09-28 split amounts, nutrient layout, and model-download hardening (PR pending):**
+Spends split creation/editing now supports exact rupee/paise allocations in addition
+to equal and percentage modes. Every participant except the final one is editable;
+the last participant is the live remainder on every keystroke, and the repository
+validates positive integer-paise shares that add exactly to the original amount
+before committing the same replay-safe revision/outbox flow used by percentage
+edits. Nutrition detail/edit drafts canonicalize known nutrient units again on load
+and render unit labels single-line so verbose AI strings such as "milligrams" no
+longer break the narrow value rows. Local-model downloads now pin Hugging Face
+artifacts to immutable repository commits instead of mutable `resolve/main` URLs,
+refresh stale upstream checksums, require valid Content-Range offsets before
+appending a partial download, request identity encoding, and retry one clean
+download if a resumed file fails checksum. Settings > AI Models now uses a
+provider dropdown followed by a provider-filtered model dropdown; Anthropic is
+visible again, while Local models remain disabled until downloaded. The durable
+Nutrition text/voice background-analysis path from PR #116 remains the meal-add
+behavior for downloaded local models: the pending meal is saved immediately and
+WorkManager fills in nutrition later.
+
 ## Remaining
 
 After PR #99, remaining work is intentionally narrow:
