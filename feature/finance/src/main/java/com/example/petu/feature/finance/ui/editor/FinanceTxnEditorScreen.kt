@@ -102,14 +102,15 @@ fun FinanceTxnEditorScreen(
         NearbySplitDialog(
             people = state.people,
             onlineIds = state.onlineIds,
+            totalAmountMinor = state.parsedAmountMinor ?: 0L,
             onDismiss = { showSplitDialog = false },
             onManagePeople = {
                 showSplitDialog = false
                 onManagePeople()
             },
-            onConfirm = { ids, percentages ->
+            onConfirm = { ids, percentages, amountsMinor ->
                 showSplitDialog = false
-                viewModel.onSplitConfirmed(ids, percentages)
+                viewModel.onSplitConfirmed(ids, percentages, amountsMinor)
             },
         )
     }
@@ -119,9 +120,9 @@ fun FinanceTxnEditorScreen(
             EditSplitDialog(
                 split = split,
                 onDismiss = { showEditSplitDialog = false },
-                onConfirm = { percentages ->
+                onConfirm = { percentages, amountsMinor ->
                     showEditSplitDialog = false
-                    viewModel.onEditSplitConfirmed(percentages)
+                    viewModel.onEditSplitConfirmed(percentages, amountsMinor)
                 },
             )
         }
