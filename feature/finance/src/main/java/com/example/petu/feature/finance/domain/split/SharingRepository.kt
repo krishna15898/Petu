@@ -88,9 +88,11 @@ class SharingRepository @Inject constructor(
         input: Txn,
         recipientIds: List<String>,
         customPercents: List<Int>? = null,
+        customAmountsMinor: List<Long>? = null,
         operationId: String = UUID.randomUUID().toString(),
     ): SplitQueueResult {
         require(input.direction == Direction.DEBIT && input.currency == "INR" && input.source != TxnSource.NEARBY_SPLIT)
+        require(customPercents == null || customAmountsMinor == null) { "Choose percentages or amounts, not both." }
         require(input.splitGroupId == null && recipientIds.size in 1..7 && recipientIds.distinct().size == recipientIds.size)
         val self = profiles.snapshot()
         require(self.deviceId !in recipientIds)
@@ -116,11 +118,16 @@ class SharingRepository @Inject constructor(
                     check(!it.publicKey.isNullOrBlank()) { "Reconnect and re-save this person to enable secure sharing." }
                 }
             }
-            val amounts = if (customPercents == null) {
-                equalSplitAmounts(input.amountMinor, recipients.size + 1)
-            } else {
-                require(customPercents.size == recipients.size + 1 && customPercents.all { it in 1..100 } && customPercents.sum() == 100)
-                allocateWeightedAmounts(input.amountMinor, customPercents)
+            val amounts = when {
+                customAmountsMinor != null -> {
+                    requireExactSplitAmounts(input.amountMinor, customAmountsMinor, recipients.size + 1)
+                    customAmountsMinor
+                }
+                customPercents == null -> equalSplitAmounts(input.amountMinor, recipients.size + 1)
+                else -> {
+                    require(customPercents.size == recipients.size + 1 && customPercents.all { it in 1..100 } && customPercents.sum() == 100)
+                    allocateWeightedAmounts(input.amountMinor, customPercents)
+                }
             }
             val info = SplitInfo(
                 groupId = operationId,
@@ -132,7 +139,11 @@ class SharingRepository @Inject constructor(
                     recipients.mapIndexed { index, person ->
                         SplitPerson(person.deviceId, person.profileName, person.photoBase64, amounts[index + 1])
                     },
-                allocationPercents = customPercents ?: equalSplitPercentages(recipients.size + 1),
+                allocationPercents = when {
+                    customAmountsMinor != null -> null
+                    customPercents != null -> customPercents
+                    else -> equalSplitPercentages(recipients.size + 1)
+                },
                 revision = 1,
                 appliedAtEpochMs = System.currentTimeMillis(),
             )
@@ -175,18 +186,26 @@ class SharingRepository @Inject constructor(
 
     suspend fun editSplit(
         input: Txn,
-        customPercents: List<Int>,
+        customPercents: List<Int>? = null,
+        customAmountsMinor: List<Long>? = null,
     ): SplitQueueResult {
         require(input.id != 0L && input.source != TxnSource.NEARBY_SPLIT)
+        require((customPercents == null) != (customAmountsMinor == null)) { "Choose percentages or amounts." }
         val self = profiles.snapshot()
         val result = db.withTransaction {
             val latest = checkNotNull(db.txnDao().getById(input.id)) { "This transaction was deleted." }
             val current = checkNotNull(latest.splitInfoOrNull()) { "This transaction is not split." }
             require(current.senderDeviceId == self.deviceId && latest.splitGroupId == current.groupId)
-            require(customPercents.size == current.participants.size)
-            require(customPercents.all { it in 1..100 } && customPercents.sum() == 100)
 
-            val amounts = allocateWeightedAmounts(current.originalAmountMinor, customPercents)
+            val amounts = if (customAmountsMinor != null) {
+                requireExactSplitAmounts(current.originalAmountMinor, customAmountsMinor, current.participants.size)
+                customAmountsMinor
+            } else {
+                val percents = checkNotNull(customPercents)
+                require(percents.size == current.participants.size)
+                require(percents.all { it in 1..100 } && percents.sum() == 100)
+                allocateWeightedAmounts(current.originalAmountMinor, percents)
+            }
             require(amounts != current.participants.map { it.amountMinor }) { "Split is unchanged." }
 
             val priorAppliedAt = current.appliedAtEpochMs.takeIf { it > 0 }
@@ -244,6 +263,12 @@ class SharingRepository @Inject constructor(
         }
         autoBackupScheduler.requestBackup()
         return result
+    }
+
+    private fun requireExactSplitAmounts(totalMinor: Long, amounts: List<Long>, participantCount: Int) {
+        require(amounts.size == participantCount)
+        require(amounts.all { it > 0 && it <= totalMinor })
+        require(amounts.sum() == totalMinor) { "Split amounts must add up to the original expense." }
     }
 
     suspend fun refreshPendingSplitMetadata(txn: Txn) {
