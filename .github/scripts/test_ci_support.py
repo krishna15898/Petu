@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""Fast CI orchestration tests; no Android SDK, credentials or network required."""
+from contextlib import contextmanager
+import copy
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+SPEC = importlib.util.spec_from_file_location("ci_support", Path(__file__).with_name("ci_support.py"))
+CI = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(CI)
+REPO = "krishna15898/Petu"
+HEAD = "a" * 40
+MERGE = "b" * 40
+
+
+@contextmanager
+def working_directory(path):
+    previous = Path.cwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(previous)
+
+
+def pr_data():
+    return {"number": 118, "merged_at": "2026-10-01T10:00:00Z", "merge_commit_sha": MERGE,
+            "head": {"sha": HEAD, "repo": {"full_name": REPO}},
+            "base": {"ref": "main", "sha": "c" * 40, "repo": {"full_name": REPO}}}
+
+
+def run_data():
+    return {"id": 123, "run_attempt": 2, "run_number": 600, "status": "completed",
+            "conclusion": "success", "event": "pull_request", "path": CI.WORKFLOW,
+            "head_sha": HEAD, "head_repository": {"full_name": REPO}}
+
+
+class PlanningTest(unittest.TestCase):
+    def test_docs_allowlist_is_narrow(self):
+        for path in ["AGENTS.md", "README.md", "docs/a.md", ".claude/skills/petu/SKILL.md",
+                     ".github/AGENTS.md", ".github/pull_request_template.md"]:
+            with self.subTest(path=path):
+                self.assertFalse(CI.is_build_path(path))
+        for path in ["app/src/main/assets/NOTICE.md", "feature/notes/build.gradle.kts",
+                     "settings.gradle.kts", "gradle/libs.versions.toml", "build-logic/x.kt",
+                     "core/backup/a.kt", CI.WORKFLOW, "unknown.txt"]:
+            with self.subTest(path=path):
+                self.assertTrue(CI.is_build_path(path))
+
+    def test_merge_requires_exact_main_commit_and_repository(self):
+        pr = pr_data()
+        self.assertEqual(pr, CI.matching_merge([pr], MERGE, REPO))
+        self.assertIsNone(CI.matching_merge([pr], HEAD, REPO))
+        for mutation in [dict(merged_at=None), dict(merge_commit_sha=HEAD),
+                         dict(base={"ref": "other", "repo": {"full_name": REPO}}),
+                         dict(base={"ref": "main", "repo": {"full_name": "other/repo"}})]:
+            with self.subTest(mutation=mutation):
+                self.assertIsNone(CI.matching_merge([dict(pr, **mutation)], MERGE, REPO))
+        with self.assertRaises(RuntimeError):
+            CI.matching_merge([pr, copy.deepcopy(pr)], MERGE, REPO)
+
+    def test_unknown_diff_fails_toward_full_build(self):
+        for base in ["", "0" * 40, "--help", "main"]:
+            self.assertIsNone(CI.changed_paths(base))
+        with patch.object(CI.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), \
+                patch.object(CI.subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "git")):
+            self.assertIsNone(CI.changed_paths(HEAD))
+
+    def test_key_changes_invalidate_promotion(self):
+        keys = dict.fromkeys(CI.INPUT_NAMES, "test-key")
+        original = CI.input_fingerprint(keys)
+        for key in CI.INPUT_NAMES:
+            with self.subTest(key=key):
+                self.assertNotEqual(original, CI.input_fingerprint(dict(keys, **{key: "changed"})))
+        self.assertEqual(original, CI.input_fingerprint(dict(reversed(list(keys.items())))))
+
+    def test_empty_release_inputs_fail_without_writing(self):
+        with tempfile.TemporaryDirectory() as root, working_directory(root), \
+                patch.dict(os.environ, {"GITHUB_EVENT_NAME": "push"}, clear=True):
+            with self.assertRaises(RuntimeError):
+                CI.prepare_inputs()
+            self.assertFalse(Path("local.properties").exists())
+
+    def test_pr_without_secrets_still_has_build_inputs_but_no_candidate(self):
+        with tempfile.TemporaryDirectory() as root, working_directory(root), \
+                patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request"}, clear=True), \
+                patch.object(CI, "output") as output:
+            CI.prepare_inputs()
+            output.assert_called_once_with("candidate_ready", False)
+            self.assertEqual(len(Path("local.properties").read_text().splitlines()), 3)
+
+    def test_plan_skips_docs_but_not_manual_verification(self):
+        with tempfile.TemporaryDirectory() as root:
+            event = Path(root) / "event.json"
+            event.write_text(json.dumps({"pull_request": pr_data()}))
+            env = {"GITHUB_EVENT_PATH": str(event), "GITHUB_EVENT_NAME": "pull_request",
+                   "GITHUB_REPOSITORY": REPO, "GITHUB_SHA": MERGE, "RUNNER_TEMP": root}
+            with patch.dict(os.environ, env), patch.object(CI, "changed_paths", return_value=["README.md"]), \
+                    patch.object(CI, "source_fingerprint", return_value="f"), patch.object(CI, "output") as out, \
+                    patch.object(CI, "summary"):
+                CI.plan()
+                self.assertIn(unittest.mock.call("build_required", False), out.call_args_list)
+                with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"}):
+                    CI.plan()
+                    self.assertTrue(json.loads((Path(root) / "petu-ci-plan.json").read_text())["required"])
+
+
+class FingerprintTest(unittest.TestCase):
+    def test_tracked_source_modes_rename_and_assets(self):
+        with tempfile.TemporaryDirectory() as root, working_directory(root):
+            def git(*args):
+                return subprocess.check_output(["git", *args], stderr=subprocess.DEVNULL)
+            git("init", "-q")
+            git("config", "user.name", "CI test")
+            git("config", "user.email", "ci-test@example.invalid")
+            Path("app/assets").mkdir(parents=True)
+            Path("README.md").write_text("initial docs")
+            Path("app/assets/help.md").write_text("shipped asset")
+            Path("gradlew").write_text("#!/bin/sh\n")
+            def commit():
+                git("add", "-A")
+                git("commit", "-qm", "fixture")
+            commit()
+            initial = CI.source_fingerprint()
+            Path("README.md").write_text("new docs")
+            commit()
+            self.assertEqual(initial, CI.source_fingerprint())
+            Path("local.properties").write_text("untracked secret")
+            self.assertEqual(initial, CI.source_fingerprint())
+            Path("local.properties").unlink()
+            Path("app/assets/help.md").write_text("changed shipped asset")
+            commit()
+            asset_changed = CI.source_fingerprint()
+            self.assertNotEqual(initial, asset_changed)
+            git("update-index", "--chmod=+x", "gradlew")
+            git("commit", "-qm", "mode")
+            mode_changed = CI.source_fingerprint()
+            self.assertNotEqual(asset_changed, mode_changed)
+            git("mv", "app/assets/help.md", "app/assets/renamed.md")
+            git("commit", "-qm", "rename")
+            self.assertNotEqual(mode_changed, CI.source_fingerprint())
+
+
+class CandidateTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.apk = self.root / CI.APK_NAME
+        self.apk.write_bytes(b"test APK fixture")
+        self.producer, self.pr = run_data(), pr_data()
+        self.manifest = {"schema": 1, "repository": REPO, "workflow": CI.WORKFLOW,
+                         "pr_number": 118, "pr_head_sha": HEAD, "tested_merge_sha": MERGE,
+                         "run_id": 123, "run_attempt": 2, "version_code": 600,
+                         "source_fingerprint": "source", "version": "1.2.3",
+                         "inputs_sha256": "keys", "apk_sha256": CI.file_hash(self.apk)}
+
+    def test_only_successful_trusted_pr_run_is_eligible(self):
+        self.assertTrue(CI.valid_producer(self.producer, self.pr, REPO))
+        changes = [{"conclusion": "failure"}, {"status": "in_progress"}, {"event": "push"},
+                   {"path": "other.yml"}, {"head_sha": MERGE}, {"head_repository": None},
+                   {"head_repository": {"full_name": "fork/Petu"}}]
+        for change in changes:
+            with self.subTest(change=change):
+                self.assertFalse(CI.valid_producer(dict(self.producer, **change), self.pr, REPO))
+        fork = copy.deepcopy(self.pr)
+        fork["head"]["repo"]["full_name"] = "fork/Petu"
+        self.assertFalse(CI.valid_producer(self.producer, fork, REPO))
+
+    def validate(self, manifest):
+        CI.validate_manifest(manifest, self.producer, self.pr, REPO,
+                             "source", "1.2.3", "keys", self.apk)
+
+    def test_manifest_matches_and_every_invariant_is_checked(self):
+        self.validate(self.manifest)
+        for key in self.manifest:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.validate(dict(self.manifest, **{key: "mismatch"}))
+        self.apk.write_bytes(b"tampered")
+        with self.assertRaises(ValueError):
+            self.validate(self.manifest)
+
+    def test_malformed_manifest_rejected(self):
+        for value in [[], None, "text"]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.validate(value)
+        with self.assertRaises(ValueError):
+            self.validate(dict(self.manifest, tested_merge_sha=None))
+
+    def archive(self, extra=None):
+        archive = self.root / "candidate.zip"
+        with zipfile.ZipFile(archive, "w") as target:
+            target.writestr(CI.MANIFEST_NAME, json.dumps(self.manifest))
+            target.writestr(CI.APK_NAME, self.apk.read_bytes())
+            if extra:
+                target.writestr(extra, b"unexpected")
+        return archive
+
+    def test_candidate_archive_only_extracts_expected_files(self):
+        dest = self.root / "unpacked"
+        self.assertEqual(self.manifest, CI.extract_candidate(self.archive(), dest))
+        self.assertEqual(self.apk.read_bytes(), (dest / CI.APK_NAME).read_bytes())
+        for extra in ["../../escape", "runner.sh", "subdir/file"]:
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                CI.extract_candidate(self.archive(extra), dest)
+
+    def test_candidate_manifest_size_limit(self):
+        archive = self.root / "oversized.zip"
+        with zipfile.ZipFile(archive, "w") as target:
+            target.writestr(CI.MANIFEST_NAME, " " * 65537)
+            target.writestr(CI.APK_NAME, b"apk")
+        with self.assertRaises(ValueError):
+            CI.extract_candidate(archive, self.root / "oversized")
+
+    def test_no_candidate_falls_back_to_verification(self):
+        data = {"pr": self.pr, "source_fingerprint": "source"}
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPO}), \
+                patch.object(CI, "load_plan", return_value=data), \
+                patch.object(CI, "api", return_value={"workflow_runs": []}), \
+                patch.object(CI, "output") as out, patch.object(CI, "summary"):
+            CI.reuse()
+            out.assert_called_once_with("reuse", False)
+
+    def test_candidate_lookup_error_falls_back_to_verification(self):
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPO}), \
+                patch.object(CI, "load_plan", return_value={"pr": self.pr}), \
+                patch.object(CI, "api", side_effect=subprocess.CalledProcessError(1, "gh")), \
+                patch.object(CI, "output") as out, patch.object(CI, "summary"):
+            CI.reuse()
+            out.assert_called_once_with("reuse", False)
+
+
+class WorkflowContractTest(unittest.TestCase):
+    def test_hosted_checks_and_no_old_dispatch_switch(self):
+        workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"
+        text = workflow.read_text()
+        self.assertEqual(text.count("runs-on: ubuntu-24.04"), 2)
+        self.assertNotIn("vars.PETU_RUNNER", text)
+        self.assertNotIn("--no-build-cache", text)
+        self.assertNotIn("types: [opened, synchronize, reopened, closed]", text)
+        self.assertIn("  verify-pr:", text)
+        self.assertIn("./gradlew preflight", text)
+        self.assertIn("./gradlew verify :app:assembleRelease", text)
+        self.assertNotIn("cache-provider: enhanced", text)
+        self.assertNotIn("-x test", text)
+        self.assertNotIn("paths-ignore:", text)
+        self.assertEqual(text.count("cache-provider: external"), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
