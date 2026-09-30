@@ -86,7 +86,10 @@ data class SplitTransfer(
     val recipientDeviceId: String,
     val split: SplitInfo,
     val merchant: String,
+    /** Built-in enum name kept wire-compatible with older Petu installs. */
     val category: String,
+    /** Optional user-created label; older installs safely ignore this field. */
+    val customCategory: String? = null,
     val occurredAtEpochMs: Long,
     val currency: String,
     val sourceMessageBody: String? = null,
@@ -100,11 +103,10 @@ data class SplitTransfer(
         require(transferId == split.transferIdFor(recipientDeviceId))
         require(split.participants.any { it.deviceId == recipientDeviceId })
         require(merchant.isNotBlank() && merchant.length <= 120 && merchant.none(Char::isISOControl))
-        val builtInCategory = Category.entries.any { it.name == category }
-        val customCategory = category.trim()
+        require(Category.entries.any { it.name == category } && currency == "INR")
         require(
-            (builtInCategory || (customCategory.isNotBlank() && customCategory.length <= 48 && customCategory.none(Char::isISOControl))) &&
-                currency == "INR",
+            customCategory == null ||
+                (customCategory.isNotBlank() && customCategory.length <= 48 && customCategory.none(Char::isISOControl)),
         )
         require(occurredAtEpochMs in 0..32_503_680_000_000L)
         require(originalOccurredAtEpochMs == null || originalOccurredAtEpochMs in 0..32_503_680_000_000L)
