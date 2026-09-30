@@ -199,7 +199,7 @@ private fun CapturedNotificationCard(
             } else {
                 TextButton(
                     onClick = onTrack,
-                    enabled = !processing && record.status != RawMessageStatus.PROCESSING,
+                    enabled = !processing,
                 ) {
                     Text(if (processing) "Tracking…" else "Track as transaction")
                 }
