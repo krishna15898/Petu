@@ -155,6 +155,7 @@ class SharingRepository @Inject constructor(
                     split = info,
                     merchant = input.merchant.trim(),
                     category = input.category.name,
+                    customCategory = input.customCategory,
                     occurredAtEpochMs = input.occurredAt.toEpochMilli(),
                     currency = input.currency,
                     sourceMessageBody = input.sourceMessageBody?.take(20_000),
@@ -358,7 +359,7 @@ class SharingRepository @Inject constructor(
                                 merchant = transfer.merchant.trim(),
                                 merchantNormalized = MerchantNormalizer.normalize(transfer.merchant),
                                 category = receivedBuiltInCategory,
-                                customCategory = receivedCustomCategory,
+                    customCategory = receivedCustomCategory,
                                 categorySource = CategorySource.USER,
                                 occurredAt = Instant.ofEpochMilli(transfer.occurredAtEpochMs),
                                 originalOccurredAtEpochMs = existing.originalOccurredAtEpochMs
