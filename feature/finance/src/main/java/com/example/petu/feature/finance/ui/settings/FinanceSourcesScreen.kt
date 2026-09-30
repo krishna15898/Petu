@@ -34,6 +34,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
@@ -149,6 +150,7 @@ fun FinanceSourcesScreen(
                         subtitle = "View every notification Petu received from enabled sources, including ones the detector did not turn into a transaction.",
                         onClick = onViewCapturedNotifications,
                     )
+                    PetuListDivider()
                     PetuListRow(
                         title = "Clear captured message history",
                         subtitle = "Deletes the raw notification/message text kept for de-duplication only - " +
