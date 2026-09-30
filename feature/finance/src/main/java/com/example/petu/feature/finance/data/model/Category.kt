@@ -41,3 +41,29 @@ fun normalizeCustomCategoryLabel(label: String): String =
         .replace(Regex("\\s+"), " ")
         .take(48)
         .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+
+/** Four distinct categories by last use, unaffected by backdating a transaction. */
+fun recentCategoryLabels(txns: List<Txn>): List<String> =
+    txns.sortedWith(
+        compareByDescending<Txn> {
+            it.categoryUsedAtEpochMs ?: it.originalOccurredAtEpochMs ?: it.occurredAt.toEpochMilli()
+        }.thenByDescending { it.id },
+    )
+        .map { it.categoryLabel }
+        .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+        .take(4)
+
+/** Preserve recent order while filtering; all remaining labels are alphabetical. */
+fun orderedCategoryLabels(
+    allLabels: List<String>,
+    recentLabels: List<String>,
+    query: String,
+): List<String> {
+    val all = allLabels.filter { it.isNotBlank() }.distinctBy { it.lowercase(java.util.Locale.ROOT) }
+    val recent = recentLabels.mapNotNull { label -> all.firstOrNull { it.equals(label, ignoreCase = true) } }
+        .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+        .take(4)
+    val remainder = all.filterNot { label -> recent.any { it.equals(label, ignoreCase = true) } }
+        .sortedBy { it.lowercase(java.util.Locale.ROOT) }
+    return (recent + remainder).filter { it.contains(query.trim(), ignoreCase = true) }
+}

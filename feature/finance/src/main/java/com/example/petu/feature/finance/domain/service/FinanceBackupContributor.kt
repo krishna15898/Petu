@@ -44,7 +44,7 @@ class FinanceBackupContributor @Inject constructor(
     private val localAiScheduler: FinanceLocalAiScheduler,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 7
+    override val version = 8
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {

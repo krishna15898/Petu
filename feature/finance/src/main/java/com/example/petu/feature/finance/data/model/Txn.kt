@@ -46,4 +46,6 @@ data class Txn(
     /** Invalidates stale WorkManager executions after retry/import/data replacement. */
     val aiJobId: String? = null,
     val aiAnalysisError: String? = null,
+    /** Last explicit category choice; independent of the editable transaction date. */
+    val categoryUsedAtEpochMs: Long? = null,
 )

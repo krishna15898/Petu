@@ -97,10 +97,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
         viewModelScope.launch { network.nearbyPeers.collect { peers -> setState { copy(onlineIds = peers.map { it.id }.toSet()) } } }
         viewModelScope.launch {
             repository.getAllTxns().collect { txns ->
-                val recent = txns
-                    .map { it.categoryLabel }
-                    .distinctBy { it.lowercase() }
-                    .take(4)
+                val recent = recentCategoryLabels(txns)
                 val custom = txns
                     .mapNotNull { it.customCategory?.trim()?.takeIf(String::isNotEmpty) }
                     .distinctBy { it.lowercase() }
@@ -331,6 +328,8 @@ class FinanceTxnEditorViewModel @Inject constructor(
             id = current.txnId ?: 0, accountId = current.accountId, amountMinor = amount, direction = current.direction,
             merchant = merchant, merchantNormalized = MerchantNormalizer.normalize(merchant), category = current.category,
             customCategory = current.customCategory?.let(::normalizeCustomCategoryLabel)?.takeIf { it.isNotBlank() },
+            categoryUsedAtEpochMs = if (current.categoryEdited || original == null) Instant.now().toEpochMilli()
+                else original?.categoryUsedAtEpochMs,
             categorySource = current.categorySource, occurredAt = current.occurredAt,
             originalOccurredAtEpochMs = original?.originalOccurredAtEpochMs
                 ?: current.originalOccurredAtEpochMs
