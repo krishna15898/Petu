@@ -110,7 +110,7 @@ fun FinanceSourcesScreen(
                 .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            PetuTopBar(title = "Sources", onNavigateBack = onNavigateBack)
+            PetuTopBar(title = "Capture & notifications", onNavigateBack = onNavigateBack)
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel(text = "Automatic capture")
