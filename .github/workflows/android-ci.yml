@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-${{ github.event.pull_request.number || github.ref }}
+  group: android-hosted-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -34,6 +34,7 @@ jobs:
     timeout-minutes: 50
     permissions:
       contents: read
+      actions: write # Cancel only superseded same-repository PR runs below.
     steps:
       - name: Checkout tested merge result
         uses: actions/checkout@v6
@@ -46,6 +47,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/ci_support.py plan
+
+      # Legacy always() status jobs can stay queued for an offline phone even
+      # after their build is cancelled. They must not hold this hosted queue.
+      - name: Cancel superseded runs of this PR
+        if: github.event_name == 'pull_request' && steps.plan.outputs.trusted_pr == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY_CLEANUP'
+          import json, os, subprocess
+          from pathlib import Path
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          pr = event["pull_request"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          current = int(os.environ["GITHUB_RUN_ID"])
+          if pr["head"]["repo"]["full_name"] != repo:
+              raise SystemExit("Not a trusted same-repository PR; no cancellation")
+          data = json.loads(subprocess.check_output([
+              "gh", "api", "--method", "GET",
+              f"repos/{repo}/actions/workflows/android-ci.yml/runs",
+              "-f", "event=pull_request", "-f", f"branch={pr['head']['ref']}", "-f", "per_page=100",
+          ], text=True))
+          for old in data["workflow_runs"]:
+              same_pr = any(item["number"] == pr["number"] for item in old.get("pull_requests", []))
+              if (old["id"] < current and same_pr and old.get("event") == "pull_request"
+                      and old.get("status") != "completed"
+                      and (old.get("head_repository") or {}).get("full_name") == repo):
+                  print(f"Cancelling superseded PR run {old['id']}")
+                  subprocess.run(["gh", "api", "--method", "POST",
+                                  f"repos/{repo}/actions/runs/{old['id']}/force-cancel"], check=True)
+          PY_CLEANUP
 
       - name: Set up JDK 17
         if: steps.plan.outputs.build_required == 'true'
