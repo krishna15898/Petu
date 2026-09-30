@@ -87,8 +87,9 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
             ?.filter { it.isNotBlank() }
             .orEmpty()
         val messagingStyleTexts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            Notification.MessagingStyle.Message
-                .getMessagesFromBundleArray(extras.getParcelableArray(Notification.EXTRA_MESSAGES))
+            extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+                ?.let(Notification.MessagingStyle.Message::getMessagesFromBundleArray)
+                .orEmpty()
                 .mapNotNull { it.text?.toString()?.trim()?.takeIf(String::isNotBlank) }
         } else {
             emptyList()
