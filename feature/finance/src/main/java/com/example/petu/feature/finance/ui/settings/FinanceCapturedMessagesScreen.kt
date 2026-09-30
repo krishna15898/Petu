@@ -1,0 +1,211 @@
+package com.example.petu.feature.finance.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.feedback.ActionFeedback
+import com.example.petu.core.ui.mvi.PetuViewModel
+import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.feature.finance.data.model.RawMessageRecord
+import com.example.petu.feature.finance.data.model.RawMessageStatus
+import com.example.petu.feature.finance.domain.ingestion.IngestOutcome
+import com.example.petu.feature.finance.domain.ingestion.IngestPipeline
+import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.launch
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import javax.inject.Inject
+
+data class FinanceCapturedMessagesUiState(
+    val messages: List<RawMessageRecord> = emptyList(),
+    val searchQuery: String = "",
+    val processingIds: Set<Long> = emptySet(),
+) {
+    val visibleMessages: List<RawMessageRecord>
+        get() {
+            val q = searchQuery.trim()
+            if (q.isBlank()) return messages
+            return messages.filter {
+                it.body.contains(q, ignoreCase = true) ||
+                    it.sender.contains(q, ignoreCase = true) ||
+                    it.sourceLabel.orEmpty().contains(q, ignoreCase = true)
+            }
+        }
+}
+
+@HiltViewModel
+class FinanceCapturedMessagesViewModel @Inject constructor(
+    private val repository: FinanceRepository,
+    private val pipeline: IngestPipeline,
+    private val feedback: ActionFeedback,
+) : PetuViewModel<FinanceCapturedMessagesUiState, Nothing>(FinanceCapturedMessagesUiState()) {
+
+    init {
+        viewModelScope.launch {
+            repository.getAllRawMessages().collect { messages ->
+                setState { copy(messages = messages) }
+            }
+        }
+    }
+
+    fun onSearchQueryChanged(value: String) = setState { copy(searchQuery = value) }
+
+    fun onTrack(recordId: Long) {
+        if (recordId in state.value.processingIds) return
+        setState { copy(processingIds = processingIds + recordId) }
+        viewModelScope.launch {
+            try {
+                when (pipeline.trackCaptured(recordId)) {
+                    is IngestOutcome.Created -> feedback.show("Transaction added from captured notification")
+                    is IngestOutcome.MatchedExisting -> feedback.show("Matched an existing transaction")
+                    IngestOutcome.Duplicate -> feedback.show("This notification is already tracked")
+                    IngestOutcome.NotRelevant -> feedback.show("Notification kept for review")
+                }
+            } catch (_: Exception) {
+                feedback.show("Couldn't track this notification")
+            } finally {
+                setState { copy(processingIds = processingIds - recordId) }
+            }
+        }
+    }
+}
+
+@Composable
+fun FinanceCapturedMessagesScreen(
+    onNavigateBack: () -> Unit,
+    onOpenTransaction: (Long) -> Unit,
+    viewModel: FinanceCapturedMessagesViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 18.dp)
+                .padding(top = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PetuTopBar(title = "Captured notifications", onNavigateBack = onNavigateBack)
+
+            Text(
+                "Everything Petu received from enabled bank/UPI/SMS notification sources is listed here, including notifications the transaction detector ignored.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            OutlinedTextField(
+                value = state.searchQuery,
+                onValueChange = viewModel::onSearchQueryChanged,
+                label = { Text("Search captured notifications") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (state.visibleMessages.isEmpty()) {
+                    item {
+                        Text(
+                            if (state.searchQuery.isBlank()) "No notifications captured yet." else "No captured notifications match.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    }
+                }
+
+                items(state.visibleMessages, key = { it.id }) { record ->
+                    CapturedNotificationCard(
+                        record = record,
+                        processing = record.id in state.processingIds,
+                        onTrack = { viewModel.onTrack(record.id) },
+                        onOpenTransaction = record.resultingTxnId?.let { txnId -> { onOpenTransaction(txnId) } },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapturedNotificationCard(
+    record: RawMessageRecord,
+    processing: Boolean,
+    onTrack: () -> Unit,
+    onOpenTransaction: (() -> Unit)?,
+) {
+    val timestamp = CAPTURE_TIME_FORMAT.format(record.postedAt.atZone(ZoneId.systemDefault()))
+    val source = record.sourceLabel?.takeIf { it.isNotBlank() } ?: record.sender
+    val statusText = when {
+        record.resultingTxnId != null -> "Tracked"
+        processing || record.status == RawMessageStatus.PROCESSING -> "Processing"
+        record.status == RawMessageStatus.FAILED_RETRYABLE -> "Processing failed"
+        record.status == RawMessageStatus.IGNORED_NOT_TRANSACTION -> "Not tracked"
+        record.status == RawMessageStatus.DISMISSED -> "Dismissed"
+        record.status == RawMessageStatus.PENDING_REVIEW -> "Needs review"
+        else -> record.status.name.lowercase().replace('_', ' ').replaceFirstChar { it.titlecase() }
+    }
+
+    PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(source, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    statusText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (record.resultingTxnId != null) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(timestamp, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(record.body, style = MaterialTheme.typography.bodyMedium)
+
+            if (onOpenTransaction != null) {
+                TextButton(onClick = onOpenTransaction) { Text("Open transaction") }
+            } else {
+                TextButton(
+                    onClick = onTrack,
+                    enabled = !processing && record.status != RawMessageStatus.PROCESSING,
+                ) {
+                    Text(if (processing) "Tracking…" else "Track as transaction")
+                }
+            }
+        }
+    }
+}
+
+private val CAPTURE_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a")
