@@ -113,6 +113,31 @@ class SharingRepositoryTest {
         assertEquals(23_920L, to.first.txnDao().getAllSnapshot().single().amountMinor)
     }
 
+    @Test fun `custom category stays backward compatible on split wire payload`() = runBlocking {
+        val from = store(senderId, sender.name)
+        val to = store(receiverId, receiver.name)
+        from.second.remember(receiver)
+        from.second.savePerson(receiverId, "")
+        to.second.remember(sender)
+        to.second.savePerson(senderId, "")
+
+        from.second.queueSplit(
+            transaction().copy(customCategory = "Gifts"),
+            listOf(receiverId),
+        )
+
+        val transfer = from.first.sharingDao().outboxSnapshot()
+            .map { splitJson.decodeFromString(SplitTransfer.serializer(), it.payloadJson) }
+            .single()
+        assertEquals(Category.OTHER.name, transfer.category)
+        assertEquals("Gifts", transfer.customCategory)
+
+        to.second.receiveSplit(sender, transfer)
+        val received = to.first.txnDao().getAllSnapshot().single()
+        assertEquals(Category.OTHER, received.category)
+        assertEquals("Gifts", received.customCategory)
+    }
+
     @Test fun `editing sender metadata refreshes only pending delivery payloads`() = runBlocking {
         val (from, _, transfer) = prepare()
         val originalTxn = from.first.txnDao().getAllSnapshot().single()
