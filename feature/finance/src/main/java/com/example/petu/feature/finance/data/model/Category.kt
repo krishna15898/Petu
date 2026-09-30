@@ -25,3 +25,19 @@ enum class Category {
 /** "CABS_TRANSPORT" -> "Cabs transport" for display. */
 val Category.label: String
     get() = name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+
+
+/** User-facing category name, including user-created categories. */
+val Txn.categoryLabel: String
+    get() = customCategory?.trim()?.takeIf { it.isNotEmpty() } ?: category.label
+
+/** Built-in category matching by user-facing label, case-insensitive. */
+fun builtInCategoryForLabel(label: String): Category? =
+    Category.entries.firstOrNull { it.label.equals(label.trim(), ignoreCase = true) }
+
+/** Stable cleanup for user-created category labels. */
+fun normalizeCustomCategoryLabel(label: String): String =
+    label.trim()
+        .replace(Regex("\\s+"), " ")
+        .take(48)
+        .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
