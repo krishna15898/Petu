@@ -72,6 +72,8 @@ class RoomFinanceRepositoryImpl @Inject constructor(
     }
     override suspend fun getRawMessageByHash(contentHash: String): RawMessageRecord? =
         rawMessageDao.getByHash(contentHash)
+    override suspend fun getRawMessageById(id: Long): RawMessageRecord? = rawMessageDao.getById(id)
+    override fun getAllRawMessages(): Flow<List<RawMessageRecord>> = rawMessageDao.observeAll()
     override suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?) {
         rawMessageDao.updateResult(id, status, resultingTxnId)
         autoBackupScheduler.requestBackup()
