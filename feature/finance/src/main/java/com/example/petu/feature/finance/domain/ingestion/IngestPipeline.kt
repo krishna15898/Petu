@@ -27,6 +27,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
+import javax.inject.Singleton
 
 sealed interface IngestOutcome {
     data object NotRelevant : IngestOutcome
@@ -44,6 +45,7 @@ private data class Categorization(val category: Category, val source: CategorySo
  * the next delivery of the same content resumes instead of being permanently
  * suppressed by the dedupe record.
  */
+@Singleton
 class IngestPipeline @Inject constructor(
     private val repository: FinanceRepository,
     private val categorizer: FinanceCategorizer,
