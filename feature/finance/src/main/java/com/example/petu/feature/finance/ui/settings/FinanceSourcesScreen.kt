@@ -43,6 +43,7 @@ import com.example.petu.feature.finance.domain.ingestion.notification.Notificati
 @Composable
 fun FinanceSourcesScreen(
     onNavigateBack: () -> Unit,
+    onViewCapturedNotifications: () -> Unit = {},
     viewModel: FinanceSourcesViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
@@ -143,6 +144,11 @@ fun FinanceSourcesScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 ) {
+                    PetuListRow(
+                        title = "Captured notifications",
+                        subtitle = "View every notification Petu received from enabled sources, including ones the detector did not turn into a transaction.",
+                        onClick = onViewCapturedNotifications,
+                    )
                     PetuListRow(
                         title = "Clear captured message history",
                         subtitle = "Deletes the raw notification/message text kept for de-duplication only - " +
