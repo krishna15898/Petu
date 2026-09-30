@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.domain.ingestion.notification
 
 import android.app.Notification
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Telephony
 import android.service.notification.NotificationListenerService
@@ -85,12 +86,20 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
             ?.map { it.toString().trim() }
             ?.filter { it.isNotBlank() }
             .orEmpty()
+        val messagingStyleTexts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            Notification.MessagingStyle.Message
+                .getMessagesFromBundleArray(extras.getParcelableArray(Notification.EXTRA_MESSAGES))
+                .mapNotNull { it.text?.toString()?.trim()?.takeIf(String::isNotBlank) }
+        } else {
+            emptyList()
+        }
 
         // Grouped SMS/notification summaries can contain several distinct messages.
-        // Persist each line independently so one newly-arrived transaction cannot be
-        // hidden inside a single concatenated summary record.
-        if (textLines.isNotEmpty()) {
-            return textLines.distinct()
+        // Persist each message independently so one newly-arrived transaction cannot
+        // be hidden inside a single concatenated summary record.
+        val groupedMessages = (messagingStyleTexts + textLines).distinct()
+        if (groupedMessages.isNotEmpty()) {
+            return groupedMessages
         }
 
         val content = (
