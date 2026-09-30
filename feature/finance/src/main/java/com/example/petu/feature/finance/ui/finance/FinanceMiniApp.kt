@@ -32,11 +32,13 @@ import com.example.petu.feature.finance.domain.split.NearbySharingService
 import com.example.petu.feature.finance.ui.editor.FinanceTxnEditorScreen
 import com.example.petu.feature.finance.ui.home.FinanceHomeScreen
 import com.example.petu.feature.finance.ui.list.FinanceTransactionsScreen
+import com.example.petu.feature.finance.ui.navigation.FinanceCapturedMessagesRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceHomeRoute
 import com.example.petu.feature.finance.ui.navigation.FinancePeopleRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceSourcesRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTransactionsRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+import com.example.petu.feature.finance.ui.settings.FinanceCapturedMessagesScreen
 import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
 import com.example.petu.feature.finance.ui.sharing.FinancePeopleScreen
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -153,7 +155,16 @@ class FinanceMiniApp @Inject constructor(
             )
         }
         composable<FinanceSourcesRoute> {
-            FinanceSourcesScreen(onNavigateBack = { navController.popBackStack() })
+            FinanceSourcesScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onViewCapturedNotifications = { navController.navigate(FinanceCapturedMessagesRoute) },
+            )
+        }
+        composable<FinanceCapturedMessagesRoute> {
+            FinanceCapturedMessagesScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenTransaction = { navController.navigate(FinanceTxnEditorRoute(it)) },
+            )
         }
         composable<FinancePeopleRoute> {
             FinancePeopleScreen(
