@@ -244,7 +244,8 @@ class SharingRepository @Inject constructor(
                     recipientDeviceId = person.deviceId,
                     split = updatedInfo,
                     merchant = updatedTxn.merchant.trim(),
-                    category = updatedTxn.customCategory ?: updatedTxn.category.name,
+                    category = updatedTxn.category.name,
+                    customCategory = updatedTxn.customCategory,
                     occurredAtEpochMs = updatedTxn.occurredAt.toEpochMilli(),
                     currency = updatedTxn.currency,
                     sourceMessageBody = updatedTxn.sourceMessageBody?.take(20_000),
@@ -293,7 +294,8 @@ class SharingRepository @Inject constructor(
                     val updated = transfer.copy(
                         split = info,
                         merchant = txn.merchant.trim(),
-                        category = txn.customCategory ?: txn.category.name,
+                        category = txn.category.name,
+                        customCategory = txn.customCategory,
                         occurredAtEpochMs = txn.occurredAt.toEpochMilli(),
                         currency = txn.currency,
                         sourceMessageBody = txn.sourceMessageBody?.take(20_000),
@@ -316,13 +318,10 @@ class SharingRepository @Inject constructor(
         require(local.nearbyEnabled && transfer.recipientDeviceId == local.deviceId)
         require(sender.deviceId == transfer.split.senderDeviceId && sender.deviceId != local.deviceId)
         val digest = transfer.digest()
-        val receivedBuiltInCategory = Category.entries.firstOrNull { it.name == transfer.category }
-        val receivedCustomCategory = if (receivedBuiltInCategory == null) {
-            com.example.petu.feature.finance.data.model.normalizeCustomCategoryLabel(transfer.category)
-                .takeIf { it.isNotBlank() }
-        } else {
-            null
-        }
+        val receivedBuiltInCategory = Category.valueOf(transfer.category)
+        val receivedCustomCategory = transfer.customCategory
+            ?.let(com.example.petu.feature.finance.data.model::normalizeCustomCategoryLabel)
+            ?.takeIf { it.isNotBlank() }
         val result = db.withTransaction {
             dao.receipt(transfer.transferId)?.let { receipt ->
                 require(receipt.payloadDigest == null || receipt.payloadDigest == digest) { "Conflicting replay." }
@@ -358,7 +357,7 @@ class SharingRepository @Inject constructor(
                                 splitInfoJson = infoJson,
                                 merchant = transfer.merchant.trim(),
                                 merchantNormalized = MerchantNormalizer.normalize(transfer.merchant),
-                                category = receivedBuiltInCategory ?: Category.OTHER,
+                                category = receivedBuiltInCategory,
                                 customCategory = receivedCustomCategory,
                                 categorySource = CategorySource.USER,
                                 occurredAt = Instant.ofEpochMilli(transfer.occurredAtEpochMs),
@@ -382,7 +381,7 @@ class SharingRepository @Inject constructor(
                     direction = Direction.DEBIT,
                     merchant = transfer.merchant.trim(),
                     merchantNormalized = MerchantNormalizer.normalize(transfer.merchant),
-                    category = receivedBuiltInCategory ?: Category.OTHER,
+                    category = receivedBuiltInCategory,
                                 customCategory = receivedCustomCategory,
                     categorySource = CategorySource.USER,
                     occurredAt = Instant.ofEpochMilli(transfer.occurredAtEpochMs),
