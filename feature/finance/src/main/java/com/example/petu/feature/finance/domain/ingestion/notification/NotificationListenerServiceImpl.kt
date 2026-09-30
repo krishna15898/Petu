@@ -86,19 +86,29 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
             ?.map { it.toString().trim() }
             ?.filter { it.isNotBlank() }
             .orEmpty()
-        val messagingStyleTexts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-                ?.let(Notification.MessagingStyle.Message::getMessagesFromBundleArray)
+        fun messagingTexts(key: String): List<String> =
+            extras.getParcelableArray(key)
+                ?.let { bundles -> Notification.MessagingStyle.Message.getMessagesFromBundleArray(bundles) }
                 .orEmpty()
                 .mapNotNull { it.text?.toString()?.trim()?.takeIf(String::isNotBlank) }
+
+        val messagingStyleTexts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            messagingTexts(Notification.EXTRA_MESSAGES)
+        } else {
+            emptyList()
+        }
+        val historicMessagingStyleTexts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            messagingTexts(Notification.EXTRA_HISTORIC_MESSAGES)
         } else {
             emptyList()
         }
 
         // Grouped SMS/notification summaries can contain several distinct messages.
         // Persist each message independently so one newly-arrived transaction cannot
-        // be hidden inside a single concatenated summary record.
-        val groupedMessages = (messagingStyleTexts + textLines).distinct()
+        // be hidden inside a single concatenated summary record. Some messaging apps
+        // also include recent historic lines; hash de-duplication makes harvesting
+        // those safe and can recover a message that never arrived as its own card.
+        val groupedMessages = (messagingStyleTexts + historicMessagingStyleTexts + textLines).distinct()
         if (groupedMessages.isNotEmpty()) {
             return groupedMessages
         }
