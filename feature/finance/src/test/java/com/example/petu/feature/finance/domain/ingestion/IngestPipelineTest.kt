@@ -264,7 +264,7 @@ class IngestPipelineTest {
         val outcome = pipeline(repo).process(sms(body))
 
         assertEquals(IngestOutcome.NotRelevant, outcome)
-        assertTrue(repo.rawMessages.isEmpty())
+        assertEquals(RawMessageStatus.IGNORED_NOT_TRANSACTION, repo.rawMessages.single().status)
         assertTrue(repo.txns.isEmpty())
     }
 
