@@ -15,7 +15,7 @@ import javax.inject.Singleton
 object FinanceDatabaseModule {
     @Provides @Singleton
     fun provideFinanceDatabase(@ApplicationContext context: Context): FinanceDatabase =
-        context.buildPetuDatabase("finance_database", MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
+        context.buildPetuDatabase("finance_database", MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
             callback = FinanceDatabase.onCreateCallback)
     @Provides @Singleton fun provideAccountDao(db: FinanceDatabase): AccountDao = db.accountDao()
     @Provides @Singleton fun provideTxnDao(db: FinanceDatabase): TxnDao = db.txnDao()
