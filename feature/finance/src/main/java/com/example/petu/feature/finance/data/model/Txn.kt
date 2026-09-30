@@ -18,6 +18,8 @@ data class Txn(
     val direction: Direction,
     val merchant: String,
     val category: Category,
+    /** Optional user-defined category label. Built-ins keep this null. */
+    val customCategory: String? = null,
     @Serializable(with = InstantSerializer::class) val occurredAt: Instant,
     /** Original capture/creation timestamp, preserved when the user changes the displayed transaction date. */
     val originalOccurredAtEpochMs: Long? = null,
