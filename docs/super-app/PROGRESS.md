@@ -1,5 +1,15 @@
 # Super-App Progress Tracker
 
+**2026-09-30 hosted CI follow-up (PR #118, still unmerged):** the branch already
+uses standard hosted x64 runners and its single-job CI redesign; `main` still has
+the older workflow until merge. Audited the current branch and hidden features,
+aligned root/playbook instructions with `.github/AGENTS.md`, and recorded live
+runner failure evidence and cache limitations in
+[CI-AUDIT-2026-10.md](CI-AUDIT-2026-10.md) and LEARNINGS.
+Todo/Notes/Net Worth remain compiled and checked to preserve shipped backup/data
+contracts. A failed-job retry of run 36778599071 still had no runner and no steps;
+latest-head Android verification remains externally blocked, not CI green.
+
 **2026-09-30 Spends capture/category follow-up (PR #118, awaiting verification):**
 Capture & notifications exposes all messages received from allowed notification
 sources, including detector skips, with explicit Track as transaction and Open
