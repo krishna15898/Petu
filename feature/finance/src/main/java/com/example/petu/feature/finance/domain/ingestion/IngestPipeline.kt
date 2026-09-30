@@ -55,20 +55,27 @@ class IngestPipeline @Inject constructor(
     private val processingMutex = Mutex()
 
     suspend fun process(message: RawMessage): IngestOutcome = processingMutex.withLock {
-        if (!RelevanceFilter.isLikelyTransactional(message.body)) return@withLock IngestOutcome.NotRelevant
-
         val hash = MessageHasher.hash(message)
-        val parsed = TemplateParser.parse(message)
+        val relevant = RelevanceFilter.isLikelyTransactional(message.body)
         val insertedId = repository.insertRawMessageIfNew(
             RawMessageRecord(
                 sourceId = message.sourceId,
                 sender = message.sender,
+                sourceLabel = message.sourceLabel,
                 body = message.body,
                 postedAt = message.postedAt,
                 contentHash = hash,
-                status = RawMessageStatus.PROCESSING,
+                status = if (relevant) RawMessageStatus.PROCESSING else RawMessageStatus.IGNORED_NOT_TRANSACTION,
             ),
         )
+
+        // Keep every notification received from an allowed source in the audit list,
+        // even when the relevance heuristic rejects it. The user can explicitly track
+        // one of these later from Spends settings.
+        if (!relevant) {
+            return@withLock if (insertedId != null) IngestOutcome.NotRelevant else IngestOutcome.Duplicate
+        }
+
         val recordId = insertedId ?: run {
             val existing = repository.getRawMessageByHash(hash) ?: return@withLock IngestOutcome.Duplicate
             if (existing.resultingTxnId != null ||
@@ -80,7 +87,44 @@ class IngestPipeline @Inject constructor(
             existing.id
         }
 
-        try {
+        processClaimed(
+            recordId = recordId,
+            hash = hash,
+            message = message,
+        )
+    }
+
+    /**
+     * Explicit user override from the captured-notifications screen. This bypasses
+     * the relevance heuristic but still runs the normal parser, cross-source dedupe,
+     * local-AI scheduling and transaction creation path.
+     */
+    suspend fun trackCaptured(recordId: Long): IngestOutcome = processingMutex.withLock {
+        val record = repository.getRawMessageById(recordId) ?: return@withLock IngestOutcome.Duplicate
+        record.resultingTxnId?.let { return@withLock IngestOutcome.MatchedExisting(it) }
+
+        val message = RawMessage(
+            sourceId = record.sourceId,
+            sender = record.sender,
+            sourceLabel = record.sourceLabel ?: record.sender,
+            body = record.body,
+            postedAt = record.postedAt,
+        )
+        repository.updateRawMessageResult(record.id, RawMessageStatus.PROCESSING, null)
+        processClaimed(
+            recordId = record.id,
+            hash = record.contentHash,
+            message = message,
+        )
+    }
+
+    private suspend fun processClaimed(
+        recordId: Long,
+        hash: String,
+        message: RawMessage,
+    ): IngestOutcome {
+        val parsed = TemplateParser.parse(message)
+        return try {
             val localModelId = localAiPolicy.readyLocalModelId(FinanceTasks.extractTitle)
             if (parsed == null) ingestUnparsed(recordId, hash, message, localModelId)
             else ingestParsed(recordId, hash, message, parsed, localModelId)
