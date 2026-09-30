@@ -58,7 +58,7 @@ class FinanceMigrationTest {
         val name = "finance-migration-${UUID.randomUUID()}"
         createV4(name, variant)
         val room = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).allowMainThreadQueries().build()
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).allowMainThreadQueries().build()
         try {
             // Opening runs Room's generated schema validation in addition to our assertions.
             val txn = room.txnDao().getById(9)!!
@@ -77,7 +77,8 @@ class FinanceMigrationTest {
             assertNull(txn.aiJobId)
             assertNull(txn.aiAnalysisError)
             assertEquals(10_000L, txn.originalOccurredAtEpochMs)
-            assertEquals(9, room.openHelper.writableDatabase.version)
+            assertNull(txn.customCategory)
+            assertEquals(10, room.openHelper.writableDatabase.version)
         } finally { room.close(); context.deleteDatabase(name) }
     }
     @Test fun `v4 upgrade retains existing finance records`() = checkUpgrade(0)
