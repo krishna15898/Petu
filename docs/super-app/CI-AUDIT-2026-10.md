@@ -169,3 +169,43 @@ by PR verification. Keep default branch/publication state distinct from pushed P
 - Gradle task-output caching: https://docs.gradle.org/current/userguide/build_cache.html
 - Artifact compression/retention: https://github.com/actions/upload-artifact
 - Managed dependency submission: https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/submit-dependencies-automatically
+
+## Live follow-up — 2026-09-30 UTC
+
+The existing hosted redesign was confirmed at branch head `366b12d`, while
+`main` remained `9183208`. It already implements the runner switch and minute
+optimizations above. Root AGENTS and the Petu playbook were still describing the
+legacy variable switch; this follow-up replaces those stale instructions.
+No repository variable, billing control, or managed workflow setting was changed.
+
+Run [36778599071](https://github.com/krishna15898/Petu/actions/runs/36778599071)
+requested `ubuntu-24.04`, failed in three seconds, and reported `runner_id=0`
+and `steps=[]`. Its separate Automatic Dependency Submission run
+[36778592690](https://github.com/krishna15898/Petu/actions/runs/36778592690)
+failed with the same no-runner evidence. A failed-job retry of the Android run
+again allocated no runner. This is a GitHub runner/account blocker, not evidence
+of a compile failure. Account allowance/reset status cannot be read here.
+
+| Historical run | Environment | Observed job / build time |
+|---|---|---|
+| [PR #111 verification](https://github.com/krishna15898/Petu/actions/runs/35579600792) | Hosted | 27m38s job; 27m00s Gradle |
+| [PR #113 verification](https://github.com/krishna15898/Petu/actions/runs/35584399472) | Hosted | 20m20s job; 19m46s Gradle |
+| [PR #111 promotion](https://github.com/krishna15898/Petu/actions/runs/35582229634) | Hosted | 23s; Gradle fallback skipped |
+| [PR #117 verification](https://github.com/krishna15898/Petu/actions/runs/36121342518) | Codespace | Debug 4m16s + release 4m38s + aggregator 8s, sequential |
+| [Managed dependency submission](https://github.com/krishna15898/Petu/actions/runs/35586270505) | Hosted | 57s extra job |
+
+The warm Codespace sample is not comparable to a cold hosted run. The managed
+submission example shows additional work, not a verified monthly billing total.
+New hosted savings remain unmeasured until an actual run completes.
+
+The hidden features contain 114 production Kotlin files (Todo 35, Notes 23,
+Investments 56) and eight test files (1, 1, 6). Todo schedules reminder sync every
+30 minutes; Investments schedules daily FD accrual. Investments includes a database
+migration regression test. Selectively skipping lint/tests can only follow a
+conservative dependency-impact implementation, and cannot remove the app's
+production compilation requirements. No hidden checks are excluded in this change.
+
+The app's `GITHUB_RUN_NUMBER` version code changes on new workflow runs; failed-job
+retries keep that number. New run numbers or semantic versions invalidate app
+BuildConfig/dex/R8 inputs even if feature sources are unchanged. Feature task-output
+caches can still help. This limits any promise of nearly-free repeated full builds.
