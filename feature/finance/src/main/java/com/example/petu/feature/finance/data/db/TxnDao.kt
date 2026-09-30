@@ -17,6 +17,10 @@ data class CategoryTotal(
     val total: Long,
 )
 
+val CategoryTotal.displayLabel: String
+    get() = customCategory?.trim()?.takeIf { it.isNotEmpty() }
+        ?: category.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+
 @Dao
 interface TxnDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
