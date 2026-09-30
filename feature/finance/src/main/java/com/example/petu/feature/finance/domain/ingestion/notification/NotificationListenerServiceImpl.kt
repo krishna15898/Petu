@@ -43,26 +43,29 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
         val isAllowlisted = NotificationSenderAllowlist.packages.contains(packageName) || packageName == defaultSmsPackage
         if (!isAllowlisted) return
 
-        val body = extractBody(sbn.notification.extras)
-        if (body.isBlank()) return
+        val bodies = extractBodies(sbn.notification.extras)
+        if (bodies.isEmpty()) return
 
-        val message = RawMessage(
-            sourceId = "notification",
-            sender = packageName,
-            sourceLabel = resolveSourceLabel(packageName, defaultSmsPackage),
-            body = body,
-            postedAt = Instant.ofEpochMilli(sbn.postTime),
-        )
-        scope.launch {
-            // One bad message (a parser edge case, a transient DB error) must never stop
-            // the listener from processing every notification after it - SupervisorJob
-            // already isolates this launch from its siblings, but an explicit catch here
-            // also gives a log line to diagnose it by, instead of a silently swallowed
-            // uncaught-exception that looks from the outside like capture just stopped.
-            try {
-                pipeline.process(message)
-            } catch (ex: Exception) {
-                PetuDiagnostics.failure("finance.ingest", "notification_failed", ex)
+        val sourceLabel = resolveSourceLabel(packageName, defaultSmsPackage)
+        bodies.forEach { body ->
+            val message = RawMessage(
+                sourceId = "notification",
+                sender = packageName,
+                sourceLabel = sourceLabel,
+                body = body,
+                postedAt = Instant.ofEpochMilli(sbn.postTime),
+            )
+            scope.launch {
+                // One bad message (a parser edge case, a transient DB error) must never stop
+                // the listener from processing every notification after it - SupervisorJob
+                // already isolates this launch from its siblings, but an explicit catch here
+                // also gives a log line to diagnose it by, instead of a silently swallowed
+                // uncaught-exception that looks from the outside like capture just stopped.
+                try {
+                    pipeline.process(message)
+                } catch (ex: Exception) {
+                    PetuDiagnostics.failure("finance.ingest", "notification_failed", ex)
+                }
             }
         }
     }
@@ -76,14 +79,26 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
      * only EXTRA_TEXT looks, from the outside, like the listener "stops noticing
      * messages" after the first one or two from the same sender.
      */
-    private fun extractBody(extras: Bundle): String {
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+    private fun extractBodies(extras: Bundle): List<String> {
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
         val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-            ?.joinToString(separator = "\n") { it.toString() }
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-        val content = (bigText ?: textLines ?: text).orEmpty()
-        return if (title.isNotBlank() && content.isNotBlank()) "$title: $content" else content.ifBlank { title }
+            ?.map { it.toString().trim() }
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+
+        // Grouped SMS/notification summaries can contain several distinct messages.
+        // Persist each line independently so one newly-arrived transaction cannot be
+        // hidden inside a single concatenated summary record.
+        if (textLines.isNotEmpty()) {
+            return textLines.distinct()
+        }
+
+        val content = (
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+                ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+            ).orEmpty().trim()
+        val body = if (title.isNotBlank() && content.isNotBlank()) "$title: $content" else content.ifBlank { title }
+        return listOfNotNull(body.takeIf { it.isNotBlank() })
     }
 
     /** The default SMS app is always labeled "SMS" (not its launcher name, e.g. "Messages") for a consistent, meaningful label across devices/manufacturers. Every other allowlisted package uses its real app label - "Google Pay", "PhonePe", etc. - so a newly-added package needs no separate name mapping. */
