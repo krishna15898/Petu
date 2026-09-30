@@ -1,5 +1,21 @@
 # Super-App Progress Tracker
 
+**2026-09-30 Spends capture/category follow-up (PR #118, awaiting verification):**
+Capture & notifications exposes all messages received from allowed notification
+sources, including detector skips, with explicit Track as transaction and Open
+transaction actions. Grouped messages are captured separately; this cannot backfill
+the historical SMS inbox. Categories use a dismissible searchable bottom sheet,
+substring matches, and an Add new category action at the end. The first four distinct
+categories follow last explicit use, with the rest alphabetical; editing an older
+transaction updates recency independently of its Date. Search keeps that order.
+The picker clears editor focus on open and hides the keyboard on dismissal, and its
+list shrinks with available sheet space. Finance Room v11 adds the nullable category
+use timestamp after v10's custom labels/source names. Backup v8 retains this metadata,
+custom categories and untracked captures; older backups default the timestamp to
+null. Migration, ordering/search and backup regressions are added. Hosted Actions
+run 36778599071 failed before runner allocation (runner_id 0, no executed steps);
+Android compilation/lint/unit/R8 plus physical-device layout checks remain pending.
+
 **2026-09-28 split/Nutrition/model-download device-feedback follow-up (branch
 `fix/split-amount-nutrition-downloads`):** Spends split creation and sender-side
 revision editing now support exact rupee/paise amounts in addition to equal and

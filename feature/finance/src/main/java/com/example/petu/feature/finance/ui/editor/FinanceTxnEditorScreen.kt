@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,7 @@ import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.data.model.label
 import com.example.petu.feature.finance.data.model.normalizeCustomCategoryLabel
+import com.example.petu.feature.finance.data.model.orderedCategoryLabels
 import com.example.petu.feature.finance.domain.split.SplitInfo
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
 import java.time.Instant
@@ -669,10 +671,24 @@ private fun CategoryDropdownField(
     onSelected: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    fun closePicker() {
+        keyboard?.hide()
+        focusManager.clearFocus()
+        open = false
+    }
 
     ExposedDropdownMenuBox(
         expanded = open,
-        onExpandedChange = { if (enabled) open = true },
+        onExpandedChange = {
+            if (enabled) {
+                focusManager.clearFocus()
+                keyboard?.hide()
+                open = true
+            }
+        },
         modifier = Modifier.fillMaxWidth(),
     ) {
         OutlinedTextField(
@@ -696,10 +712,10 @@ private fun CategoryDropdownField(
             selectedLabel = selectedLabel,
             recentLabels = recentLabels,
             customLabels = customLabels,
-            onDismiss = { open = false },
+            onDismiss = { closePicker() },
             onSelected = {
                 onSelected(it)
-                open = false
+                closePicker()
             },
         )
     }
@@ -732,19 +748,7 @@ private fun CategoryPickerSheet(
             .take(4)
     }
     val ordered = remember(allLabels, recent, query) {
-        if (query.isBlank()) {
-            recent + allLabels
-                .filterNot { candidate -> recent.any { it.equals(candidate, ignoreCase = true) } }
-                .sortedBy { it.lowercase() }
-        } else {
-            allLabels
-                .filter { it.contains(query.trim(), ignoreCase = true) }
-                .sortedWith(
-                    compareBy<String> {
-                        if (recent.any { recentLabel -> recentLabel.equals(it, ignoreCase = true) }) 0 else 1
-                    }.thenBy { it.lowercase() },
-                )
-        }
+        orderedCategoryLabels(allLabels, recent, query)
     }
     val addLabel = normalizeCustomCategoryLabel(query)
     val canAdd = addLabel.isNotBlank() && allLabels.none { it.equals(addLabel, ignoreCase = true) }
@@ -756,6 +760,7 @@ private fun CategoryPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = 520.dp)
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -775,7 +780,7 @@ private fun CategoryPickerSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp),
+                    .weight(1f, fill = false),
             ) {
                 itemsIndexed(ordered, key = { _, label -> label.lowercase() }) { index, label ->
                     if (query.isBlank() && recent.isNotEmpty() && index == 0) {
