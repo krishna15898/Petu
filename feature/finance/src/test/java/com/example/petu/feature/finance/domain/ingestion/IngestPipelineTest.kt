@@ -102,6 +102,9 @@ private class FakeFinanceRepository : FinanceRepository {
     }
     override suspend fun getRawMessageByHash(contentHash: String): RawMessageRecord? =
         rawMessages.firstOrNull { it.contentHash == contentHash }
+    override suspend fun getRawMessageById(id: Long): RawMessageRecord? =
+        rawMessages.firstOrNull { it.id == id }
+    override fun getAllRawMessages(): Flow<List<RawMessageRecord>> = flowOf(rawMessages)
 
     override suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?) {
         val index = rawMessages.indexOfFirst { it.id == id }
@@ -174,12 +177,12 @@ class IngestPipelineTest {
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
 
     @Test
-    fun `an irrelevant message is dropped without touching storage`() = runBlocking {
+    fun `an irrelevant message is kept for captured-notification review`() = runBlocking {
         val repo = FakeFinanceRepository()
         val outcome = pipeline(repo).process(sms("445566 is your OTP. Do not share it with anyone."))
 
         assertEquals(IngestOutcome.NotRelevant, outcome)
-        assertTrue(repo.rawMessages.isEmpty())
+        assertEquals(RawMessageStatus.IGNORED_NOT_TRANSACTION, repo.rawMessages.single().status)
         assertTrue(repo.txns.isEmpty())
     }
 
@@ -194,8 +197,22 @@ class IngestPipelineTest {
         val outcome = pipeline(repo).process(sms(body))
 
         assertEquals(IngestOutcome.NotRelevant, outcome)
-        assertTrue(repo.rawMessages.isEmpty())
+        assertEquals(RawMessageStatus.IGNORED_NOT_TRANSACTION, repo.rawMessages.single().status)
         assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test
+    fun `ignored captured notification can be explicitly tracked`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val pipeline = pipeline(repo)
+        pipeline.process(sms("Dinner with friends at Cafe Aurora"))
+
+        val captured = repo.rawMessages.single()
+        val outcome = pipeline.trackCaptured(captured.id)
+
+        assertTrue(outcome is IngestOutcome.Created)
+        assertEquals(1, repo.txns.size)
+        assertEquals(repo.txns.single().id, repo.rawMessages.single().resultingTxnId)
     }
 
     @Test
