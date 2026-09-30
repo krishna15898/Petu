@@ -100,7 +100,12 @@ data class SplitTransfer(
         require(transferId == split.transferIdFor(recipientDeviceId))
         require(split.participants.any { it.deviceId == recipientDeviceId })
         require(merchant.isNotBlank() && merchant.length <= 120 && merchant.none(Char::isISOControl))
-        require(Category.entries.any { it.name == category } && currency == "INR")
+        val builtInCategory = Category.entries.any { it.name == category }
+        val customCategory = category.trim()
+        require(
+            (builtInCategory || (customCategory.isNotBlank() && customCategory.length <= 48 && customCategory.none(Char::isISOControl))) &&
+                currency == "INR",
+        )
         require(occurredAtEpochMs in 0..32_503_680_000_000L)
         require(originalOccurredAtEpochMs == null || originalOccurredAtEpochMs in 0..32_503_680_000_000L)
         require(sourceMessageBody == null || sourceMessageBody.length <= 20_000)
