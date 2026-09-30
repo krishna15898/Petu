@@ -6,6 +6,8 @@ import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.categoryLabel
+import com.example.petu.feature.finance.data.model.label
 import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.split.SharingRepository
@@ -18,14 +20,19 @@ data class FinanceTransactionsUiState(
     val allTxns: List<Txn> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val searchQuery: String = "",
-    val categoryFilter: Category? = null,
+    val categoryFilter: String? = null,
     val selectedIds: Set<Long> = emptySet(),
     val people: List<SavedPerson> = emptyList(),
 ) {
     val visibleTxns: List<Txn>
         get() = allTxns
-            .filter { categoryFilter == null || it.category == categoryFilter }
+            .filter { categoryFilter == null || it.categoryLabel.equals(categoryFilter, ignoreCase = true) }
             .filter { searchQuery.isBlank() || it.merchant.contains(searchQuery, ignoreCase = true) }
+
+    val availableCategoryLabels: List<String>
+        get() = (Category.entries.map { it.label } + allTxns.map { it.categoryLabel })
+            .distinctBy { it.lowercase() }
+            .sortedBy { it.lowercase() }
 
     val isSelectionMode: Boolean get() = selectedIds.isNotEmpty()
 }
@@ -48,7 +55,7 @@ class FinanceTransactionsViewModel @Inject constructor(
     }
 
     fun onSearchQueryChanged(query: String) = setState { copy(searchQuery = query) }
-    fun onCategoryFilterSelected(category: Category?) = setState { copy(categoryFilter = category) }
+    fun onCategoryFilterSelected(category: String?) = setState { copy(categoryFilter = category) }
 
     fun onSelectionStarted(txnId: Long) = setState { copy(selectedIds = selectedIds + txnId) }
     fun onSelectionToggled(txnId: Long) = setState {
