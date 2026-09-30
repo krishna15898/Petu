@@ -24,6 +24,7 @@ import com.example.petu.core.miniapp.ProfileRoute
 import com.example.petu.core.miniapp.SettingsEntry
 import com.example.petu.core.miniapp.WorkerRegistration
 import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.data.model.label
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.service.FinanceBackupContributor
 import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
@@ -128,7 +129,7 @@ class FinanceMiniApp @Inject constructor(
             FinanceHomeScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToTransactions = { category ->
-                    navController.navigate(FinanceTransactionsRoute(category?.name))
+                    navController.navigate(FinanceTransactionsRoute(category))
                 },
                 onNavigateToEditor = { navController.navigate(FinanceTxnEditorRoute()) },
                 onNavigateToEditTxn = { navController.navigate(FinanceTxnEditorRoute(it)) },
@@ -137,8 +138,8 @@ class FinanceMiniApp @Inject constructor(
         }
         composable<FinanceTransactionsRoute> { entry ->
             val route = entry.toRoute<FinanceTransactionsRoute>()
-            val initialCategory = route.category?.let { name ->
-                Category.entries.firstOrNull { it.name == name }
+            val initialCategory = route.category?.let { raw ->
+                Category.entries.firstOrNull { it.name == raw }?.label ?: raw
             }
             FinanceTransactionsScreen(
                 onNavigateBack = { navController.popBackStack() },
