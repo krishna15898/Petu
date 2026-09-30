@@ -42,6 +42,8 @@ interface FinanceRepository {
 
     suspend fun insertRawMessageIfNew(record: RawMessageRecord): Long?
     suspend fun getRawMessageByHash(contentHash: String): RawMessageRecord?
+    suspend fun getRawMessageById(id: Long): RawMessageRecord?
+    fun getAllRawMessages(): Flow<List<RawMessageRecord>>
     suspend fun updateRawMessageResult(id: Long, status: RawMessageStatus, resultingTxnId: Long?)
 
     suspend fun getAllAccountsSnapshot(): List<Account>
