@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -76,6 +77,12 @@ class FinanceMiniApp @Inject constructor(
     }
 
     override val settingsEntries = listOf(
+        SettingsEntry(
+            "Capture & notifications",
+            "Notification access, captured messages and manual tracking",
+            Icons.Filled.Notifications,
+            FinanceSourcesRoute,
+        ),
         SettingsEntry(
             "People & sharing",
             "Profile, saved people and nearby pairing",
