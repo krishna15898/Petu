@@ -34,6 +34,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
@@ -43,6 +44,7 @@ import com.example.petu.feature.finance.domain.ingestion.notification.Notificati
 @Composable
 fun FinanceSourcesScreen(
     onNavigateBack: () -> Unit,
+    onViewCapturedNotifications: () -> Unit = {},
     viewModel: FinanceSourcesViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
@@ -108,7 +110,7 @@ fun FinanceSourcesScreen(
                 .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            PetuTopBar(title = "Sources", onNavigateBack = onNavigateBack)
+            PetuTopBar(title = "Capture & notifications", onNavigateBack = onNavigateBack)
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel(text = "Automatic capture")
@@ -143,6 +145,12 @@ fun FinanceSourcesScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 ) {
+                    PetuListRow(
+                        title = "Captured notifications",
+                        subtitle = "View every notification Petu received from enabled sources, including ones the detector did not turn into a transaction.",
+                        onClick = onViewCapturedNotifications,
+                    )
+                    PetuListDivider()
                     PetuListRow(
                         title = "Clear captured message history",
                         subtitle = "Deletes the raw notification/message text kept for de-duplication only - " +

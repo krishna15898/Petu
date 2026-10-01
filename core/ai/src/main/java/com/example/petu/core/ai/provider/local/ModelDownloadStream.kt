@@ -32,3 +32,13 @@ internal suspend fun copyDownloadChannelToFile(
         total
     }
 }
+
+
+/** Returns the first byte advertised by an RFC 7233 Content-Range header. */
+internal fun contentRangeStart(value: String?): Long? {
+    if (value.isNullOrBlank()) return null
+    val match = Regex("""bytes\s+(\d+)-\d+/(?:\d+|\*)""", RegexOption.IGNORE_CASE)
+        .matchEntire(value.trim())
+        ?: return null
+    return match.groupValues[1].toLongOrNull()
+}

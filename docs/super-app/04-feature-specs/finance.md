@@ -160,9 +160,12 @@ nickname such as “Rahul's iPhone”. Changing Wi-Fi/IP, username, or profile p
 does not change the saved installation ID.
 
 A split is a durable ledger operation, not a best-effort network copy. The sender
-allocates the original amount into integer-paise shares (equal by default, or
-user-entered percentages totaling 100) and commits **its reduced transaction plus
-one fixed-ID outbox delivery per recipient in the same Room transaction**. Saved
+allocates the original amount into integer-paise shares (equal by default, by
+user-entered percentages totaling 100, or by exact rupee/paise amounts). In amount
+mode every share except the final participant is editable and the final share
+recomputes on every keystroke as the exact remainder, so no paise can be lost. The
+sender commits **its reduced transaction plus one fixed-ID outbox delivery per
+recipient in the same Room transaction**. Saved
 people remain selectable while offline. Delivery retries reuse the same transfer
 ID, and the receiver commits its transaction and a receipt atomically; losing an
 ACK therefore causes a replay/ACK, not a duplicate transaction. A later bank
@@ -181,8 +184,10 @@ date and private note). A received shared transaction remains read-only except f
 its private device-local note, but it uses the same field geometry as every other
 transaction so shared records no longer look like a separate screen.
 
-The sender may also edit **share percentages for the existing participant set**.
-Participant add/remove is deliberately not part of split editing yet because
+The sender may also edit the allocation for the existing participant set using
+either **percentages or exact amounts**; amount mode again auto-fills the final
+participant from the original total. Participant add/remove is deliberately not part
+of split editing yet because
 removing a participant needs an explicit revocation contract. Every allocation edit
 creates a monotonically increasing split revision with a new transfer id per
 recipient, persists the previous allocation plus its applied timestamp in the split
@@ -235,6 +240,16 @@ RawMessage
   similar messages").
 
 ## 3. Categorization (rules first, local LLM second, user always wins)
+
+The transaction editor additionally supports user-created labels (for example Gifts),
+stored as `Txn.customCategory` with the built-in enum retained for compatibility.
+The picker is a dismissible bottom sheet: four most recently used distinct categories
+first, remaining labels alphabetical, and case-insensitive substring search that
+preserves that order. A final Add new category action focuses the search field;
+a new typed label exposes Add “…” beneath matches. Last explicit use is persisted
+separately from the transaction date (`categoryUsedAtEpochMs`); older records fall
+back to original capture/creation time. Selection becomes durable when the transaction
+is saved. Custom labels appear in summaries, filters, rows, backup and shared expenses.
 
 Category taxonomy (fixed enum v1, per the owner's list + standard extras):
 `food_delivery, restaurants, groceries, rent, subscriptions, shopping,
@@ -293,6 +308,15 @@ Pipeline per transaction:
 
 ## 5. Screens
 
+Spends settings > Capture & notifications > Captured notifications lists every body
+received from enabled bank/UPI/default-SMS notification sources, including messages
+rejected by the detector. It shows source, time, body and tracking status, with Track
+as transaction for unprocessed captures and Open transaction for tracked captures.
+Explicit tracking bypasses relevance filtering while preserving parser/dedupe/local-AI
+behavior. Grouped MessagingStyle/InboxStyle bodies are captured separately. Android
+notification access provides no historical SMS inbox backfill.
+
+
 | Screen | Contents |
 |---|---|
 | Finance home (entry route) | Month spend total + category breakdown (donut/bars), recent transactions, review-queue badge, net-worth tile |
@@ -321,7 +345,7 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 - Runtime notification-listener access is requested/explained by Finance's own
   Sources UI. The unused speculative `MiniApp.requiredPermissions` contract was
   removed in PR #99.
-- `backupContributor`: domain `finance` v7, including accounts/transactions,
+- `backupContributor`: domain `finance` v8, including accounts/transactions,
   captured messages/rules, saved people, outbox and replay receipts. Raw message
   bodies make the exported archive sensitive.
 - AI routing: categorization/title extraction are hard `LOCAL_ONLY`; a local

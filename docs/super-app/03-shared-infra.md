@@ -86,10 +86,11 @@ add another (`ModelManager`/`ModelDownloadWorker` are already keyed by model id)
 Adding another local model: confirm it's ungated (`gated: false` from
 `https://huggingface.co/api/models/<repo>`) *and* actually ships a `.litertlm`
 file (some `litert-community` repos only have the older MediaPipe `.task`/
-`.tflite` formats, which this project's LiteRT-LM runtime can't load) before
-pulling the download URL/SHA-256/size from an HTTP HEAD's
-`x-linked-etag`/`x-linked-size` - `ModelCatalog.kt`'s comment above the local
-entries has the full checklist.
+`.tflite` formats, which this project's LiteRT-LM runtime can't load). Record the
+current bundle SHA-256/size from the upstream file/manifest, then pin the download URL
+to the exact 40-character Hugging Face commit that contains those bytes. Do not pair a
+fixed checksum with `resolve/main`: upstream metadata-only repacks can change the
+bundle SHA under the same filename. `ModelCatalogTest` enforces immutable revisions.
 
 `ModelManager` (in `:core:ai`) owns the local-model lifecycle:
 
@@ -206,6 +207,12 @@ API keys move from `BuildConfig` to the `KeyVault` (`:core:security`,
 `EncryptedSharedPreferences` — the pattern already proven by
 `FitbitAuthRepositoryImpl`). Settings > AI gains per-provider key entry, plus base
 URL for `OPENAI_COMPAT`. `BuildConfig` keys remain as a debug-build seed only.
+
+Settings > AI Models is provider-first: one dropdown selects Google Gemini, OpenAI,
+Anthropic, or Local, and a second dropdown is populated only with models for that
+provider. Local entries stay unselectable until their verified model file is
+downloaded; download/cancel/delete management remains directly below the selector
+when Local is chosen.
 
 ### Who consumes what
 
@@ -347,7 +354,10 @@ access) get a guided settings-redirect flow.
   new strategy only when a real task needs it.
 - Local model downloads are resumable through `.part` files + HTTP Range, check
   free space before transfer, and keep checksum verification as the final trust
-  boundary.
+  boundary. Resume appends only when the server's `Content-Range` begins exactly at
+  the local file length and requests use identity encoding. If a resumed file still
+  fails SHA-256, Petu automatically retries once from byte zero; a fresh mismatch is
+  surfaced as likely upstream/catalog drift instead of repeatedly reusing bad bytes.
 - **2026-09-21 owner change:** Finance transaction AI is now a hard local-only
   boundary. `finance.categorize` and `finance.extract_title` never resolve to an
   online provider, even if the global model or a stale task override points online.

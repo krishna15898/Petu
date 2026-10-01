@@ -47,13 +47,14 @@ import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.domain.split.splitInfoOrNull
 import com.example.petu.feature.finance.data.model.label
+import com.example.petu.feature.finance.data.model.categoryLabel
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
 
 @Composable
 fun FinanceTransactionsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToEditor: (Long) -> Unit,
-    initialCategory: Category? = null,
+    initialCategory: String? = null,
     viewModel: FinanceTransactionsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
@@ -114,7 +115,11 @@ fun FinanceTransactionsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                CategoryFilterDropdown(selected = uiState.categoryFilter, onSelected = viewModel::onCategoryFilterSelected)
+                CategoryFilterDropdown(
+                    selected = uiState.categoryFilter,
+                    categories = uiState.availableCategoryLabels,
+                    onSelected = viewModel::onCategoryFilterSelected,
+                )
             }
 
             val visible = uiState.visibleTxns
@@ -151,8 +156,9 @@ fun FinanceTransactionsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryFilterDropdown(
-    selected: Category?,
-    onSelected: (Category?) -> Unit,
+    selected: String?,
+    categories: List<String>,
+    onSelected: (String?) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -162,7 +168,7 @@ private fun CategoryFilterDropdown(
         modifier = Modifier.fillMaxWidth(),
     ) {
         OutlinedTextField(
-            value = selected?.label ?: "All categories",
+            value = selected ?: "All categories",
             onValueChange = {},
             readOnly = true,
             label = { Text("Category") },
@@ -182,9 +188,9 @@ private fun CategoryFilterDropdown(
                     expanded = false
                 },
             )
-            Category.entries.forEach { category ->
+            categories.forEach { category ->
                 DropdownMenuItem(
-                    text = { Text(category.label) },
+                    text = { Text(category) },
                     onClick = {
                         onSelected(category)
                         expanded = false
@@ -221,7 +227,7 @@ private fun TransactionRow(
         }
     }
     val subtitle = buildString {
-        append(txn.category.label)
+        append(txn.categoryLabel)
         if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
         if (splitLabel != null) append(" · $splitLabel")

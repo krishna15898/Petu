@@ -40,4 +40,13 @@ class ModelDownloadStreamTest {
             file.delete()
         }
     }
+
+    @Test
+    fun `content range start is parsed only from valid byte ranges`() {
+        assertEquals(123L, contentRangeStart("bytes 123-999/1000"))
+        assertEquals(0L, contentRangeStart("bytes 0-9/*"))
+        assertEquals(null, contentRangeStart("bytes */1000"))
+        assertEquals(null, contentRangeStart("garbage"))
+        assertEquals(null, contentRangeStart(null))
+    }
 }

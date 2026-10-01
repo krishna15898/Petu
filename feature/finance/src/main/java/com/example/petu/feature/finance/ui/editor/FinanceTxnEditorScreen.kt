@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -12,6 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -25,10 +28,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,7 +41,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -56,6 +65,8 @@ import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.data.model.label
+import com.example.petu.feature.finance.data.model.normalizeCustomCategoryLabel
+import com.example.petu.feature.finance.data.model.orderedCategoryLabels
 import com.example.petu.feature.finance.domain.split.SplitInfo
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
 import java.time.Instant
@@ -102,14 +113,15 @@ fun FinanceTxnEditorScreen(
         NearbySplitDialog(
             people = state.people,
             onlineIds = state.onlineIds,
+            totalAmountMinor = state.parsedAmountMinor ?: 0L,
             onDismiss = { showSplitDialog = false },
             onManagePeople = {
                 showSplitDialog = false
                 onManagePeople()
             },
-            onConfirm = { ids, percentages ->
+            onConfirm = { ids, percentages, amountsMinor ->
                 showSplitDialog = false
-                viewModel.onSplitConfirmed(ids, percentages)
+                viewModel.onSplitConfirmed(ids, percentages, amountsMinor)
             },
         )
     }
@@ -119,9 +131,9 @@ fun FinanceTxnEditorScreen(
             EditSplitDialog(
                 split = split,
                 onDismiss = { showEditSplitDialog = false },
-                onConfirm = { percentages ->
+                onConfirm = { percentages, amountsMinor ->
                     showEditSplitDialog = false
-                    viewModel.onEditSplitConfirmed(percentages)
+                    viewModel.onEditSplitConfirmed(percentages, amountsMinor)
                 },
             )
         }
@@ -289,7 +301,9 @@ fun FinanceTxnEditorScreen(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel(text = "Category")
             CategoryDropdownField(
-                selected = state.category,
+                selectedLabel = state.selectedCategoryLabel,
+                recentLabels = state.recentCategoryLabels,
+                customLabels = state.customCategoryLabels,
                 enabled = fieldsEditable,
                 onSelected = viewModel::onCategorySelected,
             )
@@ -650,57 +664,154 @@ private fun AccountDropdownField(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryDropdownField(
-    selected: Category,
+    selectedLabel: String,
+    recentLabels: List<String>,
+    customLabels: List<String>,
     enabled: Boolean,
-    onSelected: (Category) -> Unit,
+    onSelected: (String) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    val filtered = remember(query) {
-        if (query.isBlank()) Category.entries else Category.entries.filter { it.label.contains(query, ignoreCase = true) }
+    var open by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    fun closePicker() {
+        keyboard?.hide()
+        focusManager.clearFocus()
+        open = false
     }
 
     ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { if (enabled) expanded = it },
+        expanded = open,
+        onExpandedChange = {
+            if (enabled) {
+                focusManager.clearFocus()
+                keyboard?.hide()
+                open = true
+            }
+        },
         modifier = Modifier.fillMaxWidth(),
     ) {
         OutlinedTextField(
-            value = if (expanded) query else selected.label,
-            onValueChange = {
-                if (enabled) {
-                    query = it
-                    expanded = true
-                }
-            },
-            readOnly = !enabled,
+            value = selectedLabel,
+            onValueChange = {},
+            readOnly = true,
             enabled = true,
             label = { Text("Category") },
             singleLine = true,
             trailingIcon = if (enabled) {
-                { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }
+                { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) }
             } else null,
             modifier = Modifier
-                .menuAnchor(MenuAnchorType.Companion.PrimaryEditable, enabled)
+                .menuAnchor(MenuAnchorType.Companion.PrimaryNotEditable, enabled)
                 .fillMaxWidth(),
         )
-        if (enabled) {
-            ExposedDropdownMenu(
-                expanded = expanded && filtered.isNotEmpty(),
-                onDismissRequest = {
-                    expanded = false
-                    query = ""
-                },
+    }
+
+    if (open && enabled) {
+        CategoryPickerSheet(
+            selectedLabel = selectedLabel,
+            recentLabels = recentLabels,
+            customLabels = customLabels,
+            onDismiss = { closePicker() },
+            onSelected = {
+                onSelected(it)
+                closePicker()
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryPickerSheet(
+    selectedLabel: String,
+    recentLabels: List<String>,
+    customLabels: List<String>,
+    onDismiss: () -> Unit,
+    onSelected: (String) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val allLabels = remember(customLabels, selectedLabel) {
+        (Category.entries.map { it.label } + customLabels + selectedLabel)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+    }
+    val recent = remember(recentLabels, allLabels) {
+        recentLabels
+            .filter { recentLabel -> allLabels.any { it.equals(recentLabel, ignoreCase = true) } }
+            .distinctBy { it.lowercase() }
+            .take(4)
+    }
+    val ordered = remember(allLabels, recent, query) {
+        orderedCategoryLabels(allLabels, recent, query)
+    }
+    val addLabel = normalizeCustomCategoryLabel(query)
+    val canAdd = addLabel.isNotBlank() && allLabels.none { it.equals(addLabel, ignoreCase = true) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 520.dp)
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Choose category", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it.take(48) },
+                label = { Text("Search or add category") },
+                placeholder = { Text("e.g. Gifts") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+            )
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
             ) {
-                filtered.forEach { category ->
+                itemsIndexed(ordered, key = { _, label -> label.lowercase() }) { index, label ->
+                    if (query.isBlank() && recent.isNotEmpty() && index == 0) {
+                        SectionLabel(text = "Recently used", modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    }
+                    if (query.isBlank() && recent.isNotEmpty() && index == recent.size) {
+                        SectionLabel(text = "All categories", modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    }
                     DropdownMenuItem(
-                        text = { Text(category.label) },
-                        onClick = {
-                            onSelected(category)
-                            query = ""
-                            expanded = false
-                        },
+                        text = { Text(label) },
+                        onClick = { onSelected(label) },
                     )
+                }
+
+                if (canAdd) {
+                    item(key = "add:$addLabel") {
+                        DropdownMenuItem(
+                            text = { Text("Add “$addLabel”") },
+                            onClick = { onSelected(addLabel) },
+                        )
+                    }
+                } else if (query.isBlank()) {
+                    item(key = "add-category-hint") {
+                        DropdownMenuItem(
+                            text = { Text("Add new category…") },
+                            onClick = {
+                                focusRequester.requestFocus()
+                                keyboard?.show()
+                            },
+                        )
+                    }
                 }
             }
         }

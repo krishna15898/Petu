@@ -162,29 +162,22 @@ will otherwise re-run the same investigation from scratch.
 
 ## 4. Once you're building (skip if step 3 already ended the task)
 
-- When hosted Actions is blocked before runner allocation because the owner has
-  exhausted the monthly quota, switch the normal workflow to the Petu Codespace:
-  start `bash scripts/codespaces-runner.sh start`, set repository variable
-  `PETU_RUNNER=codespace`, and let `.github/workflows/android-ci.yml` run on the
-  `petu-codespace` self-hosted label. When the monthly hosted allowance resets,
-  remove/change the variable to return to `ubuntu-latest`. The Free personal
-  Codespaces allowance is a separate pool (currently 120 **core-hours**, not wall
-  hours; a 4-core machine uses 4 core-hours/hour).
-- If the Actions runner path itself is unavailable, use
-  `bash scripts/codespaces-verify.sh` and describe it as local CI-equivalent
-  verification, never "CI green."
+- Standard hosted x64 (`ubuntu-24.04`) is the active Actions runner. Follow
+  `.github/AGENTS.md` and `docs/super-app/CI-AUDIT-2026-10.md`; the legacy
+  `PETU_RUNNER=codespace` variable no longer switches runner routing.
+- A zero-step, zero-runner failure is an external Actions/account condition.
+  Check a separate managed workflow before changing source. A quota reset is not
+  proven until GitHub allocates a runner; do not repeatedly push speculative fixes.
+- If Actions itself remains unavailable, use `bash scripts/codespaces-verify.sh`
+  and describe it as local CI-equivalent verification, never "CI green."
 - Once a runner executes, own the routine failure loop: read the actual
   compile/lint/test/R8 report, patch the root cause, push, and rerun until the latest
   PR head passes. Do not stop and ask the owner to fix routine lint/compiler errors.
-- The Codespace-provided GitHub token does not have repository Administration/Variables
-  write access. On first runner setup, use repository Settings > Actions > Runners >
-  New self-hosted runner to obtain the one-hour registration token; the helper prompts
-  for it with hidden input. Set `PETU_RUNNER=codespace` in repository Actions
-  Variables through the GitHub UI. HTTP 403 from those admin endpoints is expected
-  with the built-in Codespaces integration token, not an application failure.
-- Treat a real hosted or self-hosted Actions run as the normal build oracle
-  (`AGENTS.md`). A manual Codespaces verification is the fallback when Actions
-  orchestration itself cannot be used.
+- Repository Administration/Variables/billing settings are outside source commits
+  and may be unavailable to integration tokens. Do not claim to have changed them
+  through workflow edits.
+- Treat the latest real hosted Actions run as the normal build oracle
+  (`AGENTS.md`); keep manual fallback verification clearly distinguished.
 - Slice the phase into small, independently-buildable PRs rather than one
   large diff — this has consistently worked better here (see `AGENTS.md`'s
   "Working the roadmap"), and it's what makes step 2's parallelization safe in

@@ -1,5 +1,34 @@
 # SDLC / Workflow Learnings
 
+## Hosted return: live-state and hidden-module audit (2026-09-30)
+
+**Current branch:** PR #118 already selects `ubuntu-24.04`, ignores the old
+`PETU_RUNNER` variable, combines verification/release in one workspace, uses
+external Gradle caching, and verifies candidate provenance before promotion.
+Root agent instructions and the Petu playbook now match that checked-in policy.
+
+**Observed blocker:** run [36778599071](https://github.com/krishna15898/Petu/actions/runs/36778599071)
+failed before execution (`runner_id=0`, `steps=[]`); the managed dependency
+submission failed the same way. One failed-job retry also allocated no runner.
+The workflow is configured for hosted execution; no new timing improvement can
+be measured until account/runner availability permits execution.
+
+**Measured historical context:** hosted PR #111 ran 27m38s (Gradle 27m00s),
+PR #113 20m20s (Gradle 19m46s), and #111 promotion 23s without rebuilding.
+These are baselines, not a measured speedup for the unmerged redesign.
+
+**Hidden modules:** Todo/Notes/Investments still ship 114 production Kotlin files
+and eight test files, contribute backup domains, and register routes/workers.
+Removing production dependencies would omit their data from future exports.
+Keep checks; measure unchanged-task cache reuse before considering dependency-aware
+lint/tests or separating optional UI from retained data/backup components.
+
+**Cache limits:** PR merge-ref caches are reusable by that PR, not arbitrary PRs
+or main. The existing manual main verification can seed a shared baseline after
+the new workflow merges. App version inputs also limit cache reuse:
+`GITHUB_RUN_NUMBER` changes on new runs (a failed-job retry keeps its run number),
+and planned semantic version changes invalidate app/R8 inputs.
+
 ## Codespaces fallback for Android builds when hosted Actions quota is exhausted (2026-09-23)
 
 **Change:** added a checked-in Codespaces dev container that installs JDK 17 plus the

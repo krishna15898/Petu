@@ -107,14 +107,12 @@ Because of this, keep changes to a size where a single CI failure is easy to dia
 Prefer several small, independently-buildable PRs over one giant one — see "Slicing"
 below.
 
-When GitHub-hosted Actions cannot allocate a runner because the owner's monthly
-minutes are exhausted, use the Petu Codespace as the fallback **self-hosted Actions
-runner**, not an ad-hoc reduced check. Start it with
-`bash scripts/codespaces-runner.sh start` and set repository Actions variable
-`PETU_RUNNER=codespace`; the normal `.github/workflows/android-ci.yml` then targets
-the `petu-codespace` label and keeps the same secrets/checks/release flow. Remove or
-change that variable when hosted minutes reset. If the self-hosted runner cannot be
-used, `bash scripts/codespaces-verify.sh` remains the manual equivalent and must be
+The active workflow uses standard GitHub-hosted `ubuntu-24.04` x64 runners.
+The legacy `PETU_RUNNER=codespace` variable is ignored. Read `.github/AGENTS.md`
+and `docs/super-app/CI-AUDIT-2026-10.md` for the current routing, caching and
+promotion policy; do not revive a self-hosted route by changing that variable.
+When Actions cannot allocate a runner, investigate the account/runner condition.
+`bash scripts/codespaces-verify.sh` remains a manual fallback and must be
 reported as **local CI-equivalent verification**, not "CI green."
 
 Hosted Actions minutes and Codespaces allowance are separate pools. As of 2026-09,
@@ -133,14 +131,11 @@ or compiler errors back to the owner as a TODO; only escalate genuine external
 blockers, missing credentials that cannot be accessed safely, or physical-device-only
 checks.
 
-The Codespace's built-in GitHub integration token is intentionally not repository-admin
-credential: it cannot create self-hosted-runner registration tokens or write repository
-Actions variables. Do not treat the resulting HTTP 403 as a repo failure. For first-time
-runner registration, open repository Settings > Actions > Runners > New self-hosted
-runner and paste the short-lived registration token into
-`scripts/codespaces-runner.sh start` when prompted. Set `PETU_RUNNER=codespace`
-through Settings > Secrets and variables > Actions > Variables. Never paste runner,
-PAT, signing, or API secrets into chat or commit them.
+The Codespace's built-in GitHub integration token cannot write repository
+Administration/Variables settings. Do not treat the resulting HTTP 403 as an
+application failure. Changing billing, automatic dependency submission, or old
+Actions variables is an account/repository setting operation, not a source commit.
+Never paste runner, PAT, signing, or API secrets into chat or commit them.
 
 ## Module conventions
 
@@ -261,8 +256,10 @@ state must survive export -> app-data wipe/reinstall -> import.
 
 PR verification builds the synthetic merge result and produces the unsigned
 release/R8 candidate. When a PR merges, CI should promote/sign those exact bytes
-only when the recorded Git tree equals final `main`; otherwise it must fall back
-to a full rebuild and verification. Do not restore an unconditional duplicate
+only when its successful same-repository producer, exact PR head, build-source
+fingerprint, planned version, baked-input fingerprint and APK checksum match.
+Documentation outside shipped assets may differ; build inputs may not. Otherwise
+it must fall back to a full cached rebuild and verification. Do not restore an unconditional duplicate
 post-merge Gradle build.
 
 ## Release/versioning convention

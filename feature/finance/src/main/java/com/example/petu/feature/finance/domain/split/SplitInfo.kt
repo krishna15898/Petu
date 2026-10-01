@@ -30,7 +30,7 @@ data class SplitInfo(
     val senderName: String,
     val senderPhotoBase64: String? = null,
     val participants: List<SplitPerson>,
-    /** Percent weights used to calculate the current allocation. Null only for legacy payloads. */
+    /** Percent weights when percentage mode was used; null for exact-amount (and legacy) splits. */
     val allocationPercents: List<Int>? = null,
     /** Revision 1 is the initial allocation. Each edit creates a new immutable revision. */
     val revision: Int = 1,
@@ -86,7 +86,10 @@ data class SplitTransfer(
     val recipientDeviceId: String,
     val split: SplitInfo,
     val merchant: String,
+    /** Built-in enum name kept wire-compatible with older Petu installs. */
     val category: String,
+    /** Optional user-created label; older installs safely ignore this field. */
+    val customCategory: String? = null,
     val occurredAtEpochMs: Long,
     val currency: String,
     val sourceMessageBody: String? = null,
@@ -101,6 +104,10 @@ data class SplitTransfer(
         require(split.participants.any { it.deviceId == recipientDeviceId })
         require(merchant.isNotBlank() && merchant.length <= 120 && merchant.none(Char::isISOControl))
         require(Category.entries.any { it.name == category } && currency == "INR")
+        require(
+            customCategory == null ||
+                (customCategory.isNotBlank() && customCategory.length <= 48 && customCategory.none(Char::isISOControl)),
+        )
         require(occurredAtEpochMs in 0..32_503_680_000_000L)
         require(originalOccurredAtEpochMs == null || originalOccurredAtEpochMs in 0..32_503_680_000_000L)
         require(sourceMessageBody == null || sourceMessageBody.length <= 20_000)

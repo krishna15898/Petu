@@ -1,5 +1,80 @@
 # Super-App Progress Tracker
 
+**2026-10-01 legacy-backup CI fixture correction (PR #118):** hosted preflight
+and lint passed, including the SDK 29 notification regressions. Finance unit tests
+then caught the timestamp-compatibility test restoring a sender's pending split onto
+its recipient's identity, which correctly violates distinct-participant validation.
+The legacy v7 payload now restores on the original owner's identity, isolating the
+missing nullable category timestamp contract. Dedicated fresh-install split-rebind
+tests continue to cover identity migration. Full latest-head CI remains required.
+
+**2026-10-01 Android 10 notification compatibility (PR #118):** the normalizer
+compile fix passed hosted preflight. Full verification then caught grouped-notification
+capture calling Android 11's framework bundle decoder despite Petu's Android 10
+minimum. Notification body extraction now uses AndroidX Core's public MessagingStyle
+extraction API for current/historic messages, preserving InboxStyle deduplication and
+title/expanded-text fallback. SDK 29 Robolectric regressions build real messaging,
+inbox and expanded-text notifications against the production extractor. Full
+latest-head lint/unit/debug/release-R8 CI remains required before merge.
+
+**2026-10-01 hosted CI resumed (PR #118):** after the UTC allowance reset,
+run 36781526827 attempt 2 allocated a normal hosted x64 runner and passed the CI
+helper tests/setup. Compile preflight then found an invalid package-qualified
+callable reference in `SharingRepository.receiveSplit`'s custom-category cleanup.
+The receiver now references the imported top-level normalizer directly, preserving
+its existing normalization and replay/backup behavior. Latest-head preflight,
+lint/unit/debug/release-R8 verification remains required; no green result is claimed.
+
+**2026-09-30 hosted CI follow-up (PR #118, still unmerged):** the branch already
+uses standard hosted x64 runners and its single-job CI redesign; `main` still has
+the older workflow until merge. Audited the current branch and hidden features,
+aligned root/playbook instructions with `.github/AGENTS.md`, and recorded live
+runner failure evidence and cache limitations in
+[CI-AUDIT-2026-10.md](CI-AUDIT-2026-10.md) and LEARNINGS.
+Todo/Notes/Net Worth remain compiled and checked to preserve shipped backup/data
+contracts. A failed-job retry of run 36778599071 still had no runner and no steps;
+latest-head Android verification remains externally blocked, not CI green.
+
+**2026-09-30 Spends capture/category follow-up (PR #118, awaiting verification):**
+Capture & notifications exposes all messages received from allowed notification
+sources, including detector skips, with explicit Track as transaction and Open
+transaction actions. Grouped messages are captured separately; this cannot backfill
+the historical SMS inbox. Categories use a dismissible searchable bottom sheet,
+substring matches, and an Add new category action at the end. The first four distinct
+categories follow last explicit use, with the rest alphabetical; editing an older
+transaction updates recency independently of its Date. Search keeps that order.
+The picker clears editor focus on open and hides the keyboard on dismissal, and its
+list shrinks with available sheet space. Finance Room v11 adds the nullable category
+use timestamp after v10's custom labels/source names. Backup v8 retains this metadata,
+custom categories and untracked captures; older backups default the timestamp to
+null. Migration, ordering/search and backup regressions are added. Hosted Actions
+run 36778599071 failed before runner allocation (runner_id 0, no executed steps);
+Android compilation/lint/unit/R8 plus physical-device layout checks remain pending.
+
+**2026-09-28 split/Nutrition/model-download device-feedback follow-up (branch
+`fix/split-amount-nutrition-downloads`):** Spends split creation and sender-side
+revision editing now support exact rupee/paise amounts in addition to equal and
+percentage modes. Amount mode keeps every paise exact and recomputes the final
+participant's amount after every keystroke so the shares always close against the
+original expense. The existing revision/outbox protocol is unchanged: an amount edit
+still creates a new replay-safe split revision.
+
+Nutrition meal detail/edit rows now force known nutrients back to Petu's canonical
+short units (`g`, `mg`, `mcg`, `kcal`) and render the unit column on one line,
+including for historical meals that stored verbose model-produced units. The checksum
+audit also found four genuinely stale catalog entries: Qwen3.5 0.8B, Qwen3 Mixed INT4,
+LFM2.5 1.2B Thinking, and SmolLM3 3B had been repacked upstream while Petu still
+downloaded mutable `resolve/main` URLs with older hashes. Their SHA-256 values are
+refreshed and every local-model URL is now pinned to an immutable upstream commit;
+a unit test prevents `resolve/main` from returning. Downloads additionally request
+identity encoding, validate the server's `Content-Range` before appending a resume,
+and retry a checksum-failed resumed download once from byte zero.
+
+The requested non-blocking local text/voice meal flow is already the durable
+WorkManager path merged in #116: it inserts a pending meal immediately, returns to
+Daily Nutrition, and fills/notifies when inference finishes. This follow-up keeps that
+path rather than introducing a second queue.
+
 **2026-09-24 Codespaces verification follow-up (PR #117):** with hosted
 Actions unable to allocate runners, a persistent Codespaces Android environment now
 runs the same preflight/verify/release-R8 gates locally. The first real compile caught
@@ -509,6 +584,26 @@ PR description — it's just not blocking the merge during this run.
   **Follow-up, merged (#83)**: #81's merge landed alongside an unrelated, already-broken PR (#82, `claude/finance-sms-transactions-mcy7b5`) that had never actually compiled clean - 6 real pre-existing bugs (a missing `Category.OTHER` constructor arg in `IngestPipeline.ingestUnparsed`, a delegated-property smart-cast failure in `FinanceTxnEditorScreen`, three `investments` model classes with `LocalDate` fields and no `KSerializer` for kotlinx.serialization to use, two positional-argument `ValuationSnapshot(...)` calls shifted by #82's own concurrent field reordering, and a nullable/non-null `onDateSelected` callback mismatch in `InstrumentEditorScreen`) that broke `main`'s CI. Diagnosed via `get_job_logs` (19 compiler error lines, traced to exactly 6 root causes) and fixed on this same branch, restarted from `main` and re-merged.
 
   **Follow-up, in progress on this branch (restarted from `main` again per the merged-PR protocol) - a real on-device crash, reported directly by the owner via a pasted logcat**: `FATAL EXCEPTION: main` / `IllegalStateException: Migration didn't properly handle: accounts(...)` on first launch after the #81/#83 upgrade. Root cause: `Account.balanceSetAt` (added by `MIGRATION_3_4`) declared `@ColumnInfo(defaultValue = "NULL")`, but the migration adds the column via a bare `ALTER TABLE accounts ADD COLUMN balanceSetAt INTEGER` with no `DEFAULT` clause at all - Room only validates a column's default against the live schema when the annotation explicitly sets one, and an explicit `"NULL"` doesn't reconcile against a genuinely-omitted default, so validation throws on first launch post-upgrade. `Account` is declared first in `@Database(entities = [...])`, so its table is validated (and fails) before `Txn`'s - which has the *identical* latent bug on two of its own columns (`sourceApp`, `sourceMessageBody`, both added by the same v2->v3/v3->v4 migrations the same bare-`ALTER TABLE`-no-`DEFAULT` way) that just hadn't surfaced yet. Fixed all three by removing the `defaultValue` annotation entirely, matching `Txn.rawMessageHash`'s already-working precedent (same bare-`ALTER TABLE`-added, nullable, no-`@ColumnInfo` shape, never crashed) - Room skips default-value validation when the annotation leaves it unspecified. CI-verifiable (compiles + existing tests), but **the actual fix can only be confirmed by the owner reinstalling on the real device that hit the crash** - no sandbox here has a device/emulator to reproduce a Room migration crash against a real upgraded on-disk database.
+
+
+**2026-09-28 split amounts, nutrient layout, and model-download hardening (PR #118):**
+Spends split creation/editing now supports exact rupee/paise allocations in addition
+to equal and percentage modes. Every participant except the final one is editable;
+the last participant is the live remainder on every keystroke, and the repository
+validates positive integer-paise shares that add exactly to the original amount
+before committing the same replay-safe revision/outbox flow used by percentage
+edits. Nutrition detail/edit drafts canonicalize known nutrient units again on load
+and render unit labels single-line so verbose AI strings such as "milligrams" no
+longer break the narrow value rows. Local-model downloads now pin Hugging Face
+artifacts to immutable repository commits instead of mutable `resolve/main` URLs,
+refresh stale upstream checksums, require valid Content-Range offsets before
+appending a partial download, request identity encoding, and retry one clean
+download if a resumed file fails checksum. Settings > AI Models now uses a
+provider dropdown followed by a provider-filtered model dropdown; Anthropic is
+visible again, while Local models remain disabled until downloaded. The durable
+Nutrition text/voice background-analysis path from PR #116 remains the meal-add
+behavior for downloaded local models: the pending meal is saved immediately and
+WorkManager fills in nutrition later.
 
 ## Remaining
 

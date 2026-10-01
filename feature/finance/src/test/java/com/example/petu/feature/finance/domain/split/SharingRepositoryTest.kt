@@ -70,6 +70,74 @@ class SharingRepositoryTest {
         assertEquals("Original transaction notification", transfer.sourceMessageBody)
     }
 
+    @Test fun `exact amount split persists the entered paise and marks amount mode`() = runBlocking {
+        val (db, repo) = store(senderId, sender.name)
+        repo.remember(receiver)
+        repo.savePerson(receiverId, "")
+
+        repo.queueSplit(
+            input = transaction(),
+            recipientIds = listOf(receiverId),
+            customAmountsMinor = listOf(20_000L, 13_920L),
+        )
+
+        val txn = db.txnDao().getAllSnapshot().single()
+        val info = txn.splitInfoOrNull()!!
+        assertEquals(20_000L, txn.amountMinor)
+        assertNull(info.allocationPercents)
+        assertEquals(listOf(20_000L, 13_920L), info.participants.map { it.amountMinor })
+        assertEquals(33_920L, info.participants.sumOf { it.amountMinor })
+    }
+
+    @Test fun `editing a split by exact amount creates a replay safe revision`() = runBlocking {
+        val (from, to, firstTransfer) = prepare()
+        to.second.receiveSplit(sender, firstTransfer)
+        from.second.markDelivered(firstTransfer.transferId)
+
+        val senderTxn = from.first.txnDao().getAllSnapshot().single()
+        from.second.editSplit(
+            input = senderTxn,
+            customAmountsMinor = listOf(10_000L, 23_920L),
+        )
+
+        val edited = from.first.txnDao().getAllSnapshot().single()
+        val info = edited.splitInfoOrNull()!!
+        assertEquals(2, info.revision)
+        assertNull(info.allocationPercents)
+        assertEquals(listOf(10_000L, 23_920L), info.participants.map { it.amountMinor })
+
+        val transfer = from.first.sharingDao().outboxSnapshot()
+            .map { splitJson.decodeFromString(SplitTransfer.serializer(), it.payloadJson) }
+            .single { it.split.revision == 2 }
+        to.second.receiveSplit(sender, transfer)
+        assertEquals(23_920L, to.first.txnDao().getAllSnapshot().single().amountMinor)
+    }
+
+    @Test fun `custom category stays backward compatible on split wire payload`() = runBlocking {
+        val from = store(senderId, sender.name)
+        val to = store(receiverId, receiver.name)
+        from.second.remember(receiver)
+        from.second.savePerson(receiverId, "")
+        to.second.remember(sender)
+        to.second.savePerson(senderId, "")
+
+        from.second.queueSplit(
+            transaction().copy(customCategory = "Gifts"),
+            listOf(receiverId),
+        )
+
+        val transfer = from.first.sharingDao().outboxSnapshot()
+            .map { splitJson.decodeFromString(SplitTransfer.serializer(), it.payloadJson) }
+            .single()
+        assertEquals(Category.OTHER.name, transfer.category)
+        assertEquals("Gifts", transfer.customCategory)
+
+        to.second.receiveSplit(sender, transfer)
+        val received = to.first.txnDao().getAllSnapshot().single()
+        assertEquals(Category.OTHER, received.category)
+        assertEquals("Gifts", received.customCategory)
+    }
+
     @Test fun `editing sender metadata refreshes only pending delivery payloads`() = runBlocking {
         val (from, _, transfer) = prepare()
         val originalTxn = from.first.txnDao().getAllSnapshot().single()

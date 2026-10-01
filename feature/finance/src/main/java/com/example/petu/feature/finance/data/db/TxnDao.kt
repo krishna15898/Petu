@@ -11,7 +11,15 @@ import com.example.petu.feature.finance.data.model.Txn
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
-data class CategoryTotal(val category: Category, val total: Long)
+data class CategoryTotal(
+    val category: Category,
+    val customCategory: String?,
+    val total: Long,
+)
+
+val CategoryTotal.displayLabel: String
+    get() = customCategory?.trim()?.takeIf { it.isNotEmpty() }
+        ?: category.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 
 @Dao
 interface TxnDao {
@@ -28,9 +36,9 @@ interface TxnDao {
     fun getForRange(start: Instant, end: Instant): Flow<List<Txn>>
 
     @Query(
-        "SELECT category, SUM(amountMinor) as total FROM txns " +
+        "SELECT category, customCategory, SUM(amountMinor) as total FROM txns " +
             "WHERE direction = 'DEBIT' AND occurredAt BETWEEN :start AND :end " +
-            "GROUP BY category ORDER BY total DESC",
+            "GROUP BY category, customCategory ORDER BY total DESC",
     )
     fun getCategoryTotalsForRange(start: Instant, end: Instant): Flow<List<CategoryTotal>>
 

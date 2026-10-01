@@ -1,0 +1,42 @@
+# CI and release workflow rules
+
+This is the current workflow policy as of 2026-10-01. It supersedes the older
+`PETU_RUNNER=codespace` switch described in the root playbook and historical
+LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tradeoffs.
+
+- Standard GitHub-hosted Linux x64 (`ubuntu-24.04`) is the active Actions runner.
+  The old Actions variable is intentionally ignored; changing it must not silently
+  reactivate a phone runner. Existing Codespaces/Termux scripts are manual fallback
+  tooling, not active CI routing. Do not use paid larger runners or a paid cache
+  provider without explicit owner approval. The owner wants no paid overage.
+- Optimize consumed runner minutes, not just the visual wall-clock duration.
+  Keep `verify-pr` as the required check, running compile preflight followed by
+  debug/lint/unit/androidTest-compilation and release/R8 checks in one workspace.
+  Never skip shipped-code checks to manufacture a green result.
+- Notes/Todo/Net Worth are hidden, NOT removed. Their Room state, backup contributors,
+  workers and routes remain shipped. Do not exclude their Gradle modules or blanket
+  disable lint/tests unless the corresponding runtime/data contract is safely split.
+- PR runs are cancellable and drafts wait until ready for review. A documentation-only
+  PR still completes the required check cheaply; unknown impact means full checking.
+  Do not use a global `**/*.md` ignore: Markdown may be a packaged application asset.
+- `push: main` alone owns post-merge promotion and direct-push verification. Do not
+  restore a second `pull_request: closed` build or an automatic duplicate tag build.
+  Main publication must not be cancelled midway through. Rapid consecutive main
+  pushes are still subject to GitHub's one-pending concurrency behavior.
+- Promote only a successful same-repository PR workflow for the exact PR head, with
+  matching build-source fingerprint, planned version, baked-input fingerprint and
+  APK checksum. Reject unknown formats and never execute files from an artifact.
+  An absent, expired, stale, failed or untrusted candidate means a full cached build.
+  Only main receives signing credentials. Do not overwrite a published release on retry.
+- Use `gradle/actions/setup-gradle` with `cache-provider: external` plus the declared
+  open-source `actions/cache` restore/save pair. Do not also enable setup-java caching,
+  silently opt into enhanced/commercial caching, or disable Gradle's build cache.
+  Forks do not write cache state; PR caches are not automatically shared across PRs.
+- Retain reusable candidates for seven days, debug APKs for one, failure reports for
+  two, direct-main APKs for three. Published GitHub Releases retain merge APKs, so
+  avoid a second month-long Actions copy. APK compression is zero (already compressed).
+- Run `python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v` before pushing
+  workflow/helper edits. Validate YAML and embedded shell. Android CI remains the
+  final build oracle; do not claim a measured speedup without comparable hosted runs.
+- GitHub's managed Automatic Dependency Submission and account spending controls are
+  outside workflow YAML. Never claim to have changed them through a source commit.

@@ -15,6 +15,10 @@ import com.example.petu.feature.finance.domain.split.*
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import org.junit.After
@@ -208,5 +212,60 @@ class FinanceSharingBackupTest {
         assertEquals("Dinner", from.db.txnDao().getAllSnapshot().single().merchant)
         assertEquals(1, from.db.sharingDao().outboxSnapshot().size)
         assertNotNull(from.db.sharingDao().person(receiver))
+    }
+
+    @Test fun `backup restores custom category use order and untracked captures`() = runBlocking {
+        val from = fixture(sender)
+        val whenCaptured = Instant.parse("2026-09-30T10:00:00Z")
+        from.db.txnDao().upsert(
+            Txn(
+                id = 42,
+                amountMinor = 5600,
+                direction = Direction.DEBIT,
+                merchant = "Gift shop",
+                category = Category.OTHER,
+                customCategory = "Gifts",
+                categoryUsedAtEpochMs = 123456L,
+                occurredAt = whenCaptured,
+            ),
+        )
+        from.db.rawMessageDao().insert(
+            RawMessageRecord(
+                sourceId = "notification",
+                sender = "com.example.bank",
+                sourceLabel = "Bank",
+                body = "A message the detector skipped",
+                postedAt = whenCaptured,
+                contentHash = "untracked-capture",
+                status = RawMessageStatus.IGNORED_NOT_TRANSACTION,
+            ),
+        )
+        val exported = from.backup.export(writeContext)
+        val restored = fixture(receiver)
+        restored.backup.import(exported, from.backup.version, readContext)
+        val txn = restored.db.txnDao().getById(42)!!
+        assertEquals("Gifts", txn.categoryLabel)
+        assertEquals(123456L, txn.categoryUsedAtEpochMs)
+        val message = restored.db.rawMessageDao().getAllSnapshot().single()
+        assertEquals("Bank", message.sourceLabel)
+        assertEquals("A message the detector skipped", message.body)
+        assertEquals(RawMessageStatus.IGNORED_NOT_TRANSACTION, message.status)
+        assertNull(message.resultingTxnId)
+    }
+
+    @Test fun `older backup without category use timestamp remains importable`() = runBlocking {
+        val from = fixture(sender)
+        queued(from)
+        val original = from.db.txnDao().getAllSnapshot().single()
+        from.db.txnDao().upsert(original.copy(categoryUsedAtEpochMs = 123456L))
+        val exported = from.backup.export(writeContext).jsonObject
+        val legacyTxns = JsonArray(exported.getValue("txns").jsonArray.map { row ->
+            JsonObject(row.jsonObject - "categoryUsedAtEpochMs")
+        })
+        val legacyPayload = JsonObject(exported + ("txns" to legacyTxns))
+        // Restore the owner's backup without rebinding it to an existing split participant.
+        val restored = fixture(sender)
+        restored.backup.import(legacyPayload, 7, readContext)
+        assertNull(restored.db.txnDao().getAllSnapshot().single().categoryUsedAtEpochMs)
     }
 }
