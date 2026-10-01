@@ -263,7 +263,8 @@ class FinanceSharingBackupTest {
             JsonObject(row.jsonObject - "categoryUsedAtEpochMs")
         })
         val legacyPayload = JsonObject(exported + ("txns" to legacyTxns))
-        val restored = fixture(receiver)
+        // Restore the owner's backup without rebinding it to an existing split participant.
+        val restored = fixture(sender)
         restored.backup.import(legacyPayload, 7, readContext)
         assertNull(restored.db.txnDao().getAllSnapshot().single().categoryUsedAtEpochMs)
     }

@@ -1,5 +1,13 @@
 # Super-App Progress Tracker
 
+**2026-10-01 legacy-backup CI fixture correction (PR #118):** hosted preflight
+and lint passed, including the SDK 29 notification regressions. Finance unit tests
+then caught the timestamp-compatibility test restoring a sender's pending split onto
+its recipient's identity, which correctly violates distinct-participant validation.
+The legacy v7 payload now restores on the original owner's identity, isolating the
+missing nullable category timestamp contract. Dedicated fresh-install split-rebind
+tests continue to cover identity migration. Full latest-head CI remains required.
+
 **2026-10-01 Android 10 notification compatibility (PR #118):** the normalizer
 compile fix passed hosted preflight. Full verification then caught grouped-notification
 capture calling Android 11's framework bundle decoder despite Petu's Android 10
