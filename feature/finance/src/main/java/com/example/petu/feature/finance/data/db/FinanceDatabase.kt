@@ -14,7 +14,7 @@ import com.example.petu.feature.finance.data.model.PendingSplit
 import com.example.petu.feature.finance.data.model.ReceivedSplit
 
 @Database(entities = [Account::class, Txn::class, RawMessageRecord::class, CategoryRule::class,
-    SavedPerson::class, PendingSplit::class, ReceivedSplit::class], version = 9, exportSchema = true)
+    SavedPerson::class, PendingSplit::class, ReceivedSplit::class], version = 11, exportSchema = true)
 @TypeConverters(FinanceConverters::class)
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
@@ -117,5 +117,19 @@ val MIGRATION_8_9: Migration = object : Migration(8, 9) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE txns ADD COLUMN originalOccurredAtEpochMs INTEGER")
         db.execSQL("UPDATE txns SET originalOccurredAtEpochMs = occurredAt WHERE originalOccurredAtEpochMs IS NULL")
+    }
+}
+
+
+val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE txns ADD COLUMN customCategory TEXT")
+        db.execSQL("ALTER TABLE raw_message_records ADD COLUMN sourceLabel TEXT")
+    }
+}
+
+val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE txns ADD COLUMN categoryUsedAtEpochMs INTEGER")
     }
 }

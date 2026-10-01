@@ -17,18 +17,21 @@ object ModelCatalog {
         // down to the 270M variant (litert-community's HF API reports
         // gated: "auto" for all of them) - so no anonymous downloadUrl works for a
         // public CI-built APK. Every entry below is confirmed ungated the same way
-        // (HF API's `gated` field), with sha256/sizeMb read off an HTTP HEAD's
-        // x-linked-etag/x-linked-size. New local models: check both before adding -
-        // an ungated repo with no .litertlm file (only .task/.tflite, the older
-        // MediaPipe format) doesn't work with this project's LiteRT-LM runtime either
-        // (see Qwen2.5-0.5B-Instruct, which was checked and rejected for exactly that).
+        // (HF API's `gated` field), with sha256/sizeMb checked against the upstream
+        // file. Prefer immutable Hugging Face commit revisions over `resolve/main`:
+        // LiteRT-community occasionally repacks bundle metadata under the same filename,
+        // which changes the .litertlm SHA even when model weights are unchanged.
+        // New local models: check both before adding - an ungated repo with no .litertlm
+        // file (only .task/.tflite, the older MediaPipe format) doesn't work with this
+        // project's LiteRT-LM runtime either (see Qwen2.5-0.5B-Instruct).
         ModelInfo(
             id = "local-qwen3-0.6b-direct",
             provider = ProviderId.LOCAL,
             displayName = "Qwen3 0.6B Direct (offline, fastest)",
             supportsVision = false,
             local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/main/" +
+                downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/" +
+                    "6aa2daf8aba4aa456797fb8040b36a3948bcfda7/" +
                     "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
                 sizeMb = 332,
                 sha256 = "2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139",
@@ -40,10 +43,11 @@ object ModelCatalog {
             displayName = "Qwen3.5 0.8B (offline, newer)",
             supportsVision = false,
             local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/" +
+                downloadUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/" +
+                    "03d910d3643b5ef29babed32327bdfad39fd1aef/" +
                     "Qwen3.5-0.8B_int8.litertlm",
                 sizeMb = 963,
-                sha256 = "684d4d34adf7176eb47f6026ff65c33d42584737254e5524a8d1ad62edc21b98",
+                sha256 = "64ed396fcdae75e5158945c77a08142b1322ce1bbf1be4d2198783119a1169e8",
             ),
         ),
         ModelInfo(
@@ -52,10 +56,11 @@ object ModelCatalog {
             displayName = "Qwen3 0.6B Mixed INT4 (offline)",
             supportsVision = false,
             local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/" +
+                downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/" +
+                    "154c5de0fc0fc5002a7da570ba8c67edffa32ca2/" +
                     "qwen3_0_6b_mixed_int4.litertlm",
                 sizeMb = 475,
-                sha256 = "b1baab462f6be49d70eada79d715c2c52cd9ece0cad00bddf6a2c097d23498e9",
+                sha256 = "7900eb4e7362d88c58782c6f9999bb7a129e03544aa98b8f338ea0cc5d8c22c1",
             ),
         ),
         ModelInfo(
@@ -64,7 +69,8 @@ object ModelCatalog {
             displayName = "Qwen2.5 1.5B (offline)",
             supportsVision = false,
             local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/" +
+                downloadUrl = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/" +
+                    "19edb84c69a0212f29a6ef17ba0d6f278b6a1614/" +
                     "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm",
                 sizeMb = 1524,
                 sha256 = "faa60663b333290c1496c499828b21d3e3254a788cacd8cce917ce0f761a2dc9",
@@ -76,10 +82,11 @@ object ModelCatalog {
             displayName = "LFM2.5 1.2B Thinking (offline)",
             supportsVision = false,
             local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/LFM2.5-1.2B-Thinking/resolve/main/" +
+                downloadUrl = "https://huggingface.co/litert-community/LFM2.5-1.2B-Thinking/resolve/" +
+                    "1b1e49ad9dccdededc9d03bc0fe3071d83595d75/" +
                     "LFM2.5-1.2B-Thinking_int4.litertlm",
                 sizeMb = 702,
-                sha256 = "a83197f300a09b8d132b0c670cb26b190fe870ea3b8bc4840b561d1b437918fc",
+                sha256 = "0dfe157d03f1b16c78595e4570e84a1c0bf224324cebd95d2245e1ede35e4766",
             ),
         ),
         ModelInfo(
@@ -88,10 +95,11 @@ object ModelCatalog {
             displayName = "SmolLM3 3B (offline, highest quality)",
             supportsVision = false,
             local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/SmolLM3-3B/resolve/main/" +
+                downloadUrl = "https://huggingface.co/litert-community/SmolLM3-3B/resolve/" +
+                    "c29e7655125fe754c483dfdf5e31a10acf0a51fb/" +
                     "SmolLM3-3B_q4_block32_ekv4096.litertlm",
                 sizeMb = 1910,
-                sha256 = "38d7bf55e243f5a95d8b16c21b1f7ef7debe6ce6bb2ddb66eb54f4bc2be8e6eb",
+                sha256 = "119fc1f266c445e9ffbc8c16695eb325b629da3fd464e73a75e5db14ef3926c3",
             ),
         ),
     )

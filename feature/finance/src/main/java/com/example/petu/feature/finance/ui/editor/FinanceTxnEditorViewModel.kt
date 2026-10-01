@@ -25,8 +25,9 @@ import javax.inject.Inject
 
 data class FinanceTxnEditorUiState(
     val txnId: Long? = null, val amountText: String = "", val direction: Direction = Direction.DEBIT,
-    val merchant: String = "", val category: Category = Category.OTHER, val accountId: Long? = null,
-    val accounts: List<Account> = emptyList(), val occurredAt: Instant = Instant.now(),
+    val merchant: String = "", val category: Category = Category.OTHER, val customCategory: String? = null,
+    val accountId: Long? = null, val accounts: List<Account> = emptyList(), val occurredAt: Instant = Instant.now(),
+    val recentCategoryLabels: List<String> = emptyList(), val customCategoryLabels: List<String> = emptyList(),
     val originalOccurredAtEpochMs: Long? = Instant.now().toEpochMilli(), val note: String = "",
     val isLoaded: Boolean = false, val isSaving: Boolean = false, val needsReview: Boolean = false, val categoryEdited: Boolean = false,
     val source: TxnSource = TxnSource.MANUAL, val sourceApp: String? = null, val categorySource: CategorySource = CategorySource.USER,
@@ -53,6 +54,7 @@ data class FinanceTxnEditorUiState(
             (isIncomingShared || (merchant.isNotBlank() && parsedAmountMinor != null))
     val canSplit get() = canSave && !isShared && direction == Direction.DEBIT && source != TxnSource.NEARBY_SPLIT && currency == "INR"
     val canEditSplit get() = isOutgoingSplit && !isSaving && splitInfo?.senderDeviceId == profile.deviceId
+    val selectedCategoryLabel: String get() = customCategory?.takeIf { it.isNotBlank() } ?: category.label
     val reviewMessage: String? get() {
         if (isShared) return null
         legacyPlan?.takeIf { it.isSplit }?.let { plan ->
@@ -63,7 +65,7 @@ data class FinanceTxnEditorUiState(
         val issues = buildList {
             if (parsedAmountMinor == null) add("amount")
             if (merchant.isBlank()) add("title")
-            if (category == Category.OTHER && !categoryEdited) add("category")
+            if (category == Category.OTHER && customCategory.isNullOrBlank() && !categoryEdited) add("category")
             if (accounts.isNotEmpty() && accountId == null) add("account")
         }
         return if (issues.isEmpty()) "Please review this automatically captured transaction."
@@ -93,6 +95,16 @@ class FinanceTxnEditorViewModel @Inject constructor(
             }
         }
         viewModelScope.launch { network.nearbyPeers.collect { peers -> setState { copy(onlineIds = peers.map { it.id }.toSet()) } } }
+        viewModelScope.launch {
+            repository.getAllTxns().collect { txns ->
+                val recent = recentCategoryLabels(txns)
+                val custom = txns
+                    .mapNotNull { it.customCategory?.trim()?.takeIf(String::isNotEmpty) }
+                    .distinctBy { it.lowercase() }
+                    .sortedBy { it.lowercase() }
+                setState { copy(recentCategoryLabels = recent, customCategoryLabels = custom) }
+            }
+        }
     }
     fun load(txnId: Long?) {
         if (state.value.isLoaded || loading) return
@@ -106,7 +118,8 @@ class FinanceTxnEditorViewModel @Inject constructor(
                 original = existing
                 if (existing == null) setState { copy(accounts = accounts, accountId = accounts.firstOrNull()?.id, isLoaded = true) }
                 else setState { copy(txnId = existing.id, amountText = BigDecimal.valueOf(existing.amountMinor, 2).stripTrailingZeros().toPlainString(),
-                    direction = existing.direction, merchant = existing.merchant, category = existing.category, accountId = existing.accountId,
+                    direction = existing.direction, merchant = existing.merchant, category = existing.category,
+                    customCategory = existing.customCategory, accountId = existing.accountId,
                     accounts = accounts, occurredAt = existing.occurredAt,
                     originalOccurredAtEpochMs = existing.originalOccurredAtEpochMs ?: existing.occurredAt.toEpochMilli(),
                     note = existing.note.orEmpty(), isLoaded = true,
@@ -134,9 +147,29 @@ class FinanceTxnEditorViewModel @Inject constructor(
     fun onMerchantChanged(value: String) = setState {
         if (isIncomingShared || isSaving) this else copy(merchant = value.take(120), error = null)
     }
-    fun onCategorySelected(value: Category) = setState {
+    fun onCategorySelected(label: String) = setState {
         if (isIncomingShared || isSaving) this
-        else copy(category = value, categorySource = CategorySource.USER, categoryEdited = true)
+        else {
+            val cleaned = normalizeCustomCategoryLabel(label)
+            val builtIn = builtInCategoryForLabel(cleaned)
+            if (builtIn != null) {
+                copy(
+                    category = builtIn,
+                    customCategory = null,
+                    categorySource = CategorySource.USER,
+                    categoryEdited = true,
+                )
+            } else if (cleaned.isNotBlank()) {
+                copy(
+                    category = Category.OTHER,
+                    customCategory = cleaned,
+                    categorySource = CategorySource.USER,
+                    categoryEdited = true,
+                )
+            } else {
+                this
+            }
+        }
     }
     fun onAccountSelected(value: Long?) = setState {
         if (isIncomingShared || isSaving) this else copy(accountId = value)
@@ -179,14 +212,24 @@ class FinanceTxnEditorViewModel @Inject constructor(
             finally { setState { copy(isSaving = false) } }
         }
     }
-    fun onSplitConfirmed(recipientIds: List<String>, percentages: List<Int>?) {
+    fun onSplitConfirmed(
+        recipientIds: List<String>,
+        percentages: List<Int>?,
+        amountsMinor: List<Long>?,
+    ) {
         val current = state.value
         if (!current.canSplit || recipientIds.isEmpty()) return
         setState { copy(isSaving = true, error = null) }
         viewModelScope.launch {
             try {
                 val txn = buildTxn(current)
-                sharing.queueSplit(txn, recipientIds, percentages, operationId)
+                sharing.queueSplit(
+                    input = txn,
+                    recipientIds = recipientIds,
+                    customPercents = percentages,
+                    customAmountsMinor = amountsMinor,
+                    operationId = operationId,
+                )
                 rememberCategory(current, txn.merchantNormalized)
                 network.syncNow()
                 feedback.show("Split saved · your share is recorded and delivery is queued")
@@ -196,14 +239,18 @@ class FinanceTxnEditorViewModel @Inject constructor(
             finally { setState { copy(isSaving = false) } }
         }
     }
-    fun onEditSplitConfirmed(percentages: List<Int>) {
+    fun onEditSplitConfirmed(percentages: List<Int>?, amountsMinor: List<Long>?) {
         val current = state.value
         if (!current.canEditSplit) return
         setState { copy(isSaving = true, error = null) }
         viewModelScope.launch {
             try {
                 val txn = buildTxn(current)
-                val result = sharing.editSplit(txn, percentages)
+                val result = sharing.editSplit(
+                    input = txn,
+                    customPercents = percentages,
+                    customAmountsMinor = amountsMinor,
+                )
                 network.syncNow()
                 val latest = checkNotNull(repository.getTxnById(result.txnId))
                 original = latest
@@ -222,7 +269,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                 setState {
                     copy(
                         isSaving = false,
-                        error = if (e.message == "Split is unchanged.") "The split percentages are unchanged."
+                        error = if (e.message == "Split is unchanged.") "The split is unchanged."
                         else "Couldn't update this split. Please try again.",
                     )
                 }
@@ -267,7 +314,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
         }
     }
     private suspend fun rememberCategory(current: FinanceTxnEditorUiState, merchant: String) {
-        if (current.categoryEdited && merchant.isNotBlank()) {
+        if (current.categoryEdited && current.customCategory.isNullOrBlank() && merchant.isNotBlank()) {
             try { repository.upsertCategoryRule(CategoryRule(merchant, current.category, CategorySource.USER)) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { feedback.show("The transaction was saved, but the category preference couldn't be updated.") }
@@ -280,6 +327,9 @@ class FinanceTxnEditorViewModel @Inject constructor(
             category = current.category, occurredAt = current.occurredAt)).copy(
             id = current.txnId ?: 0, accountId = current.accountId, amountMinor = amount, direction = current.direction,
             merchant = merchant, merchantNormalized = MerchantNormalizer.normalize(merchant), category = current.category,
+            customCategory = current.customCategory?.let(::normalizeCustomCategoryLabel)?.takeIf { it.isNotBlank() },
+            categoryUsedAtEpochMs = if (current.categoryEdited || original == null) Instant.now().toEpochMilli()
+                else original?.categoryUsedAtEpochMs,
             categorySource = current.categorySource, occurredAt = current.occurredAt,
             originalOccurredAtEpochMs = original?.originalOccurredAtEpochMs
                 ?: current.originalOccurredAtEpochMs

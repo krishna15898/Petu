@@ -22,6 +22,8 @@ data class RawMessageRecord(
     val id: Long = 0,
     val sourceId: String,
     val sender: String,
+    /** Friendly app/source label captured at notification time (for example "SMS" or "Google Pay"). */
+    val sourceLabel: String? = null,
     val body: String,
     @Serializable(with = InstantSerializer::class)
     val postedAt: Instant,

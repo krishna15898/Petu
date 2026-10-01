@@ -42,6 +42,7 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.PetuInkMuted
+import com.example.petu.feature.finance.data.db.displayLabel
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
@@ -49,6 +50,7 @@ import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.data.model.label
+import com.example.petu.feature.finance.data.model.categoryLabel
 import com.example.petu.feature.finance.domain.split.SplitTransfer
 import com.example.petu.feature.finance.domain.split.splitInfoOrNull
 import com.example.petu.feature.finance.domain.split.splitJson
@@ -56,7 +58,7 @@ import com.example.petu.feature.finance.domain.split.splitJson
 @Composable
 fun FinanceHomeScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToTransactions: (Category?) -> Unit,
+    onNavigateToTransactions: (String?) -> Unit,
     onNavigateToEditor: () -> Unit,
     onNavigateToEditTxn: (Long) -> Unit,
     onNavigateToSources: () -> Unit,
@@ -143,14 +145,14 @@ fun FinanceHomeScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onNavigateToTransactions(entry.category) }
+                                    .clickable { onNavigateToTransactions(entry.displayLabel) }
                                     .padding(vertical = 4.dp),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text(text = entry.category.label, style = MaterialTheme.typography.bodySmall)
+                                    Text(text = entry.displayLabel, style = MaterialTheme.typography.bodySmall)
                                     Text(text = formatMinorAsRupees(entry.total), style = MaterialTheme.typography.bodySmall)
                                 }
                                 Box(
@@ -299,7 +301,7 @@ private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, on
         }
     }
     val subtitle = buildString {
-        append(txn.category.label)
+        append(txn.categoryLabel)
         if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
         if (splitLabel != null) append(" · $splitLabel")

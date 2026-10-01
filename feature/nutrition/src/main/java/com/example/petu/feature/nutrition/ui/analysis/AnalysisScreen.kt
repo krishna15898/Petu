@@ -55,6 +55,7 @@ import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.example.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
+import com.example.petu.feature.nutrition.domain.model.Nutrients
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -363,6 +364,7 @@ private fun AnalysisErrorState(
 @Composable
 private fun NutrientValueRow(name: String, value: String, unit: String, editing: Boolean, onValueChange: (String) -> Unit,
     onFocusChanged: (Boolean) -> Unit = {}) {
+    val displayUnit = Nutrients.defaultUnits[name] ?: unit.trim()
     Row(Modifier.fillMaxWidth().heightIn(min = 55.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
         BasicTextField(value, { if (it.length <= 18) onValueChange(it) }, readOnly = !editing, singleLine = true,
@@ -372,9 +374,15 @@ private fun NutrientValueRow(name: String, value: String, unit: String, editing:
                 if (editing && parseNutrientAmount(value) == null) MaterialTheme.colorScheme.errorContainer
                 else if (editing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface,
                 RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 8.dp)
-                .onFocusChanged { onFocusChanged(it.isFocused) }.semantics { contentDescription = "$name amount in $unit" })
-        Text(unit, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp).width(40.dp))
+                .onFocusChanged { onFocusChanged(it.isFocused) }.semantics { contentDescription = "$name amount in $displayUnit" })
+        Text(
+            displayUnit,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(start = 8.dp).widthIn(min = 44.dp, max = 52.dp),
+        )
     }
 }
 @Composable
