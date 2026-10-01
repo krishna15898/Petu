@@ -321,7 +321,7 @@ class SharingRepository @Inject constructor(
         val digest = transfer.digest()
         val receivedBuiltInCategory = Category.valueOf(transfer.category)
         val receivedCustomCategory = transfer.customCategory
-            ?.let(com.example.petu.feature.finance.data.model::normalizeCustomCategoryLabel)
+            ?.let(::normalizeCustomCategoryLabel)
             ?.takeIf { it.isNotBlank() }
         val result = db.withTransaction {
             dao.receipt(transfer.transferId)?.let { receipt ->

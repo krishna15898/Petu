@@ -1,5 +1,13 @@
 # Super-App Progress Tracker
 
+**2026-10-01 hosted CI resumed (PR #118):** after the UTC allowance reset,
+run 36781526827 attempt 2 allocated a normal hosted x64 runner and passed the CI
+helper tests/setup. Compile preflight then found an invalid package-qualified
+callable reference in `SharingRepository.receiveSplit`'s custom-category cleanup.
+The receiver now references the imported top-level normalizer directly, preserving
+its existing normalization and replay/backup behavior. Latest-head preflight,
+lint/unit/debug/release-R8 verification remains required; no green result is claimed.
+
 **2026-09-30 hosted CI follow-up (PR #118, still unmerged):** the branch already
 uses standard hosted x64 runners and its single-job CI redesign; `main` still has
 the older workflow until merge. Audited the current branch and hidden features,
