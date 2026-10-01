@@ -1,5 +1,14 @@
 # Super-App Progress Tracker
 
+**2026-10-01 Android 10 notification compatibility (PR #118):** the normalizer
+compile fix passed hosted preflight. Full verification then caught grouped-notification
+capture calling Android 11's framework bundle decoder despite Petu's Android 10
+minimum. Notification body extraction now uses AndroidX Core's public MessagingStyle
+extraction API for current/historic messages, preserving InboxStyle deduplication and
+title/expanded-text fallback. SDK 29 Robolectric regressions build real messaging,
+inbox and expanded-text notifications against the production extractor. Full
+latest-head lint/unit/debug/release-R8 CI remains required before merge.
+
 **2026-10-01 hosted CI resumed (PR #118):** after the UTC allowance reset,
 run 36781526827 attempt 2 allocated a normal hosted x64 runner and passed the CI
 helper tests/setup. Compile preflight then found an invalid package-qualified
