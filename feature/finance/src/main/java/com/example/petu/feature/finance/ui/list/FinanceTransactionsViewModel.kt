@@ -3,7 +3,6 @@ package com.example.petu.feature.finance.ui.list
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
-import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.categoryLabel
@@ -18,7 +17,6 @@ import javax.inject.Inject
 
 data class FinanceTransactionsUiState(
     val allTxns: List<Txn> = emptyList(),
-    val accounts: List<Account> = emptyList(),
     val searchQuery: String = "",
     val categoryFilter: String? = null,
     val selectedIds: Set<Long> = emptySet(),
@@ -27,7 +25,11 @@ data class FinanceTransactionsUiState(
     val visibleTxns: List<Txn>
         get() = allTxns
             .filter { categoryFilter == null || it.categoryLabel.equals(categoryFilter, ignoreCase = true) }
-            .filter { searchQuery.isBlank() || it.merchant.contains(searchQuery, ignoreCase = true) }
+            .filter {
+                searchQuery.isBlank() ||
+                    it.merchant.contains(searchQuery, ignoreCase = true) ||
+                    it.merchantNormalized.contains(searchQuery, ignoreCase = true)
+            }
 
     val availableCategoryLabels: List<String>
         get() = (Category.entries.map { it.label } + allTxns.map { it.categoryLabel })
@@ -46,10 +48,10 @@ class FinanceTransactionsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(repository.getAllTxns(), repository.getActiveAccounts(), sharing.people) { txns, accounts, people ->
-                Triple(txns, accounts, people)
-            }.collect { (txns, accounts, people) ->
-                setState { copy(allTxns = txns, accounts = accounts, people = people) }
+            combine(repository.getAllTxns(), sharing.people) { txns, people ->
+                txns to people
+            }.collect { (txns, people) ->
+                setState { copy(allTxns = txns, people = people) }
             }
         }
     }
