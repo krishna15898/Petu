@@ -210,9 +210,12 @@ URL for `OPENAI_COMPAT`. `BuildConfig` keys remain as a debug-build seed only.
 
 Settings > AI Models is provider-first: one dropdown selects Google Gemini, OpenAI,
 Anthropic, or Local, and a second dropdown is populated only with models for that
-provider. Local entries stay unselectable until their verified model file is
-downloaded; download/cancel/delete management remains directly below the selector
-when Local is chosen.
+provider. The online catalog deliberately exposes a small current tier spread
+(fast/balanced/high-quality) rather than only one or two legacy choices. Local entries
+stay unselectable until their verified model file is downloaded; rows show model
+size, determinate circular download progress, cancel while downloading, and delete
+after download. Provider Keys intentionally exposes only Gemini, OpenAI and Anthropic
+because those are the online providers surfaced by the selector.
 
 ### Who consumes what
 
