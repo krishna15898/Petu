@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":core:backup"))
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
+    implementation(project(":core:network"))
     implementation(project(":core:security"))
     implementation(project(":core:ai"))
     implementation(libs.androidx.datastore.preferences)
