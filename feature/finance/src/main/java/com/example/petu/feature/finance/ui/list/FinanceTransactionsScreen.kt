@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -110,7 +111,7 @@ fun FinanceTransactionsScreen(
                 OutlinedTextField(
                     value = uiState.searchQuery,
                     onValueChange = viewModel::onSearchQueryChanged,
-                    label = { Text("Search merchant") },
+                    label = { Text("Search transaction") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -133,10 +134,8 @@ fun FinanceTransactionsScreen(
             } else {
                 PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                     visible.forEachIndexed { index, txn ->
-                        val accountName = uiState.accounts.firstOrNull { it.id == txn.accountId }?.name
                         TransactionRow(
                             txn = txn,
-                            accountName = accountName,
                             people = uiState.people,
                             isSelectionMode = uiState.isSelectionMode,
                             selected = txn.id in uiState.selectedIds,
@@ -204,7 +203,6 @@ private fun CategoryFilterDropdown(
 @Composable
 private fun TransactionRow(
     txn: Txn,
-    accountName: String?,
     people: List<SavedPerson>,
     isSelectionMode: Boolean,
     selected: Boolean,
@@ -228,7 +226,6 @@ private fun TransactionRow(
     }
     val subtitle = buildString {
         append(txn.categoryLabel)
-        if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
         if (splitLabel != null) append(" · $splitLabel")
         when (txn.aiAnalysisStatus) {
@@ -236,6 +233,7 @@ private fun TransactionRow(
             "FAILED" -> append(" · Local analysis failed")
         }
     }
+    val date = txn.occurredAt.atZone(java.time.ZoneId.systemDefault())
     PetuListRow(
         title = txn.merchant.ifBlank { "Unknown transaction" },
         subtitle = subtitle,
@@ -243,7 +241,24 @@ private fun TransactionRow(
         onLongClick = onLongClick,
         leading = if (isSelectionMode) {
             { Checkbox(checked = selected, onCheckedChange = { onClick() }) }
-        } else null,
+        } else {
+            {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(42.dp),
+                ) {
+                    Text(
+                        date.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        date.month.name.take(3).lowercase().replaceFirstChar { it.titlecase() },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PetuInkMuted,
+                    )
+                }
+            }
+        },
         trailing = {
             Text(
                 text = signedAmount,
@@ -253,3 +268,4 @@ private fun TransactionRow(
         },
     )
 }
+
