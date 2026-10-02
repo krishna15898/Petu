@@ -144,4 +144,17 @@ class TemplateParserTest {
     fun `returns null when required keywords match but no amount is present`() {
         assertNull(TemplateParser.parse(msg("Your card payment was debited successfully to XYZ.")))
     }
+
+    @Test
+    fun `parses SGD card spend currency and amount`() {
+        val parsed = TemplateParser.parse(
+            msg("SGD1.38 spent on your SBI Credit Card ending 9317 at ORACLESINGAPORE on 24/09/2026."),
+        )
+        requireNotNull(parsed)
+        assertEquals(138L, parsed.amountMinor)
+        assertEquals("SGD", parsed.currency)
+        assertEquals(Direction.DEBIT, parsed.direction)
+        assertEquals("9317", parsed.accountTail)
+    }
+
 }
