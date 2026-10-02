@@ -11,7 +11,7 @@ object ModelCatalog {
         ModelInfo("gemini-3.5-flash-lite", ProviderId.GEMINI, "Gemini 3.5 Flash-Lite · fastest", supportsVision = true),
         ModelInfo("gemini-2.5-flash", ProviderId.GEMINI, "Gemini 2.5 Flash · legacy", supportsVision = true),
         ModelInfo("gpt-6-astra", ProviderId.OPENAI, "GPT-6 Astra · highest quality", supportsVision = true),
-        ModelInfo("gpt-6.1-sol", ProviderId.OPENAI, "GPT-6.1 Sol · balanced", supportsVision = true),
+        ModelInfo("gpt-6-sol", ProviderId.OPENAI, "GPT-6 Sol · balanced", supportsVision = true),
         ModelInfo("gpt-6-luna", ProviderId.OPENAI, "GPT-6 Luna · fastest", supportsVision = true),
         ModelInfo("gpt-5", ProviderId.OPENAI, "GPT-5 · legacy", supportsVision = true),
         ModelInfo("claude-opus-5-5", ProviderId.ANTHROPIC, "Claude Opus 5.5 · highest quality", supportsVision = true),
