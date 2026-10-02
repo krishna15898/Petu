@@ -150,6 +150,18 @@ and were removed (ADR-009) - two APKs to maintain plus Google Play Protect block
 the sideloaded build on-device (independent of Play Store review) cost more than
 the historical-backfill capability delivered.
 
+### Foreign-currency capture
+
+The transaction parser recognizes common explicit currency prefixes/symbols in
+addition to INR (currently SGD, USD, EUR, GBP, AED and THB). A captured foreign
+amount is converted to INR paise using Frankfurter's rate endpoint for the
+transaction's stated date (or notification date when no date was parsed). Only the
+currency pair/date is sent to that rate service; the notification body never leaves
+the device for conversion. `Txn.amountMinor`/`currency` remain INR for summaries
+and splitting, while `sourceCurrency` + `sourceAmountMinor` preserve what the
+notification actually said. If the rate lookup fails, the transaction stays in
+review with the original foreign amount visible so the user can enter INR manually.
+
 ### Shared expenses with saved people (same Wi-Fi)
 
 Spends can split a **debit** with Petu users without accounts, phone contacts, or a
@@ -319,15 +331,19 @@ notification access provides no historical SMS inbox backfill.
 
 | Screen | Contents |
 |---|---|
-| Finance home (entry route) | Month spend total + category breakdown (donut/bars), recent transactions, review-queue badge, net-worth tile |
-| Transactions | Filterable/searchable list (month, category, account); edit sheet (category, merchant, account, note, delete) |
-| Review queue | Unparsed messages → resolve to txn / dismiss / "not a transaction, mute sender" |
-| Accounts | Detected + manual accounts, balance history where parsed |
+| Finance home (entry route) | Selected-month spend total + category breakdown, up to five recent transactions from that same month, pending shared-expense sync |
+| Transactions | Reverse-chronological searchable list; category filter; day/month shown at the left of every row |
+| Captured notifications | Full capture audit, manual Track as transaction, open tracked transaction, clear-history action with count/confirmation |
+| Accounts | Detected bank/card accounts; rename from Spends settings |
+| People & sharing | Profile, saved people and nearby pairing |
 | ~~Investments~~ | Superseded - now `:feature:investments`'s own home screen, see `investments.md` §5 |
-| Finance settings (via `settingsEntries`) | Sources (enable listener / SMS scan, sender allowlist), Categories & rules editor, Data (delete-all). Which model runs categorization/extraction is set once, app-wide, in Settings > AI Models - no finance-specific AI toggle |
+| Spends settings (via `settingsEntries`) | Notification access plus links to Captured notifications, Accounts, and People & sharing. App-wide AI provider/model selection stays in general Settings |
 
-Current Spends home intentionally exposes **monthly aggregation only**. Category
-rows are drill-down controls into the transaction list with that category preselected.
+Current Spends home intentionally exposes **monthly aggregation only**. The selected
+month can be changed with arrows or a horizontal swipe. Category rows are drill-down
+controls into the transaction list with that category preselected, and the Recent
+transactions card is scoped to the selected month rather than leaking newer/older
+rows from another month.
 The existing weekly range capability is dormant until roadmap P14; do not show a
 Week/Month selector before that follow-up. Pending shared-expense delivery belongs on
 Spends home, while People & sharing stays focused on profile, pairing, and saved
@@ -339,7 +355,9 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 
 - `workers`: `finance.shared-expense-sync` is a bounded periodic fallback for
   queued same-Wi-Fi deliveries; notification capture itself remains push-driven.
-- `settingsEntries`: contributes People & sharing generically to the shell.
+- `settingsEntries`: contributes one **Spends settings** group to the shell; that
+  route owns notification capture, captured-message review, Accounts, and People &
+  sharing so the shell never duplicates feature-specific controls.
 - `onAppForegroundChanged`: owns nearby discovery/foreground-service coordination;
   `:app` does not inject Finance network services.
 - Runtime notification-listener access is requested/explained by Finance's own
