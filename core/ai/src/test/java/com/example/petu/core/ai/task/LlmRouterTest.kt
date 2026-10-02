@@ -20,7 +20,7 @@ import org.mockito.kotlin.whenever
  */
 class LlmRouterTest {
 
-    private val onlineDefaultId = "gemini-2.5-flash" // ModelCatalog.default
+    private val onlineDefaultId = "gemini-3.8-flash" // ModelCatalog.default
     private val localModelId = "local-qwen2.5-1.5b" // a ProviderId.LOCAL entry in ModelCatalog
 
     private fun router(
