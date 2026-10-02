@@ -654,7 +654,7 @@ class IngestPipelineTest {
     fun `foreign currency amount is converted to INR and source amount is retained`() = runBlocking {
         val repo = FakeFinanceRepository()
         val converter = mock<CurrencyConverter>()
-        whenever(converter.toInr(138L, "SGD")).thenReturn(9_000L)
+        whenever(converter.toInr(138L, "SGD", LocalDate.of(2026, 9, 24))).thenReturn(9_000L)
 
         val outcome = pipeline(repo, currencyConverter = converter).process(
             sms("SGD1.38 spent on your SBI Credit Card ending 9317 at ORACLESINGAPORE on 24/09/2026."),
