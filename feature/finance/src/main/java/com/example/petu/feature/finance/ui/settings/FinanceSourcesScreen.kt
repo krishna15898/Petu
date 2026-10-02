@@ -45,6 +45,8 @@ import com.example.petu.feature.finance.domain.ingestion.notification.Notificati
 fun FinanceSourcesScreen(
     onNavigateBack: () -> Unit,
     onViewCapturedNotifications: () -> Unit = {},
+    onViewAccounts: () -> Unit = {},
+    onManagePeople: () -> Unit = {},
     viewModel: FinanceSourcesViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
@@ -110,7 +112,7 @@ fun FinanceSourcesScreen(
                 .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            PetuTopBar(title = "Capture & notifications", onNavigateBack = onNavigateBack)
+            PetuTopBar(title = "Spends settings", onNavigateBack = onNavigateBack)
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel(text = "Automatic capture")
@@ -140,23 +142,27 @@ fun FinanceSourcesScreen(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel(text = "Data")
+                SectionLabel(text = "Spends data")
                 PetuOutlineCard(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     PetuListRow(
                         title = "Captured notifications",
-                        subtitle = "View every notification Petu received from enabled sources, including ones the detector did not turn into a transaction.",
+                        subtitle = "Review captured messages and manually track anything Petu skipped.",
                         onClick = onViewCapturedNotifications,
                     )
                     PetuListDivider()
                     PetuListRow(
-                        title = "Clear captured message history",
-                        subtitle = "Deletes the raw notification/message text kept for de-duplication only - " +
-                            "transactions, and their own saved message text, aren't touched. A message " +
-                            "captured again afterward may be re-processed, since its de-dup record is gone.",
-                        onClick = viewModel::onClearCapturedMessages,
+                        title = "Accounts",
+                        subtitle = "View and rename detected bank and card accounts.",
+                        onClick = onViewAccounts,
+                    )
+                    PetuListDivider()
+                    PetuListRow(
+                        title = "People & sharing",
+                        subtitle = "Profile, saved people and nearby expense sharing.",
+                        onClick = onManagePeople,
                     )
                 }
             }
