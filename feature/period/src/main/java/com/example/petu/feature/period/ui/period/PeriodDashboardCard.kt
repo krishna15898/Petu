@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,15 +60,18 @@ fun PeriodDashboardCard(
                 Text(text = "of your cycle", style = MaterialTheme.typography.labelSmall, color = PetuInkMuted)
             }
             summary.nextPeriodInDays?.let { days ->
-                Text(
-                    text = if (days <= 0) "Period expected today" else "$days day${if (days == 1L) "" else "s"} till next period",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AppTints.Period.onContainer,
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .background(AppTints.Period.container, RoundedCornerShape(100))
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                )
+                Surface(
+                    modifier = Modifier.padding(top = 8.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = AppTints.Period.container,
+                ) {
+                    Text(
+                        text = if (days <= 0) "Period expected today" else "$days day${if (days == 1L) "" else "s"} till next period",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppTints.Period.onContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
             }
         }
     }
