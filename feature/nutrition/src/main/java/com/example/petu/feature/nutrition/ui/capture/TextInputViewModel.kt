@@ -1,28 +1,27 @@
 package com.example.petu.feature.nutrition.ui.capture
 
+import android.content.Context
+import android.graphics.ImageDecoder
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.petu.core.ai.provider.LlmPart
-import com.example.petu.core.ai.task.LlmService
-import com.example.petu.core.ai.task.LocalAiExecutionPolicy
-import com.example.petu.core.common.AppResult
-import com.example.petu.core.common.toUserMessage
+import com.example.petu.core.ai.task.LlmRouter
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
-import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
-import com.example.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
+import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.withContext
 
 data class TextInputUiState(
     val isLoading: Boolean = false,
@@ -36,10 +35,11 @@ sealed interface TextInputNavigationEvent {
 
 @HiltViewModel
 class TextInputViewModel @Inject constructor(
-    private val llmService: LlmService,
-    private val localAiPolicy: LocalAiExecutionPolicy,
+    private val router: LlmRouter,
     private val mealLogger: MealLogger,
-    private val localAnalysisScheduler: NutritionLocalAnalysisScheduler,
+    private val imagePersistor: ImagePersistor,
+    private val analysisScheduler: NutritionLocalAnalysisScheduler,
+    @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TextInputUiState())
@@ -54,56 +54,70 @@ class TextInputViewModel @Inject constructor(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-
             try {
-                val localModelId = localAiPolicy.readyLocalModelId(NutritionTasks.analyzeText)
-                if (localModelId != null) {
-                    val jobId = localAnalysisScheduler.newJobId()
-                    val mealId = mealLogger.logMeal(
-                        LoggedMeal(
-                            foodName = input.take(120),
-                            imageFileName = null,
-                            timestamp = timestamp,
-                            nutrients = emptyList(),
-                            analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
-                            analysisInputText = input,
-                            analysisModelId = localModelId,
-                            analysisJobId = jobId,
-                        ),
-                    )
-                    localAnalysisScheduler.enqueue(mealId, jobId)
-                    _uiState.update { it.copy(isLoading = false) }
-                    _navigationEvent.send(TextInputNavigationEvent.Queued(mealId))
-                    return@launch
-                }
-
-                when (
-                    val result = llmService.execute(
-                        task = NutritionTasks.analyzeText,
-                        system = NutritionPrompts.analyzeTextSystem(),
-                        parts = listOf(LlmPart.Text(input)),
-                    )
-                ) {
-                    is AppResult.Success -> {
-                        val normalized = NutritionResultNormalizer.normalize(result.value)
-                        _uiState.update { it.copy(isLoading = false) }
-                        _navigationEvent.send(
-                            TextInputNavigationEvent.Completed(Json.encodeToString(normalized)),
-                        )
-                    }
-                    is AppResult.Failure -> {
-                        _uiState.update {
-                            it.copy(isLoading = false, error = result.error.toUserMessage())
-                        }
-                    }
-                }
+                val model = router.resolve(NutritionTasks.analyzeText)
+                val jobId = analysisScheduler.newJobId()
+                val mealId = mealLogger.logMeal(
+                    LoggedMeal(
+                        foodName = input.take(120),
+                        imageFileName = null,
+                        timestamp = timestamp,
+                        nutrients = emptyList(),
+                        analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                        analysisInputText = input,
+                        analysisModelId = model.id,
+                        analysisJobId = jobId,
+                    ),
+                )
+                analysisScheduler.enqueue(mealId, jobId)
+                _navigationEvent.send(TextInputNavigationEvent.Queued(mealId))
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = e.message ?: "Couldn't start meal analysis. Please try again.",
-                    )
+                    it.copy(error = e.message ?: "Couldn't start meal analysis. Please try again.")
                 }
+            } finally {
+                _uiState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    fun performImageAnalysis(uri: Uri, timestamp: Long = System.currentTimeMillis()) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            try {
+                val model = router.resolve(NutritionTasks.analyzeImage)
+                val bitmap = withContext(Dispatchers.IO) {
+                    val source = ImageDecoder.createSource(context.contentResolver, uri)
+                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        val scale = minOf(1f, 1600f / maxOf(info.size.width, info.size.height).coerceAtLeast(1))
+                        decoder.setTargetSize(
+                            (info.size.width * scale).toInt().coerceAtLeast(1),
+                            (info.size.height * scale).toInt().coerceAtLeast(1),
+                        )
+                    }
+                }
+                val imageFileName = imagePersistor.saveImage(bitmap)
+                    ?: error("Couldn't save this photo for background analysis.")
+                val jobId = analysisScheduler.newJobId()
+                val mealId = mealLogger.logMeal(
+                    LoggedMeal(
+                        foodName = "Analyzing meal",
+                        imageFileName = imageFileName,
+                        timestamp = timestamp,
+                        nutrients = emptyList(),
+                        analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                        analysisModelId = model.id,
+                        analysisJobId = jobId,
+                    ),
+                )
+                analysisScheduler.enqueue(mealId, jobId)
+                _navigationEvent.send(TextInputNavigationEvent.Queued(mealId))
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(error = e.message ?: "Couldn't start photo analysis. Please try again.")
+                }
+            } finally {
+                _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
