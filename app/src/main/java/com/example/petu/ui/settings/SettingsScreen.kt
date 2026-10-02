@@ -75,20 +75,28 @@ fun SettingsScreen(
                 PetuListRow(title = "Backup & Restore", subtitle = "Save a backup or restore from a file", onClick = onNavigateToBackupRestore, trailing = { RowChevron() })
             }
 
-            miniAppSettingsEntries.forEach { entry ->
-                Spacer(Modifier.height(18.dp))
-                SectionLabel(text = entry.title, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
-                PetuOutlineCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    PetuListRow(
-                        title = entry.subtitle ?: "Open settings",
-                        onClick = { onNavigateToEntry(entry.route) },
-                        trailing = { RowChevron() },
-                    )
+            val settingsGroupOrder = mapOf(
+                "Nutrition settings" to 0,
+                "Spends settings" to 1,
+                "Period settings" to 2,
+            )
+            miniAppSettingsEntries
+                .sortedBy { settingsGroupOrder[it.title] ?: 100 }
+                .forEach { entry ->
+                    Spacer(Modifier.height(18.dp))
+                    SectionLabel(text = entry.title, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+                    PetuOutlineCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        PetuListRow(
+                            title = "Open ${entry.title}",
+                            subtitle = entry.subtitle,
+                            onClick = { onNavigateToEntry(entry.route) },
+                            trailing = { RowChevron() },
+                        )
+                    }
                 }
-            }
         }
     }
 }
