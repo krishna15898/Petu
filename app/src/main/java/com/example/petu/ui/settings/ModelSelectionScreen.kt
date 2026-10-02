@@ -101,7 +101,7 @@ fun ModelSelectionScreen(
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                     )
                     Text(
-                        "Download a model before selecting it. Downloads are resumable and verified before Petu marks them ready.",
+                        "Download a model before selecting it. Downloads are resumable, verified, and show live progress.",
                         style = MaterialTheme.typography.bodySmall,
                         color = PetuInkMuted,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
@@ -261,12 +261,15 @@ private fun providerDisplayName(provider: ProviderId): String = when (provider) 
 private fun localModelMenuSubtitle(
     model: ModelInfo,
     state: ModelDownloadState,
-): String = when (state) {
-    ModelDownloadState.NotDownloaded ->
-        model.local?.sizeMb?.let { "Download first · $it MB" } ?: "Download first"
-    is ModelDownloadState.Downloading -> "Downloading ${state.progressPercent}%"
-    ModelDownloadState.Downloaded -> "Ready"
-    is ModelDownloadState.Failed -> "Download failed · retry below"
+): String {
+    val size = model.local?.sizeMb?.let { "$it MB" }
+    return when (state) {
+        ModelDownloadState.NotDownloaded -> listOfNotNull("Download first", size).joinToString(" · ")
+        is ModelDownloadState.Downloading ->
+            listOfNotNull("Downloading ${state.progressPercent}%", size).joinToString(" · ")
+        ModelDownloadState.Downloaded -> listOfNotNull("Downloaded", size).joinToString(" · ")
+        is ModelDownloadState.Failed -> listOfNotNull("Download failed", size).joinToString(" · ")
+    }
 }
 
 /**
@@ -305,11 +308,19 @@ private fun LocalModelRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(
-            selected = isSelected,
-            onClick = onSelect,
-            enabled = downloadState == ModelDownloadState.Downloaded,
-        )
+        if (downloadState is ModelDownloadState.Downloading) {
+            CircularProgressIndicator(
+                progress = { downloadState.progressPercent.coerceIn(0, 100) / 100f },
+                modifier = Modifier.size(40.dp),
+                strokeWidth = 5.dp,
+            )
+        } else {
+            RadioButton(
+                selected = isSelected,
+                onClick = onSelect,
+                enabled = downloadState == ModelDownloadState.Downloaded,
+            )
+        }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -318,12 +329,16 @@ private fun LocalModelRow(
                 color = PetuInk,
             )
             val sizeMb = modelInfo.local?.sizeMb
+            val sizeText = sizeMb?.let { "$it MB" }
             val subtitle = when (downloadState) {
                 ModelDownloadState.NotDownloaded ->
-                    if (sizeMb != null) "Not downloaded · $sizeMb MB" else "Not downloaded"
-                is ModelDownloadState.Downloading -> "Downloading… ${downloadState.progressPercent}%"
-                ModelDownloadState.Downloaded -> "Downloaded"
-                is ModelDownloadState.Failed -> downloadState.message
+                    listOfNotNull("Not downloaded", sizeText).joinToString(" · ")
+                is ModelDownloadState.Downloading ->
+                    listOfNotNull("Downloading ${downloadState.progressPercent}%", sizeText).joinToString(" · ")
+                ModelDownloadState.Downloaded ->
+                    listOfNotNull("Downloaded", sizeText).joinToString(" · ")
+                is ModelDownloadState.Failed ->
+                    listOfNotNull(downloadState.message, sizeText).joinToString(" · ")
             }
             Text(
                 text = subtitle,
