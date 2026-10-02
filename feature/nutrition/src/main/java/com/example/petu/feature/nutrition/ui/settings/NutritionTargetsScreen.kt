@@ -1,9 +1,12 @@
 package com.example.petu.feature.nutrition.ui.settings
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -115,24 +118,38 @@ private fun TargetInputRow(
     onValueChange: (String) -> Unit
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 55.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = nutrientName, style = MaterialTheme.typography.bodyLarge, color = PetuInk, modifier = Modifier.weight(1f))
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier
-                .weight(0.8f)
-                .padding(horizontal = 8.dp),
-            placeholder = { Text("0") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            textStyle = LocalTextStyle.current.copy(textAlign = TextAlign.End)
+        Text(
+            text = nutrientName,
+            style = MaterialTheme.typography.bodyLarge,
+            color = PetuInk,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
         )
-        Text(text = unit, style = MaterialTheme.typography.bodySmall, color = PetuInkMuted, modifier = Modifier.width(40.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = { raw ->
+                if (raw.length <= 18 && raw.all { it.isDigit() || it == '.' }) onValueChange(raw)
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+            ),
+            modifier = Modifier
+                .width(92.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+        )
+        Text(
+            text = unit,
+            style = MaterialTheme.typography.bodyMedium,
+            color = PetuInkMuted,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(start = 8.dp).widthIn(min = 44.dp, max = 52.dp),
+        )
     }
 }
