@@ -64,6 +64,11 @@ object TemplateParser {
      * above safe with a shorter year.
      */
     private val numericDateRegex = Regex("""\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b""")
+    /** Two-digit years are accepted only when the message explicitly introduces the date with "on". */
+    private val explicitShortNumericDateRegex = Regex(
+        """\bon\s+(\d{1,2})[-/](\d{1,2})[-/](\d{2})\b""",
+        RegexOption.IGNORE_CASE,
+    )
 
     /** A date explicitly written in the message (e.g. "on 14-07-2025"), if any - see [ParsedTxn.statedDate]. */
     private fun findStatedDate(body: String): LocalDate? {
@@ -79,6 +84,14 @@ object TemplateParser {
             val day = match.groupValues[1].toIntOrNull()
             val month = match.groupValues[2].toIntOrNull()
             val year = match.groupValues[3].toIntOrNull()
+            if (day != null && month != null && year != null) {
+                runCatching { LocalDate.of(year, month, day) }.getOrNull()?.let { return it }
+            }
+        }
+        explicitShortNumericDateRegex.find(body)?.let { match ->
+            val day = match.groupValues[1].toIntOrNull()
+            val month = match.groupValues[2].toIntOrNull()
+            val year = runCatching { normalizeYear(match.groupValues[3]) }.getOrNull()
             if (day != null && month != null && year != null) {
                 runCatching { LocalDate.of(year, month, day) }.getOrNull()?.let { return it }
             }
