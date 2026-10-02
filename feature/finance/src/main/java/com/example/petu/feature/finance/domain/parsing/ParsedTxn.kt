@@ -14,6 +14,7 @@ enum class ParseConfidence { HIGH, MEDIUM }
  */
 data class ParsedTxn(
     val amountMinor: Long,
+    val currency: String = "INR",
     val direction: Direction,
     val merchantRaw: String?,
     val accountTail: String? = null,
