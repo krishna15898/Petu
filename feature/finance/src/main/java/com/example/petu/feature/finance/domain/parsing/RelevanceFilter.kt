@@ -72,4 +72,3 @@ object RelevanceFilter {
         return hasWeakFinancialWord && hasAmount && !looksPromotional
     }
 }
-}
