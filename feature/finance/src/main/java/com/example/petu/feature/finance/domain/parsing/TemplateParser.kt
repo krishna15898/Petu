@@ -175,4 +175,3 @@ object TemplateParser {
         return Math.round(value * 100)
     }
 }
-}
