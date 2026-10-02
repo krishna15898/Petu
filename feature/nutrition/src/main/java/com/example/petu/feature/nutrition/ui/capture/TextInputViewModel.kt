@@ -86,6 +86,9 @@ class TextInputViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val model = router.resolve(NutritionTasks.analyzeImage)
+                require(model.supportsVision) {
+                    "The selected model does not support photos. Choose a vision-capable online model, or describe the meal by text or voice."
+                }
                 val bitmap = withContext(Dispatchers.IO) {
                     val source = ImageDecoder.createSource(context.contentResolver, uri)
                     ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
