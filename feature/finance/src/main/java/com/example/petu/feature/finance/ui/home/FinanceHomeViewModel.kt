@@ -4,7 +4,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.db.CategoryTotal
-import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.PendingSplit
 import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.Txn
@@ -16,7 +15,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -38,7 +36,6 @@ data class PeriodSelection(val period: SpendPeriod = SpendPeriod.MONTH, val offs
 }
 
 data class FinanceHomeUiState(
-    val accounts: List<Account> = emptyList(),
     val periodSelection: PeriodSelection = PeriodSelection(),
     val periodLabel: String = "This month",
     val periodSpendMinor: Long = 0,
@@ -70,19 +67,20 @@ class FinanceHomeViewModel @Inject constructor(
 
         viewModelScope.launch {
             combine(
-                repository.getActiveAccounts(),
                 repository.getAllTxns(),
                 periodTotalsFlow,
                 sharing.people,
                 sharing.outbox,
-            ) { accounts, allTxns, periodTotals, people, outbox ->
+            ) { allTxns, periodTotals, people, outbox ->
+                val (start, end) = rangeFor(periodTotals.selection)
                 FinanceHomeUiState(
-                    accounts = accounts,
                     periodSelection = periodTotals.selection,
                     periodLabel = labelFor(periodTotals.selection),
                     periodSpendMinor = periodTotals.totals.sumOf { it.total },
                     categoryTotals = periodTotals.totals,
-                    recentTxns = allTxns.take(5),
+                    recentTxns = allTxns
+                        .filter { !it.occurredAt.isBefore(start) && !it.occurredAt.isAfter(end) }
+                        .take(5),
                     people = people,
                     outbox = outbox,
                 )
@@ -109,19 +107,6 @@ class FinanceHomeViewModel @Inject constructor(
     fun retrySharedExpenses() {
         splitNetwork.syncNow()
         feedback.show("Checking shared expenses")
-    }
-
-    /** Gives an auto-detected account/card a friendly user-facing name. */
-    fun onAccountSaved(account: Account, name: String) {
-        val cleaned = name.trim()
-        if (cleaned.isBlank()) return
-        viewModelScope.launch {
-            // A fresh notification can update captured balance metadata while this
-            // dialog is open; re-read the account so renaming never overwrites it.
-            val latest = repository.getActiveAccounts().first().firstOrNull { it.id == account.id } ?: return@launch
-            repository.upsertAccount(latest.copy(name = cleaned))
-            feedback.show("Account name saved")
-        }
     }
 
     /** End is the last millisecond of the period, so browsing a period stays stable while the screen is open. */
