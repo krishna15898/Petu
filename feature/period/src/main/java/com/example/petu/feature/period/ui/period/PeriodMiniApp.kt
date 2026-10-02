@@ -39,7 +39,14 @@ class PeriodMiniApp @Inject constructor(
         PeriodDashboardCard(onOpenApp = onOpenApp)
     }
 
-    override val settingsEntries: List<SettingsEntry> = emptyList()
+    override val settingsEntries = listOf(
+        SettingsEntry(
+            "Period settings",
+            "Cycle and period preferences",
+            Icons.Filled.CalendarMonth,
+            PeriodSettingsRoute,
+        ),
+    )
 
     override val backupContributor: BackupContributor = periodBackupContributor
 

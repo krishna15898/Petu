@@ -34,12 +34,14 @@ import com.example.petu.feature.finance.domain.split.NearbySharingService
 import com.example.petu.feature.finance.ui.editor.FinanceTxnEditorScreen
 import com.example.petu.feature.finance.ui.home.FinanceHomeScreen
 import com.example.petu.feature.finance.ui.list.FinanceTransactionsScreen
+import com.example.petu.feature.finance.ui.navigation.FinanceAccountsRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceCapturedMessagesRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceHomeRoute
 import com.example.petu.feature.finance.ui.navigation.FinancePeopleRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceSourcesRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTransactionsRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+import com.example.petu.feature.finance.ui.settings.FinanceAccountsScreen
 import com.example.petu.feature.finance.ui.settings.FinanceCapturedMessagesScreen
 import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
 import com.example.petu.feature.finance.ui.sharing.FinancePeopleScreen
@@ -78,16 +80,10 @@ class FinanceMiniApp @Inject constructor(
 
     override val settingsEntries = listOf(
         SettingsEntry(
-            "Capture & notifications",
-            "Notification access, captured messages and manual tracking",
-            Icons.Filled.Notifications,
+            "Spends settings",
+            "Accounts, capture and sharing",
+            Icons.Filled.AccountBalanceWallet,
             FinanceSourcesRoute,
-        ),
-        SettingsEntry(
-            "People & sharing",
-            "Profile, saved people and nearby pairing",
-            Icons.Filled.People,
-            FinancePeopleRoute,
         ),
     )
 
@@ -166,7 +162,12 @@ class FinanceMiniApp @Inject constructor(
             FinanceSourcesScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onViewCapturedNotifications = { navController.navigate(FinanceCapturedMessagesRoute) },
+                onViewAccounts = { navController.navigate(FinanceAccountsRoute) },
+                onManagePeople = { navController.navigate(FinancePeopleRoute) },
             )
+        }
+        composable<FinanceAccountsRoute> {
+            FinanceAccountsScreen(onNavigateBack = { navController.popBackStack() })
         }
         composable<FinanceCapturedMessagesRoute> {
             FinanceCapturedMessagesScreen(

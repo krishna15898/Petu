@@ -1,6 +1,8 @@
 package com.example.petu.feature.finance.ui.editor
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,14 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -47,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +75,7 @@ import com.example.petu.feature.finance.data.model.normalizeCustomCategoryLabel
 import com.example.petu.feature.finance.data.model.orderedCategoryLabels
 import com.example.petu.feature.finance.domain.split.SplitInfo
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -275,31 +282,43 @@ fun FinanceTxnEditorScreen(
             )
         }
 
-        OutlinedTextField(
-            value = state.amountText,
-            onValueChange = viewModel::onAmountChanged,
-            label = { Text(if (state.isShared) "Amount — your share (₹)" else "Amount (₹)") },
-            singleLine = true,
-            readOnly = !amountEditable,
-            enabled = !state.isSaving,
-            isError = !state.isShared && state.needsReview && state.parsedAmountMinor == null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        PetuOutlineCard(
             modifier = Modifier.fillMaxWidth(),
-        )
-
-        OutlinedTextField(
-            value = state.merchant,
-            onValueChange = viewModel::onMerchantChanged,
-            label = { Text("Title") },
-            singleLine = true,
-            readOnly = !fieldsEditable,
-            enabled = !state.isSaving,
-            isError = !state.isShared && state.needsReview && state.merchant.isBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(text = "Category")
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+        ) {
+            EditorTextRow(
+                label = "Amount (₹)",
+                value = state.amountText,
+                editable = amountEditable,
+                isError = !state.isShared && state.needsReview && state.parsedAmountMinor == null,
+                keyboardType = KeyboardType.Decimal,
+                onValueChange = viewModel::onAmountChanged,
+            )
+            state.sourceCurrency?.let { sourceCurrency ->
+                val sourceAmount = state.sourceAmountMinor?.let {
+                    BigDecimal.valueOf(it, 2).stripTrailingZeros().toPlainString()
+                }.orEmpty()
+                Text(
+                    text = if (state.parsedAmountMinor != null) {
+                        "Converted from $sourceCurrency $sourceAmount"
+                    } else {
+                        "Original: $sourceCurrency $sourceAmount · enter the INR amount"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    textAlign = TextAlign.End,
+                )
+            }
+            PetuListDivider()
+            EditorTextRow(
+                label = "Title",
+                value = state.merchant,
+                editable = fieldsEditable,
+                isError = !state.isShared && state.needsReview && state.merchant.isBlank(),
+                onValueChange = viewModel::onMerchantChanged,
+            )
+            PetuListDivider()
             CategoryDropdownField(
                 selectedLabel = state.selectedCategoryLabel,
                 recentLabels = state.recentCategoryLabels,
@@ -307,11 +326,8 @@ fun FinanceTxnEditorScreen(
                 enabled = fieldsEditable,
                 onSelected = viewModel::onCategorySelected,
             )
-        }
-
-        if (state.accounts.isNotEmpty() || state.isShared) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel(text = "Account")
+            if (state.accounts.isNotEmpty() || state.isShared) {
+                PetuListDivider()
                 AccountDropdownField(
                     accounts = state.accounts,
                     selectedId = state.accountId,
@@ -319,29 +335,14 @@ fun FinanceTxnEditorScreen(
                     onSelected = viewModel::onAccountSelected,
                 )
             }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(text = "Date")
-            PetuPillButton(
-                text = dateLabel,
-                onClick = { showDatePicker = true },
+            PetuListDivider()
+            EditorPickerRow(
+                label = "Date",
+                value = dateLabel,
                 enabled = fieldsEditable,
+                onClick = { showDatePicker = true },
             )
         }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(text = "Original timestamp")
-            OutlinedTextField(
-                value = originalTimestampLabel,
-                onValueChange = {},
-                readOnly = true,
-                enabled = true,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
         if (!state.isShared && state.direction == Direction.DEBIT && state.source != TxnSource.NEARBY_SPLIT) {
             PetuOutlinedPillButton(
                 text = "Split with people",
@@ -400,6 +401,12 @@ fun FinanceTxnEditorScreen(
         state.sourceMessageBody?.let { sourceMessage ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel(text = "Original transaction message")
+                Text(
+                    text = "Received $originalTimestampLabel",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
                 PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = sourceMessage,
@@ -412,6 +419,87 @@ fun FinanceTxnEditorScreen(
     }
 }
 
+@Composable
+private fun EditorTextRow(
+    label: String,
+    value: String,
+    editable: Boolean,
+    isError: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    onValueChange: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(0.8f),
+        )
+        if (editable) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.End,
+                ),
+                modifier = Modifier.weight(1.2f),
+            )
+        } else {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1.2f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorPickerRow(
+    label: String,
+    value: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(enabled = enabled, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(0.8f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1.1f),
+        )
+        if (enabled) {
+            Icon(
+                Icons.Filled.ArrowDropDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
 @Composable
 private fun ReadOnlyDetail(label: String, value: String) {
     Column(
@@ -516,9 +604,9 @@ private fun SharedExpenseSummary(
     PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = if (isSender) {
-                "Split with ${counterpartyNames.joinToString(", ")}"
+                "You split this expense with ${counterpartyNames.joinToString(", ")}"
             } else {
-                "Shared by ${people.firstOrNull { it.deviceId == split.senderDeviceId }?.displayName ?: split.senderName}"
+                "${people.firstOrNull { it.deviceId == split.senderDeviceId }?.displayName ?: split.senderName} shared this expense with you"
             },
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
@@ -609,7 +697,6 @@ private fun SharedExpenseSummary(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccountDropdownField(
     accounts: List<Account>,
@@ -620,47 +707,36 @@ private fun AccountDropdownField(
     var expanded by remember { mutableStateOf(false) }
     val selectedName = accounts.firstOrNull { it.id == selectedId }?.name ?: "No account"
 
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { if (enabled) expanded = it },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        OutlinedTextField(
+    Box {
+        EditorPickerRow(
+            label = "Account",
             value = selectedName,
-            onValueChange = {},
-            readOnly = true,
-            enabled = true,
-            label = { Text("Account") },
-            trailingIcon = if (enabled) {
-                { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }
-            } else null,
-            modifier = Modifier
-                .menuAnchor(MenuAnchorType.Companion.PrimaryNotEditable, enabled)
-                .fillMaxWidth(),
+            enabled = enabled,
+            onClick = { expanded = true },
         )
-        if (enabled) {
-            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text("No account") },
+                onClick = {
+                    onSelected(null)
+                    expanded = false
+                },
+            )
+            accounts.forEach { account ->
                 DropdownMenuItem(
-                    text = { Text("No account") },
+                    text = { Text(account.name) },
                     onClick = {
-                        onSelected(null)
+                        onSelected(account.id)
                         expanded = false
                     },
                 )
-                accounts.forEach { account ->
-                    DropdownMenuItem(
-                        text = { Text(account.name) },
-                        onClick = {
-                            onSelected(account.id)
-                            expanded = false
-                        },
-                    )
-                }
             }
         }
     }
 }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryDropdownField(
@@ -680,33 +756,12 @@ private fun CategoryDropdownField(
         open = false
     }
 
-    ExposedDropdownMenuBox(
-        expanded = open,
-        onExpandedChange = {
-            if (enabled) {
-                focusManager.clearFocus()
-                keyboard?.hide()
-                open = true
-            }
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        OutlinedTextField(
-            value = selectedLabel,
-            onValueChange = {},
-            readOnly = true,
-            enabled = true,
-            label = { Text("Category") },
-            singleLine = true,
-            trailingIcon = if (enabled) {
-                { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) }
-            } else null,
-            modifier = Modifier
-                .menuAnchor(MenuAnchorType.Companion.PrimaryNotEditable, enabled)
-                .fillMaxWidth(),
-        )
-    }
-
+    EditorPickerRow(
+        label = "Category",
+        value = selectedLabel,
+        enabled = enabled,
+        onClick = { open = true },
+    )
     if (open && enabled) {
         CategoryPickerSheet(
             selectedLabel = selectedLabel,

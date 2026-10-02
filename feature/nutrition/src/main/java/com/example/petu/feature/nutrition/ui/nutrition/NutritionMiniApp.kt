@@ -55,9 +55,14 @@ class NutritionMiniApp @Inject constructor(
         NutritionDashboardCard(onOpenApp = onOpenApp)
     }
 
-    // Nutrition owns its settings via NutritionSettingsRoute, reached from within the mini
-    // app itself - nothing is contributed to the shell's Settings hub. See PeriodMiniApp.
-    override val settingsEntries: List<SettingsEntry> = emptyList()
+    override val settingsEntries = listOf(
+        SettingsEntry(
+            "Nutrition settings",
+            "Targets, favourite meals and Fitbit",
+            Icons.Filled.Restaurant,
+            NutritionSettingsRoute,
+        ),
+    )
 
     override val backupContributor: BackupContributor = nutritionBackupContributor
     override val notificationChannels = listOf(
@@ -99,9 +104,6 @@ class NutritionMiniApp @Inject constructor(
 
         composable<CaptureRoute> {
             CaptureScreen(
-                onImageAvailable = { uri ->
-                    navController.navigate(AnalysisRoute(imageUri = uri.toString()))
-                },
                 onNavigateBack = {
                     navController.navigate(DailyAnalysisRoute) {
                         popUpTo(CaptureRoute) { inclusive = true }

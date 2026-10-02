@@ -30,7 +30,7 @@ import java.time.LocalDate
 object TemplateParser {
 
     private val amountRegex = Regex(
-        """(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
+        "(rs\\.?|inr|₹|sgd|usd|\\$|eur|€|gbp|£|aed|thb|฿)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",
         RegexOption.IGNORE_CASE,
     )
 
@@ -64,6 +64,11 @@ object TemplateParser {
      * above safe with a shorter year.
      */
     private val numericDateRegex = Regex("""\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b""")
+    /** Two-digit years are accepted only when the message explicitly introduces the date with "on". */
+    private val explicitShortNumericDateRegex = Regex(
+        """\bon\s+(\d{1,2})[-/](\d{1,2})[-/](\d{2})\b""",
+        RegexOption.IGNORE_CASE,
+    )
 
     /** A date explicitly written in the message (e.g. "on 14-07-2025"), if any - see [ParsedTxn.statedDate]. */
     private fun findStatedDate(body: String): LocalDate? {
@@ -79,6 +84,14 @@ object TemplateParser {
             val day = match.groupValues[1].toIntOrNull()
             val month = match.groupValues[2].toIntOrNull()
             val year = match.groupValues[3].toIntOrNull()
+            if (day != null && month != null && year != null) {
+                runCatching { LocalDate.of(year, month, day) }.getOrNull()?.let { return it }
+            }
+        }
+        explicitShortNumericDateRegex.find(body)?.let { match ->
+            val day = match.groupValues[1].toIntOrNull()
+            val month = match.groupValues[2].toIntOrNull()
+            val year = runCatching { normalizeYear(match.groupValues[3]) }.getOrNull()
             if (day != null && month != null && year != null) {
                 runCatching { LocalDate.of(year, month, day) }.getOrNull()?.let { return it }
             }
@@ -123,7 +136,9 @@ object TemplateParser {
     fun parse(message: RawMessage, templates: List<MessageTemplate> = BankMessageTemplates.templates): ParsedTxn? {
         val body = message.body
 
-        val amountText = amountRegex.find(body)?.groupValues?.get(1) ?: return null
+        val amountMatch = amountRegex.find(body) ?: return null
+        val currency = normalizeCurrency(amountMatch.groupValues[1])
+        val amountText = amountMatch.groupValues[2]
         val amountMinor = parseAmountToMinor(amountText) ?: return null
 
         val template = templates.firstOrNull { t -> t.requiredKeywords.all { body.contains(it, ignoreCase = true) } }
@@ -146,6 +161,7 @@ object TemplateParser {
 
         return ParsedTxn(
             amountMinor = amountMinor,
+            currency = currency,
             direction = direction,
             merchantRaw = merchant,
             accountTail = accountTail,
@@ -155,7 +171,18 @@ object TemplateParser {
         )
     }
 
-    /** "1,234.50" -> 123450 (paise). Null for unparsable amount text. */
+    private fun normalizeCurrency(raw: String): String = when (raw.trim().uppercase()) {
+        "RS", "RS.", "INR", "₹" -> "INR"
+        "SGD" -> "SGD"
+        "USD", "$" -> "USD"
+        "EUR", "€" -> "EUR"
+        "GBP", "£" -> "GBP"
+        "AED" -> "AED"
+        "THB", "฿" -> "THB"
+        else -> raw.trim().uppercase()
+    }
+
+    /** "1,234.50" -> 123450 (minor currency units). Null for unparsable amount text. */
     internal fun parseAmountToMinor(amountText: String): Long? {
         val value = amountText.replace(",", "").trim().toDoubleOrNull() ?: return null
         return Math.round(value * 100)

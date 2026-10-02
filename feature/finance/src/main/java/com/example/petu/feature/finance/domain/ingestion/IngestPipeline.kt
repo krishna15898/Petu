@@ -15,6 +15,7 @@ import com.example.petu.core.ai.task.LocalAiExecutionPolicy
 import com.example.petu.feature.finance.domain.ai.FinanceTasks
 import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
+import com.example.petu.feature.finance.domain.currency.CurrencyConverter
 import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
 import com.example.petu.feature.finance.domain.parsing.ParseConfidence
 import com.example.petu.feature.finance.domain.parsing.ParsedTxn
@@ -52,6 +53,7 @@ class IngestPipeline @Inject constructor(
     private val titleExtractor: FinanceTitleExtractor,
     private val localAiPolicy: LocalAiExecutionPolicy,
     private val localAiScheduler: FinanceLocalAiScheduler,
+    private val currencyConverter: CurrencyConverter,
 ) {
     private val dedupeWindow: Duration = Duration.ofMinutes(3)
     private val processingMutex = Mutex()
@@ -152,6 +154,7 @@ class IngestPipeline @Inject constructor(
                 category = Category.OTHER,
                 occurredAt = message.postedAt,
                 originalOccurredAtEpochMs = message.postedAt.toEpochMilli(),
+                currency = "INR",
                 source = TxnSource.NOTIFICATION,
                 sourceApp = message.sourceLabel,
                 needsReview = true,
@@ -175,13 +178,22 @@ class IngestPipeline @Inject constructor(
         localModelId: String?,
     ): IngestOutcome {
         val jobId = localModelId?.let { localAiScheduler.newJobId() }
+        val sourceCurrency = parsed.currency.takeIf { it != "INR" }
+        val conversionDate = parsed.statedDate
+            ?: message.postedAt.atZone(ZoneId.systemDefault()).toLocalDate()
+        val convertedAmountMinor = if (sourceCurrency != null) {
+            currencyConverter.toInr(parsed.amountMinor, sourceCurrency, conversionDate)
+        } else {
+            parsed.amountMinor
+        }
+        val amountMinor = convertedAmountMinor ?: 0L
         val accountId = resolveAccount(parsed)
         val merchantRaw = parsed.merchantRaw
         val merchantNormalized = merchantRaw?.let { MerchantNormalizer.normalize(it) }.orEmpty()
 
         val existing = repository.findNearbyTxn(
             direction = parsed.direction,
-            amountMinor = parsed.amountMinor,
+            amountMinor = amountMinor,
             accountId = accountId,
             merchantNormalized = merchantNormalized,
             start = message.postedAt.minus(dedupeWindow),
@@ -210,7 +222,7 @@ class IngestPipeline @Inject constructor(
         val txnId = repository.upsertTxn(
             Txn(
                 accountId = accountId,
-                amountMinor = parsed.amountMinor,
+                amountMinor = amountMinor,
                 direction = parsed.direction,
                 merchant = title,
                 merchantNormalized = merchantNormalized,
@@ -218,9 +230,13 @@ class IngestPipeline @Inject constructor(
                 categorySource = categorization.source,
                 occurredAt = resolveOccurredAt(message, parsed),
                 originalOccurredAtEpochMs = message.postedAt.toEpochMilli(),
+                currency = "INR",
+                sourceCurrency = sourceCurrency,
+                sourceAmountMinor = sourceCurrency?.let { parsed.amountMinor },
                 source = TxnSource.NOTIFICATION,
                 sourceApp = message.sourceLabel,
-                needsReview = parsed.confidence != ParseConfidence.HIGH,
+                needsReview = parsed.confidence != ParseConfidence.HIGH ||
+                    (sourceCurrency != null && convertedAmountMinor == null),
                 rawMessageHash = hash,
                 sourceMessageBody = message.body,
                 aiAnalysisStatus = localModelId?.let { FinanceLocalAiScheduler.STATUS_PENDING },

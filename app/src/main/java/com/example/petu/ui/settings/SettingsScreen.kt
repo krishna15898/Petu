@@ -55,12 +55,13 @@ fun SettingsScreen(
                     PetuAvatar(profileState.profile.name, profileState.profile.photoBase64, size = 52.dp)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(profileState.profile.name, style = MaterialTheme.typography.titleMedium)
-                        Text("Your profile · name and photo", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+                        Text("Your profile", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
                     }
                     RowChevron()
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(18.dp))
+            SectionLabel(text = "General settings", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
             PetuOutlineCard(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -69,14 +70,33 @@ fun SettingsScreen(
                 PetuListDivider()
                 PetuListRow(title = "AI Model Settings", subtitle = "Choose an AI provider, then a model", onClick = onNavigateToModelSelection, trailing = { RowChevron() })
                 PetuListDivider()
-                PetuListRow(title = "AI Provider Keys", subtitle = "Add your Gemini, OpenAI, Anthropic, or other API keys", onClick = onNavigateToAiProviderKeys, trailing = { RowChevron() })
-                miniAppSettingsEntries.forEach { entry ->
-                    PetuListDivider()
-                    PetuListRow(title = entry.title, subtitle = entry.subtitle ?: "", onClick = { onNavigateToEntry(entry.route) }, trailing = { RowChevron() })
-                }
+                PetuListRow(title = "AI Provider Keys", subtitle = "Gemini, OpenAI and Anthropic keys", onClick = onNavigateToAiProviderKeys, trailing = { RowChevron() })
                 PetuListDivider()
                 PetuListRow(title = "Backup & Restore", subtitle = "Save a backup or restore from a file", onClick = onNavigateToBackupRestore, trailing = { RowChevron() })
             }
+
+            val settingsGroupOrder = mapOf(
+                "Nutrition settings" to 0,
+                "Spends settings" to 1,
+                "Period settings" to 2,
+            )
+            miniAppSettingsEntries
+                .sortedBy { settingsGroupOrder[it.title] ?: 100 }
+                .forEach { entry ->
+                    Spacer(Modifier.height(18.dp))
+                    SectionLabel(text = entry.title, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+                    PetuOutlineCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        PetuListRow(
+                            title = "Open ${entry.title}",
+                            subtitle = entry.subtitle,
+                            onClick = { onNavigateToEntry(entry.route) },
+                            trailing = { RowChevron() },
+                        )
+                    }
+                }
         }
     }
 }
