@@ -44,7 +44,7 @@ object RelevanceFilter {
     )
 
     private val currencyAmountRegex = Regex(
-        """(?:rs\.?|inr|₹|sgd|usd|${'€|gbp|£|aed|thb|฿)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?""",
+        "(?:rs\\.?|inr|₹|sgd|usd|\\$|eur|€|gbp|£|aed|thb|฿)\\s*[0-9][0-9,]*(?:\\.[0-9]{1,2})?",
         RegexOption.IGNORE_CASE,
     )
 
