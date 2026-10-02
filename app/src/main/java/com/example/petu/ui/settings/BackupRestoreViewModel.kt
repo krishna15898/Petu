@@ -63,6 +63,8 @@ class BackupRestoreViewModel @Inject constructor(
         AutoBackupUiState(isEnabled, shouldOverride, folderUri, hasPassword)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AutoBackupUiState())
 
+    suspend fun getStoredBackupPassword(): String? = passphraseStore.getPassphrase()
+
     fun exportData(uri: Uri, passphrase: String) {
         viewModelScope.launch {
             _uiState.value = BackupRestoreUiState.InProgress
