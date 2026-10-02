@@ -106,6 +106,7 @@ fun DailyAnalysisScreen(
             item {
                 DateSelector(
                     selectedDate = uiState.selectedDate,
+                    loggedDates = uiState.loggedDates,
                     onDateSelected = { viewModel.selectDate(it) }
                 )
             }
@@ -147,7 +148,7 @@ fun DailyAnalysisScreen(
 }
 
 @Composable
-fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
+fun DateSelector(selectedDate: LocalDate, loggedDates: Set<LocalDate>, onDateSelected: (LocalDate) -> Unit) {
     var showDatePicker by remember { mutableStateOf(false) }
     val today = LocalDate.now()
     val yesterday = today.minusDays(1)
@@ -156,6 +157,7 @@ fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
         PetuDatePickerDialog(
             initialDate = if (selectedDate.isBefore(today)) selectedDate else yesterday,
             maxDate = yesterday,
+            highlightedDates = loggedDates,
             onDismiss = { showDatePicker = false },
             onDateSelected = { date ->
                 showDatePicker = false
