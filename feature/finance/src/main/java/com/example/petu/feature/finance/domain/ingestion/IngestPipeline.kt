@@ -179,8 +179,10 @@ class IngestPipeline @Inject constructor(
     ): IngestOutcome {
         val jobId = localModelId?.let { localAiScheduler.newJobId() }
         val sourceCurrency = parsed.currency.takeIf { it != "INR" }
+        val conversionDate = parsed.statedDate
+            ?: message.postedAt.atZone(ZoneId.systemDefault()).toLocalDate()
         val convertedAmountMinor = if (sourceCurrency != null) {
-            currencyConverter.toInr(parsed.amountMinor, sourceCurrency)
+            currencyConverter.toInr(parsed.amountMinor, sourceCurrency, conversionDate)
         } else {
             parsed.amountMinor
         }
