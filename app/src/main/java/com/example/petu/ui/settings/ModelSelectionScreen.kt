@@ -1,6 +1,7 @@
 package com.example.petu.ui.settings
 
 import android.widget.Toast
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -277,6 +278,21 @@ private fun localModelMenuSubtitle(
  * would just fail every request with LocalModelUnavailable.
  */
 @Composable
+private fun DownloadPieProgress(progressPercent: Int) {
+    val fill = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.primaryContainer
+    Canvas(modifier = Modifier.size(40.dp)) {
+        drawCircle(color = track)
+        drawArc(
+            color = fill,
+            startAngle = -90f,
+            sweepAngle = 360f * (progressPercent.coerceIn(0, 100) / 100f),
+            useCenter = true,
+        )
+    }
+}
+
+@Composable
 private fun LocalModelRow(
     modelInfo: ModelInfo,
     isSelected: Boolean,
@@ -309,11 +325,7 @@ private fun LocalModelRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (downloadState is ModelDownloadState.Downloading) {
-            CircularProgressIndicator(
-                progress = { downloadState.progressPercent.coerceIn(0, 100) / 100f },
-                modifier = Modifier.size(40.dp),
-                strokeWidth = 5.dp,
-            )
+            DownloadPieProgress(downloadState.progressPercent)
         } else {
             RadioButton(
                 selected = isSelected,
