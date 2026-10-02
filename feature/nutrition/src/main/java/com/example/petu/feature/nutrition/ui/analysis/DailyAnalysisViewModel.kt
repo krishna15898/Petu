@@ -10,7 +10,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.*
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 // Data class to hold the calculated daily summary
@@ -27,6 +29,7 @@ data class DailyAnalysisUiState(
     val selectedDate: LocalDate = LocalDate.now(),
     val dailyTotals: DailyTotals = DailyTotals(),
     val mealsForDate: List<LoggedMeal> = emptyList(),
+    val loggedDates: Set<LocalDate> = emptySet(),
     val isLoading: Boolean = true
 )
 
@@ -47,9 +50,10 @@ class DailyAnalysisViewModel @Inject constructor(
         _selectedDate.flatMapLatest { date ->
             // Combine the flow of meals for the selected date with the flow of targets.
             combine(
-                mealLogger.getMealsForDate(date), // This now correctly calls the updated method
-                targetRepository.getAllTargets()
-            ) { meals, targets ->
+                mealLogger.getMealsForDate(date),
+                targetRepository.getAllTargets(),
+                mealLogger.getAllMeals(),
+            ) { meals, targets, allMeals ->
                 val targetMap = targets.associate { it.name.lowercase() to it.targetAmount.toFloat() }
 
                 var totalCalories = 0f
@@ -76,10 +80,14 @@ class DailyAnalysisViewModel @Inject constructor(
                 )
 
                 // The final UI state is created with all the calculated data.
+                val zone = ZoneId.systemDefault()
                 DailyAnalysisUiState(
                     selectedDate = date,
                     dailyTotals = dailyTotals,
                     mealsForDate = meals,
+                    loggedDates = allMeals.mapTo(mutableSetOf()) {
+                        Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate()
+                    },
                     isLoading = false
                 )
             }
