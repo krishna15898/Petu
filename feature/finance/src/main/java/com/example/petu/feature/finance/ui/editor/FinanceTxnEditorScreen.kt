@@ -740,6 +740,12 @@ private fun CategoryDropdownField(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
 
+    fun closePicker() {
+        keyboard?.hide()
+        focusManager.clearFocus()
+        open = false
+    }
+
     EditorPickerRow(
         label = "Category",
         value = selectedLabel,
