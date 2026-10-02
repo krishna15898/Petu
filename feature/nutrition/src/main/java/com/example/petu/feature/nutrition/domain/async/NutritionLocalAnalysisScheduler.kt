@@ -33,6 +33,11 @@ class NutritionLocalAnalysisScheduler @Inject constructor(
         WorkManager.getInstance(context).enqueueUniqueWork(uniqueName(mealId, jobId), ExistingWorkPolicy.KEEP, request)
     }
 
+    fun cancel(mealId: Long, jobId: String?) {
+        if (jobId.isNullOrBlank()) return
+        WorkManager.getInstance(context).cancelUniqueWork(uniqueName(mealId, jobId))
+    }
+
     suspend fun resumeRestoredPending() {
         mealLogger.getPendingAnalysisMealsSnapshot()
             .filter { it.analysisStatus in setOf(STATUS_PENDING, STATUS_RUNNING, STATUS_FAILED) }
