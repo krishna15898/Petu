@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -58,10 +59,11 @@ fun PetuBottomNavBar(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { onSelect(tab) }
+                    .clip(RoundedCornerShape(100))
                     .let {
-                        if (isSelected) it.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(100)) else it
+                        if (isSelected) it.background(MaterialTheme.colorScheme.primaryContainer) else it
                     }
+                    .clickable { onSelect(tab) }
                     .padding(vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
