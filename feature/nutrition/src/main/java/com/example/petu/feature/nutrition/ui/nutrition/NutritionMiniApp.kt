@@ -104,9 +104,6 @@ class NutritionMiniApp @Inject constructor(
 
         composable<CaptureRoute> {
             CaptureScreen(
-                onImageAvailable = { uri ->
-                    navController.navigate(AnalysisRoute(imageUri = uri.toString()))
-                },
                 onNavigateBack = {
                     navController.navigate(DailyAnalysisRoute) {
                         popUpTo(CaptureRoute) { inclusive = true }
