@@ -157,4 +157,14 @@ class TemplateParserTest {
         assertEquals("9317", parsed.accountTail)
     }
 
+
+    @Test
+    fun `explicit short numeric transaction date is parsed safely`() {
+        val parsed = TemplateParser.parse(
+            msg("SGD1.38 spent on your SBI Credit Card ending 9317 at ORACLESINGAPORE on 24/09/26."),
+        )
+        requireNotNull(parsed)
+        assertEquals(LocalDate.of(2026, 9, 24), parsed.statedDate)
+    }
+
 }
