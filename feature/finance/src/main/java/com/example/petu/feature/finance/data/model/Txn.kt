@@ -26,6 +26,10 @@ data class Txn(
     val note: String? = null,
     // SQL defaults must match the v1 -> v2 migration for in-place upgrades.
     @ColumnInfo(defaultValue = "'INR'") val currency: String = "INR",
+    /** Original foreign currency when [amountMinor] was converted to INR. */
+    val sourceCurrency: String? = null,
+    /** Original amount in that currency's minor units. */
+    val sourceAmountMinor: Long? = null,
     @ColumnInfo(defaultValue = "''") val merchantNormalized: String = "",
     @ColumnInfo(defaultValue = "'USER'") val categorySource: CategorySource = CategorySource.USER,
     @ColumnInfo(defaultValue = "'MANUAL'") val source: TxnSource = TxnSource.MANUAL,
