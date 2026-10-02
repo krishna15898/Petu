@@ -230,6 +230,9 @@ class IngestPipeline @Inject constructor(
                 categorySource = categorization.source,
                 occurredAt = resolveOccurredAt(message, parsed),
                 originalOccurredAtEpochMs = message.postedAt.toEpochMilli(),
+                currency = "INR",
+                sourceCurrency = sourceCurrency,
+                sourceAmountMinor = sourceCurrency?.let { parsed.amountMinor },
                 source = TxnSource.NOTIFICATION,
                 sourceApp = message.sourceLabel,
                 needsReview = parsed.confidence != ParseConfidence.HIGH ||
