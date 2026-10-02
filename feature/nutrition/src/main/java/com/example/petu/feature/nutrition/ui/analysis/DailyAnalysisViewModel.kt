@@ -104,10 +104,19 @@ class DailyAnalysisViewModel @Inject constructor(
         _selectedDate.value = date
     }
 
+    fun deleteMeal(mealId: Long) {
+        viewModelScope.launch {
+            val meal = mealLogger.getMealById(mealId) ?: return@launch
+            localAnalysisScheduler.cancel(mealId, meal.analysisJobId)
+            mealLogger.deleteMealById(mealId)
+        }
+    }
+
     fun retryAnalysis(mealId: Long) {
         viewModelScope.launch {
             val meal = mealLogger.getMealById(mealId) ?: return@launch
-            if (meal.analysisInputText.isNullOrBlank() || meal.analysisModelId.isNullOrBlank()) return@launch
+            val inputAvailable = !meal.analysisInputText.isNullOrBlank() || !meal.imageFileName.isNullOrBlank()
+            if (!inputAvailable || meal.analysisModelId.isNullOrBlank()) return@launch
             val jobId = localAnalysisScheduler.newJobId()
             mealLogger.updateMeal(
                 meal.copy(
