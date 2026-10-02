@@ -291,9 +291,16 @@ fun FinanceTxnEditorScreen(
                 keyboardType = KeyboardType.Decimal,
                 onValueChange = viewModel::onAmountChanged,
             )
-            if (state.currency != "INR") {
+            state.sourceCurrency?.let { sourceCurrency ->
+                val sourceAmount = state.sourceAmountMinor?.let {
+                    BigDecimal.valueOf(it, 2).stripTrailingZeros().toPlainString()
+                }.orEmpty()
                 Text(
-                    text = "Converted from ${state.currency}",
+                    text = if (state.parsedAmountMinor != null) {
+                        "Converted from $sourceCurrency $sourceAmount"
+                    } else {
+                        "Original: $sourceCurrency $sourceAmount · enter the INR amount"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
