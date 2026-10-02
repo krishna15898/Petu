@@ -70,6 +70,7 @@ fun AppNavHost() {
             PetuBottomNavBar(
                 selected = activeTab,
                 appsLabel = activeMiniApp?.manifest?.displayName ?: "App",
+                appsIcon = activeMiniApp?.manifest?.icon,
                 showAppsTab = activeMiniApp != null && activeTab != PetuNavTab.Home,
                 onSelect = { tab ->
                     when (tab) {

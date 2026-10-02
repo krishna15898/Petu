@@ -66,6 +66,7 @@ fun PetuDatePickerDialog(
     minDate: LocalDate? = null,
     maxDate: LocalDate? = null,
     yearRange: IntRange = DEFAULT_MIN_YEAR..DEFAULT_MAX_YEAR,
+    highlightedDates: Set<LocalDate> = emptySet(),
 ) {
     require(minDate == null || maxDate == null || !minDate.isAfter(maxDate))
 
@@ -203,6 +204,7 @@ fun PetuDatePickerDialog(
                     selectedDate = selectedDate,
                     minDate = minDate,
                     maxDate = maxDate,
+                    highlightedDates = highlightedDates,
                     onSelected = { selectedDate = it },
                 )
 
@@ -298,6 +300,7 @@ private fun CalendarMonth(
     selectedDate: LocalDate,
     minDate: LocalDate?,
     maxDate: LocalDate?,
+    highlightedDates: Set<LocalDate>,
     onSelected: (LocalDate) -> Unit,
 ) {
     val weekdayLabels = remember(Locale.getDefault()) {
@@ -337,6 +340,7 @@ private fun CalendarMonth(
                             date = date,
                             selected = date == selectedDate,
                             today = date == today,
+                            highlighted = date in highlightedDates,
                             enabled = enabled,
                             onClick = { onSelected(date) },
                             modifier = Modifier.weight(1f),
@@ -353,6 +357,7 @@ private fun CalendarDay(
     date: LocalDate,
     selected: Boolean,
     today: Boolean,
+    highlighted: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -369,6 +374,7 @@ private fun CalendarDay(
                 .then(
                     when {
                         selected -> Modifier.background(primary, shape)
+                        highlighted -> Modifier.background(primary.copy(alpha = 0.14f), shape)
                         today -> Modifier.border(1.dp, primary, shape)
                         else -> Modifier
                     },

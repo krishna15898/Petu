@@ -28,9 +28,8 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 private enum class PasswordRequest {
-    SET_AUTOMATIC,
     ENABLE_AUTOMATIC,
-    EXPORT,
+    EXPORT_NEW,
 }
 
 @Composable
@@ -50,6 +49,7 @@ fun BackupRestoreScreen(
     var showAutoBackupDialog by remember { mutableStateOf(false) }
     var showOverrideDialog by remember { mutableStateOf(false) }
     var showImportConfirmDialog by remember { mutableStateOf(false) }
+    var showExportPasswordChoice by remember { mutableStateOf(false) }
 
     val busy = uiState is BackupRestoreUiState.InProgress
 
@@ -118,22 +118,20 @@ fun BackupRestoreScreen(
     passwordRequest?.let { request ->
         PasswordEntryDialog(
             title = when (request) {
-                PasswordRequest.SET_AUTOMATIC -> if (autoBackupState.hasPassword) "Change backup password" else "Set backup password"
                 PasswordRequest.ENABLE_AUTOMATIC -> "Set backup password"
-                PasswordRequest.EXPORT -> "Export encrypted backup"
+                PasswordRequest.EXPORT_NEW -> "Use a new export password"
             },
             confirmLabel = when (request) {
-                PasswordRequest.EXPORT -> "Continue"
-                else -> "Save password"
+                PasswordRequest.EXPORT_NEW -> "Continue"
+                PasswordRequest.ENABLE_AUTOMATIC -> "Save password"
             },
             onConfirm = { password ->
                 when (request) {
-                    PasswordRequest.SET_AUTOMATIC -> viewModel.saveAutoBackupPassword(password)
                     PasswordRequest.ENABLE_AUTOMATIC -> {
                         viewModel.enableAutoBackup(password)
                         folderPickerLauncher.launch(null)
                     }
-                    PasswordRequest.EXPORT -> {
+                    PasswordRequest.EXPORT_NEW -> {
                         pendingExportPassword = password
                         val fileName = "petu_backup_" + SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) + ".petu"
                         exportLauncher.launch(
@@ -151,6 +149,45 @@ fun BackupRestoreScreen(
         )
     }
 
+    if (showExportPasswordChoice) {
+        AlertDialog(
+            onDismissRequest = { showExportPasswordChoice = false },
+            title = { Text("Export encrypted backup") },
+            text = { Text("Use the password already saved for automatic backups, or protect this export with a different password.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showExportPasswordChoice = false
+                        scope.launch {
+                            val saved = viewModel.getStoredBackupPassword()
+                            if (!saved.isNullOrBlank()) {
+                                pendingExportPassword = saved
+                                val fileName = "petu_backup_" + SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) + ".petu"
+                                exportLauncher.launch(
+                                    Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                        addCategory(Intent.CATEGORY_OPENABLE)
+                                        type = "application/octet-stream"
+                                        putExtra(Intent.EXTRA_TITLE, fileName)
+                                    },
+                                )
+                            } else {
+                                passwordRequest = PasswordRequest.EXPORT_NEW
+                            }
+                        }
+                    },
+                ) { Text("Use saved password") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showExportPasswordChoice = false
+                        passwordRequest = PasswordRequest.EXPORT_NEW
+                    },
+                ) { Text("Use new password") }
+            },
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -162,30 +199,6 @@ fun BackupRestoreScreen(
             PetuTopBar(title = "Backup & Restore", onNavigateBack = onNavigateBack)
             Spacer(Modifier.height(12.dp))
 
-            SectionLabel(text = "Backup password", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
-            PetuOutlineCard(Modifier.fillMaxWidth()) {
-                Text(
-                    "Use a password to create encrypted backups and decrypt protected imports.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                PetuOutlinedPillButton(
-                    text = if (autoBackupState.hasPassword) "Change backup password" else "Set backup password",
-                    onClick = { passwordRequest = PasswordRequest.SET_AUTOMATIC },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                )
-                if (autoBackupState.hasPassword) {
-                    Text(
-                        "A backup password is set on this device.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(20.dp))
             SectionLabel(text = "Automatic backups", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
             PetuOutlineCard(Modifier.fillMaxWidth()) {
                 SettingRow(
@@ -247,7 +260,10 @@ fun BackupRestoreScreen(
             } else {
                 PetuPillButton(
                     text = "Export encrypted data",
-                    onClick = { passwordRequest = PasswordRequest.EXPORT },
+                    onClick = {
+                        if (autoBackupState.hasPassword) showExportPasswordChoice = true
+                        else passwordRequest = PasswordRequest.EXPORT_NEW
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))

@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,22 +17,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -43,13 +41,10 @@ import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.finance.data.db.displayLabel
-import com.example.petu.feature.finance.data.model.Account
-import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
-import com.example.petu.feature.finance.data.model.label
 import com.example.petu.feature.finance.data.model.categoryLabel
 import com.example.petu.feature.finance.domain.split.SplitTransfer
 import com.example.petu.feature.finance.domain.split.splitInfoOrNull
@@ -65,19 +60,6 @@ fun FinanceHomeScreen(
     viewModel: FinanceHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
-    var editingAccount by remember { mutableStateOf<Account?>(null) }
-
-    editingAccount?.let { account ->
-        AccountEditDialog(
-            account = account,
-            onSave = { name ->
-                viewModel.onAccountSaved(account, name)
-                editingAccount = null
-            },
-            onDismiss = { editingAccount = null },
-        )
-    }
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
@@ -101,7 +83,21 @@ fun FinanceHomeScreen(
                 },
             )
 
-            PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
+            PetuOutlineCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(uiState.periodSelection) {
+                        var dragDistance = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragDistance = 0f },
+                            onHorizontalDrag = { _, delta -> dragDistance += delta },
+                            onDragEnd = {
+                                if (dragDistance > 80f) viewModel.onPreviousPeriod()
+                                if (dragDistance < -80f) viewModel.onNextPeriod()
+                            },
+                        )
+                    },
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -198,10 +194,8 @@ fun FinanceHomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     ) {
                         uiState.recentTxns.forEachIndexed { index, txn ->
-                            val accountName = uiState.accounts.firstOrNull { it.id == txn.accountId }?.name
                             TxnRow(
-                                txn,
-                                accountName = accountName,
+                                txn = txn,
                                 people = uiState.people,
                                 onClick = { onNavigateToEditTxn(txn.id) },
                             )
@@ -256,33 +250,13 @@ fun FinanceHomeScreen(
                 }
             }
 
-            if (uiState.accounts.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionLabel(text = "Accounts")
-                    PetuOutlineCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    ) {
-                        uiState.accounts.forEachIndexed { index, account ->
-                            PetuListRow(
-                                title = account.name,
-                                subtitle = buildString {
-                                    append(account.type.name.lowercase().replaceFirstChar { it.uppercase() })
-                                    account.accountTail?.let { append(" · •$it") }
-                                },
-                                onClick = { editingAccount = account },
-                            )
-                            if (index != uiState.accounts.lastIndex) PetuListDivider()
-                        }
-                    }
-                }
-            }
+
         }
     }
 }
 
 @Composable
-private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, onClick: () -> Unit) {
+private fun TxnRow(txn: Txn, people: List<SavedPerson>, onClick: () -> Unit) {
     val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
     val split = txn.splitInfoOrNull()
     val splitLabel = when {
@@ -302,7 +276,6 @@ private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, on
     }
     val subtitle = buildString {
         append(txn.categoryLabel)
-        if (accountName != null) append(" · $accountName")
         if (txn.needsReview) append(" · Needs review")
         if (splitLabel != null) append(" · $splitLabel")
         when (txn.aiAnalysisStatus) {
@@ -325,46 +298,5 @@ private fun TxnRow(txn: Txn, accountName: String?, people: List<SavedPerson>, on
                 },
             )
         },
-    )
-}
-
-/** Lets the user give an auto-detected account/card a friendly name without editing balances. */
-@Composable
-private fun AccountEditDialog(
-    account: Account,
-    onSave: (name: String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var name by remember(account.id) { mutableStateOf(account.name) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Name account") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Account name") },
-                    placeholder = { Text("e.g. SBI Card") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                account.accountTail?.let { tail ->
-                    Text(
-                        text = "This keeps the detected account/card ending •$tail linked to future transactions.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PetuInkMuted,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(name.trim().ifBlank { account.name }) },
-                enabled = name.isNotBlank(),
-            ) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

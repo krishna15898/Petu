@@ -60,7 +60,6 @@ import kotlin.coroutines.suspendCoroutine
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun CaptureScreen(
-    onImageAvailable: (Uri) -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToTextInput: () -> Unit,
     onNavigateToSavedMeals: () -> Unit,
@@ -140,7 +139,7 @@ fun CaptureScreen(
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
-        uri?.let(onImageAvailable)
+        uri?.let(textViewModel::performImageAnalysis)
     }
 
     val voiceLauncher = rememberLauncherForActivityResult(
@@ -208,7 +207,7 @@ fun CaptureScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ShutterButton(
-                        onClick = { takePhoto(context, imageCapture, onImageAvailable) },
+                        onClick = { takePhoto(context, imageCapture, textViewModel::performImageAnalysis) },
                     )
 
                     // Match the distance above and below the secondary controls so

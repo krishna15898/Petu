@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -40,10 +41,12 @@ fun PetuOutlineCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val shape = RoundedCornerShape(cornerRadius)
     Column(
         modifier = modifier
-            .background(backgroundColor, RoundedCornerShape(cornerRadius))
-            .border(1.dp, PetuHairline, RoundedCornerShape(cornerRadius))
+            .clip(shape)
+            .background(backgroundColor, shape)
+            .border(1.dp, PetuHairline, shape)
             .padding(contentPadding),
         content = content,
     )

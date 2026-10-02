@@ -95,30 +95,31 @@ logging, theme, backup (v1 files import; new exports are v2 zips).
   its configured service/cloud. Do not describe voice meal entry as offline unless
   Petu later owns an on-device speech recognizer and can guarantee that property.
 
-## 2026-09-22 durable local text/voice analysis
+## 2026-10-02 durable background meal analysis
 
-When `nutrition.analyze_text` resolves to a **downloaded local model**, Analyze no
-longer keeps the capture screen waiting for inference:
+AI meal capture no longer blocks on the selected provider. Typed descriptions,
+system-speech transcripts, camera photos, and gallery photos all persist a pending
+`LoggedMeal` first and return to Daily Nutrition immediately:
 
-- typed descriptions and system-speech transcripts immediately create one
-  `LoggedMeal` with the original description as its temporary title, empty nutrients,
-  `PENDING` status, pinned local model id, original text, and a job-generation id;
-- Daily Nutrition shows that row immediately with Waiting/Analyzing state and excludes
-  its empty nutrients from daily totals;
-- a foreground WorkManager job runs the pinned model, normalizes the result, updates
-  that same meal, syncs Fitbit if connected, and posts kcal/protein/carbs/fat in a
-  completion notification when notification permission is available;
-- terminal failure leaves the meal visible with Retry. Retry creates a new job
-  generation so an older worker cannot overwrite the later attempt;
-- pending/running/failed analysis metadata is part of the normal meal backup payload.
-  Restore requeues it; the model binary itself is still not backed up.
+- the exact selected model id and an opaque job-generation id are pinned on the meal;
+- text/voice retains the original description while pending; photos are copied to
+  app-private storage before the job is queued;
+- Daily Nutrition renders Waiting/Analyzing state immediately and excludes empty
+  nutrients from totals until the same row is updated;
+- foreground WorkManager executes the pinned model, whether it is local or online,
+  normalizes the result, updates the existing row, syncs Fitbit, and posts completion
+  macros when notifications are allowed;
+- pending/running meals can be deleted; deletion cancels their unique work and the
+  worker checks the generation/row again before writing, so a late result cannot
+  resurrect a deleted meal;
+- failed jobs remain visible with Retry, which creates a new generation;
+- backup carries pending status/input/model/job metadata and restore requeues it.
+  Model binaries themselves are never backed up.
 
-If the resolved model is online, text analysis keeps the existing synchronous
-Nutrients-preview flow. Photo analysis is **not** queued into local work: today's
-local catalog is text-only, so choosing a photo with a local model shows an
-actionable card telling the user to use text/voice or select a vision-capable online
-model. Favourite meals are already structured data and never run through AI just to
-log them.
+Photo capture still requires a vision-capable model. Today's local LiteRT catalog is
+text-only, so Petu rejects a photo before queuing when a local model is selected and
+asks the user to choose a vision-capable online model or use text/voice. Favourite
+meals are already structured data and bypass AI entirely.
 
 ## 2026-09-22 capture + local-AI quality rules
 

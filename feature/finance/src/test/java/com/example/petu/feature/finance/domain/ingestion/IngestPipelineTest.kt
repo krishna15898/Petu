@@ -15,6 +15,7 @@ import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
 import com.example.petu.core.ai.task.LocalAiExecutionPolicy
 import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
+import com.example.petu.feature.finance.domain.currency.CurrencyConverter
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -166,11 +167,12 @@ class IngestPipelineTest {
         titleExtractor: FinanceTitleExtractor = FakeFinanceTitleExtractor(),
         localModelId: String? = null,
         scheduler: FinanceLocalAiScheduler = mock(),
+        currencyConverter: CurrencyConverter = mock(),
     ): IngestPipeline {
         val policy = mock<LocalAiExecutionPolicy>()
         runBlocking { whenever(policy.readyLocalModelId(any())).thenReturn(localModelId) }
         if (localModelId != null) whenever(scheduler.newJobId()).thenReturn("job-1")
-        return IngestPipeline(repo, categorizer, titleExtractor, policy, scheduler)
+        return IngestPipeline(repo, categorizer, titleExtractor, policy, scheduler, currencyConverter)
     }
 
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
@@ -647,4 +649,23 @@ class IngestPipelineTest {
 
         assertEquals(postedAt, repo.txns.single().occurredAt)
     }
+
+    @Test
+    fun `foreign currency amount is converted to INR and source amount is retained`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val converter = mock<CurrencyConverter>()
+        whenever(converter.toInr(138L, "SGD", LocalDate.of(2026, 9, 24))).thenReturn(9_000L)
+
+        val outcome = pipeline(repo, currencyConverter = converter).process(
+            sms("SGD1.38 spent on your SBI Credit Card ending 9317 at ORACLESINGAPORE on 24/09/2026."),
+        )
+
+        assertTrue(outcome is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(9_000L, txn.amountMinor)
+        assertEquals("INR", txn.currency)
+        assertEquals("SGD", txn.sourceCurrency)
+        assertEquals(138L, txn.sourceAmountMinor)
+    }
+
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -106,6 +107,7 @@ fun DailyAnalysisScreen(
             item {
                 DateSelector(
                     selectedDate = uiState.selectedDate,
+                    loggedDates = uiState.loggedDates,
                     onDateSelected = { viewModel.selectDate(it) }
                 )
             }
@@ -139,6 +141,7 @@ fun DailyAnalysisScreen(
                         meal = meal,
                         onClick = { onNavigateToMealDetail(meal.id) },
                         onRetry = { viewModel.retryAnalysis(meal.id) },
+                        onDelete = { viewModel.deleteMeal(meal.id) },
                     )
                 }
             }
@@ -147,7 +150,7 @@ fun DailyAnalysisScreen(
 }
 
 @Composable
-fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
+fun DateSelector(selectedDate: LocalDate, loggedDates: Set<LocalDate>, onDateSelected: (LocalDate) -> Unit) {
     var showDatePicker by remember { mutableStateOf(false) }
     val today = LocalDate.now()
     val yesterday = today.minusDays(1)
@@ -156,6 +159,7 @@ fun DateSelector(selectedDate: LocalDate, onDateSelected: (LocalDate) -> Unit) {
         PetuDatePickerDialog(
             initialDate = if (selectedDate.isBefore(today)) selectedDate else yesterday,
             maxDate = yesterday,
+            highlightedDates = loggedDates,
             onDismiss = { showDatePicker = false },
             onDateSelected = { date ->
                 showDatePicker = false
@@ -331,7 +335,7 @@ fun NutrientProgressBar(
 }
 
 @Composable
-fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}) {
+fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, onDelete: () -> Unit = {}) {
     val context = LocalContext.current
     val imageFile = meal.imageFileName
         ?.takeIf { it.isNotBlank() }
@@ -377,7 +381,7 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                if (meal.analysisStatus == NutritionLocalAnalysisScheduler.STATUS_RUNNING) "Analyzing locally…" else "Waiting for local analysis…",
+                                if (meal.analysisStatus == NutritionLocalAnalysisScheduler.STATUS_RUNNING) "Analyzing…" else "Waiting for analysis…",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -390,7 +394,7 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "Local analysis failed",
+                                "Analysis failed",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f),
@@ -414,6 +418,15 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}) {
                             NutrientDisplay(value = "${fat}g", color = NotesOnContainer)
                         }
                     }
+                }
+            }
+            if (meal.analysisStatus != null) {
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "Delete meal and stop analysis",
+                        tint = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         }

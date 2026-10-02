@@ -1,5 +1,26 @@
 # Super-App Progress Tracker
 
+**2026-10-02 device-feedback polish (PR #119, verification pending):**
+applied the latest real-device UI/flow feedback across the shell, Nutrition and
+Spends. Settings is grouped into General/Nutrition/Spends/Period entry points with
+bottom-nav icons; rounded card press feedback is clipped correctly; Period's
+next-period pill handles wrapped text. Nutrition target dropdowns are neutral white,
+manual target values use the same inline editing treatment as meal nutrients, date
+picking highlights days containing meals, and text/voice/photo analysis now uses one
+durable pending-meal WorkManager path for both online and local providers (with
+cancel/delete and generation-safe writes; local text-only models still reject photo
+capture before queueing). Spends now has one settings hub with Captured notifications,
+Accounts and People & sharing, moves capture-history deletion into the audit screen,
+removes Accounts from home, scopes recent rows to the browsed month, supports month
+swipes, puts day/month on transaction-list rows, simplifies editor field alignment and
+timestamp presentation, and converts explicit foreign-currency captures to INR while
+retaining the original amount/currency. Backup passwords are requested only when
+enabling automatic backup/importing/exporting, and manual export can choose the saved
+password or a new one. AI model choices were refreshed for current Gemini/OpenAI/Claude
+tiers and local rows now show size/proportional progress. Full latest-head Android
+preflight/lint/unit/debug/release-R8 CI is still required before merge; no green result
+is claimed yet.
+
 **2026-10-01 legacy-backup CI fixture correction (PR #118):** hosted preflight
 and lint passed, including the SDK 29 notification regressions. Finance unit tests
 then caught the timestamp-compatibility test restoring a sender's pending split onto
