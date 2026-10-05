@@ -1,5 +1,6 @@
-import android.content.Intent
 package com.example.petu.ui.navigation
+
+import android.content.Intent
 
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
