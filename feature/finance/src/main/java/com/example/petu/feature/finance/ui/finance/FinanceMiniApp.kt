@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.navDeepLink
 import androidx.navigation.toRoute
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -150,7 +151,9 @@ class FinanceMiniApp @Inject constructor(
                 initialCategory = initialCategory,
             )
         }
-        composable<FinanceTxnEditorRoute> { entry ->
+        composable<FinanceTxnEditorRoute>(
+            deepLinks = listOf(navDeepLink<FinanceTxnEditorRoute>(basePath = "petu://finance/transaction")),
+        ) { entry ->
             val route = entry.toRoute<FinanceTxnEditorRoute>()
             FinanceTxnEditorScreen(
                 route.txnId,
