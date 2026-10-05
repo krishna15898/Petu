@@ -1,3 +1,4 @@
+import android.content.Intent
 package com.example.petu.ui.navigation
 
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -29,7 +30,10 @@ import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.SettingsScreen
 
 @Composable
-fun AppNavHost() {
+fun AppNavHost(
+    deepLinkIntent: Intent? = null,
+    onDeepLinkHandled: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val registry = hiltViewModel<MiniAppRegistryHolder>().registry
     val visibleApps = registry.apps.filter { it.manifest.visibleInShell }
@@ -63,6 +67,17 @@ fun AppNavHost() {
             activeMiniAppId = null
         }
     }
+
+    LaunchedEffect(deepLinkIntent) {
+        val incoming = deepLinkIntent ?: return@LaunchedEffect
+        incoming.data?.host?.let(registry::byId)?.takeIf { it.manifest.visibleInShell }?.let { app ->
+            activeMiniAppId = app.manifest.id
+            activeTab = PetuNavTab.Apps
+        }
+        navController.handleDeepLink(incoming)
+        onDeepLinkHandled()
+    }
+
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
