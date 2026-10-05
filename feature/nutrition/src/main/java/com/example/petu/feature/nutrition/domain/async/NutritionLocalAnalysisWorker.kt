@@ -2,7 +2,9 @@ package com.example.petu.feature.nutrition.domain.async
 
 import android.Manifest
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -17,6 +19,7 @@ import androidx.work.WorkerParameters
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.NotificationNavigationContract
 import com.example.petu.core.common.toUserMessage
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
@@ -130,13 +133,14 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
     }
 
     private fun foregroundInfo(mealId: Long, title: String): ForegroundInfo {
-        val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .setContentTitle("Analyzing meal")
             .setContentText(title)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .build()
+        notificationTapIntent(mealId)?.let(builder::setContentIntent)
+        val notification = builder.build()
         return ForegroundInfo(
             foregroundNotificationId(mealId),
             notification,
@@ -150,12 +154,13 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         val protein = meal.nutrients.firstOrNull { it.name.equals("Protein", true) }?.amount?.roundToInt() ?: 0
         val carbs = meal.nutrients.firstOrNull { it.name.equals("Carbohydrates", true) }?.amount?.roundToInt() ?: 0
         val fat = meal.nutrients.firstOrNull { it.name.equals("Fat", true) }?.amount?.roundToInt() ?: 0
-        val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle("Meal analyzed: " + meal.foodName)
             .setContentText(calories.toString() + " kcal · " + protein + "g protein · " + carbs + "g carbs · " + fat + "g fat")
             .setAutoCancel(true)
-            .build()
+        notificationTapIntent(meal.id)?.let(builder::setContentIntent)
+        val notification = builder.build()
         try {
             NotificationManagerCompat.from(applicationContext).notify(resultNotificationId(meal.id), notification)
         } catch (_: SecurityException) {
@@ -165,12 +170,13 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
 
     private fun notifyFailure(title: String, mealId: Long) {
         if (!canNotify()) return
-        val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle("Meal analysis needs attention")
             .setContentText(title + " couldn't be analyzed. Open Nutrition to retry.")
             .setAutoCancel(true)
-            .build()
+        notificationTapIntent(mealId)?.let(builder::setContentIntent)
+        val notification = builder.build()
         try {
             NotificationManagerCompat.from(applicationContext).notify(resultNotificationId(mealId), notification)
         } catch (_: SecurityException) {
@@ -180,6 +186,23 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
 
     private fun foregroundNotificationId(mealId: Long): Int =
         100_000 + ((mealId.hashCode() and 0x7fffffff) % 90_000)
+
+    private fun notificationTapIntent(mealId: Long): PendingIntent? {
+        val launchIntent = applicationContext.packageManager
+            .getLaunchIntentForPackage(applicationContext.packageName)
+            ?: return null
+        launchIntent
+            .setAction(applicationContext.packageName + ".OPEN_NOTIFICATION.TARGET_NUTRITION_MEAL." + mealId)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(NotificationNavigationContract.EXTRA_TARGET, NotificationNavigationContract.TARGET_NUTRITION_MEAL)
+            .putExtra(NotificationNavigationContract.EXTRA_ENTITY_ID, mealId)
+        return PendingIntent.getActivity(
+            applicationContext,
+            resultNotificationId(mealId),
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
 
     private fun resultNotificationId(mealId: Long): Int =
         200_000 + ((mealId.hashCode() and 0x7fffffff) % 90_000)
