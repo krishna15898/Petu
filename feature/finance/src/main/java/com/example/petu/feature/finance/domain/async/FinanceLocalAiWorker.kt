@@ -2,7 +2,9 @@ package com.example.petu.feature.finance.domain.async
 
 import android.Manifest
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -17,6 +19,7 @@ import androidx.work.WorkerParameters
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.NotificationNavigationContract
 import com.example.petu.core.common.toUserMessage
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.CategoryRule
@@ -170,13 +173,14 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     }
 
     private fun foregroundInfo(txnId: Long, title: String): ForegroundInfo {
-        val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .setContentTitle("Analyzing transaction locally")
             .setContentText(title)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .build()
+        notificationTapIntent(txnId)?.let(builder::setContentIntent)
+        val notification = builder.build()
         return ForegroundInfo(
             foregroundNotificationId(txnId),
             notification,
@@ -187,12 +191,13 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     private fun notifyCompleted(title: String, category: String, txnId: Long) {
         if (!canNotify()) return
         val displayCategory = category.lowercase().replace('_', ' ')
-        val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle("Transaction analyzed")
             .setContentText(title + " · " + displayCategory)
             .setAutoCancel(true)
-            .build()
+        notificationTapIntent(txnId)?.let(builder::setContentIntent)
+        val notification = builder.build()
         try {
             NotificationManagerCompat.from(applicationContext)
                 .notify(resultNotificationId(txnId), notification)
@@ -203,12 +208,13 @@ class FinanceLocalAiWorker @AssistedInject constructor(
 
     private fun notifyFailure(title: String, txnId: Long) {
         if (!canNotify()) return
-        val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle("Transaction analysis needs attention")
             .setContentText(title + " couldn't be analyzed locally. Open Spends to retry.")
             .setAutoCancel(true)
-            .build()
+        notificationTapIntent(txnId)?.let(builder::setContentIntent)
+        val notification = builder.build()
         try {
             NotificationManagerCompat.from(applicationContext)
                 .notify(resultNotificationId(txnId), notification)
@@ -219,6 +225,23 @@ class FinanceLocalAiWorker @AssistedInject constructor(
 
     private fun foregroundNotificationId(txnId: Long): Int =
         300_000 + ((txnId.hashCode() and 0x7fffffff) % 90_000)
+
+    private fun notificationTapIntent(txnId: Long): PendingIntent? {
+        val launchIntent = applicationContext.packageManager
+            .getLaunchIntentForPackage(applicationContext.packageName)
+            ?: return null
+        launchIntent
+            .setAction(applicationContext.packageName + ".OPEN_NOTIFICATION.TARGET_FINANCE_TRANSACTION." + txnId)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(NotificationNavigationContract.EXTRA_TARGET, NotificationNavigationContract.TARGET_FINANCE_TRANSACTION)
+            .putExtra(NotificationNavigationContract.EXTRA_ENTITY_ID, txnId)
+        return PendingIntent.getActivity(
+            applicationContext,
+            resultNotificationId(txnId),
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
 
     private fun resultNotificationId(txnId: Long): Int =
         400_000 + ((txnId.hashCode() and 0x7fffffff) % 90_000)
