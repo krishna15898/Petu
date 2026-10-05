@@ -9,6 +9,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.navDeepLink
 import androidx.navigation.toRoute
 import androidx.core.net.toUri
 import com.example.petu.core.designsystem.theme.AppTints
@@ -75,7 +76,9 @@ class NutritionMiniApp @Inject constructor(
     )
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
-        composable<AnalysisRoute> { backStackEntry ->
+        composable<AnalysisRoute>(
+            deepLinks = listOf(navDeepLink<AnalysisRoute>(basePath = "petu://nutrition/meal")),
+        ) { backStackEntry ->
             val route = backStackEntry.toRoute<AnalysisRoute>()
             val viewModel: AnalysisViewModel = hiltViewModel()
 
