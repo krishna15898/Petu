@@ -19,8 +19,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuBottomNavBar
 import com.example.petu.core.designsystem.components.PetuNavTab
+import com.example.petu.core.common.NotificationNavigationContract
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.ProfileRoute
+import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+import com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute
 import com.example.petu.ui.dashboard.DashboardScreen
 import com.example.petu.ui.profile.ProfileScreen
 import com.example.petu.ui.settings.AiProviderKeysScreen
@@ -29,7 +32,10 @@ import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.SettingsScreen
 
 @Composable
-fun AppNavHost() {
+fun AppNavHost(
+    notificationOpenRequest: NotificationOpenRequest? = null,
+    onNotificationOpenRequestConsumed: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val registry = hiltViewModel<MiniAppRegistryHolder>().registry
     val visibleApps = registry.apps.filter { it.manifest.visibleInShell }
@@ -62,6 +68,27 @@ fun AppNavHost() {
             activeTab = PetuNavTab.Home
             activeMiniAppId = null
         }
+    }
+
+    LaunchedEffect(notificationOpenRequest) {
+        val request = notificationOpenRequest ?: return@LaunchedEffect
+        when (request.target) {
+            NotificationNavigationContract.TARGET_FINANCE_TRANSACTION -> {
+                activeMiniAppId = "finance"
+                activeTab = PetuNavTab.Apps
+                navController.navigate(FinanceTxnEditorRoute(request.entityId)) {
+                    launchSingleTop = true
+                }
+            }
+            NotificationNavigationContract.TARGET_NUTRITION_MEAL -> {
+                activeMiniAppId = "nutrition"
+                activeTab = PetuNavTab.Apps
+                navController.navigate(AnalysisRoute(mealId = request.entityId)) {
+                    launchSingleTop = true
+                }
+            }
+        }
+        onNotificationOpenRequestConsumed()
     }
 
     Scaffold(
