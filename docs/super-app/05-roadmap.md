@@ -183,9 +183,9 @@ scaffolding.
 - **AGP built-in Kotlin/new DSL:** PR #99 does not mix this migration into app
   hardening. The current AGP 9 opt-outs remain temporary and must be removed before
   AGP 10.
-- **Owner-deferred audit policies:** build-baked AI provider credentials and
-  Finance's current selected-model privacy/default behavior are intentionally
-  unchanged (root `AGENTS.md`).
+- **Owner-deferred audit policy:** build-baked AI provider credentials remain
+  intentionally unchanged. Finance routing was explicitly revisited on 2026-10-06;
+  see ADR-003 and root `AGENTS.md`.
 
 **Exit:** installable release build under the final id with device acceptance
 complete and AGP's temporary Kotlin/DSL opt-outs retired.
