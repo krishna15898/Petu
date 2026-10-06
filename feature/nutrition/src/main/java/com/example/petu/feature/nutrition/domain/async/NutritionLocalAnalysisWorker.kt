@@ -2,7 +2,9 @@ package com.example.petu.feature.nutrition.domain.async
 
 import android.Manifest
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -17,6 +19,8 @@ import androidx.work.WorkerParameters
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.EXTRA_NOTIFICATION_MINI_APP
+import com.example.petu.core.common.NOTIFICATION_TARGET_NUTRITION
 import com.example.petu.core.common.toUserMessage
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
@@ -133,6 +137,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .setContentTitle("Analyzing meal")
+            .setContentIntent(contentIntent(mealId))
             .setContentText(title)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -153,6 +158,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle("Meal analyzed: " + meal.foodName)
+            .setContentIntent(contentIntent(meal.id))
             .setContentText(calories.toString() + " kcal · " + protein + "g protein · " + carbs + "g carbs · " + fat + "g fat")
             .setAutoCancel(true)
             .build()
@@ -168,6 +174,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle("Meal analysis needs attention")
+            .setContentIntent(contentIntent(mealId))
             .setContentText(title + " couldn't be analyzed. Open Nutrition to retry.")
             .setAutoCancel(true)
             .build()
@@ -176,6 +183,21 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         } catch (_: SecurityException) {
             // Best-effort failure notification; failed state remains visible in-app.
         }
+    }
+
+    private fun contentIntent(mealId: Long): PendingIntent? {
+        val launchIntent = applicationContext.packageManager
+            .getLaunchIntentForPackage(applicationContext.packageName)
+            ?.apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(EXTRA_NOTIFICATION_MINI_APP, NOTIFICATION_TARGET_NUTRITION)
+            } ?: return null
+        return PendingIntent.getActivity(
+            applicationContext,
+            resultNotificationId(mealId),
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun foregroundNotificationId(mealId: Long): Int =
