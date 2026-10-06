@@ -3,9 +3,12 @@ package com.example.petu.core.ai.provider.local
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -208,6 +211,7 @@ class ModelDownloadWorker @AssistedInject constructor(
             .setProgress(100, progressPercent, false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setContentIntent(modelSettingsContentIntent())
             .build()
 
     private fun foregroundInfo(progressPercent: Int, modelName: String): ForegroundInfo =
@@ -229,6 +233,7 @@ class ModelDownloadWorker @AssistedInject constructor(
             .setSmallIcon(if (success) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error)
             .setAutoCancel(true)
             .setOngoing(false)
+            .setContentIntent(modelSettingsContentIntent())
             .build()
         val canPost =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -237,6 +242,19 @@ class ModelDownloadWorker @AssistedInject constructor(
         if (canPost) {
             runCatching { NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, notification) }
         }
+    }
+
+    private fun modelSettingsContentIntent(): PendingIntent {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("petu://settings/ai-models")).apply {
+            setPackage(applicationContext.packageName)
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        return PendingIntent.getActivity(
+            applicationContext,
+            NOTIFICATION_ID,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 
     companion object {
