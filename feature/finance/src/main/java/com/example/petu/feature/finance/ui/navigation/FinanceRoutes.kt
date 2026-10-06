@@ -15,3 +15,5 @@ import kotlinx.serialization.Serializable
 @Serializable object FinancePeopleRoute
 
 @Serializable object FinanceAccountsRoute
+
+@Serializable data class FinanceAnalysisRulesRoute(val ruleId: String? = null)

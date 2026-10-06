@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -75,6 +76,10 @@ import com.example.petu.feature.finance.data.model.normalizeCustomCategoryLabel
 import com.example.petu.feature.finance.data.model.orderedCategoryLabels
 import com.example.petu.feature.finance.domain.split.SplitInfo
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
+import com.example.petu.feature.finance.ui.rules.AnalysisRulesViewModel
+import com.example.petu.feature.finance.ui.rules.AnalysisRulesEffect
+import com.example.petu.feature.finance.ui.rules.AnalysisRuleReviewSheet
+import com.example.petu.feature.finance.domain.rules.AnalysisRules
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
@@ -88,9 +93,40 @@ fun FinanceTxnEditorScreen(
     txnId: Long?,
     onNavigateBack: () -> Unit,
     onManagePeople: () -> Unit = {},
+    onNavigateToAnalysisRule: (String) -> Unit = {},
     viewModel: FinanceTxnEditorViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val rulesViewModel: AnalysisRulesViewModel = hiltViewModel()
+    var reviewingRule by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.ruleProposal) {
+        state.ruleProposal?.let {
+            if (rulesViewModel.state.value.draft?.id != it.id) {
+                rulesViewModel.open(it)
+                reviewingRule = false
+            }
+        }
+    }
+    CollectEffects(rulesViewModel) { effect ->
+        if (effect == AnalysisRulesEffect.Saved) viewModel.finishRuleReview()
+    }
+    state.ruleProposal?.let { proposal ->
+        fun keepThisSpendOnly() {
+            rulesViewModel.close()
+            viewModel.finishRuleReview()
+        }
+        if (reviewingRule) {
+            AnalysisRuleReviewSheet(rulesViewModel, onDismiss = ::keepThisSpendOnly, dismissLabel = "Just this spend")
+        } else {
+            AlertDialog(
+                onDismissRequest = ::keepThisSpendOnly,
+                title = { Text("Use this correction for similar messages?") },
+                text = { Text("Your spend is saved. Review ${if (proposal.revision > 0) "an update to" else "a new rule for"} ${proposal.name} before using it for future messages.") },
+                confirmButton = { TextButton(onClick = { reviewingRule = true }) { Text("Review rule") } },
+                dismissButton = { TextButton(onClick = ::keepThisSpendOnly) { Text("Just this spend") } },
+            )
+        }
+    }
 
     LaunchedEffect(txnId) { viewModel.load(txnId) }
 
@@ -398,6 +434,11 @@ fun FinanceTxnEditorScreen(
             )
         }
 
+        AnalysisRules.decodeAll(state.analysisRuleJson).forEach { rule ->
+            TextButton(onClick = { onNavigateToAnalysisRule(rule.id) }) {
+                Text("Analysis rule: ${rule.name} · version ${rule.revision}")
+            }
+        }
         state.sourceMessageBody?.let { sourceMessage ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel(text = "Original transaction message")

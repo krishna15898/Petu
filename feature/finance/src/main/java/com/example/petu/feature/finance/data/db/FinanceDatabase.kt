@@ -12,9 +12,13 @@ import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.PendingSplit
 import com.example.petu.feature.finance.data.model.ReceivedSplit
+import com.example.petu.feature.finance.data.model.AnalysisRule
+import com.example.petu.feature.finance.data.model.AnalysisRuleVersion
+import com.example.petu.feature.finance.data.model.AnalysisRulePreview
 
 @Database(entities = [Account::class, Txn::class, RawMessageRecord::class, CategoryRule::class,
-    SavedPerson::class, PendingSplit::class, ReceivedSplit::class], version = 12, exportSchema = true)
+    SavedPerson::class, PendingSplit::class, ReceivedSplit::class, AnalysisRule::class,
+    AnalysisRuleVersion::class, AnalysisRulePreview::class], version = 13, exportSchema = true)
 @TypeConverters(FinanceConverters::class)
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
@@ -22,6 +26,7 @@ abstract class FinanceDatabase : RoomDatabase() {
     abstract fun rawMessageDao(): RawMessageDao
     abstract fun categoryRuleDao(): CategoryRuleDao
     abstract fun sharingDao(): SharingDao
+    abstract fun analysisRuleDao(): AnalysisRuleDao
     companion object {
         val onCreateCallback: Callback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) { db.insertCategoryRuleSeed() }
@@ -139,5 +144,17 @@ val MIGRATION_11_12: Migration = object : Migration(11, 12) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE txns ADD COLUMN sourceCurrency TEXT")
         db.execSQL("ALTER TABLE txns ADD COLUMN sourceAmountMinor INTEGER")
+    }
+}
+
+val MIGRATION_12_13: Migration = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE txns ADD COLUMN sourceId TEXT")
+        db.execSQL("ALTER TABLE txns ADD COLUMN sourceSender TEXT")
+        db.execSQL("ALTER TABLE txns ADD COLUMN analysisRuleJson TEXT")
+        db.execSQL("CREATE TABLE IF NOT EXISTS analysis_rules (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, scope TEXT NOT NULL, sourceId TEXT, sender TEXT, matchText TEXT NOT NULL, fields TEXT NOT NULL, prompt TEXT NOT NULL, exampleMessage TEXT NOT NULL, enabled INTEGER NOT NULL, priority INTEGER NOT NULL, revision INTEGER NOT NULL, createdAtEpochMs INTEGER NOT NULL, updatedAtEpochMs INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS analysis_rule_versions (id TEXT NOT NULL PRIMARY KEY, ruleId TEXT NOT NULL, revision INTEGER NOT NULL, snapshotJson TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_analysis_rule_versions_ruleId ON analysis_rule_versions(ruleId)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS analysis_rule_previews (id TEXT NOT NULL PRIMARY KEY, ruleJson TEXT NOT NULL, modelId TEXT NOT NULL, postedAtEpochMs INTEGER NOT NULL, status TEXT NOT NULL, resultJson TEXT, error TEXT)")
     }
 }

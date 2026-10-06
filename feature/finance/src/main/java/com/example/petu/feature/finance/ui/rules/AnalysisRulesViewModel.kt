@@ -1,0 +1,134 @@
+package com.example.petu.feature.finance.ui.rules
+
+import androidx.lifecycle.viewModelScope
+import com.example.petu.core.ui.mvi.PetuViewModel
+import com.example.petu.feature.finance.data.db.FinanceDatabase
+import com.example.petu.feature.finance.data.model.AnalysisRule
+import com.example.petu.feature.finance.data.model.AnalysisRulePreview
+import com.example.petu.feature.finance.data.model.AnalysisRuleVersion
+import com.example.petu.feature.finance.domain.rules.AnalysisRulePreviewScheduler
+import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
+import com.example.petu.feature.finance.domain.rules.AnalysisRules
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.util.UUID
+import javax.inject.Inject
+
+data class AnalysisRulesState(
+    val rules: List<AnalysisRule> = emptyList(),
+    val draft: AnalysisRule? = null,
+    val previousPrompt: String? = null,
+    val versions: List<AnalysisRuleVersion> = emptyList(),
+    val preview: AnalysisRulePreview? = null,
+    val isSaving: Boolean = false,
+    val isTesting: Boolean = false,
+    val error: String? = null,
+)
+
+sealed interface AnalysisRulesEffect { data object Saved : AnalysisRulesEffect }
+
+@HiltViewModel
+class AnalysisRulesViewModel @Inject constructor(
+    private val repository: AnalysisRuleRepository,
+    private val db: FinanceDatabase,
+    private val previews: AnalysisRulePreviewScheduler,
+) : PetuViewModel<AnalysisRulesState, AnalysisRulesEffect>(AnalysisRulesState()) {
+    private var previewObserver: Job? = null
+
+    init {
+        viewModelScope.launch { repository.rules.collect { setState { copy(rules = it) } } }
+    }
+
+    fun open(rule: AnalysisRule) {
+        previewObserver?.cancel()
+        setState { copy(draft = rule, previousPrompt = null, versions = emptyList(), preview = null, isTesting = false, error = null) }
+        viewModelScope.launch {
+            val existing = repository.get(rule.id)
+            val history = repository.versions(rule.id)
+            if (state.value.draft?.id == rule.id) setState {
+                copy(previousPrompt = existing?.prompt?.takeIf { it != rule.prompt }, versions = history)
+            }
+        }
+    }
+
+    fun create() = open(AnalysisRule(
+        id = UUID.randomUUID().toString(), name = "", matchText = "", fields = "title,category",
+        prompt = "Analyze matching transaction messages. Return title, category, amountMinor and direction as JSON.\n" +
+            "Read values from each new message. Never reuse example amounts, dates, OTPs or references.\n" +
+            "Change only the selected fields.\n\n",
+        exampleMessage = "",
+    ))
+
+    fun change(update: (AnalysisRule) -> AnalysisRule) {
+        if (state.value.isSaving) return
+        previewObserver?.cancel()
+        setState { copy(draft = draft?.let(update), preview = null, isTesting = false, error = null) }
+    }
+
+    fun restore(version: AnalysisRuleVersion) {
+        val current = state.value.draft ?: return
+        val snapshot = AnalysisRules.decode(version.snapshotJson) ?: return
+        change { snapshot.copy(revision = current.revision, createdAtEpochMs = current.createdAtEpochMs) }
+    }
+
+    fun close() {
+        previewObserver?.cancel()
+        setState { copy(draft = null, preview = null, isTesting = false, error = null) }
+    }
+
+    fun save() {
+        val draft = state.value.draft ?: return
+        if (state.value.isSaving) return
+        setState { copy(isSaving = true, error = null) }
+        viewModelScope.launch {
+            try {
+                repository.save(draft)
+                close()
+                sendEffect(AnalysisRulesEffect.Saved)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: IllegalArgumentException) { setState { copy(error = e.message) } }
+            catch (_: Exception) { setState { copy(error = "Couldn't save this rule. Please try again.") } }
+            finally { setState { copy(isSaving = false) } }
+        }
+    }
+
+    fun toggle(rule: AnalysisRule) {
+        viewModelScope.launch {
+            try { repository.save(rule.copy(enabled = !rule.enabled)) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: Exception) { setState { copy(error = e.message ?: "Couldn't update this rule.") } }
+        }
+    }
+
+    fun delete(rule: AnalysisRule) {
+        viewModelScope.launch {
+            try { repository.delete(rule.id) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { setState { copy(error = "Couldn't delete this rule.") } }
+        }
+    }
+
+    fun test() {
+        val draft = state.value.draft ?: return
+        if (state.value.isTesting) return
+        setState { copy(isTesting = true, preview = null, error = null) }
+        viewModelScope.launch {
+            try {
+                val id = previews.enqueue(draft)
+                if (state.value.draft != draft) return@launch
+                previewObserver?.cancel()
+                previewObserver = viewModelScope.launch {
+                    db.analysisRuleDao().observePreview(id).collect { preview ->
+                        if (state.value.draft == draft) setState {
+                            copy(preview = preview, isTesting = preview?.status in setOf("PENDING", "RUNNING"))
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: IllegalArgumentException) { setState { copy(isTesting = false, error = e.message) } }
+            catch (_: Exception) { setState { copy(isTesting = false, error = "Couldn't start the preview. Please try again.") } }
+        }
+    }
+}

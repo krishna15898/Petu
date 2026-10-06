@@ -50,6 +50,7 @@ fun FinanceSourcesScreen(
     onViewCapturedNotifications: () -> Unit = {},
     onViewAccounts: () -> Unit = {},
     onManagePeople: () -> Unit = {},
+    onViewAnalysisRules: () -> Unit = {},
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -69,6 +70,7 @@ fun FinanceSourcesScreen(
                 onViewCapturedNotifications = onViewCapturedNotifications,
                 onViewAccounts = onViewAccounts,
                 onManagePeople = onManagePeople,
+                onViewAnalysisRules = onViewAnalysisRules,
             )
         }
     }
@@ -79,6 +81,7 @@ fun FinanceSettingsContent(
     onViewCapturedNotifications: () -> Unit = {},
     onViewAccounts: () -> Unit = {},
     onManagePeople: () -> Unit = {},
+    onViewAnalysisRules: () -> Unit = {},
     viewModel: FinanceSourcesViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
@@ -166,6 +169,12 @@ fun FinanceSettingsContent(
                     title = "Captured notifications",
                     subtitle = "Review captured messages and manually track anything Petu skipped.",
                     onClick = onViewCapturedNotifications,
+                )
+                PetuListDivider()
+                PetuListRow(
+                    title = "Analysis Rules",
+                    subtitle = "Review remembered corrections and edit their AI prompts.",
+                    onClick = onViewAnalysisRules,
                 )
                 PetuListDivider()
                 PetuListRow(
