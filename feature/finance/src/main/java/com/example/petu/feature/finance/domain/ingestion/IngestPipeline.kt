@@ -11,7 +11,7 @@ import com.example.petu.feature.finance.data.model.RawMessageStatus
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
-import com.example.petu.core.ai.task.LocalAiExecutionPolicy
+import com.example.petu.core.ai.task.LlmRouter
 import com.example.petu.feature.finance.domain.ai.FinanceTasks
 import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
@@ -51,7 +51,7 @@ class IngestPipeline @Inject constructor(
     private val repository: FinanceRepository,
     private val categorizer: FinanceCategorizer,
     private val titleExtractor: FinanceTitleExtractor,
-    private val localAiPolicy: LocalAiExecutionPolicy,
+    private val llmRouter: LlmRouter,
     private val localAiScheduler: FinanceLocalAiScheduler,
     private val currencyConverter: CurrencyConverter,
 ) {
@@ -129,9 +129,9 @@ class IngestPipeline @Inject constructor(
     ): IngestOutcome {
         val parsed = TemplateParser.parse(message)
         return try {
-            val localModelId = localAiPolicy.readyLocalModelId(FinanceTasks.extractTitle)
-            if (parsed == null) ingestUnparsed(recordId, hash, message, localModelId)
-            else ingestParsed(recordId, hash, message, parsed, localModelId)
+            val selectedModelId = llmRouter.resolve(FinanceTasks.extractTitle).id
+            if (parsed == null) ingestUnparsed(recordId, hash, message, selectedModelId)
+            else ingestParsed(recordId, hash, message, parsed, selectedModelId)
         } catch (e: Exception) {
             repository.updateRawMessageResult(recordId, RawMessageStatus.FAILED_RETRYABLE, null)
             throw e
@@ -142,10 +142,10 @@ class IngestPipeline @Inject constructor(
         recordId: Long,
         hash: String,
         message: RawMessage,
-        localModelId: String?,
+        selectedModelId: String,
     ): IngestOutcome {
-        val jobId = localModelId?.let { localAiScheduler.newJobId() }
-        val title = if (localModelId != null) "Analyzing transaction" else titleExtractor.extractTitle(message.body, null).orEmpty()
+        val jobId = localAiScheduler.newJobId()
+        val title = "Analyzing transaction"
         val txnId = repository.upsertTxn(
             Txn(
                 amountMinor = 0,
@@ -160,13 +160,13 @@ class IngestPipeline @Inject constructor(
                 needsReview = true,
                 rawMessageHash = hash,
                 sourceMessageBody = message.body,
-                aiAnalysisStatus = localModelId?.let { FinanceLocalAiScheduler.STATUS_PENDING },
-                aiModelId = localModelId,
+                aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                aiModelId = selectedModelId,
                 aiJobId = jobId,
             ),
         )
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
-        if (jobId != null) localAiScheduler.enqueue(txnId, jobId)
+        localAiScheduler.enqueue(txnId, jobId)
         return IngestOutcome.Created(txnId)
     }
 
@@ -175,9 +175,9 @@ class IngestPipeline @Inject constructor(
         hash: String,
         message: RawMessage,
         parsed: ParsedTxn,
-        localModelId: String?,
+        selectedModelId: String,
     ): IngestOutcome {
-        val jobId = localModelId?.let { localAiScheduler.newJobId() }
+        val jobId = localAiScheduler.newJobId()
         val sourceCurrency = parsed.currency.takeIf { it != "INR" }
         val conversionDate = parsed.statedDate
             ?: message.postedAt.atZone(ZoneId.systemDefault()).toLocalDate()
@@ -204,21 +204,11 @@ class IngestPipeline @Inject constructor(
             return IngestOutcome.MatchedExisting(existing.id)
         }
 
-        val categorization = if (localModelId != null) {
-            inferPurposeCategory(message.body)
-                ?: cachedCategory(merchantNormalized)
-                ?: Categorization(Category.OTHER, CategorySource.RULE)
-        } else {
-            inferPurposeCategory(message.body)
-                ?: if (merchantRaw != null) categorize(merchantRaw, merchantNormalized, message.body)
-                else Categorization(Category.OTHER, CategorySource.RULE)
-        }
+        val categorization = inferPurposeCategory(message.body)
+            ?: cachedCategory(merchantNormalized)
+            ?: Categorization(Category.OTHER, CategorySource.RULE)
 
-        val title = if (localModelId != null) {
-            merchantRaw?.takeIf { it.isNotBlank() } ?: "Analyzing transaction"
-        } else {
-            titleExtractor.extractTitle(message.body, merchantRaw) ?: merchantRaw.orEmpty()
-        }
+        val title = merchantRaw?.takeIf { it.isNotBlank() } ?: "Analyzing transaction"
         val txnId = repository.upsertTxn(
             Txn(
                 accountId = accountId,
@@ -239,13 +229,13 @@ class IngestPipeline @Inject constructor(
                     (sourceCurrency != null && convertedAmountMinor == null),
                 rawMessageHash = hash,
                 sourceMessageBody = message.body,
-                aiAnalysisStatus = localModelId?.let { FinanceLocalAiScheduler.STATUS_PENDING },
-                aiModelId = localModelId,
+                aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                aiModelId = selectedModelId,
                 aiJobId = jobId,
             ),
         )
         repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, txnId)
-        if (jobId != null) localAiScheduler.enqueue(txnId, jobId)
+        localAiScheduler.enqueue(txnId, jobId)
         return IngestOutcome.Created(txnId)
     }
 
