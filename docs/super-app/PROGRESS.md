@@ -18,8 +18,38 @@ matching, amount selection, prompt execution, versioning and backup regression t
 are added. The rule response schema uses scalar provider types compatible with
 Gemini; unselected empty/zero response values are ignored. Local compile preflight,
 Finance lint and 148 Finance unit tests passed.
-Full hosted release-R8 verification is tracked on this change's PR; the
+Updated against merged ChatGPT sign-in and transaction filters on main; account
+limits stop automatic retries in both rule and ordinary enrichment without weakening
+atomic generation guards. Worker regressions cover partial account failures,
+retryable outages and concurrent edits. Latest-head full hosted release-R8
+verification is tracked on PR #123. The combined branch passes local preflight
+(46s), all 225 AI/shell/Finance/Nutrition tests (49/1/161/14, no failures or skips),
+and all 18 CI/release helper tests; the
 physical-device rule-edit/AI-preview/navigation pass remains unverified.
+
+**2026-10-06 transaction dates, spacing and account filters (PR #125, merged):**
+recent and all transactions share a dated row with more vertical spacing, full-width
+titles, signed amounts beside the category, and separate review/analysis and split
+details. All transactions has Category on the left and Account on the right; either
+filter can be used alone or combined with the other and search. Account choices
+observe friendly-name changes, retain archived accounts and include No account.
+The selected-month recent list, category drill-down and multi-select deletion remain
+intact. Filters are temporary screen state, with no durable-state/schema change.
+Seven focused filter regressions are added. Local compile preflight, Finance lint and
+all 129 Finance unit tests passed. Full hosted verification is tracked on the PR;
+narrow-screen/large-font layout and dropdown/selection touch behavior need a phone pass.
+
+**2026-10-06 ChatGPT account provider (PR #124, merged):** added a native system-browser
+Sign in with ChatGPT option alongside OpenAI API keys. Eligible granted account
+models route through the shared global selection and streaming Responses, including
+pinned background jobs. PKCE/OIDC verification, encrypted renewable credentials,
+refresh checkpoints, explicit background consent, sign-out/revocation, model
+discovery and account/plan-limit guidance are covered in ADR-011. Credentials and
+consent are deliberately excluded from backups; selected model IDs remain covered.
+No Free-plan entitlement is promised. Local preflight passes (42s), and all 186
+AI/shell/Finance/Nutrition tests pass (49/1/122/14, no failures or skips). Full
+hosted CI passed on `4b069b7e`; physical-device/real-account acceptance
+remains pending.
 
 **2026-10-06 main Settings revert (follow-up to merged PR #121):** at the owner's
 request, restored the grouped "Open Nutrition settings", "Open Spends settings"

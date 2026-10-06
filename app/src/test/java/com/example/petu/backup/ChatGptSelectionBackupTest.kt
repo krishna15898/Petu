@@ -1,0 +1,40 @@
+package com.example.petu.backup
+
+import com.example.petu.core.ai.catalog.ModelCatalog
+import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.ai.settings.AiSettings
+import com.example.petu.core.datastore.profile.LocalProfile
+import com.example.petu.core.datastore.profile.ProfileStore
+import com.example.petu.core.designsystem.theme.AccentColor
+import com.example.petu.data.preferences.ThemeSettings
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Test
+import org.mockito.kotlin.*
+
+class ChatGptSelectionBackupTest {
+    @Test fun `shell export import preserves a discovered ChatGPT model without credentials`() = runBlocking {
+        val modelId = "chatgpt/future-account-model"
+        val sourceAi = mock<AiSettings>()
+        whenever(sourceAi.defaultModelId).thenReturn(flowOf(modelId))
+        val theme = mock<ThemeSettings>()
+        whenever(theme.accentColor).thenReturn(flowOf(AccentColor.entries.first()))
+        val profile = mock<ProfileStore>()
+        whenever(profile.snapshot()).thenReturn(LocalProfile(name = "Test user"))
+        val source = ShellBackupContributor(theme, sourceAi, profile)
+        val exported = source.export(mock())
+        val archived = Json.parseToJsonElement(exported.toString())
+        val restoredAi = mock<AiSettings>()
+        val restored = ShellBackupContributor(theme, restoredAi, profile)
+        restored.import(archived, source.version, mock())
+        verify(restoredAi).setDefaultModelId(modelId)
+        assertEquals(ProviderId.CHATGPT, ModelCatalog.find(modelId)?.provider)
+        val payload = Json.decodeFromString<ShellBackupPayload>(exported.toString())
+        assertEquals(modelId, payload.defaultModelId)
+        assertFalse(exported.toString().contains("accessToken"))
+        assertFalse(exported.toString().contains("refreshToken"))
+        assertFalse(exported.toString().contains("backgroundConsent"))
+    }
+}

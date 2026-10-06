@@ -12,6 +12,7 @@ import java.time.Instant
 
 interface FinanceRepository {
     fun getActiveAccounts(): Flow<List<Account>>
+    fun getAllAccounts(): Flow<List<Account>>
     suspend fun upsertAccount(account: Account): Long
     suspend fun archiveAccount(id: Long)
     suspend fun findAccountByTail(tail: String): Account?
