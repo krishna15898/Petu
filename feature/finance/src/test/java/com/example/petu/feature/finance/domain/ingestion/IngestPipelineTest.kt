@@ -170,7 +170,7 @@ class IngestPipelineTest {
         currencyConverter: CurrencyConverter = mock(),
     ): IngestPipeline {
         val policy = mock<LocalAiExecutionPolicy>()
-        runBlocking { whenever(policy.readyLocalModelId(any())).thenReturn(localModelId) }
+        runBlocking { whenever(policy.readyModelId(any())).thenReturn(localModelId) }
         if (localModelId != null) whenever(scheduler.newJobId()).thenReturn("job-1")
         return IngestPipeline(repo, categorizer, titleExtractor, policy, scheduler, currencyConverter)
     }
@@ -241,6 +241,18 @@ class IngestPipelineTest {
         assertEquals("job-1", txn.aiJobId)
         assertEquals(0, categorizer.callCount)
         assertEquals(0, titleExtractor.callCount)
+        verify(scheduler).enqueue(txn.id, "job-1")
+    }
+
+    @Test
+    fun `selected online model creates a durable job without using a local model`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val scheduler = mock<FinanceLocalAiScheduler>()
+        pipeline(repo, localModelId = "gemini-3.8-flash", scheduler = scheduler)
+            .process(sms("Rs. 56 debited from your paytm wallet on 14-07-2025 for irctc train booking"))
+        val txn = repo.txns.single()
+        assertEquals("gemini-3.8-flash", txn.aiModelId)
+        assertEquals(FinanceLocalAiScheduler.STATUS_PENDING, txn.aiAnalysisStatus)
         verify(scheduler).enqueue(txn.id, "job-1")
     }
 

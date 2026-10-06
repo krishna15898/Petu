@@ -1,5 +1,7 @@
 package com.example.petu.feature.finance.ui.editor
 
+import com.example.petu.core.ai.task.LocalAiExecutionPolicy
+import com.example.petu.feature.finance.domain.ai.FinanceTasks
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.datastore.profile.LocalProfile
@@ -81,6 +83,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
     private val repository: FinanceRepository, private val feedback: ActionFeedback,
     private val network: FinanceSplitNetwork, private val sharing: SharingRepository,
     private val profiles: ProfileStore, private val localAiScheduler: FinanceLocalAiScheduler,
+    private val aiPolicy: LocalAiExecutionPolicy,
     savedStateHandle: SavedStateHandle,
 ) : PetuViewModel<FinanceTxnEditorUiState, FinanceTxnEditorEffect>(FinanceTxnEditorUiState()) {
     private val operationId = savedStateHandle.get<String>("split.operationId") ?: UUID.randomUUID().toString().also {
@@ -283,11 +286,17 @@ class FinanceTxnEditorViewModel @Inject constructor(
         val id = state.value.txnId ?: return
         viewModelScope.launch {
             val latest = repository.getTxnById(id) ?: return@launch
-            if (latest.aiModelId.isNullOrBlank() || latest.sourceMessageBody.isNullOrBlank()) return@launch
+            if (latest.sourceMessageBody.isNullOrBlank()) return@launch
+            val modelId = aiPolicy.readyModelId(FinanceTasks.extractTitle)
+            if (modelId == null) {
+                feedback.show("Download the selected local model before retrying")
+                return@launch
+            }
             val jobId = localAiScheduler.newJobId()
             repository.upsertTxn(
                 latest.copy(
                     aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                    aiModelId = modelId,
                     aiJobId = jobId,
                     aiAnalysisError = null,
                 ),
@@ -295,6 +304,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
             setState {
                 copy(
                     aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                    aiModelId = modelId,
                     aiJobId = jobId,
                     aiAnalysisError = null,
                 )

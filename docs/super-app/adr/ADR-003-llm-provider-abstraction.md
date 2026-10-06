@@ -103,7 +103,7 @@ from `BuildConfig` by explicit owner choice. Removing build-baked provider
 credentials remains intentionally deferred until that decision is revisited.
 
 
-## Update (2026-09-21): Finance is local-only again, now as a hard routing boundary
+## Update (2026-09-21, superseded 2026-10-06): Finance local-only boundary
 
 The owner explicitly changed the 2026-07-26 choice after prioritizing financial-data
 privacy over global model consistency. `finance.categorize` and
@@ -118,3 +118,17 @@ parser/category defaults rather than sending transaction text to an AI company.
 Nutrition and other non-finance tasks keep their existing routing behavior. The
 app-wide selected model still applies to `DEFAULT` tasks; it simply cannot override
 a task that declares a stricter privacy/capability routing policy.
+
+## Update (2026-10-06): one selected model across all mini-apps
+
+The owner explicitly requested the selected model for every mini-app, including
+Spends. Finance tasks now use `DEFAULT`; normal routing ignores legacy per-task
+overrides and uses the global selection. An online selection sends the analysis
+input to that provider. Failure never silently falls back to another model.
+
+Finance persists deterministic transaction data first and pins the selected model
+for durable title/category enrichment with the existing job-generation protection.
+Nutrition already pins its selected model for text and vision-capable photo jobs.
+Explicit retries in both features capture the current selection and a fresh
+job generation. Backup formats remain unchanged; restored pending jobs retain their
+saved model. UI/progress text uses provider-neutral wording.

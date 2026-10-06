@@ -8,6 +8,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.navDeepLink
 import androidx.navigation.toRoute
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -55,7 +56,9 @@ class TodoMiniApp @Inject constructor(private val todoBackupContributor: TodoBac
                 onNavigateToTask = { navController.navigate(TodoEditorRoute(it)) },
                 onNavigateToNewTask = { navController.navigate(TodoEditorRoute()) }, viewModel = vm)
         }
-        composable<TodoEditorRoute> { entry ->
+        composable<TodoEditorRoute>(
+            deepLinks = listOf(navDeepLink<TodoEditorRoute>(basePath = "petu://todo/task")),
+        ) { entry ->
             val route = entry.toRoute<TodoEditorRoute>()
             val vm: TodoEditorViewModel = hiltViewModel()
             LaunchedEffect(route.taskId) { vm.load(route.taskId) }

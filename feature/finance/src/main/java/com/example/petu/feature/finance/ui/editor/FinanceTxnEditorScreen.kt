@@ -232,15 +232,15 @@ fun FinanceTxnEditorScreen(
                     Column(Modifier.weight(1f)) {
                         Text(
                             when (status) {
-                                "RUNNING" -> "Analyzing locally…"
-                                "FAILED" -> "Local analysis failed"
-                                else -> "Local analysis queued"
+                                "RUNNING" -> "Analyzing transaction…"
+                                "FAILED" -> "AI analysis failed"
+                                else -> "AI analysis queued"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             color = if (status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         )
                         val detail = state.aiAnalysisError
-                            ?: if (status == "FAILED") "Retry the local model or edit the transaction yourself."
+                            ?: if (status == "FAILED") "Retry analysis or edit the transaction yourself."
                             else "You can leave this screen. Petu will update the transaction when analysis finishes."
                         Text(
                             detail,

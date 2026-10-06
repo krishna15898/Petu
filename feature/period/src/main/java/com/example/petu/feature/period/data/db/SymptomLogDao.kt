@@ -21,9 +21,7 @@ interface SymptomLogDao {
     @Query("SELECT * FROM symptom_logs WHERE date = :date ORDER BY id ASC")
     fun getForDate(date: LocalDate): Flow<List<SymptomLog>>
 
-    /** A one-shot, non-reactive lookup - used to decide insert-vs-delete right before
-     * acting on it, instead of trusting a possibly-stale UI-held row id (see
-     * SymptomLogViewModel.onTagToggled's mutex-guarded section). */
+    /** A one-shot lookup for callers that need the persisted row rather than a draft. */
     @Query("SELECT * FROM symptom_logs WHERE date = :date AND tag = :tag LIMIT 1")
     suspend fun getForDateAndTag(date: LocalDate, tag: SymptomTag): SymptomLog?
 
@@ -32,6 +30,23 @@ interface SymptomLogDao {
 
     @Query("DELETE FROM symptom_logs WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM symptom_logs WHERE date = :date ORDER BY id ASC")
+    suspend fun getForDateSnapshot(date: LocalDate): List<SymptomLog>
+
+    @Query("DELETE FROM symptom_logs WHERE date = :date")
+    suspend fun deleteForDate(date: LocalDate)
+
+    /** Reuses surviving row IDs and collapses any older duplicate tags in one transaction. */
+    @Transaction
+    suspend fun replaceForDate(date: LocalDate, tags: Set<SymptomTag>, note: String?) {
+        val existingByTag = getForDateSnapshot(date).groupBy { it.tag }
+        val replacement = SymptomTag.entries.filter { it in tags }.map { tag ->
+            SymptomLog(id = existingByTag[tag]?.first()?.id ?: 0, date = date, tag = tag, note = note)
+        }
+        deleteForDate(date)
+        insertAll(replacement)
+    }
 
     /** Unfiltered - used by backup export (see PeriodBackupContributor, a later slice). */
     @Query("SELECT * FROM symptom_logs")
