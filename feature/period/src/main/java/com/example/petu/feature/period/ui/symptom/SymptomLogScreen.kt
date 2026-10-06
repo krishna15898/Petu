@@ -2,8 +2,9 @@ package com.example.petu.feature.period.ui.symptom
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -20,18 +22,17 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -40,6 +41,7 @@ import com.example.petu.core.designsystem.components.PetuDatePickerDialog
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
@@ -48,7 +50,6 @@ import com.example.petu.feature.period.data.model.SymptomLog
 import com.example.petu.feature.period.data.model.SymptomTag
 import java.time.LocalDate
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SymptomLogScreen(
     onNavigateBack: () -> Unit,
@@ -57,63 +58,24 @@ fun SymptomLogScreen(
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     var showDatePicker by remember { mutableStateOf(false) }
 
-    if (showDatePicker) {
+    if (uiState.editorOpen) {
+        SymptomLogDialog(
+            state = uiState,
+            onDismiss = viewModel::onEditorDismissed,
+            onDateClick = { showDatePicker = true },
+            onTagToggled = viewModel::onTagToggled,
+            onNoteChanged = viewModel::onNoteChanged,
+            onSave = viewModel::onSave,
+        )
+    }
+
+    if (showDatePicker && uiState.editorOpen) {
         PetuDatePickerDialog(
             initialDate = uiState.date,
             onDismiss = { showDatePicker = false },
             onDateSelected = { date ->
                 showDatePicker = false
-                viewModel.onEditorDateSelected(date)
-            },
-        )
-    }
-
-    if (uiState.isEditorOpen) {
-        AlertDialog(
-            onDismissRequest = viewModel::onDismissEditor,
-            title = { Text("Log symptom") },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    PetuPillButton(
-                        text = uiState.date.toString(),
-                        onClick = { showDatePicker = true },
-                        enabled = !uiState.isSaving,
-                    )
-                    SectionLabel(text = "Symptoms")
-                    SymptomMultiSelectDropdown(
-                        selected = uiState.selectedTags,
-                        enabled = !uiState.isSaving,
-                        onToggle = viewModel::onTagToggled,
-                    )
-                    SelectedSymptomsList(
-                        selected = uiState.selectedTags,
-                        enabled = !uiState.isSaving,
-                        onRemove = viewModel::onTagToggled,
-                    )
-                    SectionLabel(text = "Note")
-                    OutlinedTextField(
-                        value = uiState.note,
-                        onValueChange = viewModel::onNoteChanged,
-                        placeholder = { Text("Optional…") },
-                        enabled = !uiState.isSaving,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = viewModel::onSave, enabled = uiState.canSave) {
-                    Text(if (uiState.isSaving) "Saving…" else "Save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::onDismissEditor, enabled = !uiState.isSaving) {
-                    Text("Cancel")
-                }
+                viewModel.onDateSelected(date)
             },
         )
     }
@@ -132,26 +94,84 @@ fun SymptomLogScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PetuTopBar(title = "Symptom log", onNavigateBack = onNavigateBack)
-            PetuPillButton(
-                text = "Log symptom",
-                onClick = { viewModel.onStartLogging() },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            SectionLabel(text = "History")
-            SymptomHistoryList(
-                history = uiState.history,
-                onDayClick = viewModel::onStartLogging,
-                onDayDeleted = viewModel::onHistoryDayDeleted,
-            )
+            PetuPillButton(text = "Log symptom", onClick = { viewModel.onOpenEditor() })
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(text = "History")
+                SymptomHistoryList(
+                    history = uiState.history,
+                    onDayClick = viewModel::onOpenEditor,
+                    onDayDeleted = viewModel::onHistoryDayDeleted,
+                )
+            }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SymptomLogDialog(
+    state: SymptomLogUiState,
+    onDismiss: () -> Unit,
+    onDateClick: () -> Unit,
+    onTagToggled: (SymptomTag) -> Unit,
+    onNoteChanged: (String) -> Unit,
+    onSave: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Log symptom") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PetuPillButton(text = state.date.toString(), onClick = onDateClick, enabled = !state.isSaving)
+                SectionLabel(text = "Symptoms")
+                SymptomMultiSelectDropdown(
+                    selected = state.selectedTags,
+                    enabled = state.editorLoaded && !state.isSaving,
+                    onToggle = onTagToggled,
+                )
+                if (state.selectedTags.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        SymptomTag.entries.filter { it in state.selectedTags }.forEach { tag ->
+                            InputChip(
+                                selected = true,
+                                onClick = { onTagToggled(tag) },
+                                enabled = !state.isSaving,
+                                label = { Text(tag.displayLabel()) },
+                                trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Remove ${tag.displayLabel()}") },
+                            )
+                        }
+                    }
+                }
+                SectionLabel(text = "Note")
+                OutlinedTextField(
+                    value = state.note,
+                    onValueChange = onNoteChanged,
+                    placeholder = { Text("Optional…") },
+                    enabled = state.editorLoaded && !state.isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                state.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            PetuPillButton(text = if (state.isSaving) "Saving…" else "Save", onClick = onSave, enabled = state.canSave)
+        },
+        dismissButton = { PetuOutlinedPillButton(text = "Cancel", onClick = onDismiss, enabled = !state.isSaving) },
+    )
 }
 
 @Composable
 private fun SymptomHistoryList(
     history: List<SymptomLog>,
     onDayClick: (LocalDate) -> Unit,
-    onDayDeleted: (List<Long>) -> Unit,
+    onDayDeleted: (LocalDate) -> Unit,
 ) {
     if (history.isEmpty()) {
         Text(
@@ -163,51 +183,21 @@ private fun SymptomHistoryList(
     }
 
     val byDate = history.groupBy { it.date }.toSortedMap(compareByDescending<LocalDate> { it })
-    PetuOutlineCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-    ) {
+    PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
         val days = byDate.entries.toList()
         days.forEachIndexed { index, (date, logs) ->
             val note = logs.firstOrNull { !it.note.isNullOrBlank() }?.note
             PetuListRow(
                 title = date.toString(),
-                subtitle = logs.joinToString(", ") { it.tag.displayLabel() } + (note?.let { " · $it" } ?: ""),
+                subtitle = logs.map { it.tag }.distinct().joinToString(", ") { it.displayLabel() } + (note?.let { " · $it" } ?: ""),
                 onClick = { onDayClick(date) },
                 trailing = {
-                    IconButton(onClick = { onDayDeleted(logs.map { it.id }) }) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = "Delete logged symptoms",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
+                    IconButton(onClick = { onDayDeleted(date) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete logged symptoms", tint = MaterialTheme.colorScheme.error)
                     }
                 },
             )
             if (index != days.lastIndex) PetuListDivider()
-        }
-    }
-}
-
-@Composable
-private fun SelectedSymptomsList(
-    selected: Set<SymptomTag>,
-    enabled: Boolean,
-    onRemove: (SymptomTag) -> Unit,
-) {
-    if (selected.isEmpty()) {
-        Text("No symptoms selected yet.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
-        return
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        selected.sortedBy { it.ordinal }.forEach { tag ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(tag.displayLabel(), modifier = Modifier.weight(1f))
-                TextButton(onClick = { onRemove(tag) }, enabled = enabled) { Text("Remove") }
-            }
         }
     }
 }
@@ -220,9 +210,10 @@ private fun SymptomMultiSelectDropdown(
     onToggle: (SymptomTag) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+
     ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { if (enabled) expanded = it },
+        expanded = expanded && enabled,
+        onExpandedChange = { expanded = it && enabled },
         modifier = Modifier.fillMaxWidth(),
     ) {
         OutlinedTextField(
@@ -230,14 +221,14 @@ private fun SymptomMultiSelectDropdown(
             onValueChange = {},
             readOnly = true,
             enabled = enabled,
-            placeholder = { Text("Select symptoms") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            placeholder = { Text("Add symptoms") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && enabled) },
             modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled)
                 .fillMaxWidth(),
         )
         ExposedDropdownMenu(
-            expanded = expanded,
+            expanded = expanded && enabled,
             onDismissRequest = { expanded = false },
         ) {
             SymptomTag.entries.forEach { tag ->

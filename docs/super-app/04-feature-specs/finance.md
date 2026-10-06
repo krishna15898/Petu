@@ -101,26 +101,26 @@ the next delivery look permanently duplicate. Fuzzy cross-source matching still 
 amount/direction/time, but when no account tail is known it now also requires a
 matching normalized merchant.
 
-## 2026-09-22 durable local AI enrichment (selected local models)
+## Durable AI enrichment (updated 2026-10-06)
 
-Finance keeps deterministic ingestion on the critical path. When the selected model
-is a downloaded local model, slow LLM work moves behind the saved transaction. When
-the selected model is online, the selected provider is used directly:
+Finance keeps deterministic ingestion on the critical path. Slow AI work moves
+behind the saved transaction for both online and downloaded local selections:
 
 - relevance, dedupe, amount/direction/date/account parsing and known deterministic
   category rules still run synchronously;
-- when the selected model resolves to a downloaded local model, the transaction is
+- when an online model is selected or the selected local model is downloaded, the transaction is
   inserted immediately using the deterministic title/category fallback plus
   `PENDING` AI metadata, then title/category enrichment runs in foreground
-  WorkManager; selected online models do not enter this local-worker path;
+  WorkManager;
 - Spends home/list/editor show that persisted pending/running/failed status. The
   transaction itself is never hidden behind AI latency;
 - completion updates the same transaction and can learn the resulting category rule;
   failure leaves deterministic data intact and exposes Retry;
-- the exact local model id and a job-generation id are persisted. Every worker checks
+- the exact selected model id and a job-generation id are persisted. Every worker checks
   the generation again before writes, so process death, backup import, retry, or
   replace-all cannot let stale output overwrite current finance data;
-- Finance backup includes this state and requeues restored pending local work.
+- explicit Retry captures the current selection with a fresh generation;
+- Finance backup includes this state and requeues restored pending work.
   `LlmService.executeWithModelId` still validates the pinned model against the
   task's routing policy so restored/tampered work cannot silently switch providers.
 

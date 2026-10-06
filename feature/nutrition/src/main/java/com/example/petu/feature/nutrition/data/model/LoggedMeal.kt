@@ -17,9 +17,9 @@ data class LoggedMeal(
     val fitbitLogId: Long? = null,
     /** null for normal/completed meals; PENDING/RUNNING/FAILED for durable local-AI work. */
     val analysisStatus: String? = null,
-    /** Original text/voice transcript retained only while a local analysis can be retried. */
+    /** Original text/voice transcript retained while analysis can be retried. */
     val analysisInputText: String? = null,
-    /** Exact local model chosen when the job was queued. */
+    /** Exact selected model chosen when the job was queued. */
     val analysisModelId: String? = null,
     /** Invalidates stale WorkManager executions when data is replaced/retried. */
     val analysisJobId: String? = null,

@@ -198,7 +198,7 @@ private fun CaptureConsentDialog(
                     "spending automatically. Petu uses your selected AI model for title and category " +
                     "enrichment. If you select an online model, relevant transaction text is sent to " +
                     "that provider; select a downloaded local model to keep AI processing on-device. " +
-                    "Local models may finish enrichment in the background. Allow notifications if you " +
+                    "Analysis may finish in the background. Allow notifications if you " +
                     "want a completion alert. You can turn automatic capture off any time from this screen.",
             )
         },

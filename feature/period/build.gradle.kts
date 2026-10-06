@@ -4,8 +4,9 @@ plugins {
     alias(libs.plugins.kotlinx.serialization)
 }
 
-android {
+extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.example.petu.feature.period"
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 dependencies {
@@ -14,4 +15,6 @@ dependencies {
     implementation(project(":core:datastore"))
 
     implementation(libs.androidx.datastore.preferences)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.mockito.kotlin)
 }

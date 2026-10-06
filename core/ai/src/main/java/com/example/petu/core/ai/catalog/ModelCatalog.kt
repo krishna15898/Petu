@@ -18,12 +18,11 @@ object ModelCatalog {
         ModelInfo("claude-opus-5-5", ProviderId.ANTHROPIC, "Claude Opus 5.5 · deep reasoning", supportsVision = true),
         ModelInfo("claude-sonnet-5-5", ProviderId.ANTHROPIC, "Claude Sonnet 5.5 · balanced", supportsVision = true),
         ModelInfo("claude-haiku-4-5", ProviderId.ANTHROPIC, "Claude Haiku 4.5 · fastest", supportsVision = true),
-        // Prefer ungated LiteRT-LM bundles that Petu can download anonymously. Older
-        // Gemma 2/3 and Meta Llama bundles checked for this app are gated, while Gemma 4
-        // E2B and Microsoft's Phi-4 Mini now have usable public LiteRT-LM artifacts.
-        // OpenAI/Anthropic do not currently provide a compatible phone-sized LiteRT-LM
-        // bundle, so GPT/Claude remain online-provider choices. Every entry below is
-        // confirmed downloadable without app-owned model-host credentials
+        // ADR-004's original picks (Gemma 3 1B/Gemma 2 2B) are gated on Hugging Face
+        // (login + license acceptance), including the Gemma 3 270M variant checked
+        // during that investigation. Newer Gemma families need their own artifact,
+        // license and runtime verification before adding an anonymous download.
+        // Every entry below is confirmed ungated the same way
         // (HF API's `gated` field), with sha256/sizeMb checked against the upstream
         // file. Prefer immutable Hugging Face commit revisions over `resolve/main`:
         // LiteRT-community occasionally repacks bundle metadata under the same filename,
@@ -31,32 +30,6 @@ object ModelCatalog {
         // New local models: check both before adding - an ungated repo with no .litertlm
         // file (only .task/.tflite, the older MediaPipe format) doesn't work with this
         // project's LiteRT-LM runtime either (see Qwen2.5-0.5B-Instruct).
-        ModelInfo(
-            id = "local-gemma4-e2b",
-            provider = ProviderId.LOCAL,
-            displayName = "Google Gemma 4 E2B · quality",
-            supportsVision = false,
-            local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/" +
-                    "b2ddd6bf650331f648c949f6a85c48efa41badbf/" +
-                    "gemma-4-E2B-it.litertlm",
-                sizeMb = 2580,
-                sha256 = "ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42",
-            ),
-        ),
-        ModelInfo(
-            id = "local-phi4-mini",
-            provider = ProviderId.LOCAL,
-            displayName = "Microsoft Phi-4 Mini · quality",
-            supportsVision = false,
-            local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Phi-4-mini-instruct/resolve/" +
-                    "8cd368be75fdb94d5a6f6f5b40f1ab22a6c2543e/" +
-                    "Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.litertlm",
-                sizeMb = 3910,
-                sha256 = "7764d4deb53800578307be33039476b38a6c370fff71bedb3c0552563e23ab02",
-            ),
-        ),
         ModelInfo(
             id = "local-qwen3-0.6b-direct",
             provider = ProviderId.LOCAL,
@@ -81,6 +54,45 @@ object ModelCatalog {
                     "Qwen3.5-0.8B_int8.litertlm",
                 sizeMb = 963,
                 sha256 = "64ed396fcdae75e5158945c77a08142b1322ce1bbf1be4d2198783119a1169e8",
+            ),
+        ),
+        ModelInfo(
+            id = "local-smollm2-360m",
+            provider = ProviderId.LOCAL,
+            displayName = "SmolLM2 360M · compact",
+            supportsVision = false,
+            local = LocalModelSpec(
+                downloadUrl = "https://huggingface.co/litert-community/SmolLM2-360M-Instruct/resolve/" +
+                    "507c99cfe6541ba2bcd84818786f7b025935e5e1/" +
+                    "SmolLM2_360M_instruct.litertlm",
+                sizeMb = 374,
+                sha256 = "8e2834da211b439751af968ed650febdde5a8cb8d88bc6c1a3059f049caa5c2e",
+            ),
+        ),
+        ModelInfo(
+            id = "local-gemma4-e2b",
+            provider = ProviderId.LOCAL,
+            displayName = "Gemma 4 E2B · Google",
+            supportsVision = false,
+            local = LocalModelSpec(
+                downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/" +
+                    "b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1/" +
+                    "gemma-4-E2B-it.litertlm",
+                sizeMb = 2589,
+                sha256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
+            ),
+        ),
+        ModelInfo(
+            id = "local-phi4-mini",
+            provider = ProviderId.LOCAL,
+            displayName = "Phi-4 Mini · Microsoft · high RAM",
+            supportsVision = false,
+            local = LocalModelSpec(
+                downloadUrl = "https://huggingface.co/litert-community/Phi-4-mini-instruct/resolve/" +
+                    "8cd368be75fdb94d5a6f6f5b40f1ab22a6c2543e/" +
+                    "Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.litertlm",
+                sizeMb = 3911,
+                sha256 = "7764d4deb53800578307be33039476b38a6c370fff71bedb3c0552563e23ab02",
             ),
         ),
         ModelInfo(

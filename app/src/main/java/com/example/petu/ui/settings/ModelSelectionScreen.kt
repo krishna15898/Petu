@@ -61,7 +61,8 @@ fun ModelSelectionScreen(
 
             item {
                 Text(
-                    "Choose the AI provider first, then choose one of that provider's models.",
+                    "Choose a provider and model for AI across all mini-apps. " +
+                        "Online models receive the text or photos you analyze; local models run on this device.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = PetuInkMuted,
                 )

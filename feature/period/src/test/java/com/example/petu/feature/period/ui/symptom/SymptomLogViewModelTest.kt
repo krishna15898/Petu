@@ -1,0 +1,167 @@
+package com.example.petu.feature.period.ui.symptom
+
+import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
+import com.example.petu.core.ui.feedback.ActionFeedback
+import com.example.petu.feature.period.data.model.SymptomLog
+import com.example.petu.feature.period.data.model.SymptomTag
+import com.example.petu.feature.period.domain.repository.PeriodRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE)
+class SymptomLogViewModelTest {
+    private val date = LocalDate.of(2026, 10, 6)
+    private val existing = listOf(SymptomLog(id = 7, date = date, tag = SymptomTag.FATIGUE, note = "Saved note"))
+    private val persisted = MutableStateFlow(existing)
+    private val repository = mock<PeriodRepository>()
+    private val store = ViewModelStore()
+
+    private fun model(openEditor: Boolean = true, restoredEditorOpen: Boolean? = null): SymptomLogViewModel {
+        whenever(repository.getSymptomLogsForDate(date)).thenReturn(persisted)
+        whenever(repository.getAllSymptomLogs()).thenReturn(persisted)
+        val handle = SavedStateHandle(
+            mapOf("dateEpochDay" to date.toEpochDay(), "openEditor" to openEditor) +
+                (restoredEditorOpen?.let { mapOf("symptom.editorOpen" to it) } ?: emptyMap()),
+        )
+        return SymptomLogViewModel(repository, handle, ActionFeedback()).also {
+            store.put("symptom", it)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @After
+    fun close() {
+        store.clear()
+    }
+
+    @Test
+    fun `dropdown and note edits never persist before Save`() = runBlocking {
+        val viewModel = model()
+        viewModel.onNoteChanged("Unsaved note")
+        viewModel.onTagToggled(SymptomTag.HEADACHE)
+        viewModel.onTagToggled(SymptomTag.CRAMPS)
+        viewModel.onTagToggled(SymptomTag.FATIGUE)
+
+        assertEquals(setOf(SymptomTag.HEADACHE, SymptomTag.CRAMPS), viewModel.state.value.selectedTags)
+        assertEquals("Unsaved note", viewModel.state.value.note)
+        assertEquals(existing, viewModel.state.value.history)
+        verify(repository, never()).saveSymptomLogsForDate(any(), any(), any())
+        verify(repository, never()).upsertSymptomLog(any())
+        verify(repository, never()).deleteSymptomLog(any())
+    }
+
+    @Test
+    fun `Save submits all selected symptoms and trimmed note once then closes`() = runBlocking {
+        val viewModel = model()
+        viewModel.onNoteChanged("  A new note  ")
+        viewModel.onTagToggled(SymptomTag.HEADACHE)
+        viewModel.onTagToggled(SymptomTag.FATIGUE)
+        viewModel.onSave()
+        viewModel.onSave()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        verify(repository, times(1)).saveSymptomLogsForDate(date, setOf(SymptomTag.HEADACHE), "A new note")
+        assertFalse(viewModel.state.value.editorOpen)
+        assertFalse(viewModel.state.value.isSaving)
+    }
+
+    @Test
+    fun `dismiss discards tags and note and reopening restores saved values`() = runBlocking {
+        val viewModel = model()
+        viewModel.onNoteChanged("Unsaved note")
+        viewModel.onTagToggled(SymptomTag.HEADACHE)
+        viewModel.onEditorDismissed()
+        viewModel.onOpenEditor(date)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(setOf(SymptomTag.FATIGUE), viewModel.state.value.selectedTags)
+        assertEquals("Saved note", viewModel.state.value.note)
+        verify(repository, never()).saveSymptomLogsForDate(any(), any(), any())
+    }
+
+    @Test
+    fun `live database emissions leave the open draft intact`() {
+        val viewModel = model()
+        viewModel.onNoteChanged("Unsaved note")
+        viewModel.onTagToggled(SymptomTag.HEADACHE)
+        viewModel.onTagToggled(SymptomTag.FATIGUE)
+        persisted.value = existing + SymptomLog(id = 8, date = date, tag = SymptomTag.BLOATING, note = "Other saved note")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(setOf(SymptomTag.HEADACHE), viewModel.state.value.selectedTags)
+        assertEquals("Unsaved note", viewModel.state.value.note)
+        assertEquals(persisted.value, viewModel.state.value.history)
+    }
+
+    @Test
+    fun `switching date discards the old draft and Save cannot leak it into another day`() = runBlocking {
+        val otherDate = date.minusDays(1)
+        whenever(repository.getSymptomLogsForDate(otherDate)).thenReturn(flowOf(emptyList()))
+        val viewModel = model()
+        viewModel.onNoteChanged("Unsaved note")
+        viewModel.onTagToggled(SymptomTag.HEADACHE)
+        viewModel.onDateSelected(otherDate)
+        shadowOf(Looper.getMainLooper()).idle()
+        viewModel.onSave()
+
+        assertEquals(otherDate, viewModel.state.value.date)
+        assertTrue(viewModel.state.value.selectedTags.isEmpty())
+        assertEquals("", viewModel.state.value.note)
+        assertFalse(viewModel.state.value.canSave)
+        verify(repository, never()).saveSymptomLogsForDate(any(), any(), any())
+    }
+
+    @Test
+    fun `calendar route opens editor for selected date while history route stays closed`() {
+        val fromCalendar = model(openEditor = true)
+        assertEquals(date, fromCalendar.state.value.date)
+        assertTrue(fromCalendar.state.value.editorOpen)
+        assertEquals(setOf(SymptomTag.FATIGUE), fromCalendar.state.value.selectedTags)
+
+        val historyOnly = model(openEditor = false)
+        assertFalse(historyOnly.state.value.editorOpen)
+        assertEquals(existing, historyOnly.state.value.history)
+    }
+
+    @Test
+    fun `dismissed calendar editor does not reopen after saved-state recreation`() {
+        assertFalse(model(openEditor = true, restoredEditorOpen = false).state.value.editorOpen)
+    }
+
+    @Test
+    fun `failed Save retains editable draft for retry`() = runBlocking {
+        whenever(repository.saveSymptomLogsForDate(date, setOf(SymptomTag.FATIGUE), "New note"))
+            .thenThrow(IllegalStateException("disk unavailable"))
+        val viewModel = model()
+        viewModel.onNoteChanged("New note")
+        viewModel.onSave()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(viewModel.state.value.editorOpen)
+        assertEquals(setOf(SymptomTag.FATIGUE), viewModel.state.value.selectedTags)
+        assertEquals("New note", viewModel.state.value.note)
+        assertNotNull(viewModel.state.value.saveError)
+        assertTrue(viewModel.state.value.canSave)
+    }
+}

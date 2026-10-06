@@ -103,7 +103,7 @@ from `BuildConfig` by explicit owner choice. Removing build-baked provider
 credentials remains intentionally deferred until that decision is revisited.
 
 
-## Update (2026-09-21): Finance is local-only again, now as a hard routing boundary
+## Update (2026-09-21, superseded 2026-10-06): Finance local-only boundary
 
 The owner explicitly changed the 2026-07-26 choice after prioritizing financial-data
 privacy over global model consistency. `finance.categorize` and
@@ -119,16 +119,16 @@ Nutrition and other non-finance tasks keep their existing routing behavior. The
 app-wide selected model still applies to `DEFAULT` tasks; it simply cannot override
 a task that declares a stricter privacy/capability routing policy.
 
-## Update (2026-10-06): selected model again applies to Finance
+## Update (2026-10-06): one selected model across all mini-apps
 
-The owner explicitly superseded the 2026-09-21 Finance-only `LOCAL_ONLY` boundary.
-`finance.categorize` and `finance.extract_title` return to
-`RoutingPolicy.DEFAULT`, matching the 2026-07-26 selected-model contract: whichever
-model the user selects app-wide is the model those tasks use.
+The owner explicitly requested the selected model for every mini-app, including
+Spends. Finance tasks now use `DEFAULT`; normal routing ignores legacy per-task
+overrides and uses the global selection. An online selection sends the analysis
+input to that provider. Failure never silently falls back to another model.
 
-This is an explicit disclosure/consent choice, not an automatic privacy fallback.
-When the selected model is online, the relevant transaction text may be sent to that
-provider and the Finance capture-consent copy says so. When the selected model is a
-downloaded local model, inference stays on-device and the existing durable local
-WorkManager path is used. Failures still do not cross providers: deterministic
-Finance parsing/category defaults remain the fallback.
+Finance persists deterministic transaction data first and pins the selected model
+for durable title/category enrichment with the existing job-generation protection.
+Nutrition already pins its selected model for text and vision-capable photo jobs.
+Explicit retries in both features capture the current selection and a fresh
+job generation. Backup formats remain unchanged; restored pending jobs retain their
+saved model. UI/progress text uses provider-neutral wording.
