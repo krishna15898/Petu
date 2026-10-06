@@ -29,7 +29,10 @@ import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.SettingsScreen
 
 @Composable
-fun AppNavHost() {
+fun AppNavHost(
+    notificationMiniAppTarget: String? = null,
+    onNotificationTargetConsumed: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val registry = hiltViewModel<MiniAppRegistryHolder>().registry
     val visibleApps = registry.apps.filter { it.manifest.visibleInShell }
@@ -52,6 +55,12 @@ fun AppNavHost() {
             popUpTo(HomeRoute) { inclusive = true }
             launchSingleTop = true
         }
+    }
+
+    LaunchedEffect(notificationMiniAppTarget) {
+        val target = notificationMiniAppTarget ?: return@LaunchedEffect
+        registry.byId(target)?.takeIf { it.manifest.visibleInShell }?.let(::openMiniApp)
+        onNotificationTargetConsumed()
     }
 
     val currentRoute = navController.currentBackStackEntryFlow
