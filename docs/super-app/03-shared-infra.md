@@ -53,6 +53,7 @@ Providers (all thin Ktor adapters over one shared `HttpClient` from `:core:netwo
 |---|---|---|
 | `GeminiProvider` | port of `GeminiAnalyzerImpl` | Add native structured output via `generationConfig.responseSchema` + `responseMimeType: application/json` instead of today's fence-stripping. Key moves from URL query param to `x-goog-api-key` header. |
 | `OpenAiProvider` | port of `OpenAiAnalyzerImpl` | Keeps the Responses API two-step flow; adds `text.format` JSON-schema structured output (the request DTO already has the unused fields). |
+| `ChatGptProvider` | native account adapter | System-browser ChatGPT login; eligible account-granted models use streaming Responses with `store:false`. Keystore credentials, scope checks, refresh and quota guidance are separate from API keys; see ADR-011. |
 | `AnthropicProvider` | new | `POST https://api.anthropic.com/v1/messages`, headers `x-api-key` + `anthropic-version: 2023-06-01`. Structured output via `output_config: {format: {type: "json_schema", schema: ...}}`. Vision via base64 image content blocks. Catalog models: `claude-opus-4-8` (most capable), `claude-sonnet-5`, `claude-haiku-4-5` (cheap/fast — good default for extraction & classification tasks). |
 | `OpenAiCompatProvider` | new | Chat-Completions shape against a **user-configured base URL + key**. This satisfies "any API": DeepSeek, Groq, Together, an Ollama/llama.cpp server on the LAN, etc., without app changes. |
 | `LocalLlmProvider` | new | See below. |

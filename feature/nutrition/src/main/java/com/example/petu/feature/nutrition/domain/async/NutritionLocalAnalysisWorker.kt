@@ -105,7 +105,8 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                 val latest = mealLogger.getMealById(mealId) ?: return Result.success()
                 if (latest.analysisJobId != jobId) return Result.success()
                 val message = result.error.toUserMessage()
-                if (runAttemptCount < MAX_RETRIES) {
+                val accountError = result.error as? com.example.petu.core.common.AppError.Llm.AccountAccess
+                if (runAttemptCount < MAX_RETRIES && accountError?.retryable != false) {
                     mealLogger.updateMeal(latest.copy(
                         analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
                         analysisError = message,
