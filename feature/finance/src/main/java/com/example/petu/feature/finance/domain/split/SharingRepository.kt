@@ -80,7 +80,10 @@ class SharingRepository @Inject constructor(
         autoBackupScheduler.requestBackup()
     }
 
-    suspend fun retryPending() = dao.retryAll()
+    suspend fun retryPending() {
+        dao.retryAll()
+        autoBackupScheduler.requestBackup()
+    }
     suspend fun hasPending(): Boolean = dao.pendingCount() > 0
     suspend fun findSplit(groupId: String): Txn? = dao.txnForGroup(groupId)
 
@@ -409,14 +412,14 @@ class SharingRepository @Inject constructor(
 
     suspend fun markFailed(transferId: String, waitingForApproval: Boolean = false) {
         val current = dao.pending(transferId) ?: return
-        val delay = minOf(300_000L, 5_000L * (1L shl current.attempts.coerceIn(0, 6)))
         val name = dao.person(current.recipientDeviceId)?.displayName ?: "saved person"
         dao.markFailed(
             transferId,
-            System.currentTimeMillis() + delay,
+            0,
             if (waitingForApproval) "Ask $name to reconnect and save your profile again, then retry."
-            else "Waiting for $name to reconnect",
+            else "Couldn't send to $name. Retry when they are nearby.",
         )
+        autoBackupScheduler.requestBackup()
     }
 
     suspend fun blockForeignDelivery(item: PendingSplit) {

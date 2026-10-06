@@ -97,8 +97,8 @@ The durable #97 split model remains, but transport/pairing is hardened:
   not replace ledger-level dedupe.
 
 Finance notification ingestion also uses `PROCESSING` / `FAILED_RETRYABLE`
-states: a transient exception after the raw-message row is inserted no longer makes
-the next delivery look permanently duplicate. Fuzzy cross-source matching still uses
+states: a transient exception retains a captured message for explicit Track/Retry.
+Duplicate notification deliveries never automatically repeat a failed ingest. Fuzzy cross-source matching still uses
 amount/direction/time, but when no account tail is known it now also requires a
 matching normalized merchant.
 
@@ -218,10 +218,21 @@ ordinary enrichment. Updating an existing rule preserves other prompt instructio
 and shows the previous prompt; optimistic revisions prevent stale edits overwriting
 newer user changes.
 
-ChatGPT account/plan errors stop automatic retries in both remembered-rule analysis
-and ordinary enrichment, including when only an unselected field fails. Retryable
-account-service outages retain the bounded retry policy. Failure writes use the same
-atomic job-generation guard as successful results, preserving concurrent user edits.
+Every analysis failure stops immediately, including ordinary enrichment of a field
+outside a remembered rule. Saved input, pinned prompts/model and the error remain
+available for explicit Retry. No WorkManager backoff/retry, second enrichment after a
+failed call, duplicate-notification retry, or failed-job restart on import occurs.
+Failure writes use the same atomic job-generation guard as successful results,
+preserving concurrent user edits. Import preserves failed state/error and replaces
+job generations; only pending/interrupted jobs resume automatically.
+
+Literal merchant digits stay literal in format matching, and generalized merchant
+formats replace only the parsed occurrence. Amount corrections against merchant
+preferences create a separate format rule. Correction proposals select the rule that
+owns the corrected field; missing capture origin suppresses automatic suggestions.
+Deselected amount directives do not affect validation. A spend's applied-rule link
+shows its immutable snapshot and revision even after the current rule is edited or
+deleted; editing current rules remains available in Analysis Rules settings.
 
 **Test prompt** is a read-only, foreground WorkManager preview using the exact
 draft prompt and pinned selected model. It never creates a spend or saves a rule.
@@ -296,8 +307,11 @@ from the user-editable transaction date. The editor shows both the current Date 
 the Original timestamp.
 
 Networking is DNS-SD/TCP on Wi-Fi; foreground app sessions
-sync immediately and a periodic WorkManager pass provides best-effort retry while
-the app is backgrounded. Android may defer background work, so same-Wi-Fi delivery
+send new, never-failed shares immediately, with a periodic WorkManager discovery
+window while backgrounded. Failed deliveries retain their payload and error until
+explicit Retry. Periodic work, reconnects, new shares and saved-person edits never
+clear another delivery's failure. Failed discovery/probes also require Retry, which
+is available on People even without an outgoing share. Android may defer background work, so same-Wi-Fi delivery
 is eventual rather than real-time when both apps are closed.
 
 ## 2. Parsing pipeline (deterministic first, LLM fallback)

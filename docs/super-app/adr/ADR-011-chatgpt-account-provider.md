@@ -58,12 +58,26 @@ alone does not enable inference: returned `chatgpt.tokens.use.direct` and
 - Renewable credentials and registration are stored only in the device's Keystore-
   encrypted `chatgpt_account` namespace. Storage failure preserves encrypted bytes
   and fails closed. No plaintext fallback. Disconnect removes local credentials
-  first, then attempts remote revocation and reports unconfirmed revocation.
+  first and clears the old account-bound client registration, then attempts remote
+  revocation and reports unconfirmed revocation. A later login uses fresh dynamic
+  registration, so switching accounts cannot reuse another subject's client ID.
+- All account request and stream errors fail immediately; transient/throttled errors
+  offer user retry guidance, while explicit usage-limit errors show plan guidance.
+  This classification never authorizes automatic WorkManager/API retries.
+- Returning-account login does not force consent unless plan access is missing.
+  Verified identity-only login succeeds with plan usage disabled and skips model
+  discovery. Terminal `invalid_grant` clears unusable credentials but retains the
+  issued registration/verified subject for reconnect; `invalid_client` requires a
+  new registration. Neither condition automatically replays the failed request.
 - Refresh grants are serialized. Rotated credentials with a new ID token are
   checkpointed before signing-key retrieval; after an outage/restart the saved
   response is verified at its receipt time before those credentials become usable.
   If an outage also outlasts that access token, renew with the verified rotated
-  refresh grant before sending an API request. Recovery is bounded to two passes.
+  refresh grant before sending an API request. This is expiry recovery, not an
+  error retry; any failure stops the attempt. Honor `earliest_refresh_at` (epoch
+  seconds or ISO timestamp) before renewal. Finish rotating-grant response and
+  checkpoint persistence under a separate 60-second timeout despite caller
+  cancellation, then honor cancellation before starting the API request.
   Refresh may retain previous scopes only when OAuth omits the unchanged scope
   field. A changed subject or invalid signature never enables the new credentials.
 - Before connecting, users explicitly allow account-powered AI including queued

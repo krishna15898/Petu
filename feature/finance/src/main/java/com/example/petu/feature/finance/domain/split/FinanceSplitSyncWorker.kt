@@ -24,13 +24,13 @@ class FinanceSplitSyncWorker @AssistedInject constructor(
         val owner = "worker:$id"
         network.acquire(owner)
         return try {
-            network.syncNow()
+            network.wakePending()
             delay(30_000)
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            Result.retry()
+            Result.failure()
         } finally { network.release(owner) }
     }
 }

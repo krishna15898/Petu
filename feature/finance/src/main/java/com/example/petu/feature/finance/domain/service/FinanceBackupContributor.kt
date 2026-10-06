@@ -98,8 +98,9 @@ class FinanceBackupContributor @Inject constructor(
                     FinanceLocalAiScheduler.STATUS_FAILED,
                 )) input.copy(
                     aiJobId = UUID.randomUUID().toString(),
-                    aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
-                    aiAnalysisError = null,
+                    aiAnalysisStatus = if (input.aiAnalysisStatus == FinanceLocalAiScheduler.STATUS_FAILED)
+                        FinanceLocalAiScheduler.STATUS_FAILED else FinanceLocalAiScheduler.STATUS_PENDING,
+                    aiAnalysisError = input.aiAnalysisError.takeIf { input.aiAnalysisStatus == FinanceLocalAiScheduler.STATUS_FAILED },
                 ) else input
             val split = txn.splitInfoOrNull()
             if (

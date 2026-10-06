@@ -60,6 +60,7 @@ class ChatGptAccountRepository @Inject constructor(
         val value = keyVault.forSensitiveNamespace(NAMESPACE).getString("account", null)
         return (value?.let { json.decodeFromString<StoredAccount>(it) }
             ?: StoredAccount("urn:uuid:${UUID.randomUUID()}"))
+            .let { stored -> if (stored.session == null) stored.copy(clientId = null) else stored }
             .also { account = it }
     }
 
@@ -105,7 +106,9 @@ class ChatGptAccountRepository @Inject constructor(
                             parameters.append("code_challenge_method", "S256")
                             parameters.append("code_challenge", challenge(verifier))
                             parameters.append("ext_agent_host_id", previous.hostId)
-                            parameters.append("prompt", "consent")
+                            if (previous.session != null && (!previous.session.backgroundConsent ||
+                                PLAN_SCOPE !in previous.session.scopes || "resource.invoke" !in previous.session.scopes))
+                                parameters.append("prompt", "consent")
                             if (previous.clientId == null) parameters.append("agent_name_hint", "Petu")
                             previous.session?.email?.let { parameters.append("login_hint", it) }
                         }.buildString()
@@ -131,7 +134,8 @@ class ChatGptAccountRepository @Inject constructor(
                 }
             }
         }
-        refreshModelsOrThrow()
+        if (state.value.planAllowed) refreshModelsOrThrow()
+        else publish("Signed in. ChatGPT plan access is disabled for this connection.")
     }
 
     suspend fun refreshModels(): AppResult<Unit> = safely { refreshModelsOrThrow() }
@@ -142,7 +146,7 @@ class ChatGptAccountRepository @Inject constructor(
             bearerAuth(lease.token)
             accept(ContentType.Application.Json)
         }
-        if (response.status.value !in 200..299) throw remoteError(response.status.value)
+        if (response.status.value !in 200..299) throw remoteError(response)
         val body = json.parseToJsonElement(response.bodyAsText()).jsonObject
         val entries = body["models"] as? JsonArray
             ?: throw ChatGptException("ChatGPT returned an unexpected model list. Refresh models to try again.")
@@ -169,37 +173,50 @@ class ChatGptAccountRepository @Inject constructor(
             var session = stored.session ?: throw ChatGptException("Sign in with ChatGPT in AI Model Settings to use this model.", 401)
             if (!session.backgroundConsent || PLAN_SCOPE !in session.scopes || "resource.invoke" !in session.scopes)
                 throw ChatGptException("Your account has not granted ChatGPT plan access. Reconnect or check your plan in ChatGPT.", 403)
-            var renewals = 0
-            while (session.pending != null || (session.credentials?.expiresAt ?: 0) <= System.currentTimeMillis() + if (renewals == 0) 60_000 else 0) {
-                // A long key-service outage may outlast the checkpoint's access
-                // token. Verify it first, then renew once with its rotated grant.
-                if (renewals++ >= 2) throw ChatGptException("ChatGPT could not renew the connection in time. Please retry.", 503)
-                val config = discovery()
-                var pending = session.pending
-                if (pending == null) {
-                    val refresh = session.credentials?.refreshToken
-                        ?: throw ChatGptException("Your ChatGPT connection expired. Reconnect in AI Model Settings.", 401)
-                    val body = tokenRequest(config, listOf("grant_type" to "refresh_token", "client_id" to requireNotNull(stored.clientId), "refresh_token" to refresh, "resource" to RESOURCE))
-                    val fields = TokenFields.parse(body, System.currentTimeMillis(), session.scopes)
-                    val idToken = body.string("id_token")
-                    if (body.containsKey("id_token") && idToken.isNullOrBlank()) throw ChatGptException("ChatGPT returned an invalid account identity. Reconnect.", 401)
-                    if (idToken != null) {
-                        pending = PendingRefresh(requireNotNull(fields.credentials), fields.scopes, idToken, System.currentTimeMillis())
-                        session = session.copy(pending = pending)
-                        save(stored.copy(session = session))
-                    } else {
-                        session = session.copy(credentials = fields.credentials, scopes = fields.scopes)
+            currentCoroutineContext().ensureActive()
+            try {
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    kotlinx.coroutines.withTimeout(60_000) {
+                        var renewals = 0
+                        while (session.pending != null || ((session.credentials?.expiresAt ?: 0) <= System.currentTimeMillis() + (if (renewals == 0) 60_000 else 0) &&
+                            (session.credentials?.earliestRefreshAtEpochMs ?: 0) <= System.currentTimeMillis())) {
+                            // A long key-service outage may outlast the checkpoint's access
+                            // token. Verify it first, then renew once with its rotated grant.
+                            if (renewals++ >= 2) throw ChatGptException("ChatGPT could not renew the connection in time. Please retry.", 503)
+                            val config = discovery()
+                            var pending = session.pending
+                            if (pending == null) {
+                                val refresh = session.credentials?.refreshToken
+                                    ?: throw ChatGptException("Your ChatGPT connection expired. Reconnect in AI Model Settings.", 401)
+                                val body = tokenRequest(config, listOf("grant_type" to "refresh_token", "client_id" to requireNotNull(stored.clientId), "refresh_token" to refresh, "resource" to RESOURCE))
+                                val fields = TokenFields.parse(body, System.currentTimeMillis(), session.scopes)
+                                val idToken = body.string("id_token")
+                                if (body.containsKey("id_token") && idToken.isNullOrBlank()) throw ChatGptException("ChatGPT returned an invalid account identity. Reconnect.", 401)
+                                if (idToken != null) {
+                                    pending = PendingRefresh(requireNotNull(fields.credentials), fields.scopes, idToken, System.currentTimeMillis())
+                                    session = session.copy(pending = pending)
+                                    save(stored.copy(session = session))
+                                } else {
+                                    session = session.copy(credentials = fields.credentials, scopes = fields.scopes)
+                                }
+                            }
+                            if (pending != null) {
+                                val verified = identity(pending.idToken, requireNotNull(stored.clientId), null, pending.receivedAt, config)
+                                if (verified.subject != session.subject) throw ChatGptException("ChatGPT returned a different account. Reconnect to the original account.", 401)
+                                session = session.copy(credentials = pending.credentials, scopes = pending.scopes, name = verified.name, email = verified.email, pending = null)
+                            }
+                            stored = stored.copy(session = session)
+                            save(stored)
+                            publish()
+                        }
                     }
                 }
-                if (pending != null) {
-                    val verified = identity(pending.idToken, requireNotNull(stored.clientId), null, pending.receivedAt, config)
-                    if (verified.subject != session.subject) throw ChatGptException("ChatGPT returned a different account. Reconnect to the original account.", 401)
-                    session = session.copy(credentials = pending.credentials, scopes = pending.scopes, name = verified.name, email = verified.email, pending = null)
-                }
-                stored = stored.copy(session = session)
-                save(stored)
-                publish()
+            } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                throw ChatGptException("ChatGPT renewal timed out. Please try again.", 408)
             }
+            currentCoroutineContext().ensureActive()
+            if ((session.credentials?.expiresAt ?: 0) <= System.currentTimeMillis())
+                throw ChatGptException("ChatGPT cannot renew this connection yet. Please try again later.", 408)
             if (PLAN_SCOPE !in session.scopes || "resource.invoke" !in session.scopes)
                 throw ChatGptException("ChatGPT plan access is no longer granted. Reconnect or check your plan.", 403)
             AccountLease(session.credentials?.accessToken ?: throw ChatGptException("Reconnect your ChatGPT account.", 401), generation)
@@ -214,7 +231,7 @@ class ChatGptAccountRepository @Inject constructor(
         val previous = withContext(Dispatchers.IO) {
             mutex.withLock {
                 val value = read()
-                save(value.copy(session = null))
+                save(value.copy(session = null, clientId = null))
                 generation++
                 publish(clearModels = true)
                 value
@@ -278,9 +295,15 @@ class ChatGptAccountRepository @Inject constructor(
                 generation++
                 publish(clearModels = true)
             }
+            if (error == "invalid_grant") {
+                val stored = read()
+                save(stored.copy(session = stored.session?.copy(credentials = null, pending = null)))
+                generation++
+                publish(clearModels = true)
+            }
             if (error == "invalid_grant" || error == "invalid_client")
                 throw ChatGptException("Your ChatGPT connection expired or was revoked. Reconnect in AI Model Settings.", 401)
-            throw remoteError(response.status.value)
+            throw remoteError(response.status.value, error)
         }
         return body
     }
@@ -298,15 +321,28 @@ class ChatGptAccountRepository @Inject constructor(
         private const val NAMESPACE = "chatgpt_account"
         const val USAGE_URL = "https://chatgpt.com/settings/usage"
 
-        internal fun remoteError(status: Int): ChatGptException = ChatGptException(when (status) {
+        internal suspend fun remoteError(response: io.ktor.client.statement.HttpResponse): ChatGptException {
+            val code = try {
+                val body = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+                body.string("error") ?: (body["error"] as? JsonObject)?.string("code")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+            return remoteError(response.status.value, code)
+        }
+
+        internal fun remoteError(status: Int, code: String? = null): ChatGptException = ChatGptException(when (status) {
             401 -> "Your ChatGPT connection expired or was revoked. Reconnect in AI Model Settings."
             403 -> "This account cannot use the selected ChatGPT model. Check your plan or reconnect."
-            402, 429 -> "Your ChatGPT plan limit has been reached. Manage usage in AI Model Settings or try again later."
+            402 -> "Your ChatGPT plan limit has been reached. Manage usage in AI Model Settings or try again later."
+            429 -> if (code == "subscription_sharing_usage_limit_exceeded")
+                "Your ChatGPT plan limit has been reached. Manage usage in AI Model Settings or try again later."
+                else "ChatGPT is receiving too many requests. Please try again later."
             else -> "ChatGPT could not complete the request. Please try again."
-        }, status)
+        }, status, retryable = status >= 500 || status == 408 ||
+            (status == 429 && code != "subscription_sharing_usage_limit_exceeded"))
 
         internal fun safeError(error: Exception): AppError = when (error) {
-            is ChatGptException -> AppError.Llm.AccountAccess(error.safeMessage, retryable = error.status >= 500 || error.status == 408)
+            is ChatGptException -> AppError.Llm.AccountAccess(error.safeMessage, retryable = error.retryable)
             is IdentityUnavailable -> AppError.Llm.AccountAccess("ChatGPT identity verification is temporarily unavailable. Your connection is preserved; try again shortly.", retryable = true)
             else -> AppError.Llm.AccountAccess("ChatGPT could not connect securely. Check your connection and try again.", retryable = true)
         }

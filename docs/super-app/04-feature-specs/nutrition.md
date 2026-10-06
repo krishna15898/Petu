@@ -49,7 +49,9 @@ ChatGPT account models use the same global AI selection and pinned meal-analysis
 queue as other providers (ADR-011). Users explicitly permit account-powered
 background analysis when connecting. Account/auth/plan-limit failures leave the
 meal available for review and explicit Retry, without changing provider or billing;
-temporary connection failures retain bounded retries. Photo input requires a model
+all errors fail immediately and retain saved input/error for user Retry. Import
+preserves failed state while assigning fresh generations; only pending/interrupted
+jobs resume automatically. Photo input requires a model
 with confirmed image support. Restored ChatGPT selections require device sign-in.
 
 Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in

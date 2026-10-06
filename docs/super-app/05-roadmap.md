@@ -129,7 +129,7 @@ landed as `litertlm-android`/LiteRT-LM, not MediaPipe `tasks-genai`; see
 ADR-004's 2026-07-25 update for why); `LocalLlmProvider` real implementation
 (done); `ModelManager` (WorkManager download, SHA-256 verify, delete, state flow
 — done); Settings > AI local-model management UI (done, folded into the existing
-`ModelSelectionScreen`); one-turn local JSON repair + task capability checks
+`ModelSelectionScreen`); fail-fast local JSON decoding + task capability checks
 (**done in #99**); resumable/range downloads + free-space checks (**done in #99**).
 **Exit:** a downloaded catalog model answers `nutrition.analyze_text` and a
 synthetic categorization task fully offline (airplane-mode smoke test).
@@ -172,7 +172,7 @@ scaffolding.
   continuous builds are GitHub prereleases.
 - Registry-driven shell composition, executable feature/core dependency rules,
   lifecycle-aware Compose Flow collection, repository hygiene/docs, Dependabot,
-  local-model resume/storage checks, and AI capability/local-repair tests.
+  local-model resume/storage checks, and AI capability/fail-fast tests.
 
 **Intentionally deferred / externally blocked:**
 - **Identity rename:** unify namespace/applicationId into the final `com.petu.*`
@@ -297,7 +297,7 @@ physical-device/process-death verification and a real Android build remain requi
 
 ## Verification strategy (applies to every phase)
 
-- **Unit/JVM:** parsing pipeline fixtures (finance), AI routing/capability/repair
+- **Unit/JVM:** parsing pipeline fixtures (finance), AI routing/capability/failure
   tests, backup round-trips + malicious-archive cases, recurrence math, pure feature
   logic and download sizing.
 - **Contract:** `:core:miniapp` invariants against every registered app.

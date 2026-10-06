@@ -66,7 +66,52 @@ class NutritionBackupContributorTest {
         val payload = contributor.export(writeContext)
         contributor.import(payload, contributor.version, readContext)
 
-        verify(mealLogger).replaceAll(listOf(pending))
+        val restored = org.mockito.kotlin.argumentCaptor<List<LoggedMeal>>()
+        verify(mealLogger).replaceAll(restored.capture())
+        org.junit.Assert.assertNotEquals(pending.analysisJobId, restored.firstValue.single().analysisJobId)
+        org.junit.Assert.assertEquals(pending.copy(analysisJobId = restored.firstValue.single().analysisJobId), restored.firstValue.single())
+        verify(scheduler).resumeRestoredPending()
+    }
+    @Test
+    fun `failed meal keeps its error across import and is never converted to pending`() = runBlocking {
+        val pending = LoggedMeal(
+            id = 7,
+            foodName = "two eggs",
+            nutrients = emptyList(),
+            imageFileName = null,
+            timestamp = 1234,
+            analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
+            analysisError = "Temporary outage",
+            analysisInputText = "two eggs",
+            analysisModelId = "local-qwen3-0.6b-direct",
+            analysisJobId = "job-7",
+        )
+        val mealLogger = mock<MealLogger>()
+        whenever(mealLogger.getAllMeals()).thenReturn(flowOf(listOf(pending)))
+        whenever(mealLogger.getAllSavedMeals()).thenReturn(flowOf(emptyList()))
+
+        val targets = mock<NutritionTargetRepository>()
+        whenever(targets.getAllTargets()).thenReturn(flowOf(emptyList()))
+
+        val preferences = mock<UserPreferencesRepository>()
+        whenever(preferences.userPreferences).thenReturn(flowOf(UserPreferences()))
+
+        val scheduler = mock<NutritionLocalAnalysisScheduler>()
+        val contributor = NutritionBackupContributor(
+            mealLogger = mealLogger,
+            targetRepository = targets,
+            userPreferencesRepository = preferences,
+            localAnalysisScheduler = scheduler,
+            context = RuntimeEnvironment.getApplication(),
+        )
+
+        val payload = contributor.export(writeContext)
+        contributor.import(payload, contributor.version, readContext)
+
+        val restored = org.mockito.kotlin.argumentCaptor<List<LoggedMeal>>()
+        verify(mealLogger).replaceAll(restored.capture())
+        org.junit.Assert.assertNotEquals(pending.analysisJobId, restored.firstValue.single().analysisJobId)
+        org.junit.Assert.assertEquals(pending.copy(analysisJobId = restored.firstValue.single().analysisJobId), restored.firstValue.single())
         verify(scheduler).resumeRestoredPending()
     }
 }

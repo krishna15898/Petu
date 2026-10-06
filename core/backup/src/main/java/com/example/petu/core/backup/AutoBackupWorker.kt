@@ -64,7 +64,7 @@ class AutoBackupWorker @AssistedInject constructor(
 
         if (exportResult is AppResult.Failure) {
             file.delete()
-            return Result.retry()
+            return Result.failure()
         }
 
         if (!override) return Result.success()

@@ -1,5 +1,23 @@
 # Super-App Progress Tracker
 
+**2026-10-07 fail-fast errors and merged-PR review follow-up (branch `fix/fail-fast-errors`):**
+reviewed merged PRs #123/#124/#125 (no findings on #125). Analysis rules preserve
+literal merchant digits, generalize only the parsed occurrence, select corrected-field
+owners, create format rules for merchant amount corrections, reject missing-origin
+suggestions, ignore deselected amount directives, request preview notification
+permission, and show each spend's actual applied revision even after deletion.
+ChatGPT login retains identity-only success, avoids forced consent on routine
+reconnect, honors earliest refresh time, finishes/checkpoints token rotation despite
+caller cancellation, clears revoked credentials and resets registration on sign-out.
+Automatic error retries are removed from analysis workers, local JSON repair,
+download recovery, backup export, Fitbit API replay, duplicate capture callbacks,
+and nearby sharing. Explicit Retry remains; new work does not reset other failures.
+Import preserves failed state/errors and invalidates old worker generations.
+Standing fail-fast preference is recorded in AGENTS.md. Local compile preflight,
+lint for all five changed modules and all 255 targeted unit tests pass (AI/backup/
+Fitbit/Finance/Nutrition: 54/10/5/170/16, no failures/errors/skips). Latest-head hosted
+CI is pending; real account/phone acceptance is not claimed.
+
 **2026-10-06 remembered spend analysis rules (branch `feat/spend-analysis-rules`):**
 captured-spend corrections now offer an explicit remembered-rule review after
 saving; choosing Just this spend no longer silently teaches a category preference.

@@ -105,4 +105,17 @@ class ChatGptProtocolTest {
         rejected { TokenFields.parse(fields(refresh = false), now) }
         assertTrue(PLAN_SCOPE in TokenFields.parse(fields(scope = null), now, SCOPES.split(' ')).scopes)
     }
+    @Test fun `earliest refresh timestamp supports server numeric seconds and ISO strings`() {
+        fun fields(value: JsonPrimitive) = buildJsonObject {
+            put("access_token", "access"); put("refresh_token", "refresh")
+            put("token_type", "Bearer"); put("expires_in", 300); put("scope", SCOPES)
+            put("earliest_refresh_at", value)
+        }
+        val earliest = now + 200_000
+        assertEquals(earliest, TokenFields.parse(fields(JsonPrimitive(earliest / 1000)), now).credentials?.earliestRefreshAtEpochMs)
+        assertEquals(earliest, TokenFields.parse(fields(JsonPrimitive(java.time.Instant.ofEpochMilli(earliest).toString())), now).credentials?.earliestRefreshAtEpochMs)
+        val old = Json.decodeFromString<Credentials>("""{"accessToken":"a","refreshToken":"r","expiresAt":1}""")
+        assertNull(old.earliestRefreshAtEpochMs)
+    }
+
 }

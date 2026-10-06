@@ -92,4 +92,22 @@ class AnalysisRulesViewModelTest {
         idle()
         assertEquals("Category: Office lunches", viewModel.state.value.draft?.prompt)
     }
+    @Test fun appliedRuleOpensSpendSnapshotEvenAfterRuleWasEditedOrDeleted() = runBlocking {
+        val txns = mock<com.example.petu.feature.finance.data.db.TxnDao>()
+        whenever(db.txnDao()).thenReturn(txns)
+        val txn = com.example.petu.feature.finance.data.model.Txn(id = 7, amountMinor = 42_000,
+            direction = com.example.petu.feature.finance.data.model.Direction.DEBIT,
+            merchant = "Swiggy", category = com.example.petu.feature.finance.data.model.Category.FOOD_DELIVERY,
+            occurredAt = java.time.Instant.EPOCH, analysisRuleJson = AnalysisRules.encode(rule))
+        whenever(txns.getById(7)).thenReturn(txn)
+        val viewModel = model()
+        viewModel.openApplied(7, rule.id)
+        idle()
+        assertEquals(listOf(rule), viewModel.state.value.appliedRules)
+        assertNull(viewModel.state.value.draft)
+        verify(repository, never()).save(any())
+        verify(scheduler, never()).enqueue(any())
+        Unit
+    }
+
 }

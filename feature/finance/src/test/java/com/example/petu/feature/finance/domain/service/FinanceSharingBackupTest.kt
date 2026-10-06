@@ -266,6 +266,8 @@ class FinanceSharingBackupTest {
         assertEquals("PENDING", pending.status)
         val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), pending.payloadJson)
         assertEquals(newSender, transfer.split.senderDeviceId)
+        assertTrue(other.splits.dueFor(receiver).isEmpty())
+        other.splits.retryPending()
         assertEquals(pending.transferId, other.splits.dueFor(receiver).single().transferId)
     }
 
@@ -350,4 +352,23 @@ class FinanceSharingBackupTest {
         restored.backup.import(legacyPayload, 7, readContext)
         assertNull(restored.db.txnDao().getAllSnapshot().single().categoryUsedAtEpochMs)
     }
+    @Test fun failedAnalysisAndDeliveryRemainFailedAfterRestoreUntilExplicitRetry() = runBlocking {
+        val from = fixture(sender)
+        queued(from)
+        val txn = from.db.txnDao().getAllSnapshot().single()
+        from.db.txnDao().upsert(txn.copy(aiAnalysisStatus = "FAILED", aiAnalysisError = "Temporary outage",
+            aiJobId = "failed-job", aiModelId = "gemini-2.5-flash"))
+        val transfer = from.db.sharingDao().outboxSnapshot().single()
+        from.splits.markFailed(transfer.transferId)
+        val other = fixture(sender)
+        other.backup.import(from.backup.export(writeContext), from.backup.version, readContext)
+        val restored = other.db.txnDao().getAllSnapshot().single()
+        assertEquals("FAILED", restored.aiAnalysisStatus)
+        assertEquals("Temporary outage", restored.aiAnalysisError)
+        assertNotEquals("failed-job", restored.aiJobId)
+        assertTrue(other.splits.dueFor(receiver).isEmpty())
+        other.splits.retryPending()
+        assertEquals(transfer.transferId, other.splits.dueFor(receiver).single().transferId)
+    }
+
 }

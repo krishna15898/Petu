@@ -50,14 +50,16 @@ class PeopleViewModel @Inject constructor(
     fun toggleNearby(enabled: Boolean) = action {
         profiles.setNearbyEnabled(enabled)
         autoBackupScheduler.requestBackup()
-        if (enabled) network.syncNow()
+        if (enabled) network.wakePending()
         feedback.show(if (enabled) "Nearby sharing enabled" else "Nearby sharing paused")
     }
+
+    fun retryNearby() = network.syncNow()
 
     fun savePerson(deviceId: String, nickname: String) = action {
         sharing.savePerson(deviceId, nickname)
         feedback.show("Person saved")
-        network.syncNow()
+        network.wakePending()
     }
 
     fun forgetPerson(deviceId: String) = action {

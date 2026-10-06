@@ -225,8 +225,8 @@ class FinanceTxnEditorViewModel @Inject constructor(
                                 sourceId = before.sourceId.orEmpty(), sender = before.sourceSender.orEmpty(),
                                 body = checkNotNull(before.sourceMessageBody), postedAt = before.occurredAt,
                             )
-                            val matching = AnalysisRules.find(analysisRules.snapshot(), message, TemplateParser.parse(message))
-                            proposal = AnalysisRules.propose(before, txn, message, matching)
+                            val matches = AnalysisRules.findMatches(analysisRules.snapshot(), message, TemplateParser.parse(message))
+                            proposal = AnalysisRules.propose(before, txn, message, AnalysisRules.correctionOwner(before, txn, matches))
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (_: Exception) { feedback.show("Spend saved. Couldn't suggest a rule this time.") }
                     }
@@ -261,7 +261,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     customAmountsMinor = amountsMinor,
                     operationId = operationId,
                 )
-                network.syncNow()
+                network.wakePending()
                 feedback.show("Split saved · your share is recorded and delivery is queued")
                 sendEffect(FinanceTxnEditorEffect.NavigateBack)
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -281,7 +281,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     customPercents = percentages,
                     customAmountsMinor = amountsMinor,
                 )
-                network.syncNow()
+                network.wakePending()
                 val latest = checkNotNull(repository.getTxnById(result.txnId))
                 original = latest
                 setState {

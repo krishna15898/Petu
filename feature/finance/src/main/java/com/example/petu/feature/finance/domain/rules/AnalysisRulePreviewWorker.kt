@@ -83,7 +83,7 @@ class AnalysisRulePreviewWorker @AssistedInject constructor(
         val id = inputData.getString("preview_id") ?: return Result.failure()
         val preview = db.analysisRuleDao().getPreview(id) ?: return Result.success()
         val rule = AnalysisRules.decode(preview.ruleJson) ?: return Result.failure()
-        if (preview.status == "COMPLETE") return Result.success()
+        if (preview.status !in setOf("PENDING", "RUNNING")) return Result.success()
         try {
             val message = rule.exampleRawMessage(Instant.ofEpochMilli(preview.postedAtEpochMs))
             val manager = NotificationManagerCompat.from(applicationContext)

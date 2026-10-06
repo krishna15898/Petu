@@ -1,7 +1,6 @@
 package com.example.petu.feature.finance.domain.async
 
 import android.content.Context
-import androidx.work.BackoffPolicy
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -9,7 +8,6 @@ import androidx.work.WorkManager
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,7 +26,6 @@ class FinanceLocalAiScheduler @Inject constructor(
                     .putString(KEY_JOB_ID, jobId)
                     .build(),
             )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             uniqueName(txnId, jobId),
@@ -39,7 +36,7 @@ class FinanceLocalAiScheduler @Inject constructor(
 
     suspend fun resumeRestoredPending() {
         repository.getPendingAiTxnsSnapshot()
-            .filter { it.aiAnalysisStatus in setOf(STATUS_PENDING, STATUS_RUNNING, STATUS_FAILED) }
+            .filter { it.aiAnalysisStatus in setOf(STATUS_PENDING, STATUS_RUNNING) }
             .forEach { txn ->
                 val jobId = txn.aiJobId ?: newJobId().also { fresh ->
                     repository.upsertTxn(txn.copy(aiJobId = fresh, aiAnalysisStatus = STATUS_PENDING))

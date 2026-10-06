@@ -346,4 +346,20 @@ class SharingRepositoryTest {
         assertTrue(shares.max() - shares.min() <= 1)
         assertEquals(listOf(50L, 50L), allocateWeightedAmounts(100, listOf(Int.MAX_VALUE, Int.MAX_VALUE)))
     }
+    @Test fun `failed delivery stays paused until user retry without changing payload`() = runBlocking {
+        val (from, _, transfer) = prepare()
+        val before = from.first.sharingDao().outboxSnapshot().single()
+        from.second.markFailed(transfer.transferId)
+        assertTrue(from.second.dueFor(receiverId).isEmpty())
+        val failed = from.first.sharingDao().outboxSnapshot().single()
+        assertEquals(before.payloadJson, failed.payloadJson)
+        assertEquals(1, failed.attempts)
+        assertNotNull(failed.lastError)
+        from.second.retryPending()
+        val retried = from.second.dueFor(receiverId).single()
+        assertEquals(before.payloadJson, retried.payloadJson)
+        assertEquals(1, retried.attempts)
+        assertNull(retried.lastError)
+    }
+
 }
