@@ -112,17 +112,20 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             null
         }
 
-        if (title == null && category == null &&
-            (titleResult is AppResult.Failure || categoryResult is AppResult.Failure)
+        val accountFailure = listOf(titleResult, categoryResult).filterIsInstance<AppResult.Failure>()
+            .firstOrNull { (it.error as? com.example.petu.core.common.AppError.Llm.AccountAccess)?.retryable == false }
+        if (accountFailure != null || (title == null && category == null &&
+            (titleResult is AppResult.Failure || categoryResult is AppResult.Failure))
         ) {
             val error = when {
+                accountFailure != null -> accountFailure.error.toUserMessage()
                 titleResult is AppResult.Failure -> titleResult.error.toUserMessage()
                 categoryResult is AppResult.Failure -> categoryResult.error.toUserMessage()
                 else -> "AI analysis failed"
             }
             val latest = repository.getTxnById(txnId) ?: return Result.success()
             if (latest.aiJobId != jobId) return Result.success()
-            if (runAttemptCount < MAX_RETRIES) {
+            if (runAttemptCount < MAX_RETRIES && accountFailure == null) {
                 repository.upsertTxn(
                     latest.copy(
                         aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,

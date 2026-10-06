@@ -20,6 +20,11 @@ class KeyVault @Inject constructor(
     /** Memoized per [name] - one encrypted-prefs file per namespace. */
     fun forNamespace(name: String): SharedPreferences = vaults.getOrPut(name) { open(name) }
 
+    /** Renewable OAuth credentials must survive temporary Keystore failures.
+     * Fail closed, preserving encrypted bytes rather than resetting the session. */
+    fun forSensitiveNamespace(name: String): SharedPreferences =
+        vaults.getOrPut(name) { createEncryptedPrefs(name) }
+
     /** A keyset that fails to *decrypt* (as opposed to simply being absent, which Tink
      * handles on its own by generating a new one) means the stored bytes don't match the
      * current Keystore key - e.g. Auto Backup restored this encrypted-prefs file on

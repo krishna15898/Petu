@@ -151,5 +151,17 @@ object ModelCatalog {
 
     val default: ModelInfo = models.first { it.id == "gemini-3.8-flash" }
 
-    fun find(id: String): ModelInfo? = models.find { it.id == id }
+    fun find(id: String): ModelInfo? = models.find { it.id == id } ?: chatGptModel(id)
+
+    /** Namespaced IDs keep account models distinct from billed API-key models,
+     * including in restored preferences and pinned background jobs. */
+    fun chatGptModel(id: String, displayName: String? = null): ModelInfo? {
+        if (!id.startsWith(CHATGPT_PREFIX)) return null
+        val slug = id.removePrefix(CHATGPT_PREFIX)
+        if (slug.isBlank() || slug.length > 200 || slug.any { it.isISOControl() }) return null
+        val knownModel = models.find { it.provider == ProviderId.OPENAI && it.id == slug }
+        return ModelInfo(id, ProviderId.CHATGPT, displayName ?: "ChatGPT · $slug", knownModel?.supportsVision == true)
+    }
+
+    const val CHATGPT_PREFIX = "chatgpt/"
 }
