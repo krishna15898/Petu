@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.navDeepLink
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -71,9 +72,18 @@ fun AppNavHost(
 
     LaunchedEffect(deepLinkIntent) {
         val incoming = deepLinkIntent ?: return@LaunchedEffect
-        incoming.data?.host?.let(registry::byId)?.takeIf { it.manifest.visibleInShell }?.let { app ->
-            activeMiniAppId = app.manifest.id
-            activeTab = PetuNavTab.Apps
+        when (incoming.data?.host) {
+            "settings" -> {
+                activeMiniAppId = null
+                activeTab = PetuNavTab.Settings
+            }
+            else -> incoming.data?.host
+                ?.let(registry::byId)
+                ?.takeIf { it.manifest.visibleInShell }
+                ?.let { app ->
+                    activeMiniAppId = app.manifest.id
+                    activeTab = PetuNavTab.Apps
+                }
         }
         navController.handleDeepLink(incoming)
         onDeepLinkHandled()
@@ -131,7 +141,9 @@ fun AppNavHost(
             composable<AppsRoute> { LaunchedEffect(Unit) { goHome() } }
             composable<ProfileRoute> { ProfileScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<BackupRestoreRoute> { BackupRestoreScreen(onNavigateBack = { navController.popBackStack() }) }
-            composable<ModelSelectionRoute> { ModelSelectionScreen(onNavigateBack = { navController.popBackStack() }) }
+            composable<ModelSelectionRoute>(
+                deepLinks = listOf(navDeepLink<ModelSelectionRoute>(basePath = "petu://settings/ai-models")),
+            ) { ModelSelectionScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<AiProviderKeysRoute> { AiProviderKeysScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<SettingsRoute> {
                 SettingsScreen(

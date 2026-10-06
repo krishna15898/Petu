@@ -4,9 +4,9 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
+import com.example.petu.core.miniapp.PetuDeepLinks
 import com.example.petu.feature.todo.data.model.Task
 
 object TodoNotifications {
@@ -19,11 +19,10 @@ object TodoNotifications {
     const val EXTRA_TASK_ID = "task_id"
 
     fun buildReminderNotification(context: Context, task: Task): Notification {
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            task.id.toInt(),
-            Intent(Intent.ACTION_VIEW, Uri.parse("petu://todo/task/${task.id}")),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        val contentIntent = PetuDeepLinks.notificationPendingIntent(
+            context = context,
+            uri = Uri.parse("petu://todo/task?taskId=${task.id}"),
+            requestCode = task.id.toInt(),
         )
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(task.title)

@@ -186,7 +186,9 @@ class FinanceMiniApp @Inject constructor(
                 onOpenTransaction = { navController.navigate(FinanceTxnEditorRoute(it)) },
             )
         }
-        composable<FinancePeopleRoute> {
+        composable<FinancePeopleRoute>(
+            deepLinks = listOf(navDeepLink<FinancePeopleRoute>(basePath = "petu://finance/people")),
+        ) {
             FinancePeopleScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onEditProfile = { navController.navigate(ProfileRoute) },
