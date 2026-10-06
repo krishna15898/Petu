@@ -46,6 +46,9 @@ alone does not enable inference: returned `chatgpt.tokens.use.direct` and
   a stable device `urn:uuid:` host ID and Petu name hint; code exchange uses the
   issued client ID and the exact listener redirect URI. Issued registration is
   saved before consuming the one-time authorization code.
+  An issuer-confirmed `invalid_client` clears the rejected registration and
+  credentials while retaining device host/verified subject for a fresh consented
+  reconnect; `invalid_grant` prompts reconnect without automatic grant retries.
 - Verify ID-token RS256 signature against issuer-discovered RSA keys (2048-bit
   minimum), issuer, audience/authorized party, expiry/issued-at/not-before, subject
   and nonce. No unsigned JWT parsing authorizes account use.
@@ -59,6 +62,8 @@ alone does not enable inference: returned `chatgpt.tokens.use.direct` and
 - Refresh grants are serialized. Rotated credentials with a new ID token are
   checkpointed before signing-key retrieval; after an outage/restart the saved
   response is verified at its receipt time before those credentials become usable.
+  If an outage also outlasts that access token, renew with the verified rotated
+  refresh grant before sending an API request. Recovery is bounded to two passes.
   Refresh may retain previous scopes only when OAuth omits the unchanged scope
   field. A changed subject or invalid signature never enables the new credentials.
 - Before connecting, users explicitly allow account-powered AI including queued
@@ -77,6 +82,11 @@ an unavailable connection produces account guidance, never a Gemini fallback.
 `POST /v1/responses` uses `store:false`, `stream:true` and the selected slug. Petu
 collects SSE output and requires `response.completed`; deltas, `[DONE]`, failed,
 incomplete, malformed or interrupted streams cannot yield a successful result.
+Use the suspending `ByteReadChannel.readUTF8Line` reader. Ktor 2.3.11's Java
+blocking adapter can call removed coroutines internals under 1.10.x and throw
+`NoSuchMethodError: EventLoopKt.processNextEventInCurrentThread`; it can appear to
+work when the entire response is already buffered. Fragmented one-byte UTF-8
+stream tests cover the real suspension path and LF/CRLF/CR separators.
 Task JSON schemas are supplied in instructions rather than assuming support for
 API-key-only parameters such as `text.format` or `max_output_tokens`. Existing
 typed task decoding validates the resulting JSON.
