@@ -12,6 +12,7 @@ import com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -36,6 +37,7 @@ class SymptomLogViewModel @Inject constructor(
 ) : PetuViewModel<SymptomLogUiState, Nothing>(SymptomLogUiState()) {
 
     private val saveMutex = Mutex()
+    private var editorLoadJob: Job? = null
 
     init {
         val route = savedStateHandle.toRoute<PeriodSymptomLogRoute>()
@@ -52,7 +54,8 @@ class SymptomLogViewModel @Inject constructor(
 
     fun onStartLogging(date: LocalDate = state.value.date) {
         savedStateHandle[SELECTED_DATE_KEY] = date.toEpochDay()
-        viewModelScope.launch {
+        editorLoadJob?.cancel()
+        editorLoadJob = viewModelScope.launch {
             val logs = repository.getSymptomLogsForDate(date).first()
             val persistedNote = logs.firstOrNull { !it.note.isNullOrBlank() }?.note.orEmpty()
             setState {
@@ -69,8 +72,11 @@ class SymptomLogViewModel @Inject constructor(
 
     fun onEditorDateSelected(date: LocalDate) = onStartLogging(date)
 
-    fun onDismissEditor() = setState {
-        if (isSaving) this else copy(isEditorOpen = false)
+    fun onDismissEditor() {
+        if (state.value.isSaving) return
+        editorLoadJob?.cancel()
+        editorLoadJob = null
+        setState { copy(isEditorOpen = false) }
     }
 
     fun onTagToggled(tag: SymptomTag) = setState {

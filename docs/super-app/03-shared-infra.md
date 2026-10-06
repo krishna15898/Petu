@@ -156,8 +156,9 @@ is a hard provider-class boundary:
 3. `ONLINE_ONLY` rejects local overrides/defaults and chooses an online model.
 4. `DEFAULT` honors a compatible per-task override or the user's global default.
 
-Finance's text tasks are `DEFAULT`; the user's global/per-task selected model therefore
-does not move transaction message text off-device.
+Finance's text tasks are `DEFAULT`; the user's global/per-task selected model is
+therefore exactly what runs. An online selection may send the relevant transaction
+text to that provider; a downloaded local selection keeps inference on-device.
 
 ### Durable local execution
 
