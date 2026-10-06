@@ -185,7 +185,8 @@ class ChatGptAccountRepositoryTest {
     @Test fun `OAuth invalid grant clears unusable credentials and preserves registration`() = runBlocking {
         val storage = storage(session(expired = true))
         var refreshes = 0
-        val client = HttpClient(MockEngine { request -> when (request.url.encodedPath) {
+        var requests = 0
+        val client = HttpClient(MockEngine { request -> requests++; when (request.url.encodedPath) {
             "/.well-known/openid-configuration" -> respond(discovery)
             "/token" -> { refreshes++; respond("""{"error":"invalid_grant","error_description":"synthetic private detail"}""", HttpStatusCode.BadRequest) }
             else -> error("Expired credentials used")
@@ -201,6 +202,8 @@ class ChatGptAccountRepositoryTest {
             assertNull(storage.read().session?.pending)
             assertEquals("registered-client", storage.read().clientId)
             assertFalse(repo.state.value.planAllowed)
+            assertTrue(repo.refreshModels() is AppResult.Failure)
+            assertEquals(2, requests)
         } finally { client.close() }
     }
 

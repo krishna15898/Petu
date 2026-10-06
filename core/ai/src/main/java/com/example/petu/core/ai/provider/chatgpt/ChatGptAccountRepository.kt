@@ -173,6 +173,8 @@ class ChatGptAccountRepository @Inject constructor(
             var session = stored.session ?: throw ChatGptException("Sign in with ChatGPT in AI Model Settings to use this model.", 401)
             if (!session.backgroundConsent || PLAN_SCOPE !in session.scopes || "resource.invoke" !in session.scopes)
                 throw ChatGptException("Your account has not granted ChatGPT plan access. Reconnect or check your plan in ChatGPT.", 403)
+            if (session.credentials == null && session.pending == null)
+                throw ChatGptException("Your ChatGPT connection expired or was revoked. Reconnect in AI Model Settings.", 401)
             currentCoroutineContext().ensureActive()
             try {
                 withContext(kotlinx.coroutines.NonCancellable) {
