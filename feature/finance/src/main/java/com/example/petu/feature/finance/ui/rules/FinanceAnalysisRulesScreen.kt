@@ -35,13 +35,15 @@ import com.example.petu.feature.finance.data.model.AnalysisRule
 fun FinanceAnalysisRulesScreen(
     onNavigateBack: () -> Unit,
     initialRuleId: String? = null,
+    previewId: String? = null,
     viewModel: AnalysisRulesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf<AnalysisRule?>(null) }
     var openedInitial by rememberSaveable(initialRuleId) { mutableStateOf(false) }
+    LaunchedEffect(previewId) { previewId?.let(viewModel::openPreview) }
     LaunchedEffect(initialRuleId, state.rules) {
-        if (!openedInitial && initialRuleId != null) state.rules.firstOrNull { it.id == initialRuleId }?.let {
+        if (previewId == null && !openedInitial && initialRuleId != null) state.rules.firstOrNull { it.id == initialRuleId }?.let {
             openedInitial = true
             viewModel.open(it)
         }

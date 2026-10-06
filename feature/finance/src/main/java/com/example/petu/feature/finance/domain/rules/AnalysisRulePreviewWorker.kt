@@ -3,6 +3,7 @@ package com.example.petu.feature.finance.domain.rules
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -17,6 +18,7 @@ import androidx.work.WorkerParameters
 import com.example.petu.core.ai.task.LocalAiExecutionPolicy
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.common.toUserMessage
+import com.example.petu.core.miniapp.PetuDeepLinks
 import com.example.petu.feature.finance.data.db.FinanceDatabase
 import com.example.petu.feature.finance.data.model.AnalysisRule
 import com.example.petu.feature.finance.data.model.AnalysisRulePreview
@@ -88,12 +90,19 @@ class AnalysisRulePreviewWorker @AssistedInject constructor(
             manager.createNotificationChannel(NotificationChannelCompat.Builder(
                 FinanceLocalAiScheduler.CHANNEL_ID, NotificationManager.IMPORTANCE_DEFAULT,
             ).setName(FinanceLocalAiScheduler.CHANNEL_NAME).build())
+            val notificationId = 500_000 + ((id.hashCode() and 0x7fffffff) % 90_000)
             setForeground(ForegroundInfo(
-                500_000 + ((id.hashCode() and 0x7fffffff) % 90_000),
+                notificationId,
                 NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
                     .setContentTitle("Testing analysis rule")
                     .setContentText(rule.name)
+                    .setContentIntent(PetuDeepLinks.notificationPendingIntent(
+                        applicationContext,
+                        Uri.Builder().scheme("petu").authority("finance").path("analysis-rules")
+                            .appendQueryParameter("previewId", id).build(),
+                        notificationId,
+                    ))
                     .setOngoing(true)
                     .build(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,

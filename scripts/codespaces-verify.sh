@@ -78,6 +78,7 @@ com.example.petu.feature.todo.ui.navigation.TodoEditorRoute
 com.example.petu.feature.notes.ui.navigation.NoteEditorRoute
 com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
 com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+com.example.petu.feature.finance.ui.navigation.FinanceAnalysisRulesRoute
 com.example.petu.feature.investments.ui.navigation.InstrumentEditorRoute
 EOF
 

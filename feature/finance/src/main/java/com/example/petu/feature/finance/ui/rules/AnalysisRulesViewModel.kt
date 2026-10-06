@@ -36,6 +36,7 @@ class AnalysisRulesViewModel @Inject constructor(
     private val previews: AnalysisRulePreviewScheduler,
 ) : PetuViewModel<AnalysisRulesState, AnalysisRulesEffect>(AnalysisRulesState()) {
     private var previewObserver: Job? = null
+    private var openedPreviewId: String? = null
 
     init {
         viewModelScope.launch { repository.rules.collect { setState { copy(rules = it) } } }
@@ -60,6 +61,38 @@ class AnalysisRulesViewModel @Inject constructor(
             "Change only the selected fields.\n\n",
         exampleMessage = "",
     ))
+
+    /** Reattach to the persisted draft/job after a notification tap or process recreation. */
+    fun openPreview(id: String) {
+        if (openedPreviewId == id) return
+        openedPreviewId = id
+        val previousDraft = state.value.draft
+        viewModelScope.launch {
+            try {
+                val preview = db.analysisRuleDao().getPreview(id)
+                if (openedPreviewId != id || state.value.draft != previousDraft) return@launch
+                val rule = preview?.ruleJson?.let(AnalysisRules::decode)
+                if (rule == null) {
+                    setState { copy(error = "This preview is no longer available. Open a rule and test it again.") }
+                    return@launch
+                }
+                open(rule)
+                observePreview(id, rule)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { setState { copy(error = "Couldn't open this preview. Please try again.") } }
+        }
+    }
+
+    private fun observePreview(id: String, draft: AnalysisRule) {
+        previewObserver?.cancel()
+        previewObserver = viewModelScope.launch {
+            db.analysisRuleDao().observePreview(id).collect { preview ->
+                if (state.value.draft == draft) setState {
+                    copy(preview = preview, isTesting = preview?.status in setOf("PENDING", "RUNNING"))
+                }
+            }
+        }
+    }
 
     fun change(update: (AnalysisRule) -> AnalysisRule) {
         if (state.value.isSaving) return
@@ -118,14 +151,7 @@ class AnalysisRulesViewModel @Inject constructor(
             try {
                 val id = previews.enqueue(draft)
                 if (state.value.draft != draft) return@launch
-                previewObserver?.cancel()
-                previewObserver = viewModelScope.launch {
-                    db.analysisRuleDao().observePreview(id).collect { preview ->
-                        if (state.value.draft == draft) setState {
-                            copy(preview = preview, isTesting = preview?.status in setOf("PENDING", "RUNNING"))
-                        }
-                    }
-                }
+                observePreview(id, draft)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (e: IllegalArgumentException) { setState { copy(isTesting = false, error = e.message) } }
             catch (_: Exception) { setState { copy(isTesting = false, error = "Couldn't start the preview. Please try again.") } }
