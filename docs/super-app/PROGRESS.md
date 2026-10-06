@@ -1,5 +1,20 @@
 # Super-App Progress Tracker
 
+**2026-10-06 device-feedback bundle (PR #121, verification pending):**
+expanded the open notification-deep-link PR with the latest device feedback. Finance
+AI title/category tasks now honor the app-wide selected model instead of forcing
+`LOCAL_ONLY`; selected local models retain the generation-safe background worker,
+while selected online providers run directly, and Spends copy is provider-neutral
+with an updated capture/privacy disclosure. Period symptom logging is now
+history-first with a **Log symptom** modal, draft-only multi-select tags, and one
+explicit Save that commits tags + note together; calendar logging opens the modal
+directly. The shell renders Nutrition/Spends/Period settings content inline instead
+of “Open … settings” rows. Notification destinations now also cover Todo reminders,
+nearby-sharing foreground UI, and local-model download notifications in addition to
+Nutrition/Spends analysis. The local catalog adds pinned public LiteRT-LM bundles for
+Google Gemma 4 E2B and Microsoft Phi-4 Mini. Full hosted Android CI and physical-device
+verification are still required before merge.
+
 **2026-10-02 device-feedback polish (PR #119, verification pending):**
 applied the latest real-device UI/flow feedback across the shell, Nutrition and
 Spends. Settings is grouped into General/Nutrition/Spends/Period entry points with

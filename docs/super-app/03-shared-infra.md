@@ -156,7 +156,7 @@ is a hard provider-class boundary:
 3. `ONLINE_ONLY` rejects local overrides/defaults and chooses an online model.
 4. `DEFAULT` honors a compatible per-task override or the user's global default.
 
-Finance's text tasks are `LOCAL_ONLY`; a global Gemini/OpenAI selection therefore
+Finance's text tasks are `DEFAULT`; the user's global/per-task selected model therefore
 does not move transaction message text off-device.
 
 ### Durable local execution
@@ -181,9 +181,10 @@ that owns a durable domain row may hand off to foreground WorkManager:
 `LocalLlmProvider` serializes generations across Nutrition and Finance so separate
 workers never use the cached LiteRT-LM engine concurrently. Nutrition currently uses
 this path only for typed/voice meal descriptions; photos stay on the synchronous
-vision-capability path and favourite meals need no inference. Finance uses it for its
-hard-local title/category enrichment after deterministic parsing has already created
-the transaction.
+vision-capability path and favourite meals need no inference. Finance uses it for
+title/category enrichment only when its selected model resolves to a downloaded local
+model after deterministic parsing has already created the transaction; selected online
+models run through the normal provider path instead.
 
 ### Model catalog + key vault
 
@@ -342,7 +343,7 @@ access) get a guided settings-redirect flow.
 | App | Leaves the device |
 |---|---|
 | Nutrition | Meal photos/descriptions to the *user-selected* online LLM; food logs to Fitbit if connected |
-| Finance | **Nothing.** Transaction categorization/title extraction are hard `LOCAL_ONLY`; failure falls back to deterministic parsing/defaults, never online |
+| Finance | Durable ledger/capture data stays local. AI title/category request text goes to the user-selected online provider when one is selected; a downloaded local model keeps inference on-device |
 | Todo / Notes | Nothing |
 | Shell | Nothing (no analytics; API calls only to user-configured providers) |
 
@@ -361,7 +362,9 @@ access) get a guided settings-redirect flow.
   the local file length and requests use identity encoding. If a resumed file still
   fails SHA-256, Petu automatically retries once from byte zero; a fresh mismatch is
   surfaced as likely upstream/catalog drift instead of repeatedly reusing bad bytes.
-- **2026-09-21 owner change:** Finance transaction AI is now a hard local-only
-  boundary. `finance.categorize` and `finance.extract_title` never resolve to an
-  online provider, even if the global model or a stale task override points online.
-  A local failure remains a local failure and the deterministic fallback handles it.
+- **2026-09-21 owner change (historical):** Finance transaction AI became a hard
+  local-only boundary.
+- **2026-10-06 owner change (supersedes 2026-09-21):** Finance now follows the same
+  selected-model contract as every other `DEFAULT` task. Online selection sends the
+  relevant request text to that provider; local selection stays on-device. There is
+  still no cross-provider retry/fallback.
