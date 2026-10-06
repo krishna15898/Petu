@@ -42,13 +42,13 @@ object FinanceTasks {
     /**
      * Categorizes one unseen merchant - called once per merchant, not per transaction
      * (see `IngestPipeline.categorize`, which caches the result as a new `CategoryRule`).
-     * Finance message content is local-only. The router uses a downloaded local model
-     * when available and never falls back to an online provider; an unavailable local
-     * model falls back to deterministic category handling in the caller.
+     * Uses the app-wide selected model. If that model is local, callers can hand the
+     * work to the durable local worker; if it is online, the selected provider runs
+     * directly. Any failure still falls back to deterministic category handling.
      */
     val categorize = LlmTask(
         id = "finance.categorize",
-        routing = RoutingPolicy.LOCAL_ONLY,
+        routing = RoutingPolicy.DEFAULT,
         serializer = CategorizeResponse.serializer(),
         jsonSchema = categorizeSchema(),
     )
@@ -57,11 +57,11 @@ object FinanceTasks {
      * Extracts a clean, human-readable transaction title from a raw message body -
      * called once per ingested transaction (titles are message-specific, not cacheable
      * per merchant the way category is; see `FinanceTitleExtractor`). Like [categorize],
-     * raw finance text is local-only; failure falls back to the regex-parsed title.
+     * this follows the same app-wide selected model; failure falls back to the regex-parsed title.
      */
     val extractTitle = LlmTask(
         id = "finance.extract_title",
-        routing = RoutingPolicy.LOCAL_ONLY,
+        routing = RoutingPolicy.DEFAULT,
         serializer = ExtractTitleResponse.serializer(),
         jsonSchema = extractTitleSchema(),
     )
