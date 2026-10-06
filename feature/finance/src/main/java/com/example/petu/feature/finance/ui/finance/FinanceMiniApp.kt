@@ -44,7 +44,6 @@ import com.example.petu.feature.finance.ui.navigation.FinanceTransactionsRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
 import com.example.petu.feature.finance.ui.settings.FinanceAccountsScreen
 import com.example.petu.feature.finance.ui.settings.FinanceCapturedMessagesScreen
-import com.example.petu.feature.finance.ui.settings.FinanceSettingsContent
 import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
 import com.example.petu.feature.finance.ui.sharing.FinancePeopleScreen
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -86,13 +85,6 @@ class FinanceMiniApp @Inject constructor(
             "Accounts, capture and sharing",
             Icons.Filled.AccountBalanceWallet,
             FinanceSourcesRoute,
-            inlineContent = { onNavigate ->
-                FinanceSettingsContent(
-                    onViewCapturedNotifications = { onNavigate(FinanceCapturedMessagesRoute) },
-                    onViewAccounts = { onNavigate(FinanceAccountsRoute) },
-                    onManagePeople = { onNavigate(FinancePeopleRoute) },
-                )
-            },
         ),
     )
 
