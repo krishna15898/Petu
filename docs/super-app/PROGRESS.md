@@ -7,8 +7,8 @@ pinned background jobs. PKCE/OIDC verification, encrypted renewable credentials,
 refresh checkpoints, explicit background consent, sign-out/revocation, model
 discovery and account/plan-limit guidance are covered in ADR-011. Credentials and
 consent are deliberately excluded from backups; selected model IDs remain covered.
-No Free-plan entitlement is promised. Local preflight passes (49s), and all 183
-AI/shell/Finance/Nutrition tests pass (46/1/122/14, no failures or skips). Full
+No Free-plan entitlement is promised. Local preflight passes (42s), and all 186
+AI/shell/Finance/Nutrition tests pass (49/1/122/14, no failures or skips). Full
 hosted CI is required before merge; physical-device/real-account acceptance
 remains pending.
 

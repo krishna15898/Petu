@@ -14,6 +14,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -119,6 +121,7 @@ class ChatGptAccountRepository @Inject constructor(
                         if (previous.session != null && previous.session.subject != identity.subject)
                             throw ChatGptException("This is a different ChatGPT account. Sign out in Petu before connecting another account.")
                         val tokens = TokenFields.parse(body, System.currentTimeMillis())
+                        currentCoroutineContext().ensureActive()
                         save(read().copy(session = AccountSession(identity.subject, identity.name, identity.email, tokens.credentials, tokens.scopes, backgroundConsent)))
                         generation++
                         publish(clearModels = true)
@@ -166,9 +169,12 @@ class ChatGptAccountRepository @Inject constructor(
             var session = stored.session ?: throw ChatGptException("Sign in with ChatGPT in AI Model Settings to use this model.", 401)
             if (!session.backgroundConsent || PLAN_SCOPE !in session.scopes || "resource.invoke" !in session.scopes)
                 throw ChatGptException("Your account has not granted ChatGPT plan access. Reconnect or check your plan in ChatGPT.", 403)
-            val config: Discovery
-            if (session.pending != null || (session.credentials?.expiresAt ?: 0) <= System.currentTimeMillis() + 60_000) {
-                config = discovery()
+            var renewals = 0
+            while (session.pending != null || (session.credentials?.expiresAt ?: 0) <= System.currentTimeMillis() + if (renewals == 0) 60_000 else 0) {
+                // A long key-service outage may outlast the checkpoint's access
+                // token. Verify it first, then renew once with its rotated grant.
+                if (renewals++ >= 2) throw ChatGptException("ChatGPT could not renew the connection in time. Please retry.", 503)
+                val config = discovery()
                 var pending = session.pending
                 if (pending == null) {
                     val refresh = session.credentials?.refreshToken
@@ -255,8 +261,28 @@ class ChatGptAccountRepository @Inject constructor(
             accept(ContentType.Application.Json)
             setBody(fields.formUrlEncode())
         }
-        if (response.status.value !in 200..299) throw remoteError(response.status.value)
-        return json.parseToJsonElement(response.bodyAsText()).jsonObject
+        val body = try { json.parseToJsonElement(response.bodyAsText()).jsonObject }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { throw remoteError(response.status.value) }
+        if (response.status.value !in 200..299) {
+            // Expired/revoked refresh grants commonly return OAuth HTTP 400,
+            // unlike inference's 401. Never tell the user to retry that grant.
+            val error = body.string("error") ?: (body["error"] as? JsonObject)?.string("code")
+            if (error == "invalid_client") {
+                // The issuer rejected this public registration. Retain device
+                // host/verified subject, but require a new consented registration.
+                val stored = read()
+                save(stored.copy(clientId = null, session = stored.session?.copy(
+                    credentials = null, pending = null, scopes = emptyList(), backgroundConsent = false,
+                )))
+                generation++
+                publish(clearModels = true)
+            }
+            if (error == "invalid_grant" || error == "invalid_client")
+                throw ChatGptException("Your ChatGPT connection expired or was revoked. Reconnect in AI Model Settings.", 401)
+            throw remoteError(response.status.value)
+        }
+        return body
     }
 
     private suspend fun safely(block: suspend () -> Unit): AppResult<Unit> = try {

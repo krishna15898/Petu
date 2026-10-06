@@ -8,17 +8,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.*
-import java.io.InputStreamReader
 import java.util.Base64
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
-import io.ktor.utils.io.jvm.javaio.toInputStream
 
 class ChatGptProvider @Inject constructor(
     private val account: ChatGptAccountRepository,
@@ -41,20 +36,21 @@ class ChatGptProvider @Inject constructor(
                 if (response.status.value !in 200..299) throw ChatGptAccountRepository.remoteError(response.status.value)
                 val type = response.headers[HttpHeaders.ContentType]?.substringBefore(';')?.trim()?.lowercase()
                 if (type != null && type != "text/event-stream") throw ChatGptException("ChatGPT did not return a response stream. Please retry.")
-                withContext(Dispatchers.IO) {
-                    val parser = ChatGptStream()
-                    // A reader preserves UTF-8 code points split across network chunks.
-                    InputStreamReader(response.bodyAsChannel().toInputStream(currentCoroutineContext()[Job]), Charsets.UTF_8).use { reader ->
-                        val chunk = CharArray(4096)
-                        while (!parser.completed) {
-                            currentCoroutineContext().ensureActive()
-                            account.requireCurrent(lease)
-                            val length = reader.read(chunk)
-                            if (length == -1) break
-                            parser.feed(String(chunk, 0, length))
-                        }
-                        parser.finish()
+                val parser = ChatGptStream()
+                val channel = response.bodyAsChannel()
+                try {
+                    while (!parser.completed) {
+                        currentCoroutineContext().ensureActive()
+                        account.requireCurrent(lease)
+                        // Suspend without Ktor 2.x's blocking Java adapter, which
+                        // references coroutines internals removed in 1.10.x.
+                        // The channel reader preserves split UTF-8 and CR/LF lines.
+                        val line = channel.readUTF8Line(limit = 4 * 1024 * 1024) ?: break
+                        parser.feed(line + "\n")
                     }
+                    parser.finish()
+                } finally {
+                    channel.cancel(null)
                 }
             }
             account.requireCurrent(lease)

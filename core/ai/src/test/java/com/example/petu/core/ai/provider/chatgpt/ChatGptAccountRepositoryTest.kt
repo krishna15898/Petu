@@ -12,9 +12,10 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
+import io.ktor.utils.io.ByteChannel
 import java.net.Socket
 import java.net.URI
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -98,6 +99,35 @@ class ChatGptAccountRepositoryTest {
         } finally { client.close() }
     }
 
+    @Test fun `checkpoint older than access and ID token expiry renews its verified rotated grant`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val receipt = now - 600_000
+        val pending = PendingRefresh(Credentials("expired-checkpoint-access", "checkpoint-refresh", now - 300_000),
+            scopes, fixture.token(receipt, nonce = null), receipt)
+        val storage = storage(session(expired = true).copy(pending = pending))
+        var refreshes = 0
+        val client = HttpClient(MockEngine { request -> when (request.url.encodedPath) {
+            "/.well-known/openid-configuration" -> respond(discovery)
+            "/keys" -> respond(fixture.keys.toString())
+            "/token" -> {
+                refreshes++
+                assertEquals("checkpoint-refresh", parseQueryString((request.body as TextContent).text)["refresh_token"])
+                respond(body(fixture.token(now, nonce = null)))
+            }
+            "/v1/models" -> {
+                assertEquals("Bearer synthetic-rotated-access", request.headers[HttpHeaders.Authorization])
+                respond(catalog)
+            }
+            else -> error("Unexpected route")
+        } })
+        try {
+            val repo = ChatGptAccountRepository(storage.vault, client)
+            assertTrue(repo.refreshModels() is AppResult.Success)
+            assertEquals(1, refreshes)
+            assertNull(storage.read().session?.pending)
+        } finally { client.close() }
+    }
+
     @Test fun `first sign in exchanges issued registration with exact redirect and validated identity`() = runBlocking {
         val storage = storage(null, null)
         var nonce: String? = null
@@ -152,6 +182,42 @@ class ChatGptAccountRepositoryTest {
         } finally { client.close() }
     }
 
+    @Test fun `OAuth invalid grant gives reconnect guidance without retrying or erasing credentials`() = runBlocking {
+        val storage = storage(session(expired = true))
+        var refreshes = 0
+        val client = HttpClient(MockEngine { request -> when (request.url.encodedPath) {
+            "/.well-known/openid-configuration" -> respond(discovery)
+            "/token" -> { refreshes++; respond("""{"error":"invalid_grant","error_description":"synthetic private detail"}""", HttpStatusCode.BadRequest) }
+            else -> error("Expired credentials used")
+        } })
+        try {
+            val repo = ChatGptAccountRepository(storage.vault, client)
+            val result = repo.refreshModels() as AppResult.Failure
+            assertTrue(result.error.toUserMessage().contains("Reconnect"))
+            assertFalse(result.error.toUserMessage().contains("synthetic private detail"))
+            assertFalse((result.error as AppError.Llm.AccountAccess).retryable)
+            assertEquals(1, refreshes)
+            assertEquals("synthetic-refresh", storage.read().session?.credentials?.refreshToken)
+        } finally { client.close() }
+    }
+
+    @Test fun `rejected registration requires new consent without losing the verified account binding`() = runBlocking {
+        val storage = storage(session(expired = true))
+        val client = HttpClient(MockEngine { request -> when (request.url.encodedPath) {
+            "/.well-known/openid-configuration" -> respond(discovery)
+            "/token" -> respond("""{"error":"invalid_client"}""", HttpStatusCode.BadRequest)
+            else -> error("Rejected registration used")
+        } })
+        try {
+            val repo = ChatGptAccountRepository(storage.vault, client)
+            assertTrue(repo.refreshModels() is AppResult.Failure)
+            assertNull(storage.read().clientId)
+            assertNull(storage.read().session?.credentials)
+            assertEquals("test-subject", storage.read().session?.subject)
+            assertFalse(repo.state.value.planAllowed)
+        } finally { client.close() }
+    }
+
     @Test fun `quota failure stays on ChatGPT and shows account guidance rather than API key guidance`() = runBlocking {
         val storage = storage()
         var requests = 0
@@ -177,16 +243,29 @@ class ChatGptAccountRepositoryTest {
         val storage = storage()
         var terminal = "data: {\"type\":\"response.completed\"}\n\n"
         val delta = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"₹🍎\"}\n\n"
-        val client = HttpClient(MockEngine { respond(delta + terminal, headers = headersOf(HttpHeaders.ContentType, "text/event-stream")) })
+        var newline = "\n"
+        val writers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val client = HttpClient(MockEngine {
+            val channel = ByteChannel(autoFlush = true)
+            val bytes = (delta + terminal).replace("\n", newline).toByteArray(Charsets.UTF_8)
+            writers.launch {
+                try { for (byte in bytes) { channel.writeByte(byte); delay(1) } }
+                finally { channel.close(null) }
+            }
+            respond(channel, headers = headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
         try {
             val repo = ChatGptAccountRepository(storage.vault, client)
             val provider = ChatGptProvider(repo, client)
             val request = LlmRequest(requireNotNull(ModelCatalog.find("chatgpt/gpt-6-sol")), null, listOf(LlmPart.Text("apple")))
-            val result = provider.generate(request) as AppResult.Success
-            assertEquals("₹🍎", result.value.text)
+            for (format in listOf("\n", "\r\n", "\r")) {
+                newline = format
+                val result = provider.generate(request) as AppResult.Success
+                assertEquals("₹🍎", result.value.text)
+            }
             terminal = "data: [DONE]\n\n"
             assertTrue(provider.generate(request) is AppResult.Failure)
-        } finally { client.close() }
+        } finally { writers.cancel(); client.close() }
     }
 
     @Test fun `disconnect deletes local credentials before revocation and invalidates existing leases`() = runBlocking {
