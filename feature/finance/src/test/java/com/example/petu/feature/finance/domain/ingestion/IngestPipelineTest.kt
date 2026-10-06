@@ -17,6 +17,9 @@ import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.currency.CurrencyConverter
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import com.example.petu.feature.finance.data.model.AnalysisRule
+import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
+import com.example.petu.feature.finance.domain.rules.AnalysisRules
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -168,15 +171,64 @@ class IngestPipelineTest {
         localModelId: String? = null,
         scheduler: FinanceLocalAiScheduler = mock(),
         currencyConverter: CurrencyConverter = mock(),
+        rules: List<AnalysisRule> = emptyList(),
     ): IngestPipeline {
         val policy = mock<LocalAiExecutionPolicy>()
         runBlocking { whenever(policy.readyModelId(any())).thenReturn(localModelId) }
         if (localModelId != null) whenever(scheduler.newJobId()).thenReturn("job-1")
-        return IngestPipeline(repo, categorizer, titleExtractor, policy, scheduler, currencyConverter)
+        val ruleRepository = mock<AnalysisRuleRepository>()
+        runBlocking { whenever(ruleRepository.snapshot()).thenReturn(rules) }
+        return IngestPipeline(repo, categorizer, titleExtractor, policy, scheduler, currencyConverter, ruleRepository)
     }
 
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
+
+    @Test
+    fun rememberedFormatUsesEachNewPaymentAmountAndCustomCategory() = runBlocking {
+        val body = "Available balance INR 9000. Paid INR 420 to SWIGGY on 22-Jul-26. Ref AB123456."
+        val rule = AnalysisRule(
+            id = "swiggy", name = "Swiggy purchases", sourceId = "notification", sender = "VM-HDFCBK",
+            matchText = AnalysisRules.fingerprint(body), fields = "title,category,amount",
+            prompt = "Title: Swiggy order\nCategory: Office lunches\nAmount field: 2\nDirection: DEBIT",
+            exampleMessage = body, revision = 3,
+        )
+        val repo = FakeFinanceRepository()
+        val input = sms("Available balance INR 7000. Paid INR 680 to SWIGGY on 23-Jul-26. Ref CD987654.")
+        pipeline(repo, rules = listOf(rule)).process(input)
+        val txn = repo.txns.single()
+        assertEquals(68_000L, txn.amountMinor)
+        assertEquals("Swiggy order", txn.merchant)
+        assertEquals("Office lunches", txn.customCategory)
+        assertEquals(CategorySource.USER, txn.categorySource)
+        assertEquals("notification", txn.sourceId)
+        assertEquals("VM-HDFCBK", txn.sourceSender)
+        assertEquals(rule, AnalysisRules.decode(txn.analysisRuleJson))
+    }
+
+    @Test
+    fun savedRuleCannotTurnOtpIntoSpend() = runBlocking {
+        val body = "OTP 123456 for a purchase of INR 420 at SWIGGY."
+        val rule = AnalysisRule(id = "otp", name = "Example", matchText = AnalysisRules.fingerprint(body),
+            fields = "title", prompt = "Title: Swiggy", exampleMessage = body)
+        val repo = FakeFinanceRepository()
+        assertEquals(IngestOutcome.NotRelevant, pipeline(repo, rules = listOf(rule)).process(sms(body)))
+        assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test
+    fun queuedSpendPinsExactRulePromptInsteadOfMutableReference() = runBlocking {
+        val body = "INR 420 debited from A/c XX1234 to SWIGGY on 22-Jul-26."
+        val rule = AnalysisRule(id = "rule", name = "Swiggy", matchText = AnalysisRules.fingerprint(body),
+            fields = "title", prompt = "Title: Swiggy order", exampleMessage = body, revision = 2)
+        val repo = FakeFinanceRepository()
+        pipeline(repo, localModelId = "gemini-2.5-flash", rules = listOf(rule)).process(sms(body))
+        val queued = repo.txns.single()
+        assertEquals("gemini-2.5-flash", queued.aiModelId)
+        assertEquals(2, AnalysisRules.decode(queued.analysisRuleJson)?.revision)
+        assertEquals("Title: Swiggy order", AnalysisRules.decode(queued.analysisRuleJson)?.prompt)
+        assertEquals("PENDING", queued.aiAnalysisStatus)
+    }
 
     @Test
     fun `an irrelevant message is kept for captured-notification review`() = runBlocking {

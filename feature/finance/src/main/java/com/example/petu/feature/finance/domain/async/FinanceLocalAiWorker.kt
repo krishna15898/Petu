@@ -26,6 +26,16 @@ import com.example.petu.feature.finance.data.model.CategorySource
 import com.example.petu.feature.finance.domain.ai.FinancePrompts
 import com.example.petu.feature.finance.domain.ai.FinanceTasks
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.Direction
+import com.example.petu.feature.finance.data.db.FinanceDatabase
+import com.example.petu.feature.finance.domain.rules.AnalysisRules
+import com.example.petu.feature.finance.domain.rules.RuleAnalysisService
+import com.example.petu.feature.finance.domain.ingestion.RawMessage
+import com.example.petu.feature.finance.domain.parsing.TemplateParser
+import com.example.petu.feature.finance.domain.currency.CurrencyConverter
+import androidx.room.withTransaction
+import java.time.ZoneId
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
@@ -35,6 +45,9 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val llmService: LlmService,
     private val repository: FinanceRepository,
+    private val ruleAnalyzer: RuleAnalysisService,
+    private val currencyConverter: CurrencyConverter,
+    private val db: FinanceDatabase,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -49,12 +62,74 @@ class FinanceLocalAiWorker @AssistedInject constructor(
         val message = original.sourceMessageBody?.takeIf { it.isNotBlank() } ?: return Result.success()
 
         setForeground(foregroundInfo(txnId, original.merchant.ifBlank { "transaction" }))
-        repository.upsertTxn(
-            original.copy(
+        val claimed = updateCurrent(txnId, jobId) { latest ->
+            latest.copy(
                 aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_RUNNING,
                 aiAnalysisError = null,
-            ),
-        )
+            )
+        } ?: return Result.success()
+
+        val pinnedRules = AnalysisRules.decodeAll(claimed.analysisRuleJson)
+        if (pinnedRules.isNotEmpty()) {
+            val raw = RawMessage(
+                sourceId = claimed.sourceId.orEmpty(),
+                sender = claimed.sourceSender.orEmpty(),
+                body = message,
+                postedAt = claimed.occurredAt,
+            )
+            val parsed = AnalysisRules.effective(pinnedRules).fold(TemplateParser.parse(raw)) { value, rule ->
+                AnalysisRules.applyParsing(rule, raw, value) ?: value
+            }
+            return when (val result = ruleAnalyzer.analyzeAll(pinnedRules, raw, parsed, modelId)) {
+                is AppResult.Failure -> recordFailure(txnId, jobId, result.error.toUserMessage())
+                is AppResult.Success -> {
+                    val value = result.value
+                    val category = value.category?.let(AnalysisRules::category)
+                    // Fields outside remembered rules keep the ordinary enrichment path.
+                    val defaultTitle = if (value.title == null) llmService.executeWithModelId(
+                        modelId = modelId, task = FinanceTasks.extractTitle,
+                        system = FinancePrompts.extractTitleSystem(),
+                        parts = listOf(LlmPart.Text("Original transaction message:\n$message\nParsed merchant: ${claimed.merchant}")),
+                    ) else null
+                    val defaultCategory = if (category == null && claimed.categorySource != CategorySource.USER &&
+                        claimed.category == Category.OTHER && !hasCategoryRule(claimed)
+                    ) llmService.executeWithModelId(
+                        modelId = modelId, task = FinanceTasks.categorize,
+                        system = FinancePrompts.categorizeSystem(),
+                        parts = listOf(LlmPart.Text("Original transaction message:\n$message\nParsed merchant: ${claimed.merchant}")),
+                    ) else null
+                    val enrichedTitle = (defaultTitle as? AppResult.Success)?.value?.title?.trim()?.takeIf { it.isNotBlank() }
+                    val enrichedCategory = (defaultCategory as? AppResult.Success)?.value?.category?.trim()
+                        ?.let { name -> Category.entries.firstOrNull { it.name.equals(name, true) } }
+                    val rawCurrency = parsed?.currency ?: claimed.sourceCurrency ?: "INR"
+                    val converted = value.amountMinor?.let { amount ->
+                        if (rawCurrency == "INR") amount else currencyConverter.toInr(
+                            amount, rawCurrency, claimed.occurredAt.atZone(ZoneId.systemDefault()).toLocalDate(),
+                        )
+                    }
+                    val completed = updateCurrent(txnId, jobId) { latest ->
+                        latest.copy(
+                            merchant = value.title ?: enrichedTitle ?: latest.merchant,
+                            category = category?.first ?: enrichedCategory ?: latest.category,
+                            customCategory = if (category != null) category.second else if (enrichedCategory != null) null else latest.customCategory,
+                            categorySource = if (category != null) CategorySource.USER
+                                else if (enrichedCategory != null) CategorySource.LLM else latest.categorySource,
+                            amountMinor = converted ?: latest.amountMinor,
+                            sourceCurrency = if (value.amountMinor != null) rawCurrency.takeIf { it != "INR" } else latest.sourceCurrency,
+                            sourceAmountMinor = if (value.amountMinor != null) value.amountMinor.takeIf { rawCurrency != "INR" } else latest.sourceAmountMinor,
+                            direction = value.direction?.let { Direction.valueOf(it) } ?: latest.direction,
+                            needsReview = latest.needsReview || (value.amountMinor != null && converted == null),
+                            aiAnalysisStatus = null, aiModelId = null, aiJobId = null, aiAnalysisError = null,
+                        )
+                    } ?: return Result.success()
+                    if (enrichedCategory != null && completed.merchantNormalized.isNotBlank()) {
+                        repository.upsertCategoryRule(CategoryRule(completed.merchantNormalized, enrichedCategory, CategorySource.LLM))
+                    }
+                    notifyCompleted(completed.merchant, completed.customCategory ?: completed.category.name, txnId)
+                    Result.success()
+                }
+            }
+        }
 
         val titleResult = llmService.executeWithModelId(
             modelId = modelId,
@@ -68,15 +143,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             ),
         )
 
-        val hasCachedCategory =
-            original.merchantNormalized.isNotBlank() &&
-                (
-                    repository.getCategoryRule(original.merchantNormalized) != null ||
-                        repository.getAllCategoryRulesSnapshot().any { rule ->
-                            rule.merchantNormalized.isNotBlank() &&
-                                original.merchantNormalized.contains(rule.merchantNormalized)
-                        }
-                    )
+        val hasCachedCategory = hasCategoryRule(original)
         val categoryResult =
             if (
                 original.categorySource != CategorySource.USER &&
@@ -120,31 +187,10 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                 categoryResult is AppResult.Failure -> categoryResult.error.toUserMessage()
                 else -> "AI analysis failed"
             }
-            val latest = repository.getTxnById(txnId) ?: return Result.success()
-            if (latest.aiJobId != jobId) return Result.success()
-            if (runAttemptCount < MAX_RETRIES) {
-                repository.upsertTxn(
-                    latest.copy(
-                        aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
-                        aiAnalysisError = error,
-                    ),
-                )
-                return Result.retry()
-            }
-            repository.upsertTxn(
-                latest.copy(
-                    aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_FAILED,
-                    aiAnalysisError = error,
-                ),
-            )
-            notifyFailure(latest.merchant.ifBlank { "Transaction" }, txnId)
-            return Result.failure()
+            return recordFailure(txnId, jobId, error)
         }
 
-        val latest = repository.getTxnById(txnId) ?: return Result.success()
-        if (latest.aiAnalysisStatus == null || latest.aiJobId != jobId) return Result.success()
-
-        val completed = latest.copy(
+        val completed = updateCurrent(txnId, jobId) { latest -> latest.copy(
             merchant = title ?: latest.merchant,
             category = category ?: latest.category,
             categorySource = if (category != null) CategorySource.LLM else latest.categorySource,
@@ -152,8 +198,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             aiModelId = null,
             aiJobId = null,
             aiAnalysisError = null,
-        )
-        repository.upsertTxn(completed)
+        ) } ?: return Result.success()
         if (category != null && completed.merchantNormalized.isNotBlank()) {
             repository.upsertCategoryRule(
                 CategoryRule(completed.merchantNormalized, category, CategorySource.LLM),
@@ -161,6 +206,34 @@ class FinanceLocalAiWorker @AssistedInject constructor(
         }
         notifyCompleted(completed.merchant.ifBlank { "Transaction" }, completed.category.name, txnId)
         return Result.success()
+    }
+
+    private suspend fun hasCategoryRule(txn: Txn): Boolean =
+        txn.merchantNormalized.isNotBlank() &&
+            (repository.getCategoryRule(txn.merchantNormalized) != null ||
+                repository.getAllCategoryRulesSnapshot().any {
+                    it.merchantNormalized.isNotBlank() && txn.merchantNormalized.contains(it.merchantNormalized)
+                })
+
+    /** Claim/result writes cannot race an explicit edit or backup restore. */
+    private suspend fun updateCurrent(txnId: Long, jobId: String, update: (Txn) -> Txn): Txn? =
+        db.withTransaction {
+            val latest = repository.getTxnById(txnId) ?: return@withTransaction null
+            if (latest.aiJobId != jobId || latest.aiAnalysisStatus == null) return@withTransaction null
+            update(latest).also { repository.upsertTxn(it) }
+        }
+
+    private suspend fun recordFailure(txnId: Long, jobId: String, error: String): Result {
+        val retry = runAttemptCount < MAX_RETRIES
+        val latest = updateCurrent(txnId, jobId) {
+            it.copy(
+                aiAnalysisStatus = if (retry) FinanceLocalAiScheduler.STATUS_PENDING else FinanceLocalAiScheduler.STATUS_FAILED,
+                aiAnalysisError = error,
+            )
+        } ?: return Result.success()
+        if (retry) return Result.retry()
+        notifyFailure(latest.merchant.ifBlank { "Transaction" }, txnId)
+        return Result.failure()
     }
 
     private fun ensureNotificationChannel() {

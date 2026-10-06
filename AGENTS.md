@@ -182,6 +182,12 @@ rename and physical-device acceptance).
 
 ## User-facing copy and controls
 
+Spends remembers corrections only after explicit user review. Its generated analysis
+prompts must be visible and editable in **Analysis Rules**; never regenerate over a
+saved user edit. Persist rules and their version history in Finance's database and
+backup payload. Rule changes apply to future captures; existing spends retain the
+exact applied prompt versions and manual corrections.
+
 Keep normal product UI focused on what a feature does, what the user needs to do,
 and the visible consequence. Avoid exposing implementation details such as install
 IDs, cryptographic keys/fingerprints, storage formats, queue mechanics, parser

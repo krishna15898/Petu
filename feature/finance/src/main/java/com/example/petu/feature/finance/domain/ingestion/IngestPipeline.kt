@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.domain.ingestion
 
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.AccountType
+import com.example.petu.feature.finance.data.model.AnalysisRule
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.CategoryRule
 import com.example.petu.feature.finance.data.model.CategorySource
@@ -22,6 +23,8 @@ import com.example.petu.feature.finance.domain.parsing.ParsedTxn
 import com.example.petu.feature.finance.domain.parsing.RelevanceFilter
 import com.example.petu.feature.finance.domain.parsing.TemplateParser
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
+import com.example.petu.feature.finance.domain.rules.AnalysisRules
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Duration
@@ -54,6 +57,7 @@ class IngestPipeline @Inject constructor(
     private val localAiPolicy: LocalAiExecutionPolicy,
     private val localAiScheduler: FinanceLocalAiScheduler,
     private val currencyConverter: CurrencyConverter,
+    private val analysisRules: AnalysisRuleRepository,
 ) {
     private val dedupeWindow: Duration = Duration.ofMinutes(3)
     private val processingMutex = Mutex()
@@ -127,11 +131,15 @@ class IngestPipeline @Inject constructor(
         hash: String,
         message: RawMessage,
     ): IngestOutcome {
-        val parsed = TemplateParser.parse(message)
         return try {
-            val modelId = localAiPolicy.readyModelId(FinanceTasks.extractTitle)
-            if (parsed == null) ingestUnparsed(recordId, hash, message, modelId)
-            else ingestParsed(recordId, hash, message, parsed, modelId)
+            val baseline = TemplateParser.parse(message)
+            val rules = AnalysisRules.findMatches(analysisRules.snapshot(), message, baseline)
+            val parsed = AnalysisRules.effective(rules).fold(baseline) { result, rule ->
+                AnalysisRules.applyParsing(rule, message, result) ?: result
+            }
+            val modelId = localAiPolicy.readyModelId(if (rules.isNotEmpty()) FinanceTasks.analyzeRule else FinanceTasks.extractTitle)
+            if (parsed == null) ingestUnparsed(recordId, hash, message, modelId, rules)
+            else ingestParsed(recordId, hash, message, parsed, modelId, rules)
         } catch (e: Exception) {
             repository.updateRawMessageResult(recordId, RawMessageStatus.FAILED_RETRYABLE, null)
             throw e
@@ -143,15 +151,20 @@ class IngestPipeline @Inject constructor(
         hash: String,
         message: RawMessage,
         modelId: String?,
+        rules: List<AnalysisRule>,
     ): IngestOutcome {
         val jobId = modelId?.let { localAiScheduler.newJobId() }
         val title = if (modelId != null) "Analyzing transaction" else titleExtractor.extractTitle(message.body, null).orEmpty()
+        val fixed = AnalysisRules.fixedResult(rules, message.body, null)
+        val category = fixed.category?.let(AnalysisRules::category)
         val txnId = repository.upsertTxn(
             Txn(
                 amountMinor = 0,
-                direction = Direction.DEBIT,
-                merchant = title,
-                category = Category.OTHER,
+                direction = fixed.direction?.let { value -> Direction.entries.firstOrNull { it.name.equals(value, true) } } ?: Direction.DEBIT,
+                merchant = fixed.title ?: title,
+                category = category?.first ?: Category.OTHER,
+                customCategory = category?.second,
+                categorySource = if (category != null) CategorySource.USER else CategorySource.RULE,
                 occurredAt = message.postedAt,
                 originalOccurredAtEpochMs = message.postedAt.toEpochMilli(),
                 currency = "INR",
@@ -160,6 +173,9 @@ class IngestPipeline @Inject constructor(
                 needsReview = true,
                 rawMessageHash = hash,
                 sourceMessageBody = message.body,
+                sourceId = message.sourceId,
+                sourceSender = message.sender,
+                analysisRuleJson = AnalysisRules.encodeAll(rules),
                 aiAnalysisStatus = modelId?.let { FinanceLocalAiScheduler.STATUS_PENDING },
                 aiModelId = modelId,
                 aiJobId = jobId,
@@ -176,6 +192,7 @@ class IngestPipeline @Inject constructor(
         message: RawMessage,
         parsed: ParsedTxn,
         modelId: String?,
+        rules: List<AnalysisRule>,
     ): IngestOutcome {
         val jobId = modelId?.let { localAiScheduler.newJobId() }
         val sourceCurrency = parsed.currency.takeIf { it != "INR" }
@@ -219,15 +236,18 @@ class IngestPipeline @Inject constructor(
         } else {
             titleExtractor.extractTitle(message.body, merchantRaw) ?: merchantRaw.orEmpty()
         }
+        val fixed = AnalysisRules.fixedResult(rules, message.body, merchantRaw)
+        val rememberedCategory = fixed.category?.let(AnalysisRules::category)
         val txnId = repository.upsertTxn(
             Txn(
                 accountId = accountId,
                 amountMinor = amountMinor,
                 direction = parsed.direction,
-                merchant = title,
+                merchant = fixed.title ?: title,
                 merchantNormalized = merchantNormalized,
-                category = categorization.category,
-                categorySource = categorization.source,
+                category = rememberedCategory?.first ?: categorization.category,
+                customCategory = rememberedCategory?.second,
+                categorySource = if (rememberedCategory != null) CategorySource.USER else categorization.source,
                 occurredAt = resolveOccurredAt(message, parsed),
                 originalOccurredAtEpochMs = message.postedAt.toEpochMilli(),
                 currency = "INR",
@@ -239,6 +259,9 @@ class IngestPipeline @Inject constructor(
                     (sourceCurrency != null && convertedAmountMinor == null),
                 rawMessageHash = hash,
                 sourceMessageBody = message.body,
+                sourceId = message.sourceId,
+                sourceSender = message.sender,
+                analysisRuleJson = AnalysisRules.encodeAll(rules),
                 aiAnalysisStatus = modelId?.let { FinanceLocalAiScheduler.STATUS_PENDING },
                 aiModelId = modelId,
                 aiJobId = jobId,

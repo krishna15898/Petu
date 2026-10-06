@@ -3,6 +3,7 @@ package com.example.petu.feature.finance.domain.ai
 import com.example.petu.core.ai.task.LlmTask
 import com.example.petu.core.ai.task.RoutingPolicy
 import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.domain.rules.RuleAnalysisResult
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
@@ -39,6 +40,21 @@ private fun extractTitleSchema(): JsonObject = buildJsonObject {
 }
 
 object FinanceTasks {
+    val analyzeRule = LlmTask(
+        id = "finance.analyze_rule",
+        routing = RoutingPolicy.DEFAULT,
+        serializer = RuleAnalysisResult.serializer(),
+        jsonSchema = buildJsonObject {
+            put("type", "object")
+            putJsonObject("properties") {
+                listOf("title", "category", "direction").forEach { field ->
+                    putJsonObject(field) { putJsonArray("type") { add("string"); add("null") } }
+                }
+                putJsonObject("amountMinor") { putJsonArray("type") { add("integer"); add("null") } }
+            }
+            putJsonArray("required") { listOf("title", "category", "amountMinor", "direction").forEach { add(it) } }
+        },
+    )
     /**
      * Categorizes one unseen merchant - called once per merchant, not per transaction
      * (see `IngestPipeline.categorize`, which caches the result as a new `CategoryRule`).
