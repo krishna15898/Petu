@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navDeepLink
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -85,7 +86,12 @@ fun AppNavHost(
                     activeTab = PetuNavTab.Apps
                 }
         }
-        navController.handleDeepLink(incoming)
+        // Returning from the ChatGPT browser callback must retain the running
+        // model-settings ViewModel rather than cancel its OAuth verification.
+        val returnsToOpenAiSettings = incoming.data?.host == "settings" &&
+            incoming.data?.path == "/ai-models" &&
+            navController.currentBackStackEntry?.destination?.hasRoute<ModelSelectionRoute>() == true
+        if (!returnsToOpenAiSettings) navController.handleDeepLink(incoming)
         onDeepLinkHandled()
     }
 

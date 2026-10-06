@@ -29,5 +29,6 @@ fun AppError.toUserMessage(): String = when (this) {
     is AppError.Llm.UnsupportedCapability ->
         "${modelName} doesn't support ${capability}. Choose a compatible model in Settings."
     is AppError.Llm.UnparseableOutput -> "The AI returned an unexpected response. Please try again."
+    is AppError.Llm.AccountAccess -> message
     is AppError.Unexpected -> "Something went wrong. Please try again."
 }

@@ -6,6 +6,7 @@ import com.example.petu.core.ai.provider.anthropic.AnthropicProvider
 import com.example.petu.core.ai.provider.gemini.GeminiProvider
 import com.example.petu.core.ai.provider.local.LocalLlmProvider
 import com.example.petu.core.ai.provider.openai.OpenAiProvider
+import com.example.petu.core.ai.provider.chatgpt.ChatGptProvider
 import com.example.petu.core.ai.provider.openaicompat.OpenAiCompatProvider
 import dagger.Binds
 import dagger.Module
@@ -26,6 +27,11 @@ abstract class AiProviderModule {
     @IntoMap
     @LlmProviderKey(ProviderId.OPENAI)
     abstract fun bindOpenAiProvider(impl: OpenAiProvider): LlmProvider
+
+    @Binds
+    @IntoMap
+    @LlmProviderKey(ProviderId.CHATGPT)
+    abstract fun bindChatGptProvider(impl: ChatGptProvider): LlmProvider
 
     @Binds
     @IntoMap

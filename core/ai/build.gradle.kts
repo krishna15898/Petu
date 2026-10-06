@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":core:security"))
 
     api(libs.kotlinx.serialization.json)
+    implementation(libs.ktor.client.cio)
 
     // LocalLlmProvider (LiteRT-LM inference) + ModelManager (WorkManager download)
     implementation(libs.litertlm.android)
@@ -29,5 +30,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
 
     testImplementation(libs.mockito.kotlin)
+    testImplementation(libs.ktor.client.mock)
     testImplementation(libs.kotlinx.coroutines.core)
 }
