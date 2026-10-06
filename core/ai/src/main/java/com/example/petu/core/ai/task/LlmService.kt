@@ -98,45 +98,7 @@ class LlmService @Inject constructor(
         if (response is AppResult.Failure) return response
 
         val raw = (response as AppResult.Success).value.text
-        val decoded = decode(task, raw)
-        if (
-            decoded is AppResult.Failure &&
-            decoded.error is AppError.Llm.UnparseableOutput &&
-            model.provider == ProviderId.LOCAL &&
-            task.jsonSchema != null
-        ) {
-            return repairLocalJson(provider, model, task, raw)
-        }
-        return decoded
-    }
-
-    /**
-     * Local LiteRT-LM has no grammar-constrained structured output. One bounded
-     * repair turn is cheaper and much more useful than immediately surfacing a
-     * parse error, while still honoring the exact same selected local model.
-     */
-    private suspend fun <T> repairLocalJson(
-        provider: LlmProvider,
-        model: ModelInfo,
-        task: LlmTask<T>,
-        invalid: String,
-    ): AppResult<T> {
-        val repair = LlmRequest(
-            model = model,
-            system = "Return valid JSON only. Do not add markdown or explanation.",
-            parts = listOf(
-                LlmPart.Text(
-                    "Repair this response so it matches the schema exactly.\n" +
-                        "Schema: ${task.jsonSchema}\n" +
-                        "Invalid response: ${invalid.take(MAX_REPAIR_CHARS)}",
-                ),
-            ),
-            jsonSchema = task.jsonSchema,
-        )
-        return when (val retried = provider.generate(repair)) {
-            is AppResult.Failure -> retried
-            is AppResult.Success -> decode(task, retried.value.text)
-        }
+        return decode(task, raw)
     }
 
     private fun <T> decode(task: LlmTask<T>, rawText: String): AppResult<T> {
@@ -152,7 +114,4 @@ class LlmService @Inject constructor(
         }
     }
 
-    private companion object {
-        const val MAX_REPAIR_CHARS = 16_000
-    }
 }

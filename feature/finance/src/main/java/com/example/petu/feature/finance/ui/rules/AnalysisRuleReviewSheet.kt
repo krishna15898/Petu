@@ -20,6 +20,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +49,13 @@ fun AnalysisRuleReviewSheet(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val draft = state.draft ?: return
+    val context = LocalContext.current
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.test() }
+    val testPrompt = {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else viewModel.test()
+    }
     ModalBottomSheet(
         onDismissRequest = { if (!state.isSaving) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -170,7 +184,7 @@ fun AnalysisRuleReviewSheet(
                     CircularProgressIndicator()
                     Text("Testing in the background…")
                 }
-            } else PetuOutlinedPillButton(text = "Test prompt", onClick = viewModel::test, enabled = !state.isSaving)
+            } else PetuOutlinedPillButton(text = "Test prompt", onClick = testPrompt, enabled = !state.isSaving)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Enabled", style = MaterialTheme.typography.labelLarge)
                 Switch(checked = draft.enabled, onCheckedChange = { value -> viewModel.change { it.copy(enabled = value) } })

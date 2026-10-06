@@ -96,6 +96,9 @@ class FinanceSplitNetwork @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val owners = linkedSetOf<String>()
     private var engine: Job? = null
+    private val failedSession = AtomicBoolean(false)
+    private val failedServices = ConcurrentHashMap.newKeySet<String>()
+    private val retryGeneration = MutableStateFlow(0L)
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val deliveryLock = Mutex()
     private val nearby = MutableStateFlow<List<NearbyPeer>>(emptyList())
@@ -110,20 +113,30 @@ class FinanceSplitNetwork @Inject constructor(
     @Synchronized
     fun acquire(owner: String) {
         owners.add(owner)
-        if (engine?.isActive == true) return
+        if (engine?.isActive == true || failedSession.get()) return
         engine = scope.launch {
-            profiles.ensureDeviceId()
-            combine(profiles.profile, wifiLinks()) { profile, link -> profile to link }.collectLatest { (profile, link) ->
-                nearby.value = emptyList()
-                when {
-                    !profile.nearbyEnabled -> connectionStatus.value = "Nearby sharing is off"
-                    link == null -> connectionStatus.value = "Waiting for Wi-Fi · queued shares are safe"
-                    else -> while (isActive) {
-                        try { session(link, profile.toNearbyProfile(crypto.publicKeyBase64())) }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { connectionStatus.value = "Nearby connection interrupted · retrying"; delay(5_000) }
+            try {
+                profiles.ensureDeviceId()
+                combine(profiles.profile, wifiLinks(), retryGeneration) { profile, link, _ -> profile to link }.collectLatest { (profile, link) ->
+                    nearby.value = emptyList()
+                    when {
+                        !profile.nearbyEnabled -> connectionStatus.value = "Nearby sharing is off"
+                        link == null -> connectionStatus.value = "Waiting for Wi-Fi · queued shares are safe"
+                        failedSession.get() -> connectionStatus.value = "Nearby connection failed. Tap Retry to reconnect."
+                        else -> {
+                            try { session(link, profile.toNearbyProfile(crypto.publicKeyBase64())) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) {
+                                failedSession.set(true)
+                                connectionStatus.value = "Nearby connection failed. Tap Retry to reconnect."
+                            }
+                        }
                     }
                 }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                failedSession.set(true)
+                connectionStatus.value = "Nearby connection failed. Tap Retry to reconnect."
             }
         }
     }
@@ -135,7 +148,20 @@ class FinanceSplitNetwork @Inject constructor(
         engine = null
         nearby.value = emptyList()
     }
-    fun syncNow() { scope.launch { sharing.retryPending(); wake.trySend(Unit) } }
+    /** Wake never-attempted deliveries without clearing any failure. */
+    fun wakePending() { wake.trySend(Unit) }
+
+    /** Called only by a user choosing Retry. */
+    fun syncNow() {
+        scope.launch {
+            sharing.retryPending()
+            failedSession.set(false)
+            failedServices.clear()
+            retryGeneration.update { it + 1 }
+            synchronized(this@FinanceSplitNetwork) { owners.firstOrNull()?.let(::acquire) }
+            wake.trySend(Unit)
+        }
+    }
 
     private fun wifiLinks(): Flow<WifiLink?> = callbackFlow {
         fun snapshot(excluded: Network? = null): WifiLink? {
@@ -174,7 +200,7 @@ class FinanceSplitNetwork @Inject constructor(
         fun allowed(address: InetAddress): Boolean = !address.isLoopbackAddress && !address.isAnyLocalAddress && !address.isMulticastAddress &&
             link.addresses.any { sameSubnet(address.address, it.address.address, it.prefixLength) }
         fun queue(info: NsdServiceInfo) {
-            if (!closed.get() && queued.add(info.serviceName) && resolutions.trySend(info).isFailure) queued.remove(info.serviceName)
+            if (!closed.get() && info.serviceName !in failedServices && queued.add(info.serviceName) && resolutions.trySend(info).isFailure) queued.remove(info.serviceName)
         }
         fun offline(id: String) { nearby.update { peers -> peers.filterNot { it.id == id } } }
         suspend fun exchange(address: InetAddress, port: Int, request: NearbyRequest): NearbyReply = outbound.withPermit {
@@ -235,7 +261,8 @@ class FinanceSplitNetwork @Inject constructor(
                     catch (_: Exception) {
                         sharing.markFailed(item.transferId)
                         offline(peer.id)
-                        break // Keep the service candidate: periodic re-probes reconnect without a new NSD event.
+                        serviceIds.filterValues { it == peer.id }.keys.forEach(failedServices::add)
+                        break // Failed delivery remains paused until the user chooses Retry.
                     }
                 }
             }
@@ -282,11 +309,12 @@ class FinanceSplitNetwork @Inject constructor(
                     }
                 }
             }
-            // Android 10/11 NSD resolution is serialized; failed resolves remain candidates for later probes.
+            // Android 10/11 NSD resolution is serialized. Failed probes wait for explicit Retry.
             launch {
                 for (info in resolutions) {
                     try {
-                        val resolved = resolve(info) ?: continue
+                        val resolved = resolve(info)
+                        if (resolved == null) { failedServices.add(info.serviceName); continue }
                         @Suppress("DEPRECATION") val address = resolved.host ?: continue
                         if (!allowed(address) || resolved.port !in 1..65535) continue
                         val reply = exchange(address, resolved.port, NearbyRequest(type = "hello", sender = local))
@@ -306,7 +334,7 @@ class FinanceSplitNetwork @Inject constructor(
                         nearby.update { peers -> (peers.filterNot { it.id == peer.id } + peer).sortedBy { it.name.lowercase() } }
                         wake.trySend(Unit)
                     } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { serviceIds[info.serviceName]?.let(::offline) }
+                    catch (_: Exception) { failedServices.add(info.serviceName); serviceIds[info.serviceName]?.let(::offline) }
                     finally { queued.remove(info.serviceName) }
                 }
             }

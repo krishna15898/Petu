@@ -46,7 +46,16 @@ object AnalysisRules {
     )
     private val number = Regex("""\d+(?:[,.]\d+)*""")
 
-    fun fingerprint(body: String): String = body.trim().lowercase(Locale.ROOT)
+    fun fingerprint(body: String): String {
+        val range = TemplateParser.merchantRange(body)
+        // Protect literal merchant digits in both examples and saved placeholder formats.
+        val protected = range?.let { body.substring(it).takeUnless { name -> name.contains("{") } }
+        val text = if (protected != null) body.replaceRange(checkNotNull(range), "{literalmerchant}") else body
+        val normalized = normalizeFormat(text)
+        return if (protected != null) normalized.replace("{literalmerchant}", protected.lowercase(Locale.ROOT)) else normalized
+    }
+
+    private fun normalizeFormat(body: String): String = body.trim().lowercase(Locale.ROOT)
         .replace(monthDate, "{date}")
         .replace(reference) { it.groupValues[1] + "{reference}" }
         .replace(number, "{number}")
@@ -54,8 +63,10 @@ object AnalysisRules {
 
     fun formatFor(message: RawMessage, parsed: ParsedTxn?, generalizeMerchant: Boolean): String {
         val merchant = parsed?.merchantRaw?.takeIf { it.isNotBlank() }
-        val body = if (generalizeMerchant && merchant != null)
-            message.body.replace(merchant, "{merchant}", ignoreCase = true) else message.body
+        val range = TemplateParser.merchantRange(message.body)
+        val body = if (generalizeMerchant && merchant != null && range != null &&
+            message.body.substring(range).equals(merchant, true))
+            message.body.replaceRange(range, "{merchant}") else message.body
         return fingerprint(body)
     }
 
@@ -231,7 +242,7 @@ object AnalysisRules {
         if ("direction" in fields(rule)) require(directive(rule.prompt, "Direction") != null) {
             "Provide a Direction line for the transaction type."
         }
-        directive(rule.prompt, "Amount field")?.let { value ->
+        directive(rule.prompt, "Amount field")?.takeIf { "amount" in fields(rule) }?.let { value ->
             require(value.toIntOrNull()?.let { it in 1..amounts(rule.exampleMessage).size } == true) {
                 "Amount field must name a currency amount in the example, counting from 1."
             }
@@ -265,7 +276,19 @@ object AnalysisRules {
         else -> json.encodeToString(ListSerializer(AnalysisRule.serializer()), rules)
     }
 
+    fun correctionOwner(original: Txn, corrected: Txn, matches: List<AnalysisRule>): AnalysisRule? {
+        val changed = buildSet {
+            if (original.merchant != corrected.merchant) add("title")
+            if (original.category != corrected.category || original.customCategory != corrected.customCategory) add("category")
+            if (original.amountMinor != corrected.amountMinor && original.sourceCurrency == null) add("amount")
+            if (original.direction != corrected.direction) add("direction")
+        }
+        val owners = changed.map { field -> effective(matches).firstOrNull { field in fields(it) }?.id }.distinct()
+        return owners.singleOrNull()?.let { id -> matches.firstOrNull { it.id == id } }
+    }
+
     fun propose(original: Txn, corrected: Txn, message: RawMessage, existing: AnalysisRule?): AnalysisRule? {
+        if (message.sourceId.isBlank() || message.sender.isBlank()) return null
         if (original.sourceMessageBody.isNullOrBlank() || original.splitGroupId != null || original.source == com.example.petu.feature.finance.data.model.TxnSource.NEARBY_SPLIT) return null
         val changed = buildList {
             if (original.merchant != corrected.merchant) add("title")
@@ -282,6 +305,7 @@ object AnalysisRules {
         if (learnable.isEmpty()) return null
         // A personal correction must not silently widen an existing cross-merchant extractor.
         val reusable = existing?.takeUnless {
+            (it.scope == AnalysisRule.MERCHANT && "amount" in learnable) ||
             it.scope == AnalysisRule.FORMAT && fingerprint(it.matchText).contains("{merchant}") &&
                 learnable.any { field -> field == "title" || field == "category" }
         }

@@ -180,6 +180,15 @@ Other audit follow-ups that genuinely need external evidence or an owner decisio
 belong in `PROGRESS.md` rather than being guessed (notably the final package-id
 rename and physical-device acceptance).
 
+## Error handling
+
+Fail fast on app errors. Never automatically retry failed network, AI, download,
+backup, ingestion or sharing operations, including JSON-repair inference. Preserve
+saved inputs and useful errors; only an explicit user Retry starts another attempt.
+New work and resuming genuinely interrupted work may run automatically, but startup,
+connectivity changes, periodic workers and import must not revive failed work.
+Normal pre-expiry token renewal is allowed; errors must not replay the API request.
+
 ## User-facing copy and controls
 
 Spends remembers corrections only after explicit user review. Its generated analysis

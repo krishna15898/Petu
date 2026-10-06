@@ -7,7 +7,6 @@ import com.example.petu.core.integrations.fitbit.dto.FitbitFoodLogResponse
 import com.example.petu.core.integrations.fitbit.dto.FitbitTokenResponse
 import io.ktor.client.*
 import io.ktor.client.call.*
-import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.*
 import io.ktor.client.request.forms.*
 import io.ktor.client.statement.HttpResponse
@@ -68,7 +67,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         return try {
             val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(entry.timestampMillis))
 
-            withTokenRefresh { accessToken ->
+            withAccessToken { accessToken ->
                 val response: FitbitFoodLogResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log.json") {
                     header("Authorization", "Bearer $accessToken")
                     contentType(ContentType.Application.FormUrlEncoded)
@@ -105,7 +104,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 
     override suspend fun deleteFoodLog(foodLogId: Long): Result<Unit> {
         return try {
-            withTokenRefresh { accessToken ->
+            withAccessToken { accessToken ->
                 val response: HttpResponse =
                     httpClient.delete("${FitbitConfig.API_URL}/1/user/-/foods/log/${foodLogId}.json") {
                         header("Authorization", "Bearer $accessToken")
@@ -128,7 +127,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         PetuDiagnostics.event("fitbit.food", "update_started")
 
         return try {
-            withTokenRefresh { accessToken ->
+            withAccessToken { accessToken ->
                 val response: HttpResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log/$foodLogId.json") {
                     header("Authorization", "Bearer $accessToken")
                     contentType(ContentType.Application.FormUrlEncoded)
@@ -202,23 +201,10 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         }
     }
 
-    /**
-     * Wraps an authenticated API call; on a 401 it refreshes the token once and retries.
-     */
-    private suspend fun <T> withTokenRefresh(apiCall: suspend (String) -> T): T {
+    /** One authenticated attempt. An error is surfaced without replaying the API call. */
+    private suspend fun <T> withAccessToken(apiCall: suspend (String) -> T): T {
         val accessToken = getAccessToken() ?: throw Exception("Not authenticated with Fitbit.")
-        try {
-            return apiCall(accessToken)
-        } catch (e: ClientRequestException) {
-            if (e.response.status == HttpStatusCode.Unauthorized) {
-                PetuDiagnostics.event("fitbit.auth", "access_token_expired")
-                refreshAccessToken().getOrThrow()
-                val newAccessToken = getAccessToken() ?: throw Exception("Failed to get new access token after refresh.")
-                return apiCall(newAccessToken)
-            } else {
-                throw e
-            }
-        }
+        return apiCall(accessToken)
     }
 
     // Maps our generic nutrient names to Fitbit's specific query parameter names.

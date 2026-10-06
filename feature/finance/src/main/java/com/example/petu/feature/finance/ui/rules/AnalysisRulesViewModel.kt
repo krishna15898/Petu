@@ -18,6 +18,7 @@ import javax.inject.Inject
 
 data class AnalysisRulesState(
     val rules: List<AnalysisRule> = emptyList(),
+    val appliedRules: List<AnalysisRule> = emptyList(),
     val draft: AnalysisRule? = null,
     val previousPrompt: String? = null,
     val versions: List<AnalysisRuleVersion> = emptyList(),
@@ -53,6 +54,19 @@ class AnalysisRulesViewModel @Inject constructor(
             }
         }
     }
+
+    fun openApplied(txnId: Long, ruleId: String?) {
+        viewModelScope.launch {
+            try {
+                val snapshots = AnalysisRules.decodeAll(db.txnDao().getById(txnId)?.analysisRuleJson)
+                    .filter { ruleId == null || it.id == ruleId }
+                setState { copy(appliedRules = snapshots, error = if (snapshots.isEmpty()) "This spend's saved analysis rule is unavailable." else null) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { setState { copy(error = "Couldn't open the saved rule. Please try again.") } }
+        }
+    }
+
+    fun closeApplied() = setState { copy(appliedRules = emptyList()) }
 
     fun create() = open(AnalysisRule(
         id = UUID.randomUUID().toString(), name = "", matchText = "", fields = "title,category",

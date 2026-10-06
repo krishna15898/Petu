@@ -229,7 +229,7 @@ fun FinanceHomeScreen(
                             PetuListRow(
                                 title = transfer?.merchant?.ifBlank { "Shared expense" } ?: "Shared expense",
                                 subtitle = "To ${person?.displayName ?: "saved person"} · " +
-                                    if (item.status == "NEEDS_REPAIR") "Delivery paused" else "Waiting to reconnect",
+                                    if (item.status == "NEEDS_REPAIR") "Delivery paused" else item.lastError ?: "Waiting to reconnect",
                                 trailing = {
                                     if (amount != null) {
                                         Text(

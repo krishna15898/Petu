@@ -129,7 +129,7 @@ class ChatGptAccountRepositoryTest {
     }
 
     @Test fun `first sign in exchanges issued registration with exact redirect and validated identity`() = runBlocking {
-        val storage = storage(null, null)
+        val storage = storage(null, "orphaned-registration-from-old-sign-out")
         var nonce: String? = null
         var redirect: String? = null
         val client = HttpClient(MockEngine { request -> when (request.url.encodedPath) {
@@ -182,7 +182,7 @@ class ChatGptAccountRepositoryTest {
         } finally { client.close() }
     }
 
-    @Test fun `OAuth invalid grant gives reconnect guidance without retrying or erasing credentials`() = runBlocking {
+    @Test fun `OAuth invalid grant clears unusable credentials and preserves registration`() = runBlocking {
         val storage = storage(session(expired = true))
         var refreshes = 0
         val client = HttpClient(MockEngine { request -> when (request.url.encodedPath) {
@@ -197,7 +197,10 @@ class ChatGptAccountRepositoryTest {
             assertFalse(result.error.toUserMessage().contains("synthetic private detail"))
             assertFalse((result.error as AppError.Llm.AccountAccess).retryable)
             assertEquals(1, refreshes)
-            assertEquals("synthetic-refresh", storage.read().session?.credentials?.refreshToken)
+            assertNull(storage.read().session?.credentials)
+            assertNull(storage.read().session?.pending)
+            assertEquals("registered-client", storage.read().clientId)
+            assertFalse(repo.state.value.planAllowed)
         } finally { client.close() }
     }
 
@@ -225,7 +228,7 @@ class ChatGptAccountRepositoryTest {
             requests++
             assertEquals("api.openai.com", request.url.host)
             assertEquals("/v1/responses", request.url.encodedPath)
-            respond("quota", HttpStatusCode.TooManyRequests)
+            respond("""{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}""", HttpStatusCode.TooManyRequests)
         })
         try {
             val repo = ChatGptAccountRepository(storage.vault, client)
@@ -283,9 +286,93 @@ class ChatGptAccountRepositoryTest {
             val lease = repo.access()
             assertTrue(repo.disconnect() is AppResult.Failure)
             assertNull(storage.read().session)
-            assertEquals("registered-client", storage.read().clientId)
+            assertNull(storage.read().clientId)
             assertFalse(repo.state.value.connected)
             try { repo.requireCurrent(lease); fail("Stale credentials accepted") } catch (_: ChatGptException) { }
         } finally { client.close() }
     }
+    @Test fun `identity only OAuth succeeds without model discovery and routine reconnect does not force consent`() = runBlocking {
+        val storage = storage()
+        var nonce: String? = null
+        var models = 0
+        val client = HttpClient(MockEngine { request -> when (request.url.encodedPath) {
+            "/.well-known/openid-configuration" -> respond(discovery)
+            "/token" -> respond(buildJsonObject {
+                put("id_token", fixture.token(System.currentTimeMillis(), nonce))
+                put("scope", "openid profile email")
+            }.toString())
+            "/keys" -> respond(fixture.keys.toString())
+            "/v1/models" -> { models++; error("Identity-only login must not discover models") }
+            else -> error("Unexpected route")
+        } })
+        try {
+            val repo = ChatGptAccountRepository(storage.vault, client)
+            val result = repo.signIn(true) { url ->
+                val params = parseQueryString(URI(url).rawQuery)
+                assertNull(params["prompt"])
+                nonce = params["nonce"]
+                val target = URI(requireNotNull(params["redirect_uri"]))
+                Socket("127.0.0.1", target.port).use { socket ->
+                    socket.getOutputStream().write(("GET /auth/callback?state=${params["state"]}&code=synthetic-code HTTP/1.1\r\n" +
+                        "Host: 127.0.0.1:${target.port}\r\n\r\n").toByteArray())
+                    socket.getOutputStream().flush()
+                }
+            }
+            assertTrue(result is AppResult.Success)
+            assertTrue(repo.state.value.connected)
+            assertFalse(repo.state.value.planAllowed)
+            assertEquals(0, models)
+        } finally { client.close() }
+    }
+
+    @Test fun `valid access token is used until server earliest refresh time`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val storage = storage(session().copy(credentials = Credentials("still-valid", "refresh", now + 30_000, now + 20_000)))
+        var requests = 0
+        val client = HttpClient(MockEngine { request ->
+            requests++
+            assertEquals("/v1/models", request.url.encodedPath)
+            assertEquals("Bearer still-valid", request.headers[HttpHeaders.Authorization])
+            respond(catalog)
+        })
+        try {
+            assertTrue(ChatGptAccountRepository(storage.vault, client).refreshModels() is AppResult.Success)
+            assertEquals(1, requests)
+        } finally { client.close() }
+    }
+
+    @Test fun `caller cancellation finishes rotation but never starts inference`() = runBlocking {
+        val storage = storage(session(expired = true))
+        val requested = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        var refreshes = 0
+        val client = HttpClient(MockEngine { request -> when (request.url.encodedPath) {
+            "/.well-known/openid-configuration" -> respond(discovery)
+            "/token" -> { refreshes++; requested.complete(Unit); finish.await(); respond(body()) }
+            else -> error("Cancelled caller started another request")
+        } })
+        try {
+            val repo = ChatGptAccountRepository(storage.vault, client)
+            val caller = launch { repo.refreshModels() }
+            requested.await()
+            caller.cancel()
+            finish.complete(Unit)
+            caller.join()
+            assertEquals(1, refreshes)
+            assertEquals("synthetic-rotated-refresh", storage.read().session?.credentials?.refreshToken)
+        } finally { client.close() }
+    }
+
+    @Test fun `generic throttling shows retry guidance but does not repeat the request`() = runBlocking {
+        var requests = 0
+        val client = HttpClient(MockEngine { requests++; respond("""{"error":{"code":"rate_limit_exceeded"}}""", HttpStatusCode.TooManyRequests) })
+        try {
+            val provider = ChatGptProvider(ChatGptAccountRepository(storage().vault, client), client)
+            val result = provider.generate(LlmRequest(requireNotNull(ModelCatalog.find("chatgpt/gpt-6-sol")), null,
+                listOf(LlmPart.Text("apple")))) as AppResult.Failure
+            assertTrue(result.error.toUserMessage().contains("too many requests"))
+            assertEquals(1, requests)
+        } finally { client.close() }
+    }
+
 }

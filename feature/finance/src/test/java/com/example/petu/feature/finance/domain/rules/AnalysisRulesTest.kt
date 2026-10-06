@@ -140,4 +140,44 @@ class AnalysisRulesTest {
         assertFalse(category.matchText.contains("{merchant}"))
         assertFalse(AnalysisRules.matches(category, next, TemplateParser.parse(next)))
     }
+    @Test fun literalMerchantDigitsRemainSpecificEvenWhenFormatIsEdited() {
+        val first = message(body.replace("SWIGGY", "STORE1"))
+        val second = message(body.replace("SWIGGY", "STORE2"))
+        val literal = rule().copy(matchText = AnalysisRules.formatFor(first, TemplateParser.parse(first), false), exampleMessage = first.body)
+        assertTrue(AnalysisRules.matches(literal, first, TemplateParser.parse(first)))
+        assertFalse(AnalysisRules.matches(literal, second, TemplateParser.parse(second)))
+        assertFalse(AnalysisRules.sameConditions(literal, literal.copy(matchText = literal.matchText.replace("store1", "store2"))))
+    }
+
+    @Test fun generalizedMerchantReplacesOnlyParsedOccurrence() {
+        val first = message("Payment of INR 420 to PAY.")
+        val next = message("Payment of INR 680 to UBER.")
+        val amount = rule().copy(fields = "amount", prompt = "Amount field: 1",
+            matchText = AnalysisRules.formatFor(first, TemplateParser.parse(first), true), exampleMessage = first.body)
+        assertTrue(amount.matchText.startsWith("payment"))
+        assertTrue(AnalysisRules.matches(amount, next, TemplateParser.parse(next)))
+    }
+
+    @Test fun merchantAmountCorrectionCreatesSeparateFormatRuleAndCategoryCorrectionUsesItsOwner() {
+        val text = "Balance INR 9000. Paid INR 420 to SWIGGY."
+        val original = spend().copy(amountMinor = 900_000, sourceMessageBody = text)
+        val merchant = rule().copy(scope = AnalysisRule.MERCHANT, matchText = "SWIGGY", fields = "category")
+        val extractor = AnalysisRules.propose(original, original.copy(amountMinor = 42_000), message(text), merchant)!!
+        assertNotEquals(merchant.id, extractor.id)
+        assertEquals(AnalysisRule.FORMAT, extractor.scope)
+        AnalysisRules.validate(extractor)
+        val corrected = original.copy(category = Category.FOOD_DELIVERY)
+        assertEquals(merchant, AnalysisRules.correctionOwner(original, corrected, listOf(extractor, merchant)))
+        assertEquals(merchant.id, AnalysisRules.propose(original, corrected, message(text), merchant)?.id)
+    }
+
+    @Test fun deselectedAmountDirectiveDoesNotBlockMerchantRuleOrChangedExample() {
+        val merchant = rule().copy(scope = AnalysisRule.MERCHANT, matchText = "SWIGGY", prompt = rule().prompt + "\nAmount field: 99")
+        AnalysisRules.validate(merchant)
+    }
+
+    @Test fun missingCaptureOriginCannotGenerateUnrestrictedRule() {
+        assertNull(AnalysisRules.propose(spend(), spend().copy(category = Category.FOOD_DELIVERY), message(source = "", sender = ""), null))
+    }
+
 }
