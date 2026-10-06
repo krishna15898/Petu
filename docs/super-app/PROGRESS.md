@@ -15,7 +15,9 @@ state is excluded from backups. Rule mutations schedule automatic backup, and wo
 writes are guarded atomically against explicit edits/restore, and restored pending
 jobs receive fresh generations while retaining their model/prompt snapshots. Migration, rule
 matching, amount selection, prompt execution, versioning and backup regression tests
-are added. Local compile preflight, Finance lint and 147 Finance unit tests passed.
+are added. The rule response schema uses scalar provider types compatible with
+Gemini; unselected empty/zero response values are ignored. Local compile preflight,
+Finance lint and 148 Finance unit tests passed.
 Full hosted release-R8 verification is tracked on this change's PR; the
 physical-device rule-edit/AI-preview/navigation pass remains unverified.
 

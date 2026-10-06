@@ -47,10 +47,12 @@ object FinanceTasks {
         jsonSchema = buildJsonObject {
             put("type", "object")
             putJsonObject("properties") {
+                // Gemini responseSchema accepts scalar type enums, not JSON Schema
+                // union arrays. Unselected scalar values are filtered by RuleAnalysisService.
                 listOf("title", "category", "direction").forEach { field ->
-                    putJsonObject(field) { putJsonArray("type") { add("string"); add("null") } }
+                    putJsonObject(field) { put("type", "string") }
                 }
-                putJsonObject("amountMinor") { putJsonArray("type") { add("integer"); add("null") } }
+                putJsonObject("amountMinor") { put("type", "integer") }
             }
             putJsonArray("required") { listOf("title", "category", "amountMinor", "direction").forEach { add(it) } }
         },
