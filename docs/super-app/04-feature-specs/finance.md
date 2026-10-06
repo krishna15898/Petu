@@ -211,7 +211,9 @@ newer user changes.
 **Test prompt** is a read-only, foreground WorkManager preview using the exact
 draft prompt and pinned selected model. It never creates a spend or saves a rule.
 The deterministic preview remains available without a ready AI model. Preview
-results are invalidated when the draft changes. The temporary
+results are invalidated when the draft changes. The
+foreground notification opens the exact persisted preview draft and reattaches to
+its job/result after navigation or process recreation. The temporary
 `analysis_rule_previews` table is a bounded disposable cache, deliberately excluded
 from backups and automatic-backup triggers. No SMS simulator/debug testing tool is
 part of this feature.

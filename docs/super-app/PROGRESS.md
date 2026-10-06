@@ -5,7 +5,8 @@ captured-spend corrections now offer an explicit remembered-rule review after
 saving; choosing Just this spend no longer silently teaches a category preference.
 Spends settings includes Analysis Rules with full editable generated prompts,
 source/sender and format/merchant scopes, affected fields, priorities, version
-review and read-only background AI previews. Per-field precedence lets amount
+review and read-only background AI previews. Preview notifications reopen the
+persisted draft and reattach to its result after process recreation. Per-field precedence lets amount
 extractors coexist with merchant category preferences. Changing message amounts,
 dates, labelled references and numeric title values stay dynamic; OTP-only
 notifications remain rejected. Finance Room v13/backup v9 persist rules, immutable
@@ -14,7 +15,7 @@ state is excluded from backups. Rule mutations schedule automatic backup, and wo
 writes are guarded atomically against explicit edits/restore, and restored pending
 jobs receive fresh generations while retaining their model/prompt snapshots. Migration, rule
 matching, amount selection, prompt execution, versioning and backup regression tests
-are added. Local compile preflight, Finance lint and 145 Finance unit tests passed.
+are added. Local compile preflight, Finance lint and 147 Finance unit tests passed.
 Full hosted release-R8 verification is tracked on this change's PR; the
 physical-device rule-edit/AI-preview/navigation pass remains unverified.
 

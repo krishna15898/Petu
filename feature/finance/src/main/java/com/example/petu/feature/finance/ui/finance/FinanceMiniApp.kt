@@ -176,10 +176,14 @@ class FinanceMiniApp @Inject constructor(
         composable<FinanceAccountsRoute> {
             FinanceAccountsScreen(onNavigateBack = { navController.popBackStack() })
         }
-        composable<FinanceAnalysisRulesRoute> { entry ->
+        composable<FinanceAnalysisRulesRoute>(
+            deepLinks = listOf(navDeepLink<FinanceAnalysisRulesRoute>(basePath = "petu://finance/analysis-rules")),
+        ) { entry ->
+            val route = entry.toRoute<FinanceAnalysisRulesRoute>()
             FinanceAnalysisRulesScreen(
                 onNavigateBack = { navController.popBackStack() },
-                initialRuleId = entry.toRoute<FinanceAnalysisRulesRoute>().ruleId,
+                initialRuleId = route.ruleId,
+                previewId = route.previewId,
             )
         }
         composable<FinanceCapturedMessagesRoute> {
