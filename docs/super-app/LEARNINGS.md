@@ -1,5 +1,19 @@
 # SDLC / Workflow Learnings
 
+## Cloud test cache under a writable directory (2026-10-06)
+
+Robolectric 4.16.1 creates its download lock under Java's `user.home`; the cloud
+machine's `/home/agent` is read-only. Setting `maven.repo.local` alone cannot fix
+that lock. An external Gradle init script now sets both properties only for Test
+tasks, using `/workspace/.petu-cache/robolectric-home` and `robolectric-maven`,
+with the official Maven Central URL and existing TLS/checksum verification.
+The reusable onboarding configuration retains this setup outside the repository.
+
+After the cloud environment restart restored GitHub and dependency access, local
+preflight and 199 AI/Finance/Nutrition/Period tests passed without failures or skips.
+This establishes local development readiness; hosted verification and phone checks
+remain separate requirements. No hosted speed improvement was measured.
+
 ## Hosted return: live-state and hidden-module audit (2026-09-30)
 
 **Current branch:** PR #118 already selects `ubuntu-24.04`, ignores the old
