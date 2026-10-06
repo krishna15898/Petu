@@ -1,5 +1,17 @@
 # Super-App Progress Tracker
 
+**2026-10-06 transaction dates, spacing and account filters (branch `feat/transaction-filters`):**
+recent and all transactions share a dated row with more vertical spacing, full-width
+titles, signed amounts beside the category, and separate review/analysis and split
+details. All transactions has Category on the left and Account on the right; either
+filter can be used alone or combined with the other and search. Account choices
+observe friendly-name changes, retain archived accounts and include No account.
+The selected-month recent list, category drill-down and multi-select deletion remain
+intact. Filters are temporary screen state, with no durable-state/schema change.
+Seven focused filter regressions are added. Local compile preflight, Finance lint and
+all 129 Finance unit tests passed. Full hosted verification is tracked on the PR;
+narrow-screen/large-font layout and dropdown/selection touch behavior need a phone pass.
+
 **2026-10-06 ChatGPT account provider (in progress):** added a native system-browser
 Sign in with ChatGPT option alongside OpenAI API keys. Eligible granted account
 models route through the shared global selection and streaming Responses, including

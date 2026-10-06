@@ -3,6 +3,7 @@ package com.example.petu.feature.finance.ui.list
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
+import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.categoryLabel
@@ -15,16 +16,31 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+sealed interface TransactionAccountFilter {
+    data object All : TransactionAccountFilter
+    data object Unassigned : TransactionAccountFilter
+    data class Assigned(val accountId: Long) : TransactionAccountFilter
+}
+
 data class FinanceTransactionsUiState(
     val allTxns: List<Txn> = emptyList(),
     val searchQuery: String = "",
     val categoryFilter: String? = null,
+    val accountFilter: TransactionAccountFilter = TransactionAccountFilter.All,
+    val accounts: List<Account> = emptyList(),
     val selectedIds: Set<Long> = emptySet(),
     val people: List<SavedPerson> = emptyList(),
 ) {
     val visibleTxns: List<Txn>
         get() = allTxns
             .filter { categoryFilter == null || it.categoryLabel.equals(categoryFilter, ignoreCase = true) }
+            .filter { txn ->
+                when (val filter = accountFilter) {
+                    TransactionAccountFilter.All -> true
+                    TransactionAccountFilter.Unassigned -> txn.accountId == null
+                    is TransactionAccountFilter.Assigned -> txn.accountId == filter.accountId
+                }
+            }
             .filter {
                 searchQuery.isBlank() ||
                     it.merchant.contains(searchQuery, ignoreCase = true) ||
@@ -48,16 +64,17 @@ class FinanceTransactionsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(repository.getAllTxns(), sharing.people) { txns, people ->
-                txns to people
-            }.collect { (txns, people) ->
-                setState { copy(allTxns = txns, people = people) }
+            combine(repository.getAllTxns(), repository.getAllAccounts(), sharing.people) { txns, accounts, people ->
+                Triple(txns, accounts, people)
+            }.collect { (txns, accounts, people) ->
+                setState { copy(allTxns = txns, accounts = accounts, people = people) }
             }
         }
     }
 
     fun onSearchQueryChanged(query: String) = setState { copy(searchQuery = query) }
     fun onCategoryFilterSelected(category: String?) = setState { copy(categoryFilter = category) }
+    fun onAccountFilterSelected(account: TransactionAccountFilter) = setState { copy(accountFilter = account) }
 
     fun onSelectionStarted(txnId: Long) = setState { copy(selectedIds = selectedIds + txnId) }
     fun onSelectionToggled(txnId: Long) = setState {
