@@ -362,4 +362,15 @@ class SharingRepositoryTest {
         assertNull(retried.lastError)
     }
 
+    @Test fun `failed share does not block a new share to the same person`() = runBlocking {
+        val (from, _, transfer) = prepare()
+        from.second.markFailed(transfer.transferId)
+        from.second.queueSplit(Txn(amountMinor = 50_000, direction = Direction.DEBIT,
+            merchant = "New share", category = Category.OTHER, occurredAt = Instant.EPOCH), listOf(receiverId))
+        val due = from.second.dueFor(receiverId)
+        assertEquals(1, due.size)
+        assertNotEquals(transfer.transferId, due.single().transferId)
+        assertNotNull(from.first.sharingDao().pending(transfer.transferId)?.lastError)
+    }
+
 }

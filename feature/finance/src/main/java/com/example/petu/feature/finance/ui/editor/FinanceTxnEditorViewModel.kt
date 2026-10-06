@@ -15,7 +15,6 @@ import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRules
 import com.example.petu.feature.finance.domain.ingestion.RawMessage
-import com.example.petu.feature.finance.domain.parsing.TemplateParser
 import com.example.petu.feature.finance.domain.split.*
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -225,8 +224,9 @@ class FinanceTxnEditorViewModel @Inject constructor(
                                 sourceId = before.sourceId.orEmpty(), sender = before.sourceSender.orEmpty(),
                                 body = checkNotNull(before.sourceMessageBody), postedAt = before.occurredAt,
                             )
-                            val matches = AnalysisRules.findMatches(analysisRules.snapshot(), message, TemplateParser.parse(message))
-                            proposal = AnalysisRules.propose(before, txn, message, AnalysisRules.correctionOwner(before, txn, matches))
+                            val owner = AnalysisRules.correctionOwner(before, txn)
+                            val currentOwner = owner?.let { analysisRules.get(it.id) }
+                            proposal = AnalysisRules.propose(before, txn, message, currentOwner)
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (_: Exception) { feedback.show("Spend saved. Couldn't suggest a rule this time.") }
                     }

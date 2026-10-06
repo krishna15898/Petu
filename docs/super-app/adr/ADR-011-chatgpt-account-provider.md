@@ -66,9 +66,10 @@ alone does not enable inference: returned `chatgpt.tokens.use.direct` and
   This classification never authorizes automatic WorkManager/API retries.
 - Returning-account login does not force consent unless plan access is missing.
   Verified identity-only login succeeds with plan usage disabled and skips model
-  discovery. Terminal `invalid_grant` clears unusable credentials but retains the
+  discovery. Terminal `invalid_grant` on refresh clears unusable credentials but retains the
   issued registration/verified subject for reconnect; `invalid_client` requires a
-  new registration. Neither condition automatically replays the failed request.
+  new registration. A rejected authorization code preserves the previous valid
+  session. Neither condition automatically replays the failed request.
 - Refresh grants are serialized. Rotated credentials with a new ID token are
   checkpointed before signing-key retrieval; after an outage/restart the saved
   response is verified at its receipt time before those credentials become usable.

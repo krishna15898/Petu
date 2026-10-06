@@ -227,9 +227,12 @@ preserving concurrent user edits. Import preserves failed state/error and replac
 job generations; only pending/interrupted jobs resume automatically.
 
 Literal merchant digits stay literal in format matching, and generalized merchant
-formats replace only the parsed occurrence. Amount corrections against merchant
+formats replace only the parsed occurrence. Older saved numeric-merchant formats
+recover the literal merchant from their saved example without rewriting prompts or
+version snapshots. Amount corrections against merchant
 preferences create a separate format rule. Correction proposals select the rule that
-owns the corrected field; missing capture origin suppresses automatic suggestions.
+owned the corrected field in the spend snapshot, then resolve its current revision
+for user review (or propose a new rule when it was deleted); missing capture origin suppresses automatic suggestions.
 Deselected amount directives do not affect validation. A spend's applied-rule link
 shows its immutable snapshot and revision even after the current rule is edited or
 deleted; editing current rules remains available in Analysis Rules settings.

@@ -70,6 +70,15 @@ object AnalysisRules {
         return fingerprint(body)
     }
 
+    /** Older saved formats masked merchant digits; recover their literal identity
+     * from the saved example without rewriting user prompts or version snapshots. */
+    private fun formatPattern(rule: AnalysisRule): String {
+        val saved = fingerprint(rule.matchText)
+        val legacyExample = normalizeFormat(rule.exampleMessage)
+        val literalExample = fingerprint(rule.exampleMessage)
+        return if (saved == legacyExample && legacyExample != literalExample) literalExample else saved
+    }
+
     fun fields(rule: AnalysisRule): Set<String> = rule.fields.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     fun sameConditions(first: AnalysisRule, second: AnalysisRule): Boolean =
@@ -77,7 +86,7 @@ object AnalysisRules {
             first.sourceId.orEmpty().trim() == second.sourceId.orEmpty().trim() &&
             first.sender.orEmpty().trim().equals(second.sender.orEmpty().trim(), true) &&
             (if (first.scope == AnalysisRule.FORMAT)
-                fingerprint(first.matchText) == fingerprint(second.matchText)
+                formatPattern(first) == formatPattern(second)
             else MerchantNormalizer.normalize(first.matchText) == MerchantNormalizer.normalize(second.matchText) &&
                 directive(first.prompt, "Direction").equals(directive(second.prompt, "Direction"), true))
 
@@ -87,7 +96,7 @@ object AnalysisRules {
         if (!rule.sender.isNullOrBlank() && !rule.sender.equals(message.sender, ignoreCase = true)) return false
         return when (rule.scope) {
             AnalysisRule.FORMAT -> {
-                val pattern = fingerprint(rule.matchText)
+                val pattern = formatPattern(rule)
                 val variableMerchant = pattern.contains("{merchant}")
                 (!variableMerchant || !parsed?.merchantRaw.isNullOrBlank()) &&
                     formatFor(message, parsed, variableMerchant) == pattern
@@ -104,7 +113,7 @@ object AnalysisRules {
     /** Explicit priority, then format specificity, then stable ID. Equally specific overlaps are rejected on save. */
     private val precedence = compareByDescending<AnalysisRule> { it.priority }
                 .thenByDescending { when {
-                    it.scope == AnalysisRule.FORMAT && !fingerprint(it.matchText).contains("{merchant}") -> 3
+                    it.scope == AnalysisRule.FORMAT && !formatPattern(it).contains("{merchant}") -> 3
                     it.scope == AnalysisRule.MERCHANT -> 2
                     else -> 1
                 } }
@@ -276,7 +285,8 @@ object AnalysisRules {
         else -> json.encodeToString(ListSerializer(AnalysisRule.serializer()), rules)
     }
 
-    fun correctionOwner(original: Txn, corrected: Txn, matches: List<AnalysisRule>): AnalysisRule? {
+    fun correctionOwner(original: Txn, corrected: Txn): AnalysisRule? {
+        val matches = decodeAll(original.analysisRuleJson)
         val changed = buildSet {
             if (original.merchant != corrected.merchant) add("title")
             if (original.category != corrected.category || original.customCategory != corrected.customCategory) add("category")
