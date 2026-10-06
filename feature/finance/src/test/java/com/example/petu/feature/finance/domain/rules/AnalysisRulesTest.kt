@@ -1,0 +1,143 @@
+package com.example.petu.feature.finance.domain.rules
+
+import com.example.petu.feature.finance.data.model.AnalysisRule
+import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.data.model.Direction
+import com.example.petu.feature.finance.data.model.Txn
+import com.example.petu.feature.finance.data.model.TxnSource
+import com.example.petu.feature.finance.domain.ingestion.RawMessage
+import com.example.petu.feature.finance.domain.parsing.TemplateParser
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.Instant
+
+class AnalysisRulesTest {
+    private val body = "INR 420 debited from A/c XX1234 to SWIGGY on 22-Jul-26. Ref AB123456."
+    private fun message(text: String = body, sender: String = "bank", source: String = "notification") =
+        RawMessage(source, sender, text, Instant.parse("2026-10-06T10:00:00Z"))
+    private fun rule() = AnalysisRule(id = "swiggy", name = "Swiggy purchases",
+        sourceId = "notification", sender = "bank", matchText = AnalysisRules.fingerprint(body),
+        fields = "title,category", prompt = "Title: Swiggy order\nCategory: FOOD_DELIVERY\nDirection: DEBIT", exampleMessage = body)
+
+    @Test fun formatKeepsMeaningWhileAmountsDatesAndReferencesChange() {
+        val next = message("INR 1,680.50 debited from A/c XX5678 to SWIGGY on 23-Aug-2026. Ref XY987654.")
+        assertTrue(AnalysisRules.matches(rule(), next, TemplateParser.parse(next)))
+        listOf(
+            message(body.replace("debited", "credited")),
+            message(body.replace("SWIGGY", "AMAZON")),
+            message(sender = "other-bank"),
+            message(source = "other-source"),
+        ).forEach { assertFalse(AnalysisRules.matches(rule(), it, TemplateParser.parse(it))) }
+        assertFalse(AnalysisRules.matches(rule().copy(enabled = false), next, TemplateParser.parse(next)))
+    }
+
+    @Test fun merchantPreferenceCrossesFormatsButSeparatesPurchasesFromCredits() {
+        val merchantRule = rule().copy(scope = AnalysisRule.MERCHANT, matchText = "SWIGGY")
+        val next = message("Paid INR 620 at SWIGGY. Transaction completed.")
+        assertTrue(AnalysisRules.matches(merchantRule, next, TemplateParser.parse(next)))
+        val refund = message("INR 620 refunded from SWIGGY.")
+        assertFalse(AnalysisRules.matches(merchantRule, refund, TemplateParser.parse(refund)))
+    }
+
+    @Test fun promptEditsChangeResultsWithoutRetainingExampleAmount() {
+        val edited = rule().copy(fields = "title,category,amount",
+            prompt = "Title: Team lunch\nCategory: Office meals\nAmount field: 2")
+        val text = "OTP 987654. Balance INR 9000. Paid INR 680 to SWIGGY."
+        val result = AnalysisRules.fixedResult(edited, text, "SWIGGY")
+        assertEquals("Team lunch", result.title)
+        assertEquals("Office meals", result.category)
+        assertEquals(68_000L, result.amountMinor)
+    }
+
+    private fun spend() = Txn(id = 1, amountMinor = 42_000, direction = Direction.DEBIT,
+        merchant = "Swiggy", category = Category.OTHER, occurredAt = Instant.EPOCH,
+        source = TxnSource.NOTIFICATION, sourceMessageBody = body)
+
+    @Test fun oneOffAmountAndNoteEditsDoNotProposePermanentValues() {
+        val original = spend()
+        assertNull(AnalysisRules.propose(original, original.copy(amountMinor = 40_000), message(), null))
+        assertNull(AnalysisRules.propose(original, original.copy(note = "Dinner with friends"), message(), null))
+    }
+
+    @Test fun amountCorrectionLearnsSourceFieldAndPreservesCustomInstructions() {
+        val text = "Balance INR 9000. Paid INR 420 to SWIGGY."
+        val original = spend().copy(amountMinor = 900_000, sourceMessageBody = text)
+        val existing = rule().copy(fields = "title", prompt = "Title: Swiggy order\nIgnore cashback totals.")
+        val proposed = AnalysisRules.propose(original, original.copy(amountMinor = 42_000), message(text), existing)!!
+        assertTrue(proposed.prompt.contains("Amount field: 2"))
+        assertTrue(proposed.prompt.contains("Ignore cashback totals."))
+        assertFalse(proposed.prompt.contains("420"))
+        assertEquals(existing.id, proposed.id)
+    }
+
+    @Test fun formatSpecificityWinsTiesAndPriorityWinsOverSpecificity() {
+        val format = rule()
+        val merchant = format.copy(id = "merchant", scope = AnalysisRule.MERCHANT, matchText = "SWIGGY")
+        val raw = message()
+        val parsed = TemplateParser.parse(raw)
+        assertEquals(format, AnalysisRules.find(listOf(merchant, format), raw, parsed))
+        val preferred = merchant.copy(priority = 1)
+        assertEquals(preferred, AnalysisRules.find(listOf(format, preferred), raw, parsed))
+    }
+
+    @Test fun amountExtractionCannotBeMerchantWide() {
+        val invalid = rule().copy(scope = AnalysisRule.MERCHANT, matchText = "SWIGGY",
+            fields = "amount", prompt = "Amount field: 1\nDirection: DEBIT")
+        assertTrue(runCatching { AnalysisRules.validate(invalid) }.isFailure)
+    }
+
+    @Test fun numericMerchantNamesAreNotMaskedAsTransactionReferences() {
+        assertNotEquals(AnalysisRules.fingerprint(body.replace("SWIGGY", "SWIGGY12345")),
+            AnalysisRules.fingerprint(body.replace("SWIGGY", "AMAZON98765")))
+        assertFalse(AnalysisRules.sameConditions(
+            rule().copy(scope = AnalysisRule.MERCHANT, matchText = "STORE1"),
+            rule().copy(scope = AnalysisRule.MERCHANT, matchText = "STORE2"),
+        ))
+        assertTrue(AnalysisRules.sameConditions(rule().copy(sender = null), rule().copy(sender = "")))
+    }
+
+    @Test fun amountFormatAndMerchantCategoryCombinePerField() {
+        val amountRule = rule().copy(fields = "amount", prompt = "Amount field: 1")
+        val preference = rule().copy(id = "merchant", scope = AnalysisRule.MERCHANT, matchText = "SWIGGY",
+            fields = "category", prompt = "Category: Office lunches\nDirection: DEBIT")
+        val raw = message()
+        val parsed = TemplateParser.parse(raw)
+        val matches = AnalysisRules.findMatches(listOf(preference, amountRule), raw, parsed)
+        val result = AnalysisRules.fixedResult(matches, body, parsed?.merchantRaw)
+        assertEquals(42_000L, result.amountMinor)
+        assertEquals("Office lunches", result.category)
+        assertEquals(matches, AnalysisRules.decodeAll(AnalysisRules.encodeAll(matches)))
+    }
+
+    @Test fun zeroBalanceDoesNotShiftPaymentFieldPosition() {
+        val text = "Balance INR 0. Paid INR 420 to SWIGGY."
+        val original = spend().copy(amountMinor = 0, sourceMessageBody = text)
+        val proposed = AnalysisRules.propose(original, original.copy(amountMinor = 42_000), message(text), null)!!
+        assertTrue(proposed.prompt.contains("Amount field: 2"))
+        assertEquals(68_000L, AnalysisRules.fixedResult(proposed,
+            "Balance INR 5000. Paid INR 680 to SWIGGY.", "SWIGGY").amountMinor)
+    }
+
+    @Test fun orderReferencesInTitlesRemainDynamic() {
+        val original = spend()
+        val proposed = AnalysisRules.propose(original, original.copy(merchant = "Swiggy AB123456"), message(), null)!!
+        assertTrue(proposed.prompt.contains("Title: Swiggy {reference:1}"))
+        val next = body.replace("AB123456", "XY987654")
+        assertEquals("Swiggy XY987654", AnalysisRules.fixedResult(proposed, next, "SWIGGY").title)
+    }
+
+    @Test fun amountCorrectionsReuseFormatAcrossMerchantsWithoutWideningPreferences() {
+        val text = "Balance INR 9000. Paid INR 420 to SWIGGY."
+        val original = spend().copy(amountMinor = 900_000, sourceMessageBody = text)
+        val extractor = AnalysisRules.propose(original, original.copy(amountMinor = 42_000), message(text), null)!!
+        assertTrue(extractor.matchText.contains("{merchant}"))
+        val next = message("Balance INR 5000. Paid INR 680 to UBER.")
+        assertTrue(AnalysisRules.matches(extractor, next, TemplateParser.parse(next)))
+        assertEquals(68_000L, AnalysisRules.applyParsing(extractor, next, TemplateParser.parse(next))?.amountMinor)
+        val category = AnalysisRules.propose(original.copy(amountMinor = 42_000),
+            original.copy(amountMinor = 42_000, category = Category.FOOD_DELIVERY), message(text), extractor)!!
+        assertNotEquals(extractor.id, category.id)
+        assertFalse(category.matchText.contains("{merchant}"))
+        assertFalse(AnalysisRules.matches(category, next, TemplateParser.parse(next)))
+    }
+}
