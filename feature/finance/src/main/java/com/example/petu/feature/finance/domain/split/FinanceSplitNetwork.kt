@@ -261,7 +261,6 @@ class FinanceSplitNetwork @Inject constructor(
                     catch (_: Exception) {
                         sharing.markFailed(item.transferId)
                         offline(peer.id)
-                        serviceIds.filterValues { it == peer.id }.keys.forEach(failedServices::add)
                         break // Failed delivery remains paused until the user chooses Retry.
                     }
                 }

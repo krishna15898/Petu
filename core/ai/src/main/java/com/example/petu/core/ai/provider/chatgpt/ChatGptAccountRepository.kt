@@ -297,7 +297,10 @@ class ChatGptAccountRepository @Inject constructor(
                 generation++
                 publish(clearModels = true)
             }
-            if (error == "invalid_grant") {
+            val refreshing = fields.any { it.first == "grant_type" && it.second == "refresh_token" }
+            if (error == "invalid_grant" && !refreshing)
+                throw ChatGptException("This sign-in attempt expired or was rejected. Try connecting again; your previous connection is preserved.")
+            if (error == "invalid_grant" && refreshing) {
                 val stored = read()
                 save(stored.copy(session = stored.session?.copy(credentials = null, pending = null)))
                 generation++

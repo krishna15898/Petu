@@ -378,4 +378,36 @@ class ChatGptAccountRepositoryTest {
         } finally { client.close() }
     }
 
+    @Test fun `rejected reconnect code preserves the existing valid connection`() = runBlocking {
+        val storage = storage()
+        val previous = storage.read()
+        var exchanges = 0
+        val client = HttpClient(MockEngine { request -> when (request.url.encodedPath) {
+            "/.well-known/openid-configuration" -> respond(discovery)
+            "/token" -> {
+                exchanges++
+                assertEquals("authorization_code", parseQueryString((request.body as TextContent).text)["grant_type"])
+                respond("""{"error":"invalid_grant"}""", HttpStatusCode.BadRequest)
+            }
+            else -> error("Failed reconnect continued")
+        } })
+        try {
+            val repo = ChatGptAccountRepository(storage.vault, client)
+            val result = repo.signIn(true) { url ->
+                val params = parseQueryString(URI(url).rawQuery)
+                val target = URI(requireNotNull(params["redirect_uri"]))
+                Socket("127.0.0.1", target.port).use { socket ->
+                    socket.getOutputStream().write(("GET /auth/callback?state=${params["state"]}&code=rejected-code HTTP/1.1\r\n" +
+                        "Host: 127.0.0.1:${target.port}\r\n\r\n").toByteArray())
+                    socket.getOutputStream().flush()
+                }
+            }
+            assertTrue(result is AppResult.Failure)
+            assertEquals(previous, storage.read())
+            assertTrue(repo.state.value.planAllowed)
+            assertEquals("synthetic-access", repo.access().token)
+            assertEquals(1, exchanges)
+        } finally { client.close() }
+    }
+
 }

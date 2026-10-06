@@ -13,9 +13,12 @@ Automatic error retries are removed from analysis workers, local JSON repair,
 download recovery, backup export, Fitbit API replay, duplicate capture callbacks,
 and nearby sharing. Explicit Retry remains; new work does not reset other failures.
 Import preserves failed state/errors and invalidates old worker generations.
+PR review also preserves valid sessions after rejected reconnect codes, selects
+correction owners from applied spend snapshots, retains legacy numeric-merchant
+format compatibility and keeps new shares eligible after another transfer fails.
 Standing fail-fast preference is recorded in AGENTS.md. Local compile preflight,
-lint for all five changed modules and all 255 targeted unit tests pass (AI/backup/
-Fitbit/Finance/Nutrition: 54/10/5/170/16, no failures/errors/skips). Latest-head hosted
+lint for all five changed modules and all 259 targeted unit tests pass (AI/backup/
+Fitbit/Finance/Nutrition: 55/10/5/173/16, no failures/errors/skips). Latest-head hosted
 CI is pending; real account/phone acceptance is not claimed.
 
 **2026-10-06 remembered spend analysis rules (branch `feat/spend-analysis-rules`):**

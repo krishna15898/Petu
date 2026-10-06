@@ -167,7 +167,7 @@ class AnalysisRulesTest {
         assertEquals(AnalysisRule.FORMAT, extractor.scope)
         AnalysisRules.validate(extractor)
         val corrected = original.copy(category = Category.FOOD_DELIVERY)
-        assertEquals(merchant, AnalysisRules.correctionOwner(original, corrected, listOf(extractor, merchant)))
+        assertEquals(merchant, AnalysisRules.correctionOwner(original.copy(analysisRuleJson = AnalysisRules.encodeAll(listOf(extractor, merchant))), corrected))
         assertEquals(merchant.id, AnalysisRules.propose(original, corrected, message(text), merchant)?.id)
     }
 
@@ -178,6 +178,26 @@ class AnalysisRulesTest {
 
     @Test fun missingCaptureOriginCannotGenerateUnrestrictedRule() {
         assertNull(AnalysisRules.propose(spend(), spend().copy(category = Category.FOOD_DELIVERY), message(source = "", sender = ""), null))
+    }
+
+    @Test fun legacyNumericMerchantFormatMatchesItsOriginalMerchantAfterUpgrade() {
+        val first = message(body.replace("SWIGGY", "STORE1"))
+        val legacy = rule().copy(exampleMessage = first.body,
+            matchText = AnalysisRules.fingerprint(first.body).replace("store1", "store{number}"))
+        val next = message(first.body.replace("420", "680").replace("1234", "9876"))
+        assertTrue(AnalysisRules.matches(legacy, next, TemplateParser.parse(next)))
+        val otherMerchant = message(next.body.replace("STORE1", "STORE2"))
+        assertFalse(AnalysisRules.matches(legacy, otherMerchant, TemplateParser.parse(otherMerchant)))
+        AnalysisRules.validate(legacy)
+    }
+
+    @Test fun correctionOwnerUsesAppliedSnapshotEvenWhenLiveRulesHaveChanged() {
+        val applied = rule().copy(id = "captured", fields = "category", revision = 2)
+        val original = spend().copy(analysisRuleJson = AnalysisRules.encode(applied))
+        val changed = original.copy(category = Category.FOOD_DELIVERY)
+        assertEquals(applied, AnalysisRules.correctionOwner(original, changed))
+        // A pre-rules spend does not claim a newly created live rule as its owner.
+        assertNull(AnalysisRules.correctionOwner(spend(), changed))
     }
 
 }
