@@ -1,6 +1,14 @@
 # Super-App Progress Tracker
 
-**2026-10-06 device-feedback bundle (PR #121, verification pending):**
+**2026-10-06 main Settings revert (follow-up to merged PR #121):** at the owner's
+request, restored the grouped "Open Nutrition settings", "Open Spends settings"
+and "Open Period settings" rows. Each opens the existing feature-owned settings
+page. Removed the shell's inline-content contract and feature registrations; AI
+routing, symptom logging, notification destinations and local-model additions
+remain as merged in #121. Latest-head preflight and full hosted CI are required;
+physical-device navigation acceptance remains pending.
+
+**2026-10-06 device-feedback bundle (PR #121, merged):**
 expanded the open notification-deep-link PR with the latest device feedback. Finance
 AI title/category tasks now honor the app-wide selected model instead of forcing
 `LOCAL_ONLY`; both online and downloaded local selections use the generation-safe
@@ -24,9 +32,10 @@ cloud environment. PR #120 is closed at the owner's request; this work stays in
 PR #121. Local preflight and all 199 AI/Finance/Nutrition/Period unit tests now pass
 (28/122/14/35, no failures or skips). Robolectric's cloud download lock/cache uses
 writable workspace paths through an external Gradle init script; no repository
-dependency or test assertions were weakened. The previous head passed hosted CI;
-the consolidated head still requires fresh full hosted verification and physical-device
-acceptance.
+dependency or test assertions were weakened. Full hosted CI passed for the
+consolidated head `313a9908`; physical-device acceptance remains pending. The
+inline main Settings layout was subsequently reverted at the owner's request
+(see the follow-up above).
 
 **2026-10-02 device-feedback polish (PR #119, verification pending):**
 applied the latest real-device UI/flow feedback across the shell, Nutrition and

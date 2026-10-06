@@ -31,7 +31,8 @@ the local LLM (decisions #3 and #4).
 > DB-backed `MessageTemplate` table; `ReviewItem` (§4) is folded into
 > `RawMessageRecord.status` rather than a separate table; the §5 Sources/
 > Review-queue screens are reached via Finance home's top-bar icons; Finance's
-> `settingsEntries` content is rendered inline in the shell Settings page;
+> `settingsEntries` links from the shell Settings page to the separate Spends
+> settings hub with capture access, captured notifications, accounts and sharing;
 > `finance.categorize` uses JSON-schema mode, not the enum-label mode described in
 > §3 (`LlmService` has no enum-label decoding path yet); the mini-app displays
 > as **"Spends"** while every code identifier (module, package, classes, DB name,

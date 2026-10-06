@@ -85,14 +85,12 @@ fun SettingsScreen(
                 .forEach { entry ->
                     Spacer(Modifier.height(18.dp))
                     SectionLabel(text = entry.title, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
-                    entry.inlineContent?.let { content ->
-                        content(onNavigateToEntry)
-                    } ?: PetuOutlineCard(
+                    PetuOutlineCard(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     ) {
                         PetuListRow(
-                            title = entry.title,
+                            title = "Open ${entry.title}",
                             subtitle = entry.subtitle,
                             onClick = { onNavigateToEntry(entry.route) },
                             trailing = { RowChevron() },

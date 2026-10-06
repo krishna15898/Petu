@@ -68,8 +68,8 @@ Current interaction rules from device feedback:
   history day edits that day's saved selection. The calendar's **Log symptom**
   action opens this same modal directly for the selected day. Successful saves
   close the editor, request automatic backup and retain the saved note in history.
-- The main Settings page embeds Period's cycle/period-length fields directly;
-  the standalone Period settings route reuses the same content.
+- The main Settings page links to the separate Period settings route, where the
+  cycle/period-length fields are edited.
 - Period-history rows use human-readable dates: `d MMM` for the current year and
   `d MMM yyyy` for other years, not raw ISO `yyyy-MM-dd`.
 - Primary actions use the shared theme-tinted `PetuPillButton`; secondary actions
