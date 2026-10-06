@@ -38,6 +38,10 @@ data class Txn(
     @ColumnInfo(defaultValue = "0") val needsReview: Boolean = false,
     /** Original capture text, retained even after clearing the ingestion audit trail. */
     val sourceMessageBody: String? = null,
+    val sourceId: String? = null,
+    val sourceSender: String? = null,
+    /** Exact rule revision captured at ingestion, including the user-owned prompt. */
+    val analysisRuleJson: String? = null,
     val originalAmountMinor: Long? = null,
     val splitGroupId: String? = null,
     val splitInfoJson: String? = null,

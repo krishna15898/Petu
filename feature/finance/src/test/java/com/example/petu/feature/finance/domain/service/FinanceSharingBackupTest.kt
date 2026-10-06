@@ -12,6 +12,8 @@ import com.example.petu.feature.finance.data.model.*
 import com.example.petu.feature.finance.data.repository.RoomFinanceRepositoryImpl
 import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
 import com.example.petu.feature.finance.domain.split.*
+import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
+import com.example.petu.feature.finance.domain.rules.AnalysisRules
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -68,6 +70,52 @@ class FinanceSharingBackupTest {
             FinanceBackupContributor(repo, consent, db, profiles, mock()),
         )
     }
+
+    @Test fun analysisRulesPromptsVersionsAndPinnedSpendsSurviveFullRestore() = runBlocking {
+        val from = fixture(sender)
+        val ruleRepository = AnalysisRuleRepository(from.db, mock())
+        val first = ruleRepository.save(AnalysisRule(
+            id = "swiggy-rule", name = "Swiggy purchases", matchText = "Paid INR {number} to SWIGGY.",
+            fields = "title,category", prompt = "Title: Swiggy order\nCategory: Office lunches",
+            exampleMessage = "Paid INR 420 to SWIGGY.", sender = "bank", sourceId = "notification",
+        ))
+        val latest = ruleRepository.save(first.copy(prompt = first.prompt + "\nIgnore cashback totals.", enabled = false))
+        from.db.txnDao().upsert(Txn(
+            id = 42, amountMinor = 42_000, direction = Direction.DEBIT, merchant = "Swiggy order",
+            category = Category.OTHER, customCategory = "Office lunches", occurredAt = Instant.EPOCH,
+            sourceId = "notification", sourceSender = "bank", sourceMessageBody = first.exampleMessage,
+            analysisRuleJson = AnalysisRules.encode(first),
+            aiAnalysisStatus = "PENDING", aiModelId = "gemini-2.5-flash", aiJobId = "old-job",
+        ))
+        from.db.analysisRuleDao().upsertPreview(AnalysisRulePreview(
+            id = "temporary-preview", ruleJson = AnalysisRules.encode(first),
+            modelId = "gemini-2.5-flash", postedAtEpochMs = 0,
+        ))
+        val exported = from.backup.export(writeContext)
+        assertFalse(exported.toString().contains("temporary-preview"))
+        val restored = fixture(receiver)
+        restored.backup.import(exported, 9, readContext)
+        assertEquals(latest, restored.db.analysisRuleDao().get(first.id))
+        assertEquals(2, restored.db.analysisRuleDao().versions(first.id).size)
+        val txn = restored.db.txnDao().getById(42)!!
+        assertEquals(first, AnalysisRules.decode(txn.analysisRuleJson))
+        assertEquals("notification", txn.sourceId)
+        assertEquals("bank", txn.sourceSender)
+        assertEquals("gemini-2.5-flash", txn.aiModelId)
+        assertNotEquals("old-job", txn.aiJobId)
+        assertFalse(txn.aiJobId.isNullOrBlank())
+        assertNull(restored.db.analysisRuleDao().getPreview("temporary-preview"))
+    }
+
+    @Test fun olderBackupsDefaultToNoAnalysisRules() = runBlocking {
+        val from = fixture(sender)
+        val exported = from.backup.export(writeContext).jsonObject
+        val legacy = JsonObject(exported - "analysisRules" - "analysisRuleVersions")
+        val restored = fixture(receiver)
+        restored.backup.import(legacy, 8, readContext)
+        assertTrue(restored.db.analysisRuleDao().snapshot().isEmpty())
+        assertTrue(restored.db.analysisRuleDao().versionsSnapshot().isEmpty())
+    }
     private suspend fun queued(from: Fixture): SplitTransfer {
         from.splits.remember(NearbyProfile(receiver, "Bob", publicKey = testPublicKey(2)))
         from.splits.savePerson(receiver, "My private nickname")
@@ -116,7 +164,8 @@ class FinanceSharingBackupTest {
         val restored = from.db.txnDao().getById(42)!!
         assertEquals("PENDING", restored.aiAnalysisStatus)
         assertEquals("local-qwen3-0.6b-direct", restored.aiModelId)
-        assertEquals("finance-job-42", restored.aiJobId)
+        assertNotEquals("finance-job-42", restored.aiJobId)
+        assertFalse(restored.aiJobId.isNullOrBlank())
         assertEquals(
             "Rs. 56 debited from your paytm wallet for irctc train booking",
             restored.sourceMessageBody,
@@ -148,7 +197,8 @@ class FinanceSharingBackupTest {
         val restored = from.db.txnDao().getById(42)!!
         assertEquals("PENDING", restored.aiAnalysisStatus)
         assertEquals("gemini-3.8-flash", restored.aiModelId)
-        assertEquals("finance-job-42", restored.aiJobId)
+        assertNotEquals("finance-job-42", restored.aiJobId)
+        assertFalse(restored.aiJobId.isNullOrBlank())
         assertEquals(
             "Rs. 56 debited from your paytm wallet for irctc train booking",
             restored.sourceMessageBody,

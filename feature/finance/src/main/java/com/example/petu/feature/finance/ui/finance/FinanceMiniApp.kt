@@ -36,6 +36,8 @@ import com.example.petu.feature.finance.ui.editor.FinanceTxnEditorScreen
 import com.example.petu.feature.finance.ui.home.FinanceHomeScreen
 import com.example.petu.feature.finance.ui.list.FinanceTransactionsScreen
 import com.example.petu.feature.finance.ui.navigation.FinanceAccountsRoute
+import com.example.petu.feature.finance.ui.navigation.FinanceAnalysisRulesRoute
+import com.example.petu.feature.finance.ui.rules.FinanceAnalysisRulesScreen
 import com.example.petu.feature.finance.ui.navigation.FinanceCapturedMessagesRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceHomeRoute
 import com.example.petu.feature.finance.ui.navigation.FinancePeopleRoute
@@ -159,6 +161,7 @@ class FinanceMiniApp @Inject constructor(
                 route.txnId,
                 { navController.popBackStack() },
                 { navController.navigate(FinancePeopleRoute) },
+                onNavigateToAnalysisRule = { navController.navigate(FinanceAnalysisRulesRoute(it)) },
             )
         }
         composable<FinanceSourcesRoute> {
@@ -167,10 +170,21 @@ class FinanceMiniApp @Inject constructor(
                 onViewCapturedNotifications = { navController.navigate(FinanceCapturedMessagesRoute) },
                 onViewAccounts = { navController.navigate(FinanceAccountsRoute) },
                 onManagePeople = { navController.navigate(FinancePeopleRoute) },
+                onViewAnalysisRules = { navController.navigate(FinanceAnalysisRulesRoute()) },
             )
         }
         composable<FinanceAccountsRoute> {
             FinanceAccountsScreen(onNavigateBack = { navController.popBackStack() })
+        }
+        composable<FinanceAnalysisRulesRoute>(
+            deepLinks = listOf(navDeepLink<FinanceAnalysisRulesRoute>(basePath = "petu://finance/analysis-rules")),
+        ) { entry ->
+            val route = entry.toRoute<FinanceAnalysisRulesRoute>()
+            FinanceAnalysisRulesScreen(
+                onNavigateBack = { navController.popBackStack() },
+                initialRuleId = route.ruleId,
+                previewId = route.previewId,
+            )
         }
         composable<FinanceCapturedMessagesRoute> {
             FinanceCapturedMessagesScreen(

@@ -10,6 +10,7 @@ import com.example.petu.feature.finance.data.model.*
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import com.example.petu.feature.finance.domain.rules.AnalysisRules
 import com.example.petu.feature.finance.domain.split.SplitTransfer
 import com.example.petu.feature.finance.domain.split.splitInfoOrNull
 import com.example.petu.feature.finance.domain.split.splitJson
@@ -21,6 +22,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.util.UUID
 
 @Serializable
 internal data class FinanceBackupPayload(
@@ -33,6 +35,8 @@ internal data class FinanceBackupPayload(
     val pendingSplits: List<PendingSplit> = emptyList(),
     val splitReceipts: List<ReceivedSplit> = emptyList(),
     val ownerDeviceId: String? = null,
+    val analysisRules: List<AnalysisRule> = emptyList(),
+    val analysisRuleVersions: List<AnalysisRuleVersion> = emptyList(),
 )
 
 @Singleton
@@ -44,7 +48,7 @@ class FinanceBackupContributor @Inject constructor(
     private val localAiScheduler: FinanceLocalAiScheduler,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 8
+    override val version = 9
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
@@ -53,7 +57,8 @@ class FinanceBackupContributor @Inject constructor(
         val payload = db.withTransaction {
             FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
                 repository.getAllRawMessagesSnapshot(), repository.getAllCategoryRulesSnapshot(), consent,
-                db.sharingDao().peopleSnapshot().filter { it.isSaved }, db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner)
+                db.sharingDao().peopleSnapshot().filter { it.isSaved }, db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
+                db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot())
         }
         return json.encodeToJsonElement(payload)
     }
@@ -61,11 +66,41 @@ class FinanceBackupContributor @Inject constructor(
     override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
         require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<FinanceBackupPayload>(payload)
+        decoded.analysisRules.forEach(AnalysisRules::validate)
+        require(decoded.analysisRules.map { it.id }.distinct().size == decoded.analysisRules.size) { "Duplicate analysis rules in backup." }
+        require(decoded.analysisRuleVersions.map { it.id }.distinct().size == decoded.analysisRuleVersions.size) { "Duplicate analysis rule versions in backup." }
+        decoded.analysisRuleVersions.forEach { version ->
+            val snapshot = checkNotNull(AnalysisRules.decode(version.snapshotJson)) { "Invalid analysis rule version." }
+            AnalysisRules.validate(snapshot)
+            require(snapshot.id == version.ruleId && snapshot.revision == version.revision) { "Invalid analysis rule version reference." }
+            require(version.id == "${version.ruleId}:${version.revision}" &&
+                decoded.analysisRules.any { it.id == version.ruleId && it.revision >= version.revision }) {
+                "Invalid analysis rule history."
+            }
+        }
+        decoded.txns.forEach { txn ->
+            txn.analysisRuleJson?.let {
+                val pinned = AnalysisRules.decodeAll(it)
+                require(pinned.isNotEmpty()) { "Invalid analysis rule attached to a spend." }
+                pinned.forEach(AnalysisRules::validate)
+            }
+        }
         val localId = profiles.ensureDeviceId()
         val groupsNeedingRebind = decoded.pendingSplits
             .filter { it.status != "DELIVERED" }
             .mapTo(mutableSetOf()) { it.groupId }
-        val restoredTxns = decoded.txns.map { txn ->
+        val restoredTxns = decoded.txns.map { input ->
+            // Assign the new generation in the same transaction as restored rows,
+            // before any old worker can observe them or a new worker is enqueued.
+            val txn = if (input.aiAnalysisStatus in setOf(
+                    FinanceLocalAiScheduler.STATUS_PENDING,
+                    FinanceLocalAiScheduler.STATUS_RUNNING,
+                    FinanceLocalAiScheduler.STATUS_FAILED,
+                )) input.copy(
+                    aiJobId = UUID.randomUUID().toString(),
+                    aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                    aiAnalysisError = null,
+                ) else input
             val split = txn.splitInfoOrNull()
             if (
                 split != null &&
@@ -137,6 +172,7 @@ class FinanceBackupContributor @Inject constructor(
             repository.replaceAllTxns(restoredTxns)
             repository.replaceAllRawMessages(decoded.rawMessages)
             repository.replaceAllCategoryRules(decoded.categoryRules)
+            db.analysisRuleDao().replaceAll(decoded.analysisRules, decoded.analysisRuleVersions)
             db.sharingDao().replacePeople(decoded.savedPeople)
             db.sharingDao().clearOutbox()
             db.sharingDao().restoreOutbox(outbox.map { delivered[it.transferId] ?: it })

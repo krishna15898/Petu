@@ -172,6 +172,78 @@ and splitting, while `sourceCurrency` + `sourceAmountMinor` preserve what the
 notification actually said. If the rate lookup fails, the transaction stays in
 review with the original foreign amount visible so the user can enter INR manually.
 
+### Remembered corrections and Analysis Rules
+
+Saving a correction to a captured, non-shared spend saves that spend first, then
+offers **Use this correction for similar messages?**. **Just this spend** creates
+no preference. **Review rule** opens the full editable generated prompt, matching
+conditions, affected fields and an example preview. Notes, account/date edits,
+manual entries and shared ledger edits are one-off; an amount correction is
+learnable only when it uniquely identifies a currency amount in the source message.
+Category edits no longer silently update the merchant cache.
+
+**Spends settings → Analysis Rules** supports creating, reviewing, editing,
+enabling/disabling and deleting rules, as well as reviewing a previous version
+before saving it as a new revision. All matcher conditions and the generated prompt
+are editable. Rule changes apply to future captures and do not reprocess history.
+The existing full-backup restore replaces the dataset, including rules and history;
+there is no separate partial-rule import or historical bulk rewrite.
+
+Rules match a source app/sender plus either a stable message format or a merchant
+and debit/credit type. Format matching normalizes changing numbers, explicit
+month-name dates and labelled references, while preserving merchant text and event
+wording. Amount-only format rules can use `{merchant}` to reuse extraction across
+counterparties; title/category corrections keep a literal merchant by default and
+never silently widen a cross-merchant extractor. Numeric merchant names must not be
+generalized into arbitrary references.
+An amount correction stays format-specific; merchant preferences may cross formats.
+Priority resolves overlaps per field, followed by literal-format/merchant and
+sender/source specificity,
+so a format's amount correction can coexist with a merchant's category preference.
+An enabled duplicate with the same conditions/priority is rejected for review.
+The existing relevance filter still rejects OTP-only notifications.
+
+The prompt is user-owned. Recognized lines such as `Title: Swiggy order`,
+`Category: Office lunches`, `Amount field: 2` and `Direction: DEBIT` apply
+deterministically. Amount field indices count explicit currency values, including
+zero balances, rather than OTP/reference digits. Titles can use `{merchant}`,
+`{number:1}` or `{reference:1}` to read changing values; generated suggestions
+replace identifiable order numbers/references rather than freezing them. Extra
+instructions run through `finance.analyze_rule` against the selected model.
+Directives take precedence, selected fields bound the effect, and amount/type
+validation rejects impossible output. The request schema uses scalar types supported
+by the shared providers, including Gemini's `responseSchema`; empty/zero values for
+unselected fields are discarded. Unselected title/category fields retain
+ordinary enrichment. Updating an existing rule preserves other prompt instructions
+and shows the previous prompt; optimistic revisions prevent stale edits overwriting
+newer user changes.
+
+ChatGPT account/plan errors stop automatic retries in both remembered-rule analysis
+and ordinary enrichment, including when only an unselected field fails. Retryable
+account-service outages retain the bounded retry policy. Failure writes use the same
+atomic job-generation guard as successful results, preserving concurrent user edits.
+
+**Test prompt** is a read-only, foreground WorkManager preview using the exact
+draft prompt and pinned selected model. It never creates a spend or saves a rule.
+The deterministic preview remains available without a ready AI model. Preview
+results are invalidated when the draft changes. The
+foreground notification opens the exact persisted preview draft and reattaches to
+its job/result after navigation or process recreation. The temporary
+`analysis_rule_previews` table is a bounded disposable cache, deliberately excluded
+from backups and automatic-backup triggers. No SMS simulator/debug testing tool is
+part of this feature.
+
+Finance Room v13 adds current rules, immutable rule revisions, the preview cache,
+capture origin on transactions and the exact applied rule snapshots. Durable
+rule mutations request automatic backup. Finance backup v9 retains enabled state,
+conditions, full prompts, versions and pending-spend snapshots; earlier payloads
+default to no analysis rules. Workers use the captured prompt revisions rather than
+the current settings and atomically guard writes by job generation, so a manual
+edit or restore cannot be overwritten by stale analysis. Restore assigns a fresh
+job generation atomically while retaining the pinned model and prompt snapshots.
+Captured spends link back
+to each applied rule/version.
+
 ### Shared expenses with saved people (same Wi-Fi)
 
 Spends can split a **debit** with Petu users without accounts, phone contacts, or a
@@ -345,9 +417,10 @@ notification access provides no historical SMS inbox backfill.
 | Transactions | Reverse-chronological searchable list; Category dropdown on the left and Account dropdown on the right, usable independently or together; day/month shown at the left of every row |
 | Captured notifications | Full capture audit, manual Track as transaction, open tracked transaction, clear-history action with count/confirmation |
 | Accounts | Detected bank/card accounts; rename from Spends settings |
+| Analysis Rules | Editable prompts, matching scopes, affected fields, test previews, enable/disable/delete, version review |
 | People & sharing | Profile, saved people and nearby pairing |
 | ~~Investments~~ | Superseded - now `:feature:investments`'s own home screen, see `investments.md` §5 |
-| Spends settings (via `settingsEntries`) | Notification access plus links to Captured notifications, Accounts, and People & sharing. App-wide AI provider/model selection stays in general Settings |
+| Spends settings (via `settingsEntries`) | Notification access plus links to Captured notifications, Analysis Rules, Accounts, and People & sharing. App-wide AI provider/model selection stays in general Settings |
 
 Current Spends home intentionally exposes **monthly aggregation only**. The selected
 month can be changed with arrows or a horizontal swipe. Category rows are drill-down
@@ -374,17 +447,18 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 
 - `workers`: `finance.shared-expense-sync` is a bounded periodic fallback for
   queued same-Wi-Fi deliveries; notification capture itself remains push-driven.
-- `settingsEntries`: contributes **Spends settings** content rendered directly in
-  the shell Settings page: notification capture, captured-message review, Accounts,
-  and People & sharing remain feature-owned composables, not shell duplicates.
+- `settingsEntries`: contributes an **Open Spends settings** row in the shell
+  Settings page. It opens the feature-owned hub for notification capture,
+  captured-message review, Analysis Rules, Accounts and People & sharing.
 - `onAppForegroundChanged`: owns nearby discovery/foreground-service coordination;
   `:app` does not inject Finance network services.
 - Runtime notification-listener access is requested/explained by Finance's own
   Sources UI. The unused speculative `MiniApp.requiredPermissions` contract was
   removed in PR #99.
-- `backupContributor`: domain `finance` v8, including accounts/transactions,
+- `backupContributor`: domain `finance` v9, including accounts/transactions,
   captured messages/rules, saved people, outbox and replay receipts. Raw message
-  bodies make the exported archive sensitive.
+  bodies make the exported archive sensitive. Analysis rules, versions and applied
+  prompt snapshots are included; disposable preview jobs/results are excluded.
 - AI routing: categorization/title extraction are `DEFAULT` tasks and honor the
   selected model. There is no automatic provider switch on failure; deterministic
   handling remains the fallback (ADR-003's 2026-10-06 update).

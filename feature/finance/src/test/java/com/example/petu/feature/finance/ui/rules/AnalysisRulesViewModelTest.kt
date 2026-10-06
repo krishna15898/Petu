@@ -1,0 +1,95 @@
+package com.example.petu.feature.finance.ui.rules
+
+import android.os.Looper
+import androidx.lifecycle.ViewModelStore
+import com.example.petu.feature.finance.data.db.AnalysisRuleDao
+import com.example.petu.feature.finance.data.db.FinanceDatabase
+import com.example.petu.feature.finance.data.model.AnalysisRule
+import com.example.petu.feature.finance.data.model.AnalysisRulePreview
+import com.example.petu.feature.finance.domain.rules.AnalysisRulePreviewScheduler
+import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
+import com.example.petu.feature.finance.domain.rules.AnalysisRules
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE)
+class AnalysisRulesViewModelTest {
+    private val rule = AnalysisRule(
+        id = "rule", name = "Swiggy", matchText = "Paid INR {number} to SWIGGY.",
+        fields = "category", prompt = "Category: FOOD_DELIVERY", exampleMessage = "Paid INR 420 to SWIGGY.",
+        revision = 3,
+    )
+    private val pending = AnalysisRulePreview(
+        id = "preview", ruleJson = AnalysisRules.encode(rule), modelId = "selected-model", postedAtEpochMs = 0,
+    )
+    private val persisted = MutableStateFlow<AnalysisRulePreview?>(pending)
+    private val repository = mock<AnalysisRuleRepository>()
+    private val db = mock<FinanceDatabase>()
+    private val dao = mock<AnalysisRuleDao>()
+    private val scheduler = mock<AnalysisRulePreviewScheduler>()
+    private val store = ViewModelStore()
+
+    private fun model() = runBlocking {
+        whenever(repository.rules).thenReturn(flowOf(emptyList()))
+        whenever(repository.get(rule.id)).thenReturn(rule.copy(prompt = "Category: Current preference", revision = 4))
+        whenever(repository.versions(rule.id)).thenReturn(emptyList())
+        whenever(db.analysisRuleDao()).thenReturn(dao)
+        whenever(dao.getPreview(pending.id)).thenAnswer { persisted.value }
+        whenever(dao.observePreview(pending.id)).thenReturn(persisted)
+        AnalysisRulesViewModel(repository, db, scheduler).also { store.put("rules", it); idle() }
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    @After fun close() = store.clear()
+
+    @Test fun recreatedScreenReopensExactDraftAndObservesExistingJobWithoutSavingOrRequeueing() = runBlocking {
+        val first = model()
+        first.openPreview(pending.id)
+        idle()
+        assertEquals(rule, first.state.value.draft)
+        assertTrue(first.state.value.isTesting)
+        store.clear()
+
+        val recreated = model()
+        recreated.openPreview(pending.id)
+        idle()
+        assertEquals(rule, recreated.state.value.draft)
+        assertEquals("Category: Current preference", recreated.state.value.previousPrompt)
+        persisted.value = pending.copy(status = "COMPLETE", resultJson = "{\"category\":\"FOOD_DELIVERY\"}")
+        idle()
+        assertEquals(persisted.value, recreated.state.value.preview)
+        assertFalse(recreated.state.value.isTesting)
+        verify(repository, never()).save(any())
+        verify(scheduler, never()).enqueue(any())
+        Unit
+    }
+
+    @Test fun editingReopenedDraftDiscardsOldPreviewAndIgnoresItsLaterResult() {
+        val viewModel = model()
+        viewModel.openPreview(pending.id)
+        idle()
+        viewModel.change { it.copy(prompt = "Category: Office lunches") }
+        persisted.value = pending.copy(status = "COMPLETE", resultJson = "{\"category\":\"FOOD_DELIVERY\"}")
+        idle()
+        assertNull(viewModel.state.value.preview)
+        assertFalse(viewModel.state.value.isTesting)
+        assertEquals("Category: Office lunches", viewModel.state.value.draft?.prompt)
+        viewModel.openPreview(pending.id)
+        idle()
+        assertEquals("Category: Office lunches", viewModel.state.value.draft?.prompt)
+    }
+}

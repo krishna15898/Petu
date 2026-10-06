@@ -12,6 +12,10 @@ import com.example.petu.feature.finance.data.model.*
 import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
+import com.example.petu.feature.finance.domain.rules.AnalysisRules
+import com.example.petu.feature.finance.domain.ingestion.RawMessage
+import com.example.petu.feature.finance.domain.parsing.TemplateParser
 import com.example.petu.feature.finance.domain.split.*
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -41,6 +45,8 @@ data class FinanceTxnEditorUiState(
     val aiAnalysisStatus: String? = null, val aiModelId: String? = null, val aiJobId: String? = null,
     val aiAnalysisError: String? = null,
     val error: String? = null,
+    val ruleProposal: AnalysisRule? = null,
+    val analysisRuleJson: String? = null,
 ) {
     val isEditingExisting get() = txnId != null
     val isShared get() = sharedRecord || splitInfo != null
@@ -54,6 +60,7 @@ data class FinanceTxnEditorUiState(
     val canSave get() =
         isLoaded &&
             !isSaving &&
+            ruleProposal == null &&
             (isIncomingShared || (merchant.isNotBlank() && parsedAmountMinor != null))
     val canSplit get() = canSave && !isShared && direction == Direction.DEBIT && source != TxnSource.NEARBY_SPLIT && currency == "INR"
     val canEditSplit get() = isOutgoingSplit && !isSaving && splitInfo?.senderDeviceId == profile.deviceId
@@ -84,6 +91,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
     private val network: FinanceSplitNetwork, private val sharing: SharingRepository,
     private val profiles: ProfileStore, private val localAiScheduler: FinanceLocalAiScheduler,
     private val aiPolicy: LocalAiExecutionPolicy,
+    private val analysisRules: AnalysisRuleRepository,
     savedStateHandle: SavedStateHandle,
 ) : PetuViewModel<FinanceTxnEditorUiState, FinanceTxnEditorEffect>(FinanceTxnEditorUiState()) {
     private val operationId = savedStateHandle.get<String>("split.operationId") ?: UUID.randomUUID().toString().also {
@@ -119,7 +127,11 @@ class FinanceTxnEditorViewModel @Inject constructor(
                 // Recover a manual split committed before a process death/navigation acknowledgement.
                 val existing = if (txnId != null) checkNotNull(repository.getTxnById(txnId)) { "This transaction was deleted." }
                     else sharing.findSplit(operationId)
-                original = existing
+                val raw = existing?.rawMessageHash?.let { repository.getRawMessageByHash(it) }
+                original = existing?.copy(
+                    sourceId = existing.sourceId ?: raw?.sourceId,
+                    sourceSender = existing.sourceSender ?: raw?.sender,
+                )
                 if (existing == null) setState { copy(accounts = accounts, accountId = accounts.firstOrNull()?.id, isLoaded = true) }
                 else setState { copy(txnId = existing.id, amountText = BigDecimal.valueOf(existing.amountMinor, 2).stripTrailingZeros().toPlainString(),
                     direction = existing.direction, merchant = existing.merchant, category = existing.category,
@@ -134,7 +146,8 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     sharedRecord = existing.splitGroupId != null, splitInfo = existing.splitInfoOrNull(),
                     legacyPlan = TxnSplitCodec.decode(existing.splitPlanJson),
                     aiAnalysisStatus = existing.aiAnalysisStatus, aiModelId = existing.aiModelId,
-                    aiJobId = existing.aiJobId, aiAnalysisError = existing.aiAnalysisError) }
+                    aiJobId = existing.aiJobId, aiAnalysisError = existing.aiAnalysisError,
+                    analysisRuleJson = existing.analysisRuleJson) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { setState { copy(error = "Couldn't load this transaction. Go back and try again.") } }
             finally { loading = false }
@@ -195,6 +208,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
         setState { copy(isSaving = true, error = null) }
         viewModelScope.launch {
             try {
+                var proposal: AnalysisRule? = null
                 if (current.isIncomingShared) {
                     val latest = checkNotNull(repository.getTxnById(checkNotNull(current.txnId)))
                     repository.upsertTxn(latest.copy(note = current.note.trim().ifEmpty { null }))
@@ -204,14 +218,26 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     if (current.isOutgoingSplit) {
                         sharing.refreshPendingSplitMetadata(txn)
                     }
-                    rememberCategory(current, txn.merchantNormalized)
+                    val before = original
+                    if (before != null && !current.isShared && !before.sourceMessageBody.isNullOrBlank()) {
+                        try {
+                            val message = RawMessage(
+                                sourceId = before.sourceId.orEmpty(), sender = before.sourceSender.orEmpty(),
+                                body = checkNotNull(before.sourceMessageBody), postedAt = before.occurredAt,
+                            )
+                            val matching = AnalysisRules.find(analysisRules.snapshot(), message, TemplateParser.parse(message))
+                            proposal = AnalysisRules.propose(before, txn, message, matching)
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { feedback.show("Spend saved. Couldn't suggest a rule this time.") }
+                    }
                 }
                 feedback.show(
                     if (current.isIncomingShared) "Private note saved"
                     else if (current.isEditingExisting) "Transaction saved"
                     else "Transaction added",
                 )
-                sendEffect(FinanceTxnEditorEffect.NavigateBack)
+                if (proposal != null) setState { copy(ruleProposal = proposal) }
+                else sendEffect(FinanceTxnEditorEffect.NavigateBack)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { setState { copy(error = "Couldn't save this transaction. Please try again.") } }
             finally { setState { copy(isSaving = false) } }
@@ -235,7 +261,6 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     customAmountsMinor = amountsMinor,
                     operationId = operationId,
                 )
-                rememberCategory(current, txn.merchantNormalized)
                 network.syncNow()
                 feedback.show("Split saved · your share is recorded and delivery is queued")
                 sendEffect(FinanceTxnEditorEffect.NavigateBack)
@@ -325,12 +350,9 @@ class FinanceTxnEditorViewModel @Inject constructor(
             finally { setState { copy(isSaving = false) } }
         }
     }
-    private suspend fun rememberCategory(current: FinanceTxnEditorUiState, merchant: String) {
-        if (current.categoryEdited && current.customCategory.isNullOrBlank() && merchant.isNotBlank()) {
-            try { repository.upsertCategoryRule(CategoryRule(merchant, current.category, CategorySource.USER)) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { feedback.show("The transaction was saved, but the category preference couldn't be updated.") }
-        }
+    fun finishRuleReview() {
+        setState { copy(ruleProposal = null) }
+        sendEffect(FinanceTxnEditorEffect.NavigateBack)
     }
     private fun buildTxn(current: FinanceTxnEditorUiState): Txn {
         val amount = checkNotNull(current.parsedAmountMinor)
@@ -338,7 +360,9 @@ class FinanceTxnEditorViewModel @Inject constructor(
         return (original ?: Txn(amountMinor = amount, direction = current.direction, merchant = merchant,
             category = current.category, occurredAt = current.occurredAt)).copy(
             id = current.txnId ?: 0, accountId = current.accountId, amountMinor = amount, direction = current.direction,
-            merchant = merchant, merchantNormalized = MerchantNormalizer.normalize(merchant), category = current.category,
+            merchant = merchant, merchantNormalized = original?.merchantNormalized?.takeIf {
+                original?.sourceMessageBody != null && it.isNotBlank()
+            } ?: MerchantNormalizer.normalize(merchant), category = current.category,
             customCategory = current.customCategory?.let(::normalizeCustomCategoryLabel)?.takeIf { it.isNotBlank() },
             categoryUsedAtEpochMs = if (current.categoryEdited || original == null) Instant.now().toEpochMilli()
                 else original?.categoryUsedAtEpochMs,
