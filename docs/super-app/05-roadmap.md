@@ -141,13 +141,14 @@ low; inference behind its own dispatcher with a watchdog timeout.
 - **P9a — Ledger:** `finance.db` entities, manual entry, accounts, transactions
   list + edit, dashboard card, month/category summaries. No ingestion yet.
 - **P9b — Ingestion + parsing + categorization:** notification listener source
-  (the only source - see ADR-009), template bank + fixtures, local-only title +
-  categorization tasks (ADR-003's 2026-09-21 update), review queue, rules editor.
+  (the only source - see ADR-009), template bank + fixtures, selected-model title +
+  categorization tasks (ADR-003's 2026-10-06 update), review queue, rules editor.
 - **P9c — Investments:** superseded — split out to its own phase, P12, as a fully
   independent mini-app rather than a `:feature:finance` slice (ADR-010).
 
 **Exit:** the owner's real device parses live transaction messages into categorized
-spend with everything on-device; review queue catches the remainder.
+spend; durable ledger/capture data stays on-device, while optional AI request text
+follows the user's selected provider.
 **Risk:** message-format variance — the review-queue-to-template loop is the
 mitigation; fixtures grow with every resolution.
 
@@ -274,8 +275,9 @@ but too slow to block interactive screens.
 - Pin the exact downloaded local model and an opaque job-generation id when queuing.
   Workers re-check that generation before writes so restore/retry/replacement cannot
   accept a stale result; unique work names include the generation as well.
-- Finance jobs remain hard local-only. Background execution and restored model ids
-  must never bypass `RoutingPolicy.LOCAL_ONLY`.
+- Finance queues this worker only when the selected task resolves to a downloaded
+  local model. Background/restored work stays pinned to that local model; selected
+  online models do not enter this worker path.
 - Serialize LiteRT-LM generations across feature workers; the cached engine is not a
   concurrency boundary by itself.
 - Keep image analysis synchronous/unsupported for local text models until a real local
@@ -285,8 +287,8 @@ but too slow to block interactive screens.
 
 **Exit for this slice:** a slow local model can finish Nutrition text/voice and
 Finance enrichment after the initiating screen/app backgrounds, with recoverable
-state, backup/restore coverage, stale-worker protection, and no Finance online
-privacy escape.
+state, backup/restore coverage, stale-worker protection, and no silent provider
+switch.
 
 **Status:** implementation in progress on the 2026-09-22 async-local-AI branch;
 physical-device/process-death verification and a real Android build remain required.
