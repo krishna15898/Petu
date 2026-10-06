@@ -203,7 +203,9 @@ zero balances, rather than OTP/reference digits. Titles can use `{merchant}`,
 replace identifiable order numbers/references rather than freezing them. Extra
 instructions run through `finance.analyze_rule` against the selected model.
 Directives take precedence, selected fields bound the effect, and amount/type
-validation rejects impossible output. Unselected title/category fields retain
+validation rejects impossible output. The request schema uses scalar types supported
+by the shared providers, including Gemini's `responseSchema`; empty/zero values for
+unselected fields are discarded. Unselected title/category fields retain
 ordinary enrichment. Updating an existing rule preserves other prompt instructions
 and shows the previous prompt; optimistic revisions prevent stale edits overwriting
 newer user changes.
