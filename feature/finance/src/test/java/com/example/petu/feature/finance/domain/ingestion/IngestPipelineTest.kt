@@ -45,6 +45,7 @@ private class FakeFinanceRepository : FinanceRepository {
     private var nextAccountId = 1L
 
     override fun getActiveAccounts(): Flow<List<Account>> = flowOf(accounts.filter { !it.isArchived })
+    override fun getAllAccounts(): Flow<List<Account>> = flowOf(accounts.toList())
     override suspend fun upsertAccount(account: Account): Long {
         val id = if (account.id != 0L) account.id else nextAccountId++
         val stored = account.copy(id = id)

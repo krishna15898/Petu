@@ -104,6 +104,14 @@ matching normalized merchant.
 
 ## Durable AI enrichment (updated 2026-10-06)
 
+ChatGPT account models follow this same global selection and pinned job path
+(ADR-011). Connecting requires explicit permission for automatic Spends AI when
+capture is enabled. Account/auth/plan-limit failures surface account guidance and
+stop automatic retries, including when only one enrichment task fails; deterministic
+transaction data stays intact. No API-key billing fallback is allowed. Temporary
+network/signing-key outages retain bounded retries, and restored account-model
+selections require a new device connection.
+
 Finance keeps deterministic ingestion on the critical path. Slow AI work moves
 behind the saved transaction for both online and downloaded local selections:
 
@@ -209,6 +217,11 @@ unselected fields are discarded. Unselected title/category fields retain
 ordinary enrichment. Updating an existing rule preserves other prompt instructions
 and shows the previous prompt; optimistic revisions prevent stale edits overwriting
 newer user changes.
+
+ChatGPT account/plan errors stop automatic retries in both remembered-rule analysis
+and ordinary enrichment, including when only an unselected field fails. Retryable
+account-service outages retain the bounded retry policy. Failure writes use the same
+atomic job-generation guard as successful results, preserving concurrent user edits.
 
 **Test prompt** is a read-only, foreground WorkManager preview using the exact
 draft prompt and pinned selected model. It never creates a spend or saves a rule.
@@ -400,8 +413,8 @@ notification access provides no historical SMS inbox backfill.
 
 | Screen | Contents |
 |---|---|
-| Finance home (entry route) | Selected-month spend total + category breakdown, up to five recent transactions from that same month, pending shared-expense sync |
-| Transactions | Reverse-chronological searchable list; category filter; day/month shown at the left of every row |
+| Finance home (entry route) | Selected-month spend total + category breakdown, up to five recent transactions from that same month with day/month shown on each row, pending shared-expense sync |
+| Transactions | Reverse-chronological searchable list; Category dropdown on the left and Account dropdown on the right, usable independently or together; day/month shown at the left of every row |
 | Captured notifications | Full capture audit, manual Track as transaction, open tracked transaction, clear-history action with count/confirmation |
 | Accounts | Detected bank/card accounts; rename from Spends settings |
 | Analysis Rules | Editable prompts, matching scopes, affected fields, test previews, enable/disable/delete, version review |
@@ -414,6 +427,15 @@ month can be changed with arrows or a horizontal swipe. Category rows are drill-
 controls into the transaction list with that category preselected, and the Recent
 transactions card is scoped to the selected month rather than leaking newer/older
 rows from another month.
+
+Recent and all transactions share one row layout: the title has its own line, the
+category and signed amount sit beneath it, and review/analysis status and split
+details have separate lines with space between them. Category, account and search
+filters intersect without resetting one another. Account choices use saved names
+and tails, include archived accounts for historical spends, and offer **No account**
+for unassigned spends. Filters are screen state only; they never alter transactions
+or create backup preferences.
+
 The existing weekly range capability is dormant until roadmap P14; do not show a
 Week/Month selector before that follow-up. Pending shared-expense delivery belongs on
 Spends home, while People & sharing stays focused on profile, pairing, and saved

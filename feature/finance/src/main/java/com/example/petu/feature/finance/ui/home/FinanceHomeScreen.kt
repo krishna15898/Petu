@@ -41,14 +41,9 @@ import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.finance.data.db.displayLabel
-import com.example.petu.feature.finance.data.model.Direction
-import com.example.petu.feature.finance.data.model.SavedPerson
-import com.example.petu.feature.finance.data.model.Txn
-import com.example.petu.feature.finance.data.model.TxnSource
-import com.example.petu.feature.finance.data.model.categoryLabel
 import com.example.petu.feature.finance.domain.split.SplitTransfer
-import com.example.petu.feature.finance.domain.split.splitInfoOrNull
 import com.example.petu.feature.finance.domain.split.splitJson
+import com.example.petu.feature.finance.ui.components.FinanceTransactionRow
 
 @Composable
 fun FinanceHomeScreen(
@@ -194,7 +189,7 @@ fun FinanceHomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     ) {
                         uiState.recentTxns.forEachIndexed { index, txn ->
-                            TxnRow(
+                            FinanceTransactionRow(
                                 txn = txn,
                                 people = uiState.people,
                                 onClick = { onNavigateToEditTxn(txn.id) },
@@ -253,50 +248,4 @@ fun FinanceHomeScreen(
 
         }
     }
-}
-
-@Composable
-private fun TxnRow(txn: Txn, people: List<SavedPerson>, onClick: () -> Unit) {
-    val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
-    val split = txn.splitInfoOrNull()
-    val splitLabel = when {
-        split == null -> null
-        txn.source == TxnSource.NEARBY_SPLIT -> {
-            val sender = people.firstOrNull { it.deviceId == split.senderDeviceId }?.displayName ?: split.senderName
-            "From $sender"
-        }
-        else -> {
-            val names = split.participants
-                .filterNot { it.deviceId == split.senderDeviceId }
-                .map { participant ->
-                    people.firstOrNull { it.deviceId == participant.deviceId }?.displayName ?: participant.name
-                }
-            "Split with ${names.joinToString(", ")}"
-        }
-    }
-    val subtitle = buildString {
-        append(txn.categoryLabel)
-        if (txn.needsReview) append(" · Needs review")
-        if (splitLabel != null) append(" · $splitLabel")
-        when (txn.aiAnalysisStatus) {
-            "PENDING", "RUNNING" -> append(" · Analyzing…")
-            "FAILED" -> append(" · Analysis failed")
-        }
-    }
-    PetuListRow(
-        title = txn.merchant.ifBlank { "Unknown transaction" },
-        subtitle = subtitle,
-        onClick = onClick,
-        trailing = {
-            Text(
-                text = signedAmount,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (txn.direction == Direction.CREDIT) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-            )
-        },
-    )
 }

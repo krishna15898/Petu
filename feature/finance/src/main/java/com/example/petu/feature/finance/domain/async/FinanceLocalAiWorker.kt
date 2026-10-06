@@ -17,6 +17,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
+import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.common.toUserMessage
 import com.example.petu.core.miniapp.PetuDeepLinks
@@ -81,7 +82,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                 AnalysisRules.applyParsing(rule, raw, value) ?: value
             }
             return when (val result = ruleAnalyzer.analyzeAll(pinnedRules, raw, parsed, modelId)) {
-                is AppResult.Failure -> recordFailure(txnId, jobId, result.error.toUserMessage())
+                is AppResult.Failure -> recordFailure(txnId, jobId, result.error)
                 is AppResult.Success -> {
                     val value = result.value
                     val category = value.category?.let(AnalysisRules::category)
@@ -98,6 +99,8 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                         system = FinancePrompts.categorizeSystem(),
                         parts = listOf(LlmPart.Text("Original transaction message:\n$message\nParsed merchant: ${claimed.merchant}")),
                     ) else null
+                    val accountError = permanentAccountError(defaultTitle, defaultCategory)
+                    if (accountError != null) return recordFailure(txnId, jobId, accountError)
                     val enrichedTitle = (defaultTitle as? AppResult.Success)?.value?.title?.trim()?.takeIf { it.isNotBlank() }
                     val enrichedCategory = (defaultCategory as? AppResult.Success)?.value?.category?.trim()
                         ?.let { name -> Category.entries.firstOrNull { it.name.equals(name, true) } }
@@ -179,13 +182,15 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             null
         }
 
-        if (title == null && category == null &&
-            (titleResult is AppResult.Failure || categoryResult is AppResult.Failure)
+        val accountError = permanentAccountError(titleResult, categoryResult)
+        if (accountError != null || (title == null && category == null &&
+            (titleResult is AppResult.Failure || categoryResult is AppResult.Failure))
         ) {
             val error = when {
-                titleResult is AppResult.Failure -> titleResult.error.toUserMessage()
-                categoryResult is AppResult.Failure -> categoryResult.error.toUserMessage()
-                else -> "AI analysis failed"
+                accountError != null -> accountError
+                titleResult is AppResult.Failure -> titleResult.error
+                categoryResult is AppResult.Failure -> categoryResult.error
+                else -> AppError.Parsing("AI analysis failed")
             }
             return recordFailure(txnId, jobId, error)
         }
@@ -223,12 +228,18 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             update(latest).also { repository.upsertTxn(it) }
         }
 
-    private suspend fun recordFailure(txnId: Long, jobId: String, error: String): Result {
-        val retry = runAttemptCount < MAX_RETRIES
+    private fun permanentAccountError(vararg results: AppResult<*>?): AppError.Llm.AccountAccess? =
+        results.filterIsInstance<AppResult.Failure>()
+            .mapNotNull { it.error as? AppError.Llm.AccountAccess }
+            .firstOrNull { !it.retryable }
+
+    private suspend fun recordFailure(txnId: Long, jobId: String, error: AppError): Result {
+        val retry = runAttemptCount < MAX_RETRIES &&
+            (error as? AppError.Llm.AccountAccess)?.retryable != false
         val latest = updateCurrent(txnId, jobId) {
             it.copy(
                 aiAnalysisStatus = if (retry) FinanceLocalAiScheduler.STATUS_PENDING else FinanceLocalAiScheduler.STATUS_FAILED,
-                aiAnalysisError = error,
+                aiAnalysisError = error.toUserMessage(),
             )
         } ?: return Result.success()
         if (retry) return Result.retry()
