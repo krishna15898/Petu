@@ -18,6 +18,7 @@ import com.example.petu.feature.period.ui.navigation.PeriodHistoryRoute
 import com.example.petu.feature.period.ui.navigation.PeriodHomeRoute
 import com.example.petu.feature.period.ui.navigation.PeriodSettingsRoute
 import com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
+import com.example.petu.feature.period.ui.settings.PeriodSettingsContent
 import com.example.petu.feature.period.ui.settings.PeriodSettingsScreen
 import com.example.petu.feature.period.ui.symptom.SymptomLogScreen
 import javax.inject.Inject
@@ -45,6 +46,7 @@ class PeriodMiniApp @Inject constructor(
             "Cycle and period preferences",
             Icons.Filled.CalendarMonth,
             PeriodSettingsRoute,
+            inlineContent = { PeriodSettingsContent() },
         ),
     )
 

@@ -8,8 +8,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,7 +22,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +36,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
@@ -44,6 +47,35 @@ import com.example.petu.feature.finance.domain.ingestion.notification.Notificati
 @Composable
 fun FinanceSourcesScreen(
     onNavigateBack: () -> Unit,
+    onViewCapturedNotifications: () -> Unit = {},
+    onViewAccounts: () -> Unit = {},
+    onManagePeople: () -> Unit = {},
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(horizontal = 18.dp)
+                .padding(top = 4.dp, bottom = 16.dp),
+        ) {
+            PetuTopBar(title = "Spends settings", onNavigateBack = onNavigateBack)
+            Spacer(Modifier.height(18.dp))
+            FinanceSettingsContent(
+                onViewCapturedNotifications = onViewCapturedNotifications,
+                onViewAccounts = onViewAccounts,
+                onManagePeople = onManagePeople,
+            )
+        }
+    }
+}
+
+@Composable
+fun FinanceSettingsContent(
     onViewCapturedNotifications: () -> Unit = {},
     onViewAccounts: () -> Unit = {},
     onManagePeople: () -> Unit = {},
@@ -68,9 +100,6 @@ fun FinanceSourcesScreen(
         }
     }
 
-    // NotificationListenerAccess has no in-app grant dialog - the user grants it via a
-    // system settings screen and comes back, so this is re-checked on every resume
-    // rather than routed through ViewModel state.
     var notificationAccessEnabled by remember { mutableStateOf(NotificationListenerAccess.isEnabled(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -99,83 +128,62 @@ fun FinanceSourcesScreen(
         )
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(padding)
-                .padding(horizontal = 18.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            PetuTopBar(title = "Spends settings", onNavigateBack = onNavigateBack)
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel(text = "Automatic capture")
-                PetuOutlineCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    PetuListRow(
-                        title = "Notification access",
-                        subtitle = when {
-                            notificationAccessEnabled -> "Enabled - capturing bank/UPI notifications"
-                            uiState.consentGiven ->
-                                "Disabled in Android settings - tap to re-enable. Your consent is remembered."
-                            else -> "Disabled - tap to enable"
-                        },
-                        onClick = {
-                            if (notificationAccessEnabled) {
-                                NotificationListenerAccess.openSettings(context)
-                            } else if (uiState.consentGiven) {
-                                openCaptureSettings()
-                            } else {
-                                showConsentDialog = true
-                            }
-                        },
-                    )
-                }
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionLabel(text = "Automatic capture")
+            PetuOutlineCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                PetuListRow(
+                    title = "Notification access",
+                    subtitle = when {
+                        notificationAccessEnabled -> "Enabled - capturing bank/UPI notifications"
+                        uiState.consentGiven ->
+                            "Disabled in Android settings - tap to re-enable. Your consent is remembered."
+                        else -> "Disabled - tap to enable"
+                    },
+                    onClick = {
+                        if (notificationAccessEnabled) {
+                            NotificationListenerAccess.openSettings(context)
+                        } else if (uiState.consentGiven) {
+                            openCaptureSettings()
+                        } else {
+                            showConsentDialog = true
+                        }
+                    },
+                )
             }
+        }
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel(text = "Spends data")
-                PetuOutlineCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    PetuListRow(
-                        title = "Captured notifications",
-                        subtitle = "Review captured messages and manually track anything Petu skipped.",
-                        onClick = onViewCapturedNotifications,
-                    )
-                    PetuListDivider()
-                    PetuListRow(
-                        title = "Accounts",
-                        subtitle = "View and rename detected bank and card accounts.",
-                        onClick = onViewAccounts,
-                    )
-                    PetuListDivider()
-                    PetuListRow(
-                        title = "People & sharing",
-                        subtitle = "Profile, saved people and nearby expense sharing.",
-                        onClick = onManagePeople,
-                    )
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionLabel(text = "Spends data")
+            PetuOutlineCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                PetuListRow(
+                    title = "Captured notifications",
+                    subtitle = "Review captured messages and manually track anything Petu skipped.",
+                    onClick = onViewCapturedNotifications,
+                )
+                PetuListDivider()
+                PetuListRow(
+                    title = "Accounts",
+                    subtitle = "View and rename detected bank and card accounts.",
+                    onClick = onViewAccounts,
+                )
+                PetuListDivider()
+                PetuListRow(
+                    title = "People & sharing",
+                    subtitle = "Profile, saved people and nearby expense sharing.",
+                    onClick = onManagePeople,
+                )
             }
         }
     }
 }
 
-/**
- * Shown once, before the user enables notification-based capture for the first time -
- * explains what's read and where it's stored before handing off to the system settings
- * screen. Answering "Allow" persists [FinanceSourcesViewModel.onConsentGiven] so this
- * doesn't reappear on later taps.
- */
 @Composable
 private fun CaptureConsentDialog(
     onAllow: () -> Unit,
@@ -187,11 +195,11 @@ private fun CaptureConsentDialog(
         text = {
             Text(
                 "Spends can read transaction notifications from your bank/UPI apps to detect " +
-                    "spending automatically. Amount, account details, title and category processing stay " +
-                    "on this device; finance AI is local-only and never sends transaction text to an " +
-                    "online AI provider. If local analysis takes time, Petu saves the transaction first " +
-                    "and finishes enrichment in the background. Allow notifications if you want a " +
-                    "completion alert. You can turn automatic capture off any time from this screen.",
+                    "spending automatically. Petu uses your selected AI model for title and category " +
+                    "enrichment. If you select an online model, relevant transaction text is sent to " +
+                    "that provider; select a downloaded local model to keep AI processing on-device. " +
+                    "Local models may finish enrichment in the background. Allow notifications if you " +
+                    "want a completion alert. You can turn automatic capture off any time from this screen.",
             )
         },
         confirmButton = { TextButton(onClick = onAllow) { Text("Allow") } },

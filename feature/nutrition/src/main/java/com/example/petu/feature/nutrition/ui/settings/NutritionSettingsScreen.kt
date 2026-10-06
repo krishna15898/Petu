@@ -29,10 +29,7 @@ fun NutritionSettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToTargets: () -> Unit,
     onNavigateToSavedMeals: () -> Unit,
-    viewModel: NutritionSettingsViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
-
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(
             modifier = Modifier
@@ -43,32 +40,46 @@ fun NutritionSettingsScreen(
                 .padding(top = 14.dp, bottom = 16.dp),
         ) {
             PetuTopBar(title = "Nutrition settings", onNavigateBack = onNavigateBack)
-
             Spacer(modifier = Modifier.height(12.dp))
-
-            PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                PetuListRow(
-                    title = "Daily Nutrition Targets",
-                    subtitle = "Set your daily goals for all nutrients",
-                    onClick = onNavigateToTargets,
-                    trailing = { RowChevron() },
-                )
-                PetuListDivider()
-                PetuListRow(
-                    title = "Favourite meals",
-                    subtitle = "Manage meals you want to reuse quickly",
-                    onClick = onNavigateToSavedMeals,
-                    trailing = { RowChevron() },
-                )
-                PetuListDivider()
-                PetuListRow(
-                    title = "Connect to Fitbit",
-                    subtitle = "Automatically log your meals to your Fitbit account",
-                    onClick = { viewModel.connectFitbit(context) },
-                    trailing = { RowChevron() },
-                )
-            }
+            NutritionSettingsContent(
+                onNavigateToTargets = onNavigateToTargets,
+                onNavigateToSavedMeals = onNavigateToSavedMeals,
+            )
         }
+    }
+}
+
+@Composable
+fun NutritionSettingsContent(
+    onNavigateToTargets: () -> Unit,
+    onNavigateToSavedMeals: () -> Unit,
+    viewModel: NutritionSettingsViewModel = hiltViewModel(),
+) {
+    val context = LocalContext.current
+    PetuOutlineCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        PetuListRow(
+            title = "Daily Nutrition Targets",
+            subtitle = "Set your daily goals for all nutrients",
+            onClick = onNavigateToTargets,
+            trailing = { RowChevron() },
+        )
+        PetuListDivider()
+        PetuListRow(
+            title = "Favourite meals",
+            subtitle = "Manage meals you want to reuse quickly",
+            onClick = onNavigateToSavedMeals,
+            trailing = { RowChevron() },
+        )
+        PetuListDivider()
+        PetuListRow(
+            title = "Connect to Fitbit",
+            subtitle = "Automatically log your meals to your Fitbit account",
+            onClick = { viewModel.connectFitbit(context) },
+            trailing = { RowChevron() },
+        )
     }
 }
 
