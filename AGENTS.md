@@ -182,6 +182,11 @@ rename and physical-device acceptance).
 
 ## User-facing copy and controls
 
+ChatGPT account inference is a separate provider from OpenAI API-key billing
+(ADR-011). Honor granted scopes/models and plan limits; never substitute API-key
+billing or promise Free-plan entitlement. OAuth credentials and account consent
+stay device-bound and are excluded from backups.
+
 Keep normal product UI focused on what a feature does, what the user needs to do,
 and the visible consequence. Avoid exposing implementation details such as install
 IDs, cryptographic keys/fingerprints, storage formats, queue mechanics, parser
