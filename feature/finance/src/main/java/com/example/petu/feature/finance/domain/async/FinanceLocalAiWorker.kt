@@ -2,7 +2,9 @@ package com.example.petu.feature.finance.domain.async
 
 import android.Manifest
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -17,6 +19,8 @@ import androidx.work.WorkerParameters
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.EXTRA_NOTIFICATION_MINI_APP
+import com.example.petu.core.common.NOTIFICATION_TARGET_FINANCE
 import com.example.petu.core.common.toUserMessage
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.CategoryRule
@@ -116,7 +120,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             val error = when {
                 titleResult is AppResult.Failure -> titleResult.error.toUserMessage()
                 categoryResult is AppResult.Failure -> categoryResult.error.toUserMessage()
-                else -> "Local analysis failed"
+                else -> "Transaction analysis failed"
             }
             val latest = repository.getTxnById(txnId) ?: return Result.success()
             if (latest.aiJobId != jobId) return Result.success()
@@ -172,7 +176,8 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     private fun foregroundInfo(txnId: Long, title: String): ForegroundInfo {
         val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-            .setContentTitle("Analyzing transaction locally")
+            .setContentTitle("Analyzing transaction")
+            .setContentIntent(contentIntent(txnId))
             .setContentText(title)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -190,6 +195,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
         val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle("Transaction analyzed")
+            .setContentIntent(contentIntent(txnId))
             .setContentText(title + " · " + displayCategory)
             .setAutoCancel(true)
             .build()
@@ -206,7 +212,8 @@ class FinanceLocalAiWorker @AssistedInject constructor(
         val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle("Transaction analysis needs attention")
-            .setContentText(title + " couldn't be analyzed locally. Open Spends to retry.")
+            .setContentIntent(contentIntent(txnId))
+            .setContentText(title + " couldn't be analyzed. Open Spends to retry.")
             .setAutoCancel(true)
             .build()
         try {
@@ -215,6 +222,21 @@ class FinanceLocalAiWorker @AssistedInject constructor(
         } catch (_: SecurityException) {
             // Best-effort failure notification; failed state remains visible in-app.
         }
+    }
+
+    private fun contentIntent(txnId: Long): PendingIntent? {
+        val launchIntent = applicationContext.packageManager
+            .getLaunchIntentForPackage(applicationContext.packageName)
+            ?.apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(EXTRA_NOTIFICATION_MINI_APP, NOTIFICATION_TARGET_FINANCE)
+            } ?: return null
+        return PendingIntent.getActivity(
+            applicationContext,
+            resultNotificationId(txnId),
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun foregroundNotificationId(txnId: Long): Int =
