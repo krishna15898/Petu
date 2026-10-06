@@ -55,16 +55,17 @@ Deliberately v1-simple, designed to grow. Two layers, shipped separately:
 |---|---|
 | Period home (entry) | Calendar + current cycle-day / next-period estimate, log-today shortcut |
 | Cycle history | List of past cycles, lengths, simple stats |
-| Symptom log | Per-day tag picker + optional note |
+| Symptom log | History-first screen with **Log symptom** action; logging/editing happens in a modal with multi-select symptoms + optional note |
 | Period settings | Average cycle/period length overrides, reminder toggle |
 
 Current interaction rules from device feedback:
 - Period detail screens live inside the shell scaffold, so they must not add a second
   system-bar top inset. Keep the title close to the normal Petu detail-screen top.
-- Symptom selection and note persistence are separate actions: toggling a symptom
-  never commits text currently typed in the note field. The note is persisted only
-  by the explicit **Save note** action; after a successful save, clear the editor
-  field while history retains the saved note.
+- Symptom logging is an explicit draft/commit flow. **Log symptom** opens the editor
+  modal; calendar/top-bar log actions open that modal directly for the chosen date.
+  Dropdown selections update an in-memory multi-select list only. No symptom or note
+  is persisted until the user taps **Save**, which commits the selected tags and note
+  together. Dismissing/cancelling the modal writes nothing.
 - Period-history rows use human-readable dates: `d MMM` for the current year and
   `d MMM yyyy` for other years, not raw ISO `yyyy-MM-dd`.
 - Primary actions use the shared theme-tinted `PetuPillButton`; secondary actions

@@ -9,11 +9,12 @@ the local LLM (decisions #3 and #4).
 > ingestion (§1, notification listener only - see ADR-009), the parsing pipeline
 > through the template parser (§2, minus `LlmExtractor`), the consent flow, and the
 > screens in §5 are merged to `main` (#66). **Categorization (§3) is now fully
-> wired** (`finance.categorize`, PR #67). **As of 2026-09-21 both Finance AI
-> tasks are hard local-only**: `finance.categorize` and `finance.extract_title`
-> never send transaction message text to an online provider, regardless of the
-> app-wide selected model or a stale task override. A local failure falls back to
-> deterministic parsing/defaults. See ADR-003's 2026-09-21 update.
+> wired** (`finance.categorize`, PR #67). **As of the 2026-10-06 owner change,
+> both Finance AI tasks follow the app-wide selected model**:
+> `finance.categorize` and `finance.extract_title` use `RoutingPolicy.DEFAULT`.
+> An online selection sends the relevant transaction text to that provider; a
+> downloaded local selection stays on-device and can use durable background work.
+> There is no cross-provider fallback. See ADR-003's 2026-10-06 update.
 > **`finance.extract_title`
 > is now also wired in** - a narrower task than the `LlmExtractor` originally
 > envisioned here: it extracts only a human-readable title (e.g. "Salary",
@@ -29,8 +30,8 @@ the local LLM (decisions #3 and #4).
 > from what's written below: the §2 template bank is compiled-in Kotlin, not a
 > DB-backed `MessageTemplate` table; `ReviewItem` (§4) is folded into
 > `RawMessageRecord.status` rather than a separate table; the §5 Sources/
-> Review-queue screens are reached via Finance home's top-bar icons, not
-> `MiniApp.settingsEntries` (which has no shell-side consumer yet);
+> Review-queue screens are reached via Finance home's top-bar icons; Finance's
+> `settingsEntries` content is rendered inline in the shell Settings page;
 > `finance.categorize` uses JSON-schema mode, not the enum-label mode described in
 > §3 (`LlmService` has no enum-label decoding path yet); the mini-app displays
 > as **"Spends"** while every code identifier (module, package, classes, DB name,
@@ -100,17 +101,18 @@ the next delivery look permanently duplicate. Fuzzy cross-source matching still 
 amount/direction/time, but when no account tail is known it now also requires a
 matching normalized merchant.
 
-## 2026-09-22 durable local AI enrichment
+## 2026-09-22 durable local AI enrichment (selected local models)
 
-Finance keeps deterministic ingestion on the critical path and moves slow local LLM
-work behind the saved transaction:
+Finance keeps deterministic ingestion on the critical path. When the selected model
+is a downloaded local model, slow LLM work moves behind the saved transaction. When
+the selected model is online, the selected provider is used directly:
 
 - relevance, dedupe, amount/direction/date/account parsing and known deterministic
   category rules still run synchronously;
-- when a downloaded local model is available for Finance's hard-`LOCAL_ONLY` tasks,
-  the transaction is inserted immediately using the deterministic title/category
-  fallback plus `PENDING` AI metadata, then title/category enrichment runs in a
-  foreground WorkManager job;
+- when the selected model resolves to a downloaded local model, the transaction is
+  inserted immediately using the deterministic title/category fallback plus
+  `PENDING` AI metadata, then title/category enrichment runs in foreground
+  WorkManager; selected online models do not enter this local-worker path;
 - Spends home/list/editor show that persisted pending/running/failed status. The
   transaction itself is never hidden behind AI latency;
 - completion updates the same transaction and can learn the resulting category rule;
@@ -118,10 +120,9 @@ work behind the saved transaction:
 - the exact local model id and a job-generation id are persisted. Every worker checks
   the generation again before writes, so process death, backup import, retry, or
   replace-all cannot let stale output overwrite current finance data;
-- Finance backup includes this state and requeues restored pending work. Pinning a
-  model for WorkManager does not weaken the privacy boundary:
-  `LlmService.executeWithModelId` rejects a model whose provider violates the
-  task's `LOCAL_ONLY` policy.
+- Finance backup includes this state and requeues restored pending local work.
+  `LlmService.executeWithModelId` still validates the pinned model against the
+  task's routing policy so restored/tampered work cannot silently switch providers.
 
 Completion notifications are optional UI delivery only; denying
 `POST_NOTIFICATIONS` never blocks capture or background analysis.
@@ -238,10 +239,10 @@ RawMessage
 - **LLM extraction** (`finance.extract_txn`): JSON-schema output
   `{amount, currency, direction, merchant, accountTail, isTransaction}` —
   `isTransaction=false` lets the model reject non-transactional messages the
-  relevance filter let through. Runs against whichever model is selected in
-  a local model only (`03-shared-infra.md` §1.4). Finance has an explicit
-  no-online boundary; unavailable/slow local inference degrades to deterministic
-  parsing rather than crossing providers.
+  relevance filter let through. This full-field extractor remains a design sketch;
+  the implemented `finance.extract_title` and `finance.categorize` tasks follow
+  the selected model (`03-shared-infra.md` §1.4) and never cross-fallback to a
+  different provider.
 - **Dedupe**: unique index on `sha256(sender + normalizedBody + dayBucket)` kills
   exact re-scans; a fuzzy pass collapses cross-source duplicates within ±3 min.
   With an account tail it matches amount+direction+account; without an account it
@@ -251,7 +252,7 @@ RawMessage
   the transaction and optionally generalizes into a stored template ("apply to
   similar messages").
 
-## 3. Categorization (rules first, local LLM second, user always wins)
+## 3. Categorization (rules first, selected LLM second, user always wins)
 
 The transaction editor additionally supports user-created labels (for example Gifts),
 stored as `Txn.customCategory` with the built-in enum retained for compatibility.
@@ -273,8 +274,8 @@ Pipeline per transaction:
 1. **`CategoryRule` dictionary** — normalized-merchant → category mappings, seeded
    with obvious defaults (SWIGGY/ZOMATO → food_delivery, UBER/OLA/RAPIDO →
    cabs_transport, NETFLIX/SPOTIFY → subscriptions, …).
-2. **Local LLM** (`finance.categorize`, enum-label mode — no JSON needed): called
-   **once per unseen merchant**, result written back into `CategoryRule` with
+2. **Selected LLM** (`finance.categorize`): called **once per unseen merchant**,
+   using the app-wide selected model; result is written back into `CategoryRule` with
    `source=LLM`, so LLM cost is one call per new merchant, not per transaction.
 3. **User correction** in the UI updates the transaction *and* upgrades the rule to
    `source=USER` (never overwritten by the LLM). Self-improving loop.
@@ -355,9 +356,9 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 
 - `workers`: `finance.shared-expense-sync` is a bounded periodic fallback for
   queued same-Wi-Fi deliveries; notification capture itself remains push-driven.
-- `settingsEntries`: contributes one **Spends settings** group to the shell; that
-  route owns notification capture, captured-message review, Accounts, and People &
-  sharing so the shell never duplicates feature-specific controls.
+- `settingsEntries`: contributes **Spends settings** content rendered directly in
+  the shell Settings page: notification capture, captured-message review, Accounts,
+  and People & sharing remain feature-owned composables, not shell duplicates.
 - `onAppForegroundChanged`: owns nearby discovery/foreground-service coordination;
   `:app` does not inject Finance network services.
 - Runtime notification-listener access is requested/explained by Finance's own
@@ -366,9 +367,9 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 - `backupContributor`: domain `finance` v8, including accounts/transactions,
   captured messages/rules, saved people, outbox and replay receipts. Raw message
   bodies make the exported archive sensitive.
-- AI routing: categorization/title extraction are hard `LOCAL_ONLY`; a local
-  failure falls back to deterministic handling rather than an online provider
-  (ADR-003's 2026-09-21 update).
+- AI routing: categorization/title extraction are `DEFAULT` tasks and honor the
+  selected model. There is no automatic provider switch on failure; deterministic
+  handling remains the fallback (ADR-003's 2026-10-06 update).
 
 ## 7. Testing focus
 

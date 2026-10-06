@@ -24,8 +24,8 @@ Every AI agent making a code or product change in this repo follows the same loo
    path, tests, backup contributor, navigation/UI caller, and any external/runtime
    dependency involved. For device logs, fix the exact failing path shown by the log
    rather than guessing from the visible symptom.
-3. **State the invariants before changing code.** Examples: Finance data stays
-   local-only, split allocation edits use versioned/replay-safe revisions rather
+3. **State the invariants before changing code.** Examples: durable Finance data stays
+   local while AI request data follows the user's selected provider, split allocation edits use versioned/replay-safe revisions rather
    than mutating an already-delivered transfer in place, durable user state survives
    export/import, and read-only UI must not accidentally enable writes.
 4. **Implement the smallest coherent change.** Update all affected layers in the
@@ -168,11 +168,11 @@ were explicitly declined for this pass and must not be reintroduced opportunisti
 
 - **AI provider secrets in owner-produced builds:** keep the current baked-key
   behavior plus per-device overrides unless the owner explicitly revisits it.
-- **Finance AI privacy:** finance transaction text is now a hard local-only boundary.
-  `finance.categorize` and `finance.extract_title` must never resolve to an online
-  provider, including through a per-task override or fallback. A missing/slow local
-  model degrades to deterministic parsing/defaults instead of sending finance data
-  off-device. Do not weaken this without an explicit owner decision.
+- **Finance AI routing (owner change 2026-10-06):** all Petu AI tasks, including
+  `finance.categorize` and `finance.extract_title`, honor the app-wide selected model.
+  Selecting an online model permits the relevant transaction text to be sent to that
+  provider; selecting a downloaded local model keeps inference on-device. There is no
+  cross-provider fallback. The Finance capture consent copy must disclose this clearly.
 
 Other audit follow-ups that genuinely need external evidence or an owner decision
 belong in `PROGRESS.md` rather than being guessed (notably the final package-id
@@ -225,10 +225,12 @@ The unique WorkManager name includes the generation id for the same reason. Keep
 local inference serialized inside `LocalLlmProvider` so separate feature workers do
 not drive one LiteRT-LM engine concurrently.
 
-Do not extend this pattern to Nutrition photos until a real local vision model is
-supported, and do not run AI for favourite-meal logging. Finance remains hard
-`LOCAL_ONLY`; backgrounding/pinning a model must never become an online privacy
-escape. Completion notifications are contextual/best-effort: request
+Do not extend the local-text worker pattern to Nutrition photos until a real local
+vision model is supported, and do not run AI for favourite-meal logging. Finance only
+uses its durable background worker when the selected task resolves to a downloaded
+local model; an online selection runs that selected provider directly. Pinned worker
+execution must still reject incompatible provider-class changes. Completion
+notifications are contextual/best-effort: request
 `POST_NOTIFICATIONS` when a user enables/queues the background feature, but the
 durable job must still finish if notification permission is denied.
 
