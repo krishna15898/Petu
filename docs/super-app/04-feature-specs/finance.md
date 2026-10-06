@@ -104,6 +104,14 @@ matching normalized merchant.
 
 ## Durable AI enrichment (updated 2026-10-06)
 
+ChatGPT account models follow this same global selection and pinned job path
+(ADR-011). Connecting requires explicit permission for automatic Spends AI when
+capture is enabled. Account/auth/plan-limit failures surface account guidance and
+stop automatic retries, including when only one enrichment task fails; deterministic
+transaction data stays intact. No API-key billing fallback is allowed. Temporary
+network/signing-key outages retain bounded retries, and restored account-model
+selections require a new device connection.
+
 Finance keeps deterministic ingestion on the critical path. Slow AI work moves
 behind the saved transaction for both online and downloaded local selections:
 

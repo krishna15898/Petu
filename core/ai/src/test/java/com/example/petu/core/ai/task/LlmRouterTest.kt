@@ -46,6 +46,14 @@ class LlmRouterTest {
         LlmTask(id = "test-task", routing = routing, serializer = String.serializer())
 
     @Test
+    fun `restored ChatGPT selection keeps account routing for new remotely discovered models`() = runBlocking {
+        val id = "chatgpt/future-account-model"
+        val result = router(defaultModelId = id, override = onlineDefaultId).resolve(task())
+        assertEquals(id, result.id)
+        assertEquals(ProviderId.CHATGPT, result.provider)
+    }
+
+    @Test
     fun `a DEFAULT task resolves to the user's plain global default`() = runBlocking {
         val result = router().resolve(task())
 

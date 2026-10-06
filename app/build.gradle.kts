@@ -113,6 +113,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     androidTestImplementation(libs.androidx.junit)
+    testImplementation(libs.mockito.kotlin)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)

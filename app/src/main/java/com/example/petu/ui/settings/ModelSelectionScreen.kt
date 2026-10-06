@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.catalog.ModelInfo
 import com.example.petu.core.ai.provider.ProviderId
@@ -24,6 +25,8 @@ import com.example.petu.core.ai.provider.local.ModelDownloadState
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.components.PetuPillButton
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
@@ -34,16 +37,48 @@ fun ModelSelectionScreen(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val selectedModelId by viewModel.selectedModelId.collectAsState(initial = null)
+    val selectedModelId by viewModel.selectedModelId.collectAsStateWithLifecycle(initialValue = null)
+    val chatGptAccount by viewModel.chatGptAccount.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var consentDialog by remember { mutableStateOf(false) }
+    var backgroundConsent by remember { mutableStateOf(false) }
     val persistedModel = ModelCatalog.find(selectedModelId.orEmpty())
     val availableProviders = remember {
-        ModelCatalog.models.map { it.provider }.distinct()
+        (ModelCatalog.models.map { it.provider } + ProviderId.CHATGPT).distinct()
     }
     var selectedProvider by remember(selectedModelId) {
         mutableStateOf(persistedModel?.provider ?: ModelCatalog.default.provider)
     }
-    val providerModels = ModelCatalog.models.filter { it.provider == selectedProvider }
+    val providerModels = if (selectedProvider == ProviderId.CHATGPT) chatGptAccount.models
+        else ModelCatalog.models.filter { it.provider == selectedProvider }
     val selectedProviderModel = providerModels.firstOrNull { it.id == selectedModelId }
+
+    fun openBrowser(url: String) {
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+    }
+
+    if (consentDialog) {
+        AlertDialog(
+            onDismissRequest = { consentDialog = false },
+            title = { Text("Connect your ChatGPT account") },
+            text = {
+                Column {
+                    Text("Continue in your browser to sign in, including with Google. OpenAI decides which plans and models are eligible; Free-plan AI access is not guaranteed.")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = backgroundConsent, onCheckedChange = { backgroundConsent = it })
+                        Text("Allow Petu to use this account for AI, including queued meal analysis and automatic Spends analysis when enabled.")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = backgroundConsent, onClick = {
+                    consentDialog = false
+                    viewModel.signInWithChatGpt(::openBrowser)
+                }) { Text("Sign in with ChatGPT") }
+            },
+            dismissButton = { TextButton(onClick = { consentDialog = false }) { Text("Cancel") } },
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -76,13 +111,56 @@ fun ModelSelectionScreen(
                 )
             }
 
-            item {
+            if (providerModels.isNotEmpty()) item {
                 ModelDropdown(
                     models = providerModels,
                     selected = selectedProviderModel,
                     modelManager = viewModel.modelManager,
                     onSelected = { viewModel.onModelSelected(it.id) },
                 )
+            }
+
+            if (selectedProvider == ProviderId.OPENAI) {
+                item {
+                    Text("Use an OpenAI API key, or connect your ChatGPT account to use an eligible plan.", color = PetuInkMuted)
+                    PetuPillButton(text = "Use my ChatGPT account", onClick = { selectedProvider = ProviderId.CHATGPT })
+                }
+            }
+
+            if (selectedProvider == ProviderId.CHATGPT) {
+                item {
+                    PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(chatGptAccount.label ?: "ChatGPT account", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (chatGptAccount.planAllowed && chatGptAccount.models.isNotEmpty()) "Using your ChatGPT plan · choose a model above"
+                                else if (chatGptAccount.planAllowed) "ChatGPT plan connected · refresh available models"
+                                else "Connect an eligible ChatGPT plan. No API key or model download is needed.",
+                                color = PetuInkMuted,
+                            )
+                            chatGptAccount.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                            if (chatGptAccount.busy) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                Text("Finish signing in in your browser, then return to Petu.")
+                                PetuOutlinedPillButton(text = "Cancel sign-in", onClick = viewModel::cancelChatGptSignIn)
+                            } else {
+                                PetuPillButton(text = if (chatGptAccount.connected) "Reconnect ChatGPT" else "Sign in with ChatGPT",
+                                    onClick = { backgroundConsent = false; consentDialog = true })
+                                if (chatGptAccount.planAllowed) {
+                                    PetuOutlinedPillButton(text = "Refresh models", onClick = viewModel::refreshChatGptModels)
+                                }
+                                if (chatGptAccount.connected) {
+                                    PetuOutlinedPillButton(text = "Manage usage", onClick = { openBrowser(com.example.petu.core.ai.provider.chatgpt.ChatGptAccountRepository.USAGE_URL) })
+                                    TextButton(onClick = viewModel::disconnectChatGpt) { Text("Sign out") }
+                                }
+                            }
+                            Text("Plan limits apply. Petu uses the account and model you select; it never switches to API-key billing automatically.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+                            if (selectedProviderModel?.supportsVision == false) {
+                                Text("Photo analysis is available only for models with confirmed image support. Text and voice entries use text analysis.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+                            }
+                        }
+                    }
+                }
             }
 
             if (selectedProvider == ProviderId.ANTHROPIC) {
@@ -254,7 +332,8 @@ private fun ModelDropdown(
 
 private fun providerDisplayName(provider: ProviderId): String = when (provider) {
     ProviderId.GEMINI -> "Google Gemini"
-    ProviderId.OPENAI -> "OpenAI"
+    ProviderId.OPENAI -> "OpenAI (API key)"
+    ProviderId.CHATGPT -> "ChatGPT (my account)"
     ProviderId.ANTHROPIC -> "Anthropic (Claude)"
     ProviderId.OPENAI_COMPAT -> "OpenAI-compatible"
     ProviderId.LOCAL -> "Local (on-device)"

@@ -12,6 +12,18 @@ Seven focused filter regressions are added. Local compile preflight, Finance lin
 all 129 Finance unit tests passed. Full hosted verification is tracked on the PR;
 narrow-screen/large-font layout and dropdown/selection touch behavior need a phone pass.
 
+**2026-10-06 ChatGPT account provider (in progress):** added a native system-browser
+Sign in with ChatGPT option alongside OpenAI API keys. Eligible granted account
+models route through the shared global selection and streaming Responses, including
+pinned background jobs. PKCE/OIDC verification, encrypted renewable credentials,
+refresh checkpoints, explicit background consent, sign-out/revocation, model
+discovery and account/plan-limit guidance are covered in ADR-011. Credentials and
+consent are deliberately excluded from backups; selected model IDs remain covered.
+No Free-plan entitlement is promised. Local preflight passes (42s), and all 186
+AI/shell/Finance/Nutrition tests pass (49/1/122/14, no failures or skips). Full
+hosted CI is required before merge; physical-device/real-account acceptance
+remains pending.
+
 **2026-10-06 main Settings revert (follow-up to merged PR #121):** at the owner's
 request, restored the grouped "Open Nutrition settings", "Open Spends settings"
 and "Open Period settings" rows. Each opens the existing feature-owned settings
