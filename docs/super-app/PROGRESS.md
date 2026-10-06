@@ -3,17 +3,30 @@
 **2026-10-06 device-feedback bundle (PR #121, verification pending):**
 expanded the open notification-deep-link PR with the latest device feedback. Finance
 AI title/category tasks now honor the app-wide selected model instead of forcing
-`LOCAL_ONLY`; selected local models retain the generation-safe background worker,
-while selected online providers run directly, and Spends copy is provider-neutral
+`LOCAL_ONLY`; both online and downloaded local selections use the generation-safe
+background worker. Normal tasks ignore legacy per-task overrides; explicit retries
+capture the current selection. Spends copy is provider-neutral
 with an updated capture/privacy disclosure. Period symptom logging is now
 history-first with a **Log symptom** modal, draft-only multi-select tags, and one
-explicit Save that commits tags + note together; calendar logging opens the modal
+explicit Save that atomically replaces the day's tags + note, retains surviving row
+IDs, and schedules one automatic backup. Cancel writes nothing, and save failures
+leave the draft available for retry; calendar logging opens the modal
 directly. The shell renders Nutrition/Spends/Period settings content inline instead
 of “Open … settings” rows. Notification destinations now also cover Todo reminders,
 nearby-sharing foreground UI, and local-model download notifications in addition to
 Nutrition/Spends analysis. The local catalog adds pinned public LiteRT-LM bundles for
-Google Gemma 4 E2B and Microsoft Phi-4 Mini. Full hosted Android CI and physical-device
-verification are still required before merge.
+Google Gemma 4 E2B and Microsoft Phi-4 Mini plus SmolLM2 360M. Artifact revisions,
+checksums, size metadata and CPU compatibility are documented in ADR-004; phone
+inference and speed comparisons remain untested. Model-routing, queued-model backup,
+symptom draft/save and transactional rollback regressions accompany these fixes.
+GitHub and previously blocked dependency downloads recovered after restarting the
+cloud environment. PR #120 is closed at the owner's request; this work stays in
+PR #121. Local preflight and all 199 AI/Finance/Nutrition/Period unit tests now pass
+(28/122/14/35, no failures or skips). Robolectric's cloud download lock/cache uses
+writable workspace paths through an external Gradle init script; no repository
+dependency or test assertions were weakened. The previous head passed hosted CI;
+the consolidated head still requires fresh full hosted verification and physical-device
+acceptance.
 
 **2026-10-02 device-feedback polish (PR #119, verification pending):**
 applied the latest real-device UI/flow feedback across the shell, Nutrition and

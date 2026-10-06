@@ -10,23 +10,27 @@ import com.example.petu.feature.period.data.model.SymptomTag
 import com.example.petu.feature.period.domain.repository.PeriodRepository
 import com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 data class SymptomLogUiState(
     val date: LocalDate = LocalDate.now(),
+    val editorOpen: Boolean = false,
+    /** The entire editor is a draft: neither selection nor note writes until Save. */
     val selectedTags: Set<SymptomTag> = emptySet(),
     val note: String = "",
-    val history: List<SymptomLog> = emptyList(),
-    val isEditorOpen: Boolean = false,
+    val savedTags: Set<SymptomTag> = emptySet(),
+    val editorLoaded: Boolean = false,
     val isSaving: Boolean = false,
+    val saveError: String? = null,
+    val history: List<SymptomLog> = emptyList(),
 ) {
-    val canSave: Boolean get() = selectedTags.isNotEmpty() && !isSaving
+    val canSave: Boolean
+        get() = editorOpen && editorLoaded && !isSaving &&
+            (selectedTags.isNotEmpty() || savedTags.isNotEmpty())
 }
 
 @HiltViewModel
@@ -36,109 +40,111 @@ class SymptomLogViewModel @Inject constructor(
     private val feedback: ActionFeedback,
 ) : PetuViewModel<SymptomLogUiState, Nothing>(SymptomLogUiState()) {
 
-    private val saveMutex = Mutex()
-    private var editorLoadJob: Job? = null
+    private var loadJob: Job? = null
 
     init {
         val route = savedStateHandle.toRoute<PeriodSymptomLogRoute>()
-        val initialDate = route.initialDate(savedStateHandle[SELECTED_DATE_KEY])
-        setState { copy(date = initialDate) }
-        if (route.openEditor) onStartLogging(initialDate)
-
+        val date = route.initialDate(savedStateHandle[SELECTED_DATE_KEY])
+        val editorOpen = savedStateHandle.get<Boolean>(EDITOR_OPEN_KEY) ?: route.openEditor
+        setState { copy(date = date, editorOpen = editorOpen) }
+        loadForDate(date)
         viewModelScope.launch {
-            repository.getAllSymptomLogs().collect { logs ->
-                setState { copy(history = logs) }
-            }
+            repository.getAllSymptomLogs().collect { logs -> setState { copy(history = logs) } }
         }
     }
 
-    fun onStartLogging(date: LocalDate = state.value.date) {
-        savedStateHandle[SELECTED_DATE_KEY] = date.toEpochDay()
-        editorLoadJob?.cancel()
-        editorLoadJob = viewModelScope.launch {
-            val logs = repository.getSymptomLogsForDate(date).first()
-            val persistedNote = logs.firstOrNull { !it.note.isNullOrBlank() }?.note.orEmpty()
-            setState {
-                copy(
-                    date = date,
-                    selectedTags = logs.map { it.tag }.toSet(),
-                    note = persistedNote,
-                    isEditorOpen = true,
-                    isSaving = false,
-                )
-            }
-        }
-    }
-
-    fun onEditorDateSelected(date: LocalDate) = onStartLogging(date)
-
-    fun onDismissEditor() {
+    fun onOpenEditor(date: LocalDate = LocalDate.now()) {
         if (state.value.isSaving) return
-        editorLoadJob?.cancel()
-        editorLoadJob = null
-        setState { copy(isEditorOpen = false) }
+        savedStateHandle[EDITOR_OPEN_KEY] = true
+        setState { copy(editorOpen = true) }
+        onDateSelected(date)
     }
 
-    fun onTagToggled(tag: SymptomTag) = setState {
-        if (!isEditorOpen || isSaving) {
-            this
-        } else {
-            copy(selectedTags = if (tag in selectedTags) selectedTags - tag else selectedTags + tag)
+    fun onEditorDismissed() {
+        if (state.value.isSaving) return
+        savedStateHandle[EDITOR_OPEN_KEY] = false
+        setState {
+            copy(editorOpen = false, selectedTags = emptySet(), note = "", editorLoaded = false, saveError = null)
         }
+    }
+
+    fun onDateSelected(date: LocalDate) {
+        if (state.value.isSaving) return
+        savedStateHandle[SELECTED_DATE_KEY] = date.toEpochDay()
+        // Switching dates discards the previous draft and waits for this day's rows.
+        setState {
+            copy(
+                date = date,
+                selectedTags = emptySet(),
+                note = "",
+                savedTags = emptySet(),
+                editorLoaded = false,
+                saveError = null,
+            )
+        }
+        loadForDate(date)
     }
 
     fun onNoteChanged(note: String) = setState {
-        if (!isEditorOpen || isSaving) this else copy(note = note)
+        if (!editorOpen || !editorLoaded || isSaving) this else copy(note = note, saveError = null)
     }
 
-    /**
-     * Dropdown taps only change this in-memory draft. Persistence happens once here,
-     * after the explicit Save tap, so selecting a symptom can never save a note.
-     */
+    fun onTagToggled(tag: SymptomTag) = setState {
+        if (!editorOpen || !editorLoaded || isSaving) this else copy(
+            selectedTags = if (tag in selectedTags) selectedTags - tag else selectedTags + tag,
+            saveError = null,
+        )
+    }
+
     fun onSave() {
-        val snapshot = state.value
-        if (!snapshot.canSave) return
-        setState { copy(isSaving = true) }
-
+        val draft = state.value
+        if (!draft.canSave) return
+        // Guard immediately, so rapid Save taps cannot submit the same draft twice.
+        setState { copy(isSaving = true, saveError = null) }
         viewModelScope.launch {
-            saveMutex.withLock {
-                val existing = repository.getSymptomLogsForDate(snapshot.date).first()
-                val byTag = existing.associateBy { it.tag }
-                val note = snapshot.note.trim().ifEmpty { null }
-
-                existing
-                    .filter { it.tag !in snapshot.selectedTags }
-                    .forEach { repository.deleteSymptomLog(it.id) }
-
-                snapshot.selectedTags.forEach { tag ->
-                    repository.upsertSymptomLog(
-                        SymptomLog(
-                            id = byTag[tag]?.id ?: 0,
-                            date = snapshot.date,
-                            tag = tag,
-                            note = note,
-                        ),
-                    )
+            try {
+                repository.saveSymptomLogsForDate(draft.date, draft.selectedTags, draft.note.trim().ifEmpty { null })
+                savedStateHandle[EDITOR_OPEN_KEY] = false
+                setState {
+                    copy(editorOpen = false, selectedTags = emptySet(), note = "", editorLoaded = false, isSaving = false)
                 }
+                feedback.show("Symptoms saved")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                setState { copy(isSaving = false, saveError = "Couldn't save symptoms. Please try again.") }
             }
-
-            setState {
-                if (date == snapshot.date) copy(isEditorOpen = false, isSaving = false)
-                else copy(isSaving = false)
-            }
-            feedback.show("Symptoms saved")
         }
     }
 
-    fun onHistoryDayDeleted(ids: List<Long>) {
-        if (ids.isEmpty()) return
+    fun onHistoryDayDeleted(date: LocalDate) {
         viewModelScope.launch {
-            ids.forEach { repository.deleteSymptomLog(it) }
+            repository.saveSymptomLogsForDate(date, emptySet(), null)
             feedback.show("Logged symptoms deleted")
+        }
+    }
+
+    private fun loadForDate(date: LocalDate) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            repository.getSymptomLogsForDate(date).collect { logs ->
+                val tags = logs.map { it.tag }.toSet()
+                val persistedNote = logs.firstOrNull { !it.note.isNullOrBlank() }?.note.orEmpty()
+                setState {
+                    if (this.date != date) this else copy(
+                        // Live history/backup emissions cannot overwrite unsaved edits.
+                        selectedTags = if (editorLoaded) selectedTags else tags,
+                        note = if (editorLoaded) note else persistedNote,
+                        savedTags = tags,
+                        editorLoaded = true,
+                    )
+                }
+            }
         }
     }
 
     private companion object {
         const val SELECTED_DATE_KEY = "symptom.selectedDateEpochDay"
+        const val EDITOR_OPEN_KEY = "symptom.editorOpen"
     }
 }

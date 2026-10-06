@@ -46,6 +46,11 @@ class RoomPeriodRepositoryImpl @Inject constructor(
         autoBackupScheduler.requestBackup()
     }
 
+    override suspend fun saveSymptomLogsForDate(date: LocalDate, tags: Set<SymptomTag>, note: String?) {
+        symptomLogDao.replaceForDate(date, tags, note?.trim()?.ifEmpty { null })
+        autoBackupScheduler.requestBackup()
+    }
+
     override fun getCycleStats(today: LocalDate): Flow<CycleStats> =
         combine(
             cycleEntryDao.getAll(),

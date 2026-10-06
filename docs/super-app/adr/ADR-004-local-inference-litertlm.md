@@ -174,8 +174,8 @@ justifies complicating backend selection.
 
 Real-device testing confirmed these models are useful but still too slow to block
 interactive UX. P15's first durable background slice was activated on 2026-09-22
-(see the update below); as of the 2026-10-06 owner change it is used when Finance's
-selected model is local, while selected online models run directly.
+(see the update below); as of the 2026-10-06 owner change it is used for Finance's
+selected online model as well as downloaded local models.
 
 
 ## Update (2026-09-21): LiteRT-LM 0.17.1 requires coroutines 1.11.0 at runtime
@@ -212,22 +212,22 @@ screen coroutines for two flows:
 - Nutrition typed/voice meal descriptions create a pending `LoggedMeal` immediately,
   then background `nutrition.analyze_text` updates that same row and notifies with
   macro totals.
-- Finance deterministic ingestion creates the transaction immediately. If the
-  selected model resolves to a downloaded local model, `finance.extract_title` /
-  `finance.categorize` enrichment updates it in the background; selected online
-  models use the normal provider path instead.
+- Finance deterministic ingestion creates the transaction immediately, then
+  `finance.extract_title` / `finance.categorize` enrichment updates it in the
+  background using the pinned selection. The 2026-10-06 owner update extended this
+  to selected online providers as well as downloaded local models.
 
 The durable row stores the original text needed for rerun (Nutrition; Finance already
-stores the source message), exact local model id, status/error, and an opaque
+stores the source message), exact selected model id, status/error, and an opaque
 job-generation id. WorkManager input and unique-work name carry that generation too.
 Workers check it before starting and before terminal writes. That extra identity is
 required because WorkManager's own database survives app-domain replace/import and a
 stale worker can otherwise encounter a newly restored row with the same numeric id.
 
 `LlmService.executeWithModelId` executes the pinned model while still enforcing the
-task's routing policy. Finance's local scheduler only persists local model ids, so a
-restored/tampered job cannot silently turn a local background job into another
-provider. `LocalLlmProvider` also serializes complete generations across
+task's routing policy. Normal tasks ignore legacy per-task overrides, pending jobs
+retain their pinned selection, and explicit retries capture the current selection
+with a fresh generation. `LocalLlmProvider` also serializes complete generations across
 feature workers around the one cached LiteRT-LM engine; a single-thread coroutine
 dispatcher alone does not prevent two suspended conversations from interleaving.
 
@@ -240,14 +240,29 @@ Local photo analysis remains intentionally unsupported: image tasks still hit th
 capability guard and show an actionable text/voice-or-vision-model error instead of
 being queued to a text-only local model.
 
-## Update (2026-10-06): Gemma 4 E2B and Phi-4 Mini catalog entries
+## Update (2026-10-06): local catalog verification
 
-The local catalog adds two public, immutable LiteRT-LM bundles from larger model
-vendors: Google Gemma 4 E2B (~2.58 GB, Apache-2.0) and Microsoft Phi-4 Mini
-(~3.91 GB, MIT). Both URLs pin a 40-character Hugging Face revision plus SHA-256, so
-the existing catalog immutability test covers them automatically.
+The local catalog adds three ungated CPU-compatible LiteRT-LM choices using upstream
+immutable revisions, LFS SHA-256 metadata and decimal download sizes: Google Gemma
+4 E2B (2589 MB, Apache-2.0), Microsoft Phi-4 Mini (3911 MB, MIT), and Hugging Face
+SmolLM2 360M Instruct (374 MB). Gemma 4's official model card supports Android/XNNPACK
+CPU, and the pinned LiteRT-LM 0.17.1 native runtime includes Gemma4DataProcessor
+support. Phi's upstream S24 Ultra CPU benchmark reports about 5.3 GB peak RAM, so
+the catalog labels it high RAM. All remain text-only in Petu.
+
+Gemma 4 pins revision `b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1` with SHA-256
+`181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c`;
+Phi pins `8cd368be75fdb94d5a6f6f5b40f1ab22a6c2543e` with SHA-256
+`7764d4deb53800578307be33039476b38a6c370fff71bedb3c0552563e23ab02`;
+SmolLM2 pins `507c99cfe6541ba2bcd84818786f7b025935e5e1` with SHA-256
+`8e2834da211b439751af968ed650febdde5a8cb8d88bc6c1a3059f049caa5c2e`.
 
 Meta's available Llama 3.2 1B LiteRT-LM bundle remains gated behind license/login
 acceptance, so Petu's anonymous in-app downloader cannot offer it without adding a
 credential flow. OpenAI and Anthropic do not currently publish compatible
 phone-sized LiteRT-LM bundles for GPT/Claude, so those remain online-provider choices.
+
+Artifact metadata and runtime support were verified; complete downloads, phone
+inference, memory use and speed comparisons remain untested. The larger models
+must not be described as faster without measurements. Qwen3 0.6B Direct remains the
+existing direct-answer option; SmolLM2 offers a smaller parameter-count alternative.

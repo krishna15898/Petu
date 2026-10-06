@@ -154,19 +154,19 @@ is a hard provider-class boundary:
    catalog entry that will fail locally with `LocalModelUnavailable`); it never
    substitutes an online model.
 3. `ONLINE_ONLY` rejects local overrides/defaults and chooses an online model.
-4. `DEFAULT` honors a compatible per-task override or the user's global default.
+4. `DEFAULT` uses the user's global selection and ignores legacy per-task overrides.
 
-Finance's text tasks are `DEFAULT`; the user's global/per-task selected model is
+Finance's text tasks are `DEFAULT`; the user's globally selected model is
 therefore exactly what runs. An online selection may send the relevant transaction
 text to that provider; a downloaded local selection keeps inference on-device.
 
-### Durable local execution
+### Durable AI execution
 
-Interactive callers still use `LlmService.execute()`, but slow local **text** work
+Interactive callers still use `LlmService.execute()`, but slow AI analysis
 that owns a durable domain row may hand off to foreground WorkManager:
 
-1. resolve a downloaded local model through `LocalAiExecutionPolicy`;
-2. persist the domain item immediately with pending status, exact local model id,
+1. resolve the selected online model or a downloaded selected local model;
+2. persist the domain item immediately with pending status, exact selected model id,
    original text input (or Finance's already-retained source message), and a fresh
    opaque job-generation id;
 3. enqueue feature-owned unique work whose name/input includes both row id and
@@ -180,12 +180,12 @@ that owns a durable domain row may hand off to foreground WorkManager:
    notification when permission allows.
 
 `LocalLlmProvider` serializes generations across Nutrition and Finance so separate
-workers never use the cached LiteRT-LM engine concurrently. Nutrition currently uses
-this path only for typed/voice meal descriptions; photos stay on the synchronous
-vision-capability path and favourite meals need no inference. Finance uses it for
-title/category enrichment only when its selected model resolves to a downloaded local
-model after deterministic parsing has already created the transaction; selected online
-models run through the normal provider path instead.
+workers never use the cached LiteRT-LM engine concurrently. Nutrition uses this path
+for text/voice and photos with a vision-capable selection; favourite meals need no
+inference. Finance uses it for title/category enrichment after deterministic parsing
+has created the transaction, with either an online or downloaded local selection.
+Explicit retries capture the current selection and a new generation; pending jobs
+retain their pinned model across backup/import.
 
 ### Model catalog + key vault
 
