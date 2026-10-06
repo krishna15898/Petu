@@ -86,8 +86,11 @@ own ViewModel and can surface feature-specific status such as pending Spends sha
 The shell simply lays out the non-null cards in manifest order.
 
 Feature-specific Settings destinations use `settingsEntries`; the shell renders
-them generically and navigates to the supplied route. Global profile/theme/AI/backup
-screens remain shell/core owned.
+them as grouped "Open … settings" rows and navigates to the supplied route.
+Nutrition, Spends and Period controls live on their own settings pages. The owner
+reverted the inline main-page controls on 2026-10-06; `SettingsEntry` contains
+navigation metadata only. Global profile/theme/AI/backup screens remain shell/core
+owned.
 
 ## Backup and background work
 
