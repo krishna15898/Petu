@@ -26,6 +26,7 @@ class RoomFinanceRepositoryImpl @Inject constructor(
 ) : FinanceRepository {
 
     override fun getActiveAccounts(): Flow<List<Account>> = accountDao.getActive()
+    override fun getAllAccounts(): Flow<List<Account>> = accountDao.observeAll()
     override suspend fun upsertAccount(account: Account): Long =
         accountDao.upsert(account).also { autoBackupScheduler.requestBackup() }
 

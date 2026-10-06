@@ -333,8 +333,8 @@ notification access provides no historical SMS inbox backfill.
 
 | Screen | Contents |
 |---|---|
-| Finance home (entry route) | Selected-month spend total + category breakdown, up to five recent transactions from that same month, pending shared-expense sync |
-| Transactions | Reverse-chronological searchable list; category filter; day/month shown at the left of every row |
+| Finance home (entry route) | Selected-month spend total + category breakdown, up to five recent transactions from that same month with day/month shown on each row, pending shared-expense sync |
+| Transactions | Reverse-chronological searchable list; Category dropdown on the left and Account dropdown on the right, usable independently or together; day/month shown at the left of every row |
 | Captured notifications | Full capture audit, manual Track as transaction, open tracked transaction, clear-history action with count/confirmation |
 | Accounts | Detected bank/card accounts; rename from Spends settings |
 | People & sharing | Profile, saved people and nearby pairing |
@@ -346,6 +346,15 @@ month can be changed with arrows or a horizontal swipe. Category rows are drill-
 controls into the transaction list with that category preselected, and the Recent
 transactions card is scoped to the selected month rather than leaking newer/older
 rows from another month.
+
+Recent and all transactions share one row layout: the title has its own line, the
+category and signed amount sit beneath it, and review/analysis status and split
+details have separate lines with space between them. Category, account and search
+filters intersect without resetting one another. Account choices use saved names
+and tails, include archived accounts for historical spends, and offer **No account**
+for unassigned spends. Filters are screen state only; they never alter transactions
+or create backup preferences.
+
 The existing weekly range capability is dormant until roadmap P14; do not show a
 Week/Month selector before that follow-up. Pending shared-expense delivery belongs on
 Spends home, while People & sharing stays focused on profile, pairing, and saved

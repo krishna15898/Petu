@@ -7,23 +7,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,22 +37,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuListDivider
-import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.theme.PetuInkMuted
-import com.example.petu.feature.finance.data.model.Category
-import com.example.petu.feature.finance.data.model.Direction
-import com.example.petu.feature.finance.data.model.Txn
-import com.example.petu.feature.finance.data.model.SavedPerson
-import com.example.petu.feature.finance.data.model.TxnSource
-import com.example.petu.feature.finance.domain.split.splitInfoOrNull
-import com.example.petu.feature.finance.data.model.label
-import com.example.petu.feature.finance.data.model.categoryLabel
-import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
+import com.example.petu.feature.finance.data.model.Account
+import com.example.petu.feature.finance.ui.components.FinanceTransactionRow
 
 @Composable
 fun FinanceTransactionsScreen(
@@ -117,11 +112,30 @@ fun FinanceTransactionsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                CategoryFilterDropdown(
-                    selected = uiState.categoryFilter,
-                    categories = uiState.availableCategoryLabels,
-                    onSelected = viewModel::onCategoryFilterSelected,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TransactionFilterDropdown(
+                        label = "Category",
+                        selectedLabel = uiState.categoryFilter ?: "All categories",
+                        options = listOf<Pair<String?, String>>(null to "All categories") +
+                            uiState.availableCategoryLabels.map { it to it },
+                        onSelected = viewModel::onCategoryFilterSelected,
+                        modifier = Modifier.weight(1f),
+                    )
+                    val accountOptions = listOf<Pair<TransactionAccountFilter, String>>(
+                        TransactionAccountFilter.All to "All accounts",
+                        TransactionAccountFilter.Unassigned to "No account",
+                    ) + uiState.accounts.map { TransactionAccountFilter.Assigned(it.id) to it.filterLabel() }
+                    TransactionFilterDropdown(
+                        label = "Account",
+                        selectedLabel = accountOptions.firstOrNull { it.first == uiState.accountFilter }?.second ?: "Account",
+                        options = accountOptions,
+                        onSelected = viewModel::onAccountFilterSelected,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             val visible = uiState.visibleTxns
@@ -135,7 +149,7 @@ fun FinanceTransactionsScreen(
             } else {
                 PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                     visible.forEachIndexed { index, txn ->
-                        TransactionRow(
+                        FinanceTransactionRow(
                             txn = txn,
                             people = uiState.people,
                             isSelectionMode = uiState.isSelectionMode,
@@ -155,44 +169,53 @@ fun FinanceTransactionsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoryFilterDropdown(
-    selected: String?,
-    categories: List<String>,
-    onSelected: (String?) -> Unit,
+private fun <T> TransactionFilterDropdown(
+    label: String,
+    selectedLabel: String,
+    options: List<Pair<T, String>>,
+    onSelected: (T) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
     ) {
-        OutlinedTextField(
-            value = selected ?: "All categories",
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Category") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+        Surface(
             modifier = Modifier
-                .menuAnchor(MenuAnchorType.Companion.PrimaryEditable, true)
-                .fillMaxWidth(),
-        )
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth()
+                .heightIn(min = 64.dp),
+            shape = MaterialTheme.shapes.extraSmall,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        selectedLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
         ExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
+            matchTextFieldWidth = false,
         ) {
-            DropdownMenuItem(
-                text = { Text("All categories") },
-                onClick = {
-                    onSelected(null)
-                    expanded = false
-                },
-            )
-            categories.forEach { category ->
+            options.forEach { (value, text) ->
                 DropdownMenuItem(
-                    text = { Text(category) },
+                    text = { Text(text) },
                     onClick = {
-                        onSelected(category)
+                        onSelected(value)
                         expanded = false
                     },
                 )
@@ -201,71 +224,8 @@ private fun CategoryFilterDropdown(
     }
 }
 
-@Composable
-private fun TransactionRow(
-    txn: Txn,
-    people: List<SavedPerson>,
-    isSelectionMode: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
-    val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
-    val split = txn.splitInfoOrNull()
-    val splitLabel = when {
-        split == null -> null
-        txn.source == TxnSource.NEARBY_SPLIT -> {
-            val sender = people.firstOrNull { it.deviceId == split.senderDeviceId }?.displayName ?: split.senderName
-            "From $sender"
-        }
-        else -> {
-            val names = split.participants
-                .filterNot { it.deviceId == split.senderDeviceId }
-                .map { participant -> people.firstOrNull { it.deviceId == participant.deviceId }?.displayName ?: participant.name }
-            "Split with ${names.joinToString(", ")}"
-        }
-    }
-    val subtitle = buildString {
-        append(txn.categoryLabel)
-        if (txn.needsReview) append(" · Needs review")
-        if (splitLabel != null) append(" · $splitLabel")
-        when (txn.aiAnalysisStatus) {
-            "PENDING", "RUNNING" -> append(" · Analyzing…")
-            "FAILED" -> append(" · Analysis failed")
-        }
-    }
-    val date = txn.occurredAt.atZone(java.time.ZoneId.systemDefault())
-    PetuListRow(
-        title = txn.merchant.ifBlank { "Unknown transaction" },
-        subtitle = subtitle,
-        onClick = onClick,
-        onLongClick = onLongClick,
-        leading = if (isSelectionMode) {
-            { Checkbox(checked = selected, onCheckedChange = { onClick() }) }
-        } else {
-            {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(42.dp),
-                ) {
-                    Text(
-                        date.dayOfMonth.toString(),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        date.month.name.take(3).lowercase().replaceFirstChar { it.titlecase() },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PetuInkMuted,
-                    )
-                }
-            }
-        },
-        trailing = {
-            Text(
-                text = signedAmount,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (txn.direction == Direction.CREDIT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
-        },
-    )
+private fun Account.filterLabel(): String = buildString {
+    append(name)
+    accountTail?.takeIf { it.isNotBlank() && !name.contains(it) }?.let { append(" · •$it") }
+    if (isArchived) append(" (archived)")
 }
