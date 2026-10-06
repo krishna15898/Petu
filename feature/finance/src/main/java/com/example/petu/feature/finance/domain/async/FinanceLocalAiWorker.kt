@@ -118,7 +118,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             val error = when {
                 titleResult is AppResult.Failure -> titleResult.error.toUserMessage()
                 categoryResult is AppResult.Failure -> categoryResult.error.toUserMessage()
-                else -> "Local analysis failed"
+                else -> "AI analysis failed"
             }
             val latest = repository.getTxnById(txnId) ?: return Result.success()
             if (latest.aiJobId != jobId) return Result.success()
@@ -174,7 +174,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     private fun foregroundInfo(txnId: Long, title: String): ForegroundInfo {
         val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-            .setContentTitle("Analyzing transaction locally")
+            .setContentTitle("Analyzing transaction")
             .setContentText(title)
             .setContentIntent(transactionContentIntent(txnId))
             .setOngoing(true)
@@ -210,7 +210,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
         val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle("Transaction analysis needs attention")
-            .setContentText(title + " couldn't be analyzed locally. Tap to review and retry.")
+            .setContentText(title + " couldn't be analyzed. Tap to review and retry.")
             .setContentIntent(transactionContentIntent(txnId))
             .setAutoCancel(true)
             .build()
