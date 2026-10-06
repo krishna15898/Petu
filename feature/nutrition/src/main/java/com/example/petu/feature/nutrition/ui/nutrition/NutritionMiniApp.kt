@@ -34,6 +34,7 @@ import com.example.petu.feature.nutrition.ui.navigation.SavedMealsRoute
 import com.example.petu.feature.nutrition.ui.navigation.TargetSettingRoute
 import com.example.petu.feature.nutrition.ui.navigation.TextInputRoute
 import com.example.petu.feature.nutrition.ui.saved_meals.SavedMealsScreen
+import com.example.petu.feature.nutrition.ui.settings.NutritionSettingsContent
 import com.example.petu.feature.nutrition.ui.settings.NutritionSettingsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionTargetsScreen
 import javax.inject.Inject
@@ -63,6 +64,14 @@ class NutritionMiniApp @Inject constructor(
             NutritionSettingsRoute,
         ),
     )
+
+    @Composable
+    override fun SettingsContent(onNavigateToEntry: (Any) -> Unit) {
+        NutritionSettingsContent(
+            onNavigateToTargets = { onNavigateToEntry(NutritionTargetsRoute) },
+            onNavigateToSavedMeals = { onNavigateToEntry(SavedMealsRoute) },
+        )
+    }
 
     override val backupContributor: BackupContributor = nutritionBackupContributor
     override val notificationChannels = listOf(

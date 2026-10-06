@@ -20,7 +20,7 @@ import com.example.petu.core.designsystem.components.*
 import com.example.petu.core.designsystem.theme.AccentColor
 import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
-import com.example.petu.core.miniapp.SettingsEntry
+import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.ui.profile.ProfileSummaryViewModel
 
 @Composable
@@ -29,7 +29,7 @@ fun SettingsScreen(
     onNavigateToModelSelection: () -> Unit,
     onNavigateToAiProviderKeys: () -> Unit,
     onNavigateToBackupRestore: () -> Unit,
-    miniAppSettingsEntries: List<SettingsEntry>,
+    miniApps: List<MiniApp>,
     onNavigateToEntry: (Any) -> Unit,
     onNavigateToProfile: () -> Unit,
     themeViewModel: ThemeViewModel = hiltViewModel(),
@@ -80,22 +80,13 @@ fun SettingsScreen(
                 "Spends settings" to 1,
                 "Period settings" to 2,
             )
-            miniAppSettingsEntries
-                .sortedBy { settingsGroupOrder[it.title] ?: 100 }
-                .forEach { entry ->
+            miniApps
+                .filter { it.settingsEntries.isNotEmpty() }
+                .sortedBy { settingsGroupOrder[it.settingsEntries.first().title] ?: 100 }
+                .forEach { app ->
                     Spacer(Modifier.height(18.dp))
-                    SectionLabel(text = entry.title, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
-                    PetuOutlineCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    ) {
-                        PetuListRow(
-                            title = "Open ${entry.title}",
-                            subtitle = entry.subtitle,
-                            onClick = { onNavigateToEntry(entry.route) },
-                            trailing = { RowChevron() },
-                        )
-                    }
+                    SectionLabel(text = app.settingsEntries.first().title, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+                    app.SettingsContent(onNavigateToEntry)
                 }
         }
     }

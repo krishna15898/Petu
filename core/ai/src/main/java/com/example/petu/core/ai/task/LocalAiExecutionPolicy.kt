@@ -6,17 +6,24 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Answers whether a task should be handed off to durable local background work.
+ * Checks selected-model readiness for durable background work.
  *
- * Only an actually-downloaded local model qualifies. An undownloaded local catalog
- * entry is left to the normal synchronous path so callers can surface the existing
- * model-unavailable behavior instead of creating a job that can never run.
+ * Local work requires downloaded weights; online selections can be queued directly.
+ * An unavailable local model is not queued into work that can never run.
  */
 @Singleton
 class LocalAiExecutionPolicy @Inject constructor(
     private val router: LlmRouter,
     private val modelManager: ModelManager,
 ) {
+    /** Online requests also use durable work; local requests require installed weights. */
+    suspend fun readyModelId(task: LlmTask<*>): String? {
+        val model = router.resolve(task)
+        return model.id.takeIf {
+            model.provider != ProviderId.LOCAL || modelManager.isDownloaded(model.id)
+        }
+    }
+
     suspend fun readyLocalModelId(task: LlmTask<*>): String? {
         val model = router.resolve(task)
         return model.id.takeIf {

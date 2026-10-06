@@ -342,7 +342,7 @@ access) get a guided settings-redirect flow.
 | App | Leaves the device |
 |---|---|
 | Nutrition | Meal photos/descriptions to the *user-selected* online LLM; food logs to Fitbit if connected |
-| Finance | **Nothing.** Transaction categorization/title extraction are hard `LOCAL_ONLY`; failure falls back to deterministic parsing/defaults, never online |
+| Finance | Transaction text used for title/category analysis goes to the globally selected provider when an online model is selected; local selections stay on-device |
 | Todo / Notes | Nothing |
 | Shell | Nothing (no analytics; API calls only to user-configured providers) |
 
@@ -365,3 +365,12 @@ access) get a guided settings-redirect flow.
   boundary. `finance.categorize` and `finance.extract_title` never resolve to an
   online provider, even if the global model or a stale task override points online.
   A local failure remains a local failure and the deterministic fallback handles it.
+- **2026-10-06 owner change supersedes the preceding routing boundary:** all normal
+  AI tasks use the globally selected model, including Finance. Legacy per-task
+  overrides are ignored. Background jobs retain their pinned selection; an explicit
+  retry captures the current selection. Provider failures never switch models.
+- Main Settings embeds each visible mini-app's `SettingsContent` beneath the general
+  controls, rather than requiring a second settings-hub screen. Feature-owned detail
+  actions remain routed through the shell. Notification intents share the validated
+  `NotificationNavigation` transport and the shell resolves typed destinations on
+  cold/warm launch.

@@ -17,6 +17,8 @@ import androidx.work.WorkerParameters
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.notification.NotificationDestination
+import com.example.petu.core.common.notification.NotificationNavigation
 import com.example.petu.core.common.toUserMessage
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
@@ -134,6 +136,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .setContentTitle("Analyzing meal")
             .setContentText(title)
+            .setContentIntent(NotificationNavigation.pendingIntent(applicationContext, NotificationDestination.Meal(mealId)))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
@@ -154,6 +157,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle("Meal analyzed: " + meal.foodName)
             .setContentText(calories.toString() + " kcal · " + protein + "g protein · " + carbs + "g carbs · " + fat + "g fat")
+            .setContentIntent(NotificationNavigation.pendingIntent(applicationContext, NotificationDestination.Meal(meal.id)))
             .setAutoCancel(true)
             .build()
         try {
@@ -168,7 +172,8 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle("Meal analysis needs attention")
-            .setContentText(title + " couldn't be analyzed. Open Nutrition to retry.")
+            .setContentText(title + " couldn't be analyzed. Tap to retry.")
+            .setContentIntent(NotificationNavigation.pendingIntent(applicationContext, NotificationDestination.Meal(mealId)))
             .setAutoCancel(true)
             .build()
         try {

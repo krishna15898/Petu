@@ -21,6 +21,9 @@ interface PeriodRepository {
     suspend fun upsertSymptomLog(log: SymptomLog): Long
     suspend fun deleteSymptomLog(id: Long)
 
+    /** Commits the complete symptom selection and shared note for one day atomically. */
+    suspend fun saveSymptomLogsForDate(date: LocalDate, tags: Set<SymptomTag>, note: String?)
+
     /**
      * Recomputed reactively whenever cycle entries OR the user's length overrides
      * change - see CycleCalculator (raw math) and PeriodPreferences (overrides).

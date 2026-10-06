@@ -232,9 +232,9 @@ fun FinanceTxnEditorScreen(
                     Column(Modifier.weight(1f)) {
                         Text(
                             when (status) {
-                                "RUNNING" -> "Analyzing locally…"
-                                "FAILED" -> "Local analysis failed"
-                                else -> "Local analysis queued"
+                                "RUNNING" -> "Analyzing transaction…"
+                                "FAILED" -> "Analysis failed"
+                                else -> "Analysis queued"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             color = if (status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,

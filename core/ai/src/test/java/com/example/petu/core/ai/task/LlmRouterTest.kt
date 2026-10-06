@@ -63,6 +63,12 @@ class LlmRouterTest {
     }
 
     @Test
+    fun `legacy per-task model cannot override the selected global model`() = runBlocking {
+        val result = router(defaultModelId = onlineDefaultId, override = localModelId).resolve(task())
+        assertEquals(onlineDefaultId, result.id)
+    }
+
+    @Test
     fun `a LOCAL_ONLY task resolves to a local model regardless of the global default`() = runBlocking {
         val result = router(defaultModelId = onlineDefaultId).resolve(task(routing = RoutingPolicy.LOCAL_ONLY))
 

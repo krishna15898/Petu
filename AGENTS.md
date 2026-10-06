@@ -163,16 +163,18 @@ Never paste runner, PAT, signing, or API secrets into chat or commit them.
 
 ## Audit decisions that are intentionally deferred
 
-The 2026-09 repository audit is being implemented on PR #99. Two recommendations
-were explicitly declined for this pass and must not be reintroduced opportunistically:
+The 2026-09 audit deferred baked-key changes. The owner later revised Finance
+model routing as recorded below:
 
 - **AI provider secrets in owner-produced builds:** keep the current baked-key
   behavior plus per-device overrides unless the owner explicitly revisits it.
-- **Finance AI privacy:** finance transaction text is now a hard local-only boundary.
-  `finance.categorize` and `finance.extract_title` must never resolve to an online
-  provider, including through a per-task override or fallback. A missing/slow local
-  model degrades to deterministic parsing/defaults instead of sending finance data
-  off-device. Do not weaken this without an explicit owner decision.
+- **Selected AI model (owner update, 2026-10-06):** all mini-app AI, including
+  Spends title/category analysis, uses the globally selected model. Ignore legacy
+  per-task overrides for normal tasks. Selecting an online model allows that
+  provider to receive analyzed text/photos; never silently switch providers on
+  failure. Durable jobs pin the selection when queued, and an explicit Retry captures
+  the current selection with a fresh generation. Finance no longer has a hard
+  local-only rule.
 
 Other audit follow-ups that genuinely need external evidence or an owner decision
 belong in `PROGRESS.md` rather than being guessed (notably the final package-id
@@ -217,7 +219,7 @@ speech provider may be cloud-backed, never label this path offline by default.
 
 Slow **local text inference is durable background work**, not screen-owned work.
 Nutrition text/voice analysis and Finance local title/category enrichment persist a
-pending row first, pin the exact local model id plus an opaque job-generation id,
+pending row first, pin the exact selected model id plus an opaque job-generation id,
 then run through foreground WorkManager. Every worker must re-read the row and match
 that job id before applying a result; backup restore/retry creates a fresh generation
 when needed so stale WorkManager executions cannot overwrite restored or newer data.
@@ -225,10 +227,9 @@ The unique WorkManager name includes the generation id for the same reason. Keep
 local inference serialized inside `LocalLlmProvider` so separate feature workers do
 not drive one LiteRT-LM engine concurrently.
 
-Do not extend this pattern to Nutrition photos until a real local vision model is
-supported, and do not run AI for favourite-meal logging. Finance remains hard
-`LOCAL_ONLY`; backgrounding/pinning a model must never become an online privacy
-escape. Completion notifications are contextual/best-effort: request
+Nutrition photos use the same durable queue only with a selected vision-capable
+model; local text-only models reject images. Favourite-meal logging bypasses AI.
+Completion notifications are contextual/best-effort: request
 `POST_NOTIFICATIONS` when a user enables/queues the background feature, but the
 durable job must still finish if notification permission is denied.
 

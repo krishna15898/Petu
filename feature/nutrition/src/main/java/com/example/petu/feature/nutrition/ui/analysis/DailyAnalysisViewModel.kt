@@ -1,5 +1,7 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import com.example.petu.core.ai.task.LlmRouter
+import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
@@ -39,6 +41,7 @@ class DailyAnalysisViewModel @Inject constructor(
     private val mealLogger: MealLogger,
     private val targetRepository: NutritionTargetRepository,
     private val localAnalysisScheduler: NutritionLocalAnalysisScheduler,
+    private val router: LlmRouter,
 ) : ViewModel() {
 
     // The StateFlow now holds a LocalDate object, which is a much cleaner approach.
@@ -117,10 +120,13 @@ class DailyAnalysisViewModel @Inject constructor(
             val meal = mealLogger.getMealById(mealId) ?: return@launch
             val inputAvailable = !meal.analysisInputText.isNullOrBlank() || !meal.imageFileName.isNullOrBlank()
             if (!inputAvailable || meal.analysisModelId.isNullOrBlank()) return@launch
+            val task = if (meal.imageFileName.isNullOrBlank()) NutritionTasks.analyzeText else NutritionTasks.analyzeImage
+            val model = router.resolve(task)
             val jobId = localAnalysisScheduler.newJobId()
             mealLogger.updateMeal(
                 meal.copy(
                     analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                    analysisModelId = model.id,
                     analysisJobId = jobId,
                     analysisError = null,
                 ),

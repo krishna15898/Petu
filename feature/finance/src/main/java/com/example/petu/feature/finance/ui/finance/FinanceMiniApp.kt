@@ -43,6 +43,7 @@ import com.example.petu.feature.finance.ui.navigation.FinanceTransactionsRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
 import com.example.petu.feature.finance.ui.settings.FinanceAccountsScreen
 import com.example.petu.feature.finance.ui.settings.FinanceCapturedMessagesScreen
+import com.example.petu.feature.finance.ui.settings.FinanceSettingsContent
 import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
 import com.example.petu.feature.finance.ui.sharing.FinancePeopleScreen
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -87,6 +88,15 @@ class FinanceMiniApp @Inject constructor(
         ),
     )
 
+    @Composable
+    override fun SettingsContent(onNavigateToEntry: (Any) -> Unit) {
+        FinanceSettingsContent(
+            onViewCapturedNotifications = { onNavigateToEntry(FinanceCapturedMessagesRoute) },
+            onViewAccounts = { onNavigateToEntry(FinanceAccountsRoute) },
+            onManagePeople = { onNavigateToEntry(FinancePeopleRoute) },
+        )
+    }
+
     override val backupContributor: BackupContributor = financeBackupContributor
 
     override val notificationChannels = listOf(
@@ -94,7 +104,7 @@ class FinanceMiniApp @Inject constructor(
             FinanceLocalAiScheduler.CHANNEL_ID,
             FinanceLocalAiScheduler.CHANNEL_NAME,
             NotificationManager.IMPORTANCE_DEFAULT,
-            "Completion and failure notifications for local transaction analysis",
+            "Completion and failure notifications for transaction analysis",
         ),
     )
 

@@ -43,6 +43,15 @@ class LocalAiExecutionPolicyTest {
     }
 
     @Test
+    fun `durable work pins selected online model without requiring local weights`() = runBlocking {
+        val router = mock<LlmRouter>()
+        val manager = mock<ModelManager>()
+        val online = ModelInfo("gemini-3.8-flash", ProviderId.GEMINI, "Gemini", supportsVision = true)
+        whenever(router.resolve(task)).thenReturn(online)
+        assertEquals(online.id, LocalAiExecutionPolicy(router, manager).readyModelId(task))
+    }
+
+    @Test
     fun `undownloaded local model is not queued into durable work`() = runBlocking {
         val router = mock<LlmRouter>()
         val manager = mock<ModelManager>()
@@ -51,5 +60,6 @@ class LocalAiExecutionPolicyTest {
         whenever(manager.isDownloaded(local.id)).thenReturn(false)
 
         assertNull(LocalAiExecutionPolicy(router, manager).readyLocalModelId(task))
+        assertNull(LocalAiExecutionPolicy(router, manager).readyModelId(task))
     }
 }

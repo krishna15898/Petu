@@ -230,8 +230,8 @@ private fun TransactionRow(
         if (txn.needsReview) append(" · Needs review")
         if (splitLabel != null) append(" · $splitLabel")
         when (txn.aiAnalysisStatus) {
-            "PENDING", "RUNNING" -> append(" · Analyzing locally…")
-            "FAILED" -> append(" · Local analysis failed")
+            "PENDING", "RUNNING" -> append(" · Analyzing transaction…")
+            "FAILED" -> append(" · Analysis failed")
         }
     }
     val date = txn.occurredAt.atZone(java.time.ZoneId.systemDefault())

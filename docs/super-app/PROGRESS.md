@@ -1,5 +1,45 @@
 # Super-App Progress Tracker
 
+**2026-10-06 owner device-feedback fixes (current checkout, not published):**
+Spends title/category AI now follows the globally selected model; normal routing
+ignores legacy per-task overrides, durable jobs pin the model when queued, and
+explicit Finance/Nutrition retries capture the current selection. This supersedes
+Finance's former local-only rule. Progress/error text is provider-neutral and
+capture/model-selection copy describes online input delivery accurately.
+
+Period symptoms now use a Log symptom modal, removable multi-select chips and an
+explicit Save for the complete selection/note. Calendar logging opens that modal
+for the selected date, history is below the button, cancel discards edits, and an
+atomic date replacement requests backup once. Existing payload fields/version are
+unchanged; regression coverage includes rollback and export/wipe/import.
+
+Notification taps target their transaction, meal, task, model settings or sharing
+page via shared validated intents, with cold/warm Activity handling and fresh editor
+state for successive records. Todo Done/Snooze and Nearby Pause actions remain.
+Main Settings embeds Nutrition, Spends and Period controls directly using the
+feature-owned SettingsContent contract.
+
+Added verified ungated local LiteRT-LM catalog metadata for Google Gemma 4 E2B
+(2589 MB), Microsoft Phi-4 Mini (3911 MB, high RAM) and SmolLM2 360M Instruct
+(374 MB). Immutable revisions/LFS checksums and CPU runtime compatibility were
+checked; full downloads, actual inference and speed comparisons remain device work.
+Gated GPU-only Meta artifacts were not added; no compatible ChatGPT/Claude local
+artifact was verified.
+
+**Validation:** final local preflight and debug APK build passed. All 32 core AI,
+catalog and notification parser tests passed, with no failures/skips. Finance,
+Nutrition and Period test sources compiled, but their runtime dependencies
+kotlin-reflect 1.9.20/test-parameter-injector 1.18 remained HTTP 503; those suites
+were not executed. Full lint/release verification also failed on download access
+(lint-gradle 32.3.0 and other release tooling), not a diagnosed source failure.
+Canonical endpoints, official mirror endpoints and trusted caches were inspected;
+no TLS/checksum checks were bypassed. Environment draft custom network additions
+are maven.google.com, maven-central.storage-download.googleapis.com and huggingface.co;
+package-manager presets were preserved. GitHub still returned HTTP 503, preventing
+live PR/CI verification. This is local verification, not CI green. Physical-device
+online AI, symptom modal/settings layout, new-model inference and cold/warm/successive
+notification tap/action checks remain required before release/merge.
+
 **2026-10-02 device-feedback polish (PR #119, verification pending):**
 applied the latest real-device UI/flow feedback across the shell, Nutrition and
 Spends. Settings is grouped into General/Nutrition/Spends/Period entry points with

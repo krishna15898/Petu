@@ -10,6 +10,8 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.example.petu.core.common.notification.NotificationDestination
+import com.example.petu.core.common.notification.NotificationNavigation
 import com.example.petu.core.datastore.profile.ProfileStore
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -37,9 +39,7 @@ class NearbySharingService : Service() {
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Nearby expense sharing", NotificationManager.IMPORTANCE_LOW))
         val pause = PendingIntent.getService(this, 0, Intent(this, NearbySharingService::class.java).setAction(PAUSE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
-            PendingIntent.getActivity(this, 1, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        }
+        val open = NotificationNavigation.pendingIntent(this, NotificationDestination.NearbySharing)
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .setContentTitle("Petu nearby sharing is on")

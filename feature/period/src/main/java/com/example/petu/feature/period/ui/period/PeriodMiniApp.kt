@@ -19,6 +19,7 @@ import com.example.petu.feature.period.ui.navigation.PeriodHomeRoute
 import com.example.petu.feature.period.ui.navigation.PeriodSettingsRoute
 import com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
 import com.example.petu.feature.period.ui.settings.PeriodSettingsScreen
+import com.example.petu.feature.period.ui.settings.PeriodSettingsContent
 import com.example.petu.feature.period.ui.symptom.SymptomLogScreen
 import javax.inject.Inject
 
@@ -50,6 +51,11 @@ class PeriodMiniApp @Inject constructor(
 
     override val backupContributor: BackupContributor = periodBackupContributor
 
+    @Composable
+    override fun SettingsContent(onNavigateToEntry: (Any) -> Unit) {
+        PeriodSettingsContent()
+    }
+
     // No permissions, no workers, no notification channels in v1 - per 04-feature-specs/period-tracker.md.
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
@@ -57,7 +63,9 @@ class PeriodMiniApp @Inject constructor(
             PeriodHomeScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToHistory = { navController.navigate(PeriodHistoryRoute) },
-                onNavigateToSymptomLog = { date -> navController.navigate(PeriodSymptomLogRoute(date.toEpochDay())) },
+                onNavigateToSymptomLog = { date, openEditor ->
+                    navController.navigate(PeriodSymptomLogRoute(date.toEpochDay(), openEditor))
+                },
                 onNavigateToSettings = { navController.navigate(PeriodSettingsRoute) },
             )
         }

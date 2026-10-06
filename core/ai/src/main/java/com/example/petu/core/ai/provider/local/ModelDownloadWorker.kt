@@ -19,6 +19,8 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.di.ModelDownloadHttpClient
+import com.example.petu.core.common.notification.NotificationDestination
+import com.example.petu.core.common.notification.NotificationNavigation
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import io.ktor.client.HttpClient
@@ -204,6 +206,7 @@ class ModelDownloadWorker @AssistedInject constructor(
         NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setContentTitle("Downloading $modelName")
             .setContentText("$progressPercent%")
+            .setContentIntent(NotificationNavigation.pendingIntent(applicationContext, NotificationDestination.ModelSettings))
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setProgress(100, progressPercent, false)
             .setOngoing(true)
@@ -226,6 +229,7 @@ class ModelDownloadWorker @AssistedInject constructor(
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
+            .setContentIntent(NotificationNavigation.pendingIntent(applicationContext, NotificationDestination.ModelSettings))
             .setSmallIcon(if (success) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error)
             .setAutoCancel(true)
             .setOngoing(false)

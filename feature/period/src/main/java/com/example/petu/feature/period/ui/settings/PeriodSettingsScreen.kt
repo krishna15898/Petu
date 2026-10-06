@@ -32,8 +32,6 @@ fun PeriodSettingsScreen(
     onNavigateBack: () -> Unit,
     viewModel: PeriodSettingsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.state.collectAsStateWithLifecycle()
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -48,27 +46,36 @@ fun PeriodSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             PetuTopBar(title = "Period settings", onNavigateBack = onNavigateBack)
-
-            OverrideField(
-                label = "Average cycle length (days)",
-                computedHint = uiState.computedCycleLengthDays?.let { "Computed from your history: $it days" }
-                    ?: "Not enough history yet - defaults to ${CycleCalculator.DEFAULT_CYCLE_LENGTH_DAYS} days",
-                value = uiState.cycleLengthText,
-                onValueChange = viewModel::onCycleLengthTextChanged,
-                onSave = viewModel::onSaveCycleLength,
-                canSave = uiState.canSaveCycleLength,
-            )
-
-            OverrideField(
-                label = "Average period length (days)",
-                computedHint = uiState.computedPeriodLengthDays?.let { "Computed from your history: $it days" }
-                    ?: "Not enough history yet",
-                value = uiState.periodLengthText,
-                onValueChange = viewModel::onPeriodLengthTextChanged,
-                onSave = viewModel::onSavePeriodLength,
-                canSave = uiState.canSavePeriodLength,
-            )
+            PeriodSettingsContent(viewModel = viewModel)
         }
+    }
+}
+
+/** Shared fields for the Period page and the shell's combined settings page. */
+@Composable
+fun PeriodSettingsContent(
+    viewModel: PeriodSettingsViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.state.collectAsStateWithLifecycle()
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        OverrideField(
+            label = "Average cycle length (days)",
+            computedHint = uiState.computedCycleLengthDays?.let { "Computed from your history: $it days" }
+                ?: "Not enough history yet - defaults to ${CycleCalculator.DEFAULT_CYCLE_LENGTH_DAYS} days",
+            value = uiState.cycleLengthText,
+            onValueChange = viewModel::onCycleLengthTextChanged,
+            onSave = viewModel::onSaveCycleLength,
+            canSave = uiState.canSaveCycleLength,
+        )
+        OverrideField(
+            label = "Average period length (days)",
+            computedHint = uiState.computedPeriodLengthDays?.let { "Computed from your history: $it days" }
+                ?: "Not enough history yet",
+            value = uiState.periodLengthText,
+            onValueChange = viewModel::onPeriodLengthTextChanged,
+            onSave = viewModel::onSavePeriodLength,
+            canSave = uiState.canSavePeriodLength,
+        )
     }
 }
 

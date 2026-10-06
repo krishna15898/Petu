@@ -205,6 +205,8 @@ enough to prove this path.
 
 ## Update (2026-09-22): durable background text inference
 
+Finance's local-only routing below was superseded by ADR-003's 2026-10-06 owner update.
+
 Slow local text inference now uses durable feature-owned WorkManager jobs instead of
 screen coroutines for two flows:
 
@@ -236,3 +238,25 @@ requeue it after restore. Model binaries remain excluded from backup.
 Local photo analysis remains intentionally unsupported: image tasks still hit the
 capability guard and show an actionable text/voice-or-vision-model error instead of
 being queued to a text-only local model.
+
+## 2026-10-06 catalog verification
+
+Added three ungated CPU-compatible LiteRT-LM choices using upstream immutable
+revisions, LFS SHA-256 metadata and decimal download sizes: Google Gemma 4 E2B
+(2589 MB), Microsoft Phi-4 Mini (3911 MB), and Hugging Face SmolLM2 360M Instruct
+(374 MB). Gemma 4's official model card explicitly supports Android/XNNPACK CPU;
+the pinned LiteRT-LM 0.17.1 native runtime includes Gemma4DataProcessor support.
+No runtime upgrade is needed. Phi's upstream S24 Ultra CPU benchmark reports
+about 5.3 GB peak RAM, so it is labeled high RAM. All remain text-only in Petu, whose local provider
+does not implement image input.
+
+The older Gemma 2/3 candidates checked previously required license acceptance, but
+that does not apply to the new Gemma 4 entry (upstream gated=false, Apache-2.0).
+Meta Llama 3.2 3B requires gated access and only its GPU artifact was verified;
+Llama 1B metadata remained unavailable. No compatible ChatGPT/Claude local artifact
+was verified. Do not add a brand name without an actual supported download.
+
+Artifact metadata and runtime support were verified; complete immutable downloads,
+phone inference, memory use and speed comparisons are untested. The new larger
+models must not be marketed as faster. Qwen3 0.6B Direct remains the smallest
+existing direct-answer bundle; SmolLM2 offers a smaller parameter-count alternative.

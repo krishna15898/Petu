@@ -123,6 +123,38 @@ class FinanceSharingBackupTest {
         )
     }
 
+    @Test fun `backup preserves pending selected online AI enrichment state`() = runBlocking {
+        val from = fixture(sender)
+        from.db.txnDao().upsert(
+            Txn(
+                id = 42,
+                amountMinor = 5600,
+                direction = Direction.DEBIT,
+                merchant = "your paytm wallet",
+                category = Category.OTHER,
+                occurredAt = Instant.parse("2026-09-22T10:00:00Z"),
+                source = TxnSource.NOTIFICATION,
+                sourceMessageBody = "Rs. 56 debited from your paytm wallet for irctc train booking",
+                aiAnalysisStatus = "PENDING",
+                aiModelId = "gemini-3.8-flash",
+                aiJobId = "finance-job-42",
+            ),
+        )
+
+        val exported = from.backup.export(writeContext)
+        from.db.txnDao().deleteAll()
+        from.backup.import(exported, from.backup.version, readContext)
+
+        val restored = from.db.txnDao().getById(42)!!
+        assertEquals("PENDING", restored.aiAnalysisStatus)
+        assertEquals("gemini-3.8-flash", restored.aiModelId)
+        assertEquals("finance-job-42", restored.aiJobId)
+        assertEquals(
+            "Rs. 56 debited from your paytm wallet for irctc train booking",
+            restored.sourceMessageBody,
+        )
+    }
+
     @Test fun `backup preserves split edit history and original timestamp`() = runBlocking {
         val from = fixture(sender)
         queued(from)

@@ -27,16 +27,55 @@ import com.example.petu.ui.settings.AiProviderKeysScreen
 import com.example.petu.ui.settings.BackupRestoreScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.SettingsScreen
+import com.example.petu.core.common.notification.NotificationDestination
+import com.example.petu.feature.finance.ui.navigation.FinancePeopleRoute
+import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+import com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute
+import com.example.petu.feature.todo.ui.navigation.TodoEditorRoute
+import java.util.UUID
+
+data class NotificationRequest(
+    val destination: NotificationDestination,
+    val eventId: String = UUID.randomUUID().toString(),
+)
 
 @Composable
-fun AppNavHost() {
+fun AppNavHost(
+    notificationRequest: NotificationRequest? = null,
+    onNotificationHandled: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val registry = hiltViewModel<MiniAppRegistryHolder>().registry
     val visibleApps = registry.apps.filter { it.manifest.visibleInShell }
 
     var activeMiniAppId by rememberSaveable { mutableStateOf<String?>(null) }
-    val activeMiniApp = activeMiniAppId?.let(registry::byId)?.takeIf { it.manifest.visibleInShell }
+    val activeMiniApp = activeMiniAppId?.let(registry::byId)
     var activeTab by rememberSaveable { mutableStateOf(PetuNavTab.Home) }
+
+    LaunchedEffect(notificationRequest?.eventId) {
+        val destination = notificationRequest?.destination ?: return@LaunchedEffect
+        val route: Any = when (destination) {
+            is NotificationDestination.Transaction -> FinanceTxnEditorRoute(destination.id)
+            is NotificationDestination.Meal -> AnalysisRoute(mealId = destination.id)
+            is NotificationDestination.Task -> TodoEditorRoute(destination.id)
+            NotificationDestination.ModelSettings -> ModelSelectionRoute
+            NotificationDestination.NearbySharing -> FinancePeopleRoute
+        }
+        activeMiniAppId = when (destination) {
+            is NotificationDestination.Transaction, NotificationDestination.NearbySharing -> "finance"
+            is NotificationDestination.Meal -> "nutrition"
+            is NotificationDestination.Task -> "todo"
+            NotificationDestination.ModelSettings -> null
+        }
+        activeTab = if (activeMiniAppId == null) PetuNavTab.Settings else PetuNavTab.Apps
+        navController.navigate(route) {
+            // A different record must get fresh editor state even when the same
+            // destination is already open for a previous notification.
+            popUpTo(HomeRoute)
+            launchSingleTop = true
+        }
+        onNotificationHandled()
+    }
 
     fun openMiniApp(app: MiniApp) {
         if (!app.manifest.visibleInShell) return
@@ -58,7 +97,7 @@ fun AppNavHost() {
         .collectAsStateWithLifecycle(initialValue = navController.currentBackStackEntry)
         .value?.destination?.route
     LaunchedEffect(currentRoute) {
-        if (currentRoute == HomeRoute::class.qualifiedName) {
+        if (notificationRequest == null && currentRoute == HomeRoute::class.qualifiedName) {
             activeTab = PetuNavTab.Home
             activeMiniAppId = null
         }
@@ -123,7 +162,7 @@ fun AppNavHost() {
                     onNavigateToModelSelection = { navController.navigate(ModelSelectionRoute) },
                     onNavigateToAiProviderKeys = { navController.navigate(AiProviderKeysRoute) },
                     onNavigateToBackupRestore = { navController.navigate(BackupRestoreRoute) },
-                    miniAppSettingsEntries = visibleApps.flatMap { it.settingsEntries },
+                    miniApps = visibleApps,
                     onNavigateToEntry = { route -> navController.navigate(route) },
                     onNavigateToProfile = { navController.navigate(ProfileRoute) },
                 )

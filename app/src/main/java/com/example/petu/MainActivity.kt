@@ -3,12 +3,17 @@ package com.example.petu
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import android.os.Bundle
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.example.petu.core.common.notification.NotificationNavigation
+import com.example.petu.ui.navigation.NotificationRequest
 import androidx.lifecycle.lifecycleScope
 import com.example.petu.core.ai.keys.ApiKeyStore
 import com.example.petu.core.ai.provider.ProviderId
@@ -29,6 +34,19 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var actionFeedback: ActionFeedback
     @Inject lateinit var miniAppRegistry: MiniAppRegistry
     private val themeViewModel: ThemeViewModel by viewModels()
+    private var notificationRequest by mutableStateOf<NotificationRequest?>(null)
+
+    private fun receiveNotification(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        val destination = NotificationNavigation.parse(intent.dataString) ?: return
+        notificationRequest = NotificationRequest(destination)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        receiveNotification(intent)
+    }
 
     override fun onStart() {
         super.onStart()
@@ -42,6 +60,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        receiveNotification(intent)
         enableEdgeToEdge()
         lifecycleScope.launch { fitbitAuthRepository.refreshTokenOnAppStart() }
         lifecycleScope.launch {
@@ -52,7 +71,15 @@ class MainActivity : ComponentActivity() {
         apiKeyStore.seedFromBuild(ProviderId.OPENAI, BuildConfig.OPENAI_API_KEY)
         setContent {
             val theme by themeViewModel.state.collectAsStateWithLifecycle()
-            PetuTheme(accentColor = theme.accentColor) { AppNavHost() }
+            PetuTheme(accentColor = theme.accentColor) {
+                AppNavHost(
+                    notificationRequest = notificationRequest,
+                    onNotificationHandled = {
+                        notificationRequest = null
+                        setIntent(Intent(intent).setData(null))
+                    },
+                )
+            }
         }
     }
 }

@@ -9,11 +9,11 @@ the local LLM (decisions #3 and #4).
 > ingestion (§1, notification listener only - see ADR-009), the parsing pipeline
 > through the template parser (§2, minus `LlmExtractor`), the consent flow, and the
 > screens in §5 are merged to `main` (#66). **Categorization (§3) is now fully
-> wired** (`finance.categorize`, PR #67). **As of 2026-09-21 both Finance AI
-> tasks are hard local-only**: `finance.categorize` and `finance.extract_title`
-> never send transaction message text to an online provider, regardless of the
-> app-wide selected model or a stale task override. A local failure falls back to
-> deterministic parsing/defaults. See ADR-003's 2026-09-21 update.
+> wired** (`finance.categorize`, PR #67). **Owner update, 2026-10-06:** both
+> Finance AI tasks follow the globally selected model, including online providers.
+> New jobs pin that selection; failure never silently switches providers. An explicit
+> Retry captures the current selection. This supersedes the 2026-09-21 local-only
+> decision (ADR-003).
 > **`finance.extract_title`
 > is now also wired in** - a narrower task than the `LlmExtractor` originally
 > envisioned here: it extracts only a human-readable title (e.g. "Salary",
@@ -100,14 +100,14 @@ the next delivery look permanently duplicate. Fuzzy cross-source matching still 
 amount/direction/time, but when no account tail is known it now also requires a
 matching normalized merchant.
 
-## 2026-09-22 durable local AI enrichment
+## Durable AI enrichment (updated 2026-10-06)
 
 Finance keeps deterministic ingestion on the critical path and moves slow local LLM
 work behind the saved transaction:
 
 - relevance, dedupe, amount/direction/date/account parsing and known deterministic
   category rules still run synchronously;
-- when a downloaded local model is available for Finance's hard-`LOCAL_ONLY` tasks,
+- when an online model is selected or the selected local model is downloaded,
   the transaction is inserted immediately using the deterministic title/category
   fallback plus `PENDING` AI metadata, then title/category enrichment runs in a
   foreground WorkManager job;
@@ -115,13 +115,11 @@ work behind the saved transaction:
   transaction itself is never hidden behind AI latency;
 - completion updates the same transaction and can learn the resulting category rule;
   failure leaves deterministic data intact and exposes Retry;
-- the exact local model id and a job-generation id are persisted. Every worker checks
+- the exact selected model id and a job-generation id are persisted. Every worker checks
   the generation again before writes, so process death, backup import, retry, or
   replace-all cannot let stale output overwrite current finance data;
 - Finance backup includes this state and requeues restored pending work. Pinning a
-  model for WorkManager does not weaken the privacy boundary:
-  `LlmService.executeWithModelId` rejects a model whose provider violates the
-  task's `LOCAL_ONLY` policy.
+  model for WorkManager retains the provider selected when the job was queued.
 
 Completion notifications are optional UI delivery only; denying
 `POST_NOTIFICATIONS` never blocks capture or background analysis.
@@ -366,9 +364,8 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 - `backupContributor`: domain `finance` v8, including accounts/transactions,
   captured messages/rules, saved people, outbox and replay receipts. Raw message
   bodies make the exported archive sensitive.
-- AI routing: categorization/title extraction are hard `LOCAL_ONLY`; a local
-  failure falls back to deterministic handling rather than an online provider
-  (ADR-003's 2026-09-21 update).
+- AI routing: categorization/title extraction use the globally selected model;
+  failures retain deterministic data and never switch providers.
 
 ## 7. Testing focus
 
