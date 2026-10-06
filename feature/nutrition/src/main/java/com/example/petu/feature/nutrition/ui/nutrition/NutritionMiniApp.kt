@@ -9,6 +9,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.navDeepLink
 import androidx.navigation.toRoute
 import androidx.core.net.toUri
 import com.example.petu.core.designsystem.theme.AppTints
@@ -34,6 +35,7 @@ import com.example.petu.feature.nutrition.ui.navigation.SavedMealsRoute
 import com.example.petu.feature.nutrition.ui.navigation.TargetSettingRoute
 import com.example.petu.feature.nutrition.ui.navigation.TextInputRoute
 import com.example.petu.feature.nutrition.ui.saved_meals.SavedMealsScreen
+import com.example.petu.feature.nutrition.ui.settings.NutritionSettingsContent
 import com.example.petu.feature.nutrition.ui.settings.NutritionSettingsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionTargetsScreen
 import javax.inject.Inject
@@ -61,6 +63,12 @@ class NutritionMiniApp @Inject constructor(
             "Targets, favourite meals and Fitbit",
             Icons.Filled.Restaurant,
             NutritionSettingsRoute,
+            inlineContent = { onNavigate ->
+                NutritionSettingsContent(
+                    onNavigateToTargets = { onNavigate(NutritionTargetsRoute) },
+                    onNavigateToSavedMeals = { onNavigate(SavedMealsRoute) },
+                )
+            },
         ),
     )
 
@@ -75,7 +83,9 @@ class NutritionMiniApp @Inject constructor(
     )
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
-        composable<AnalysisRoute> { backStackEntry ->
+        composable<AnalysisRoute>(
+            deepLinks = listOf(navDeepLink<AnalysisRoute>(basePath = "petu://nutrition/meal")),
+        ) { backStackEntry ->
             val route = backStackEntry.toRoute<AnalysisRoute>()
             val viewModel: AnalysisViewModel = hiltViewModel()
 

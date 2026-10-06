@@ -43,7 +43,7 @@ import java.time.temporal.ChronoUnit
 fun PeriodHomeScreen(
     onNavigateBack: () -> Unit,
     onNavigateToHistory: () -> Unit,
-    onNavigateToSymptomLog: (LocalDate) -> Unit,
+    onNavigateToSymptomLog: (LocalDate, Boolean) -> Unit,
     onNavigateToSettings: () -> Unit,
     viewModel: PeriodHomeViewModel = hiltViewModel(),
 ) {
@@ -70,10 +70,10 @@ fun PeriodHomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     PetuOutlinedPillButton(
-                        text = "Log symptoms",
+                        text = "Log symptom",
                         onClick = {
                             selectedDateEpochDay = null
-                            onNavigateToSymptomLog(date)
+                            onNavigateToSymptomLog(date, true)
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -115,8 +115,8 @@ fun PeriodHomeScreen(
             title = "Period",
             onNavigateBack = onNavigateBack,
             actions = {
-                IconButton(onClick = { onNavigateToSymptomLog(today) }) {
-                    Icon(Icons.Filled.Sick, contentDescription = "Log symptoms")
+                IconButton(onClick = { onNavigateToSymptomLog(today, false) }) {
+                    Icon(Icons.Filled.Sick, contentDescription = "Symptom log")
                 }
                 IconButton(onClick = onNavigateToHistory) {
                     Icon(Icons.Filled.History, contentDescription = "Cycle history")

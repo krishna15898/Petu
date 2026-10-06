@@ -9,7 +9,7 @@ import java.time.LocalDate
 
 /** Epoch days preserve the selected calendar date without a time-zone conversion. */
 @Serializable
-data class PeriodSymptomLogRoute(val dateEpochDay: Long? = null) {
+data class PeriodSymptomLogRoute(val dateEpochDay: Long? = null, val openEditor: Boolean = false) {
     internal fun initialDate(
         restoredDateEpochDay: Long? = null,
         today: LocalDate = LocalDate.now(),

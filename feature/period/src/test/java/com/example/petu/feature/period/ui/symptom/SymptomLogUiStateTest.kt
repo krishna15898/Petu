@@ -8,38 +8,37 @@ import org.junit.Test
 class SymptomLogUiStateTest {
 
     @Test
-    fun `note cannot save without a selected symptom`() {
-        assertFalse(SymptomLogUiState(note = "head hurts").canSaveNote)
+    fun `new note cannot save without a selected symptom`() {
+        assertFalse(SymptomLogUiState(editorOpen = true, editorLoaded = true, note = "head hurts").canSave)
     }
 
     @Test
-    fun `note can save only when draft differs from committed note`() {
-        val selected = setOf(SymptomTag.HEADACHE)
-
-        assertFalse(
-            SymptomLogUiState(
-                selectedTags = selected,
-                note = "same",
-                savedNote = "same",
-            ).canSaveNote,
-        )
+    fun `new symptom selection is saveable without a note`() {
         assertTrue(
             SymptomLogUiState(
-                selectedTags = selected,
-                note = "updated",
-                savedNote = "same",
-            ).canSaveNote,
-        )
-    }
-
-    @Test
-    fun `clearing a previously saved note is an explicit saveable change`() {
-        assertTrue(
-            SymptomLogUiState(
+                editorOpen = true,
+                editorLoaded = true,
                 selectedTags = setOf(SymptomTag.HEADACHE),
-                note = "",
-                savedNote = "old note",
-            ).canSaveNote,
+            ).canSave,
         )
+    }
+
+    @Test
+    fun `clearing all previously saved symptoms is an explicit saveable change`() {
+        assertTrue(
+            SymptomLogUiState(
+                editorOpen = true,
+                editorLoaded = true,
+                savedTags = setOf(SymptomTag.HEADACHE),
+            ).canSave,
+        )
+    }
+
+    @Test
+    fun `save is disabled until loaded and during submission`() {
+        val draft = SymptomLogUiState(editorOpen = true, selectedTags = setOf(SymptomTag.HEADACHE))
+        assertFalse(draft.canSave)
+        assertFalse(draft.copy(editorLoaded = true, isSaving = true).canSave)
+        assertFalse(draft.copy(editorOpen = false, editorLoaded = true).canSave)
     }
 }

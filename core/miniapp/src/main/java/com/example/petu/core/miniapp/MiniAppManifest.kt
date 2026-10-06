@@ -1,5 +1,6 @@
 package com.example.petu.core.miniapp
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -19,4 +20,6 @@ data class SettingsEntry(
     val subtitle: String?,
     val icon: ImageVector,
     val route: Any,
+    /** Optional mini-app-owned settings UI rendered directly inside the shell Settings page. */
+    val inlineContent: (@Composable (onNavigate: (Any) -> Unit) -> Unit)? = null,
 )

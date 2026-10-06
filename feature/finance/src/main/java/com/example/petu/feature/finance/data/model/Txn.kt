@@ -43,9 +43,9 @@ data class Txn(
     val splitInfoJson: String? = null,
     /** PR #94's local-only plan, retained for old installs/backups; never delivered automatically. */
     val splitPlanJson: String? = null,
-    /** null for normal/completed transactions; PENDING/RUNNING/FAILED for local AI enrichment. */
+    /** null for normal/completed transactions; PENDING/RUNNING/FAILED for AI enrichment. */
     val aiAnalysisStatus: String? = null,
-    /** Exact local model pinned when background title/category enrichment was queued. */
+    /** Exact selected model pinned when background title/category enrichment was queued. */
     val aiModelId: String? = null,
     /** Invalidates stale WorkManager executions after retry/import/data replacement. */
     val aiJobId: String? = null,

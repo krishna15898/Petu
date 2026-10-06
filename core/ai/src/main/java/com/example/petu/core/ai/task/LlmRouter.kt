@@ -15,8 +15,8 @@ class LlmRouter @Inject constructor(
     private val modelManager: ModelManager,
 ) {
     /**
-     * Resolves a task to the (provider, model) it should run against - a per-task
-     * override if one is set, otherwise whatever the routing policy picks. Whatever
+     * Normal tasks use the global selection, ignoring legacy per-task overrides.
+     * Restricted tasks still enforce their declared routing policy. Whatever
      * comes back is tried exactly once by [LlmService]; there is no cross-provider
      * fallback if it fails - the model the user selected is the model that runs.
      */
@@ -26,7 +26,7 @@ class LlmRouter @Inject constructor(
             RoutingPolicy.LOCAL_ONLY ->
                 override?.takeIf { it.provider == ProviderId.LOCAL }
                     ?: checkNotNull(localModel()) { "LOCAL_ONLY task has no local model in the catalog." }
-            RoutingPolicy.DEFAULT -> override ?: plainDefault() ?: ModelCatalog.default
+            RoutingPolicy.DEFAULT -> plainDefault() ?: ModelCatalog.default
             RoutingPolicy.ONLINE_ONLY ->
                 override?.takeIf { it.provider != ProviderId.LOCAL }
                     ?: checkNotNull(onlineDefault()) { "ONLINE_ONLY task has no online model in the catalog." }

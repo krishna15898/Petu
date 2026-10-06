@@ -1,10 +1,22 @@
 package com.example.petu.core.ai.catalog
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelCatalogTest {
+
+    @Test
+    fun `new local choices have unique IDs and remain text-only`() {
+        assertEquals(ModelCatalog.models.size, ModelCatalog.models.map { it.id }.toSet().size)
+        listOf("local-gemma4-e2b", "local-phi4-mini", "local-smollm2-360m").forEach { id ->
+            val model = checkNotNull(ModelCatalog.find(id))
+            assertEquals(com.example.petu.core.ai.provider.ProviderId.LOCAL, model.provider)
+            assertFalse(model.supportsVision)
+            assertTrue(checkNotNull(model.local).downloadUrl.orEmpty().endsWith(".litertlm"))
+        }
+    }
 
     @Test
     fun `local model downloads pin immutable upstream revisions`() {

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import android.net.Uri
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -18,6 +19,7 @@ import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.common.toUserMessage
+import com.example.petu.core.miniapp.PetuDeepLinks
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.example.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
@@ -134,6 +136,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .setContentTitle("Analyzing meal")
             .setContentText(title)
+            .setContentIntent(mealContentIntent(mealId))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
@@ -154,6 +157,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle("Meal analyzed: " + meal.foodName)
             .setContentText(calories.toString() + " kcal · " + protein + "g protein · " + carbs + "g carbs · " + fat + "g fat")
+            .setContentIntent(mealContentIntent(meal.id))
             .setAutoCancel(true)
             .build()
         try {
@@ -168,7 +172,8 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle("Meal analysis needs attention")
-            .setContentText(title + " couldn't be analyzed. Open Nutrition to retry.")
+            .setContentText(title + " couldn't be analyzed. Tap to review and retry.")
+            .setContentIntent(mealContentIntent(mealId))
             .setAutoCancel(true)
             .build()
         try {
@@ -177,6 +182,12 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             // Best-effort failure notification; failed state remains visible in-app.
         }
     }
+
+    private fun mealContentIntent(mealId: Long) = PetuDeepLinks.notificationPendingIntent(
+        context = applicationContext,
+        uri = Uri.parse("petu://nutrition/meal?mealId=$mealId"),
+        requestCode = resultNotificationId(mealId),
+    )
 
     private fun foregroundNotificationId(mealId: Long): Int =
         100_000 + ((mealId.hashCode() and 0x7fffffff) % 90_000)

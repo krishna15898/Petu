@@ -1,5 +1,7 @@
 package com.example.petu.ui.navigation
 
+import android.content.Intent
+
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.navDeepLink
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -29,7 +32,10 @@ import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.SettingsScreen
 
 @Composable
-fun AppNavHost() {
+fun AppNavHost(
+    deepLinkIntent: Intent? = null,
+    onDeepLinkHandled: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val registry = hiltViewModel<MiniAppRegistryHolder>().registry
     val visibleApps = registry.apps.filter { it.manifest.visibleInShell }
@@ -63,6 +69,26 @@ fun AppNavHost() {
             activeMiniAppId = null
         }
     }
+
+    LaunchedEffect(deepLinkIntent) {
+        val incoming = deepLinkIntent ?: return@LaunchedEffect
+        when (incoming.data?.host) {
+            "settings" -> {
+                activeMiniAppId = null
+                activeTab = PetuNavTab.Settings
+            }
+            else -> incoming.data?.host
+                ?.let(registry::byId)
+                ?.takeIf { it.manifest.visibleInShell }
+                ?.let { app ->
+                    activeMiniAppId = app.manifest.id
+                    activeTab = PetuNavTab.Apps
+                }
+        }
+        navController.handleDeepLink(incoming)
+        onDeepLinkHandled()
+    }
+
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -115,7 +141,9 @@ fun AppNavHost() {
             composable<AppsRoute> { LaunchedEffect(Unit) { goHome() } }
             composable<ProfileRoute> { ProfileScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<BackupRestoreRoute> { BackupRestoreScreen(onNavigateBack = { navController.popBackStack() }) }
-            composable<ModelSelectionRoute> { ModelSelectionScreen(onNavigateBack = { navController.popBackStack() }) }
+            composable<ModelSelectionRoute>(
+                deepLinks = listOf(navDeepLink<ModelSelectionRoute>(basePath = "petu://settings/ai-models")),
+            ) { ModelSelectionScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<AiProviderKeysRoute> { AiProviderKeysScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<SettingsRoute> {
                 SettingsScreen(
