@@ -1,5 +1,25 @@
 # Super-App Progress Tracker
 
+**2026-10-07 strict configuration cache and filtered dependency submission
+(branch `ci/configuration-cache`):** typed build-logic verification tasks replace
+execution-time Project/script access. TestKit regressions prove cached source
+checks detect new unsafe files/placeholders and dependency edits invalidate the
+model for core, feature and miniapp boundaries. CI unit tests include these tests.
+Lazy variant output providers preserve manifest/BuildConfig versions across reused
+configurations; hosted artifact metadata must match the planned version. Separate
+AES-encrypted configuration caches use a dedicated repository secret and key/input
+namespaces, excluding Gradle's default keystore from home-cache uploads. Missing
+secret/forks use local/per-job caching only. A new all-module dependency submission
+workflow is restricted to main dependency/build-input changes or manual dispatch,
+with no compilation/tests and configuration caching explicitly disabled. Local
+strict reuse/version/baked-input tests, preflight (1m58s), all 344 Android/build-logic
+tests (1m28s, repeated graph 1s) and 25 helper tests pass. Latest-head hosted
+verification is pending.
+The integration cannot inspect repository secrets (403). Automatic approval review
+rejected disabling the managed workflow before the replacement is established;
+it remains active, and switching it requires explicit approval after the PR is ready.
+
+
 **2026-10-07 parallel CI and local-only lint (branch `ci/parallel-verification`):**
 PR verification splits all-module unit tests from debug/androidTest/release-R8
 builds, with an always-evaluated `verify-pr` requiring both to succeed. `verify`

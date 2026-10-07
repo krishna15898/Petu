@@ -36,6 +36,17 @@ LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tr
   APK builds are the sole Gradle cache writer; unit tests separately cache Robolectric
   runtime jars. Forks do not write cache state; PR caches are not automatically shared
   across PRs. Shared JDK/SDK/Gradle setup lives in `.github/actions/setup-android`.
+- Configuration caching is strict and enabled locally/per job. Cross-run project
+  state uses a separate encrypted cache per job/graph, only when the dedicated
+  `GRADLE_ENCRYPTION_KEY` secret is available. Key/baked-input rotation changes its
+  namespace. Exclude `**/cc-keystore/**` from Gradle-home uploads; never persist
+  encrypted project state with its default decryption key. Missing secret/forks
+  skip persistent project-state caching, not verification.
+- `.github/workflows/dependency-submission.yml` submits all-module dependency graphs
+  on main dependency/build-input changes or manual dispatch, without builds/tests
+  or configuration-cache reuse. It only reads the shared Gradle cache. The managed
+  automatic workflow is a separate repository setting: replacement YAML cannot
+  restrict it. Verify replacement activation before requesting its disablement.
 - Retain reusable candidates for seven days, debug APKs for one, failure reports for
   two, direct-main APKs for three. Published GitHub Releases retain merge APKs, so
   avoid a second month-long Actions copy. APK compression is zero (already compressed).

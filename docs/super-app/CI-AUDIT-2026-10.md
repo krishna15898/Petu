@@ -32,6 +32,34 @@ and investigate configuration-cache compatibility or dependency-aware test selec
 in a separate measured change. Existing cancellation, docs filtering, build caching,
 zero-compression APK uploads and exact candidate promotion already save work.
 
+## Configuration cache and dependency workflow follow-up — 2026-10-07
+
+Strict configuration caching is enabled. Root verification moves to typed build-logic
+tasks with declared inputs; cached checks still enforce live source/dependency rules.
+Version outputs use lazy providers, updating manifest and BuildConfig together.
+CI validates both APK metadata records against its planned code/name before accepting
+artifacts. Local graph store/reuse tests pass; no hosted speedup is claimed yet.
+
+Hosted project state is separately cached and AES-encrypted only with the dedicated
+`GRADLE_ENCRYPTION_KEY` Actions secret. Each graph/job has its own namespace and
+key/baked-input rotation selects a new namespace. Gradle's default `cc-keystore`
+is excluded from Gradle-home uploads. Configuration-time build-logic outputs/workspace
+state accompany the model; reports/test results are excluded. Missing key/forks keep per-job caching but
+never upload configuration state. Secret inspection returned 403 for this integration.
+
+The new `dependency-submission.yml` triggers only for main dependency/build-input
+changes or explicit dispatch; all shipped modules remain represented. It resolves
+and submits dependencies without compiling/testing or uploading duplicate graph
+artifacts, and explicitly disables configuration caching to force graph generation.
+Only APK verification writes the shared Gradle-home cache.
+
+The managed automatic submission is still active. Automatic approval review rejected
+its disable operation because it is a persistent security-control change and the
+replacement is not yet established. The source PR does not claim to change that
+setting. After the replacement is ready/merged, request explicit approval for the
+switch; verify its state and the first successful replacement submission. Dependency
+graph and security alerts are not part of the proposed disable operation.
+
 ## Historical scope and status
 
 Baseline: PR #118, branch `fix/split-amount-nutrition-downloads`, commit
