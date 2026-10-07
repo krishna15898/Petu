@@ -26,13 +26,17 @@ The repository uses Gradle convention plugins under `build-logic/` and a version
 catalog under `gradle/libs.versions.toml`.
 
 ```bash
-./gradlew verifyModuleBoundaries lintDebug testDebugUnitTest :app:assembleDebug
+./gradlew verify :app:assembleRelease
+# Lint stays local, separate from CI:
+bash scripts/lint.sh
 ```
 
 GitHub Actions is the authoritative build oracle for agent-driven work because many
 agent sandboxes do not have an Android SDK. PR CI also builds the unsigned release
 candidate/R8 output that is promoted after merge when the verified Git tree is
-identical to final `main`.
+identical to final `main`. Unit tests and APK/R8 builds run in parallel; the
+required `verify-pr` check passes only when both jobs pass. Hosted CI does not run
+lint, including release lintVital. Local `lintLocal` checks every Android module.
 
 ## Data model
 

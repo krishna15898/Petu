@@ -1,5 +1,20 @@
 # Super-App Progress Tracker
 
+**2026-10-07 parallel CI and local-only lint (branch `ci/parallel-verification`):**
+PR verification splits all-module unit tests from debug/androidTest/release-R8
+builds, with an always-evaluated `verify-pr` requiring both to succeed. `verify`
+combines those gates for main fallback/manual local verification. Hosted lint,
+including implicit release lintVital, is removed; `bash scripts/lint.sh` runs
+all-module `lintLocal` explicitly. Shared Android setup keeps one cache provider;
+APK builds alone save Gradle state, and unit tests cache Robolectric runtime jars.
+Docs-only runs still skip Android setup; drafts wait for review readiness. Candidate
+provenance/signing/promotion remains intact. Local preflight passes (1m44s, 381 tasks from cache); 19 helper tests, actionlint
+and YAML/shell checks pass. Dry-run graphs account for all 18 Android modules and
+confirm no hosted lint. Full hosted run 37613619044 passes on implementation head
+`a24834c5`: 8m41s elapsed, 11m25s total verification runner time; unit 2m46s, APK
+8m35s, aggregate 4s. LEARNINGS/CI audit record the source/cache comparability limits.
+Latest PR checks remain authoritative for subsequent documentation revisions.
+
 **2026-10-06 remembered spend analysis rules (branch `feat/spend-analysis-rules`):**
 captured-spend corrections now offer an explicit remembered-rule review after
 saving; choosing Just this spend no longer silently teaches a category preference.

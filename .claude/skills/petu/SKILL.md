@@ -171,8 +171,12 @@ will otherwise re-run the same investigation from scratch.
 - If Actions itself remains unavailable, use `bash scripts/codespaces-verify.sh`
   and describe it as local CI-equivalent verification, never "CI green."
 - Once a runner executes, own the routine failure loop: read the actual
-  compile/lint/test/R8 report, patch the root cause, push, and rerun until the latest
+  compile/test/R8 report, patch the root cause, push, and rerun until the latest
   PR head passes. Do not stop and ask the owner to fix routine lint/compiler errors.
+- Hosted lint is disabled by owner preference. Run `bash scripts/lint.sh` locally
+  when useful. CI runs all module unit tests alongside debug/androidTest/release-R8
+  builds; `verify-pr` requires both jobs. Do not restore a serial preflight or lint
+  dependency in the hosted gate. See `.github/AGENTS.md` for cache ownership.
 - Repository Administration/Variables/billing settings are outside source commits
   and may be unavailable to integration tokens. Do not claim to have changed them
   through workflow edits.
