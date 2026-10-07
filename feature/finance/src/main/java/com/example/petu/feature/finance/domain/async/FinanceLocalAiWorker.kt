@@ -51,14 +51,23 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     private val db: FinanceDatabase,
 ) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = try {
+        analyze()
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        recordFailure(inputData.getLong(FinanceLocalAiScheduler.KEY_TXN_ID, 0),
+            inputData.getString(FinanceLocalAiScheduler.KEY_JOB_ID).orEmpty(), AppError.Unexpected(error))
+    }
+
+    private suspend fun analyze(): Result {
         ensureNotificationChannel()
         val txnId = inputData.getLong(FinanceLocalAiScheduler.KEY_TXN_ID, 0)
         val jobId = inputData.getString(FinanceLocalAiScheduler.KEY_JOB_ID).orEmpty()
         if (txnId <= 0 || jobId.isBlank()) return Result.failure()
 
         val original = repository.getTxnById(txnId) ?: return Result.success()
-        if (original.aiJobId != jobId) return Result.success()
+        if (original.aiJobId != jobId || original.aiAnalysisStatus !in setOf(FinanceLocalAiScheduler.STATUS_PENDING, FinanceLocalAiScheduler.STATUS_RUNNING)) return Result.success()
         val modelId = original.aiModelId?.takeIf { it.isNotBlank() } ?: return Result.success()
         val message = original.sourceMessageBody?.takeIf { it.isNotBlank() } ?: return Result.success()
 
@@ -92,6 +101,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                         system = FinancePrompts.extractTitleSystem(),
                         parts = listOf(LlmPart.Text("Original transaction message:\n$message\nParsed merchant: ${claimed.merchant}")),
                     ) else null
+                    if (defaultTitle is AppResult.Failure) return recordFailure(txnId, jobId, defaultTitle.error)
                     val defaultCategory = if (category == null && claimed.categorySource != CategorySource.USER &&
                         claimed.category == Category.OTHER && !hasCategoryRule(claimed)
                     ) llmService.executeWithModelId(
@@ -99,8 +109,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                         system = FinancePrompts.categorizeSystem(),
                         parts = listOf(LlmPart.Text("Original transaction message:\n$message\nParsed merchant: ${claimed.merchant}")),
                     ) else null
-                    val accountError = permanentAccountError(defaultTitle, defaultCategory)
-                    if (accountError != null) return recordFailure(txnId, jobId, accountError)
+                    if (defaultCategory is AppResult.Failure) return recordFailure(txnId, jobId, defaultCategory.error)
                     val enrichedTitle = (defaultTitle as? AppResult.Success)?.value?.title?.trim()?.takeIf { it.isNotBlank() }
                     val enrichedCategory = (defaultCategory as? AppResult.Success)?.value?.category?.trim()
                         ?.let { name -> Category.entries.firstOrNull { it.name.equals(name, true) } }
@@ -146,6 +155,8 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             ),
         )
 
+        if (titleResult is AppResult.Failure) return recordFailure(txnId, jobId, titleResult.error)
+
         val hasCachedCategory = hasCategoryRule(original)
         val categoryResult =
             if (
@@ -182,18 +193,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             null
         }
 
-        val accountError = permanentAccountError(titleResult, categoryResult)
-        if (accountError != null || (title == null && category == null &&
-            (titleResult is AppResult.Failure || categoryResult is AppResult.Failure))
-        ) {
-            val error = when {
-                accountError != null -> accountError
-                titleResult is AppResult.Failure -> titleResult.error
-                categoryResult is AppResult.Failure -> categoryResult.error
-                else -> AppError.Parsing("AI analysis failed")
-            }
-            return recordFailure(txnId, jobId, error)
-        }
+        if (categoryResult is AppResult.Failure) return recordFailure(txnId, jobId, categoryResult.error)
 
         val completed = updateCurrent(txnId, jobId) { latest -> latest.copy(
             merchant = title ?: latest.merchant,
@@ -224,25 +224,17 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     private suspend fun updateCurrent(txnId: Long, jobId: String, update: (Txn) -> Txn): Txn? =
         db.withTransaction {
             val latest = repository.getTxnById(txnId) ?: return@withTransaction null
-            if (latest.aiJobId != jobId || latest.aiAnalysisStatus == null) return@withTransaction null
+            if (latest.aiJobId != jobId || latest.aiAnalysisStatus !in setOf(FinanceLocalAiScheduler.STATUS_PENDING, FinanceLocalAiScheduler.STATUS_RUNNING)) return@withTransaction null
             update(latest).also { repository.upsertTxn(it) }
         }
 
-    private fun permanentAccountError(vararg results: AppResult<*>?): AppError.Llm.AccountAccess? =
-        results.filterIsInstance<AppResult.Failure>()
-            .mapNotNull { it.error as? AppError.Llm.AccountAccess }
-            .firstOrNull { !it.retryable }
-
     private suspend fun recordFailure(txnId: Long, jobId: String, error: AppError): Result {
-        val retry = runAttemptCount < MAX_RETRIES &&
-            (error as? AppError.Llm.AccountAccess)?.retryable != false
         val latest = updateCurrent(txnId, jobId) {
             it.copy(
-                aiAnalysisStatus = if (retry) FinanceLocalAiScheduler.STATUS_PENDING else FinanceLocalAiScheduler.STATUS_FAILED,
+                aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_FAILED,
                 aiAnalysisError = error.toUserMessage(),
             )
         } ?: return Result.success()
-        if (retry) return Result.retry()
         notifyFailure(latest.merchant.ifBlank { "Transaction" }, txnId)
         return Result.failure()
     }
@@ -323,5 +315,4 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
 
-    private companion object { const val MAX_RETRIES = 2 }
 }

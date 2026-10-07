@@ -32,6 +32,13 @@ data class MessageAmount(val amountMinor: Long, val currency: String)
 object AnalysisRules {
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     val availableFields = listOf("title", "category", "amount", "direction")
+    /** Editor defaults. Historical snapshots stay unchanged until an explicit save. */
+    fun forEditor(rule: AnalysisRule): AnalysisRule = rule.copy(
+        scope = AnalysisRule.FORMAT,
+        matchText = if (rule.scope == AnalysisRule.MERCHANT) fingerprint(rule.exampleMessage) else rule.matchText,
+        sourceId = null, sender = null, priority = 0,
+        fields = availableFields.joinToString(","),
+    )
     private val monetaryValue = Regex(
         """(rs\.?|inr|₹|sgd|usd|\$|eur|€|gbp|£|aed|thb|฿)\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)""",
         RegexOption.IGNORE_CASE,
@@ -46,7 +53,16 @@ object AnalysisRules {
     )
     private val number = Regex("""\d+(?:[,.]\d+)*""")
 
-    fun fingerprint(body: String): String = body.trim().lowercase(Locale.ROOT)
+    fun fingerprint(body: String): String {
+        val range = TemplateParser.merchantRange(body)
+        // Protect literal merchant digits in both examples and saved placeholder formats.
+        val protected = range?.let { body.substring(it).takeUnless { name -> name.contains("{") } }
+        val text = if (protected != null) body.replaceRange(checkNotNull(range), "{literalmerchant}") else body
+        val normalized = normalizeFormat(text)
+        return if (protected != null) normalized.replace("{literalmerchant}", protected.lowercase(Locale.ROOT)) else normalized
+    }
+
+    private fun normalizeFormat(body: String): String = body.trim().lowercase(Locale.ROOT)
         .replace(monthDate, "{date}")
         .replace(reference) { it.groupValues[1] + "{reference}" }
         .replace(number, "{number}")
@@ -54,9 +70,20 @@ object AnalysisRules {
 
     fun formatFor(message: RawMessage, parsed: ParsedTxn?, generalizeMerchant: Boolean): String {
         val merchant = parsed?.merchantRaw?.takeIf { it.isNotBlank() }
-        val body = if (generalizeMerchant && merchant != null)
-            message.body.replace(merchant, "{merchant}", ignoreCase = true) else message.body
+        val range = TemplateParser.merchantRange(message.body)
+        val body = if (generalizeMerchant && merchant != null && range != null &&
+            message.body.substring(range).equals(merchant, true))
+            message.body.replaceRange(range, "{merchant}") else message.body
         return fingerprint(body)
+    }
+
+    /** Older saved formats masked merchant digits; recover their literal identity
+     * from the saved example without rewriting user prompts or version snapshots. */
+    private fun formatPattern(rule: AnalysisRule): String {
+        val saved = fingerprint(rule.matchText)
+        val legacyExample = normalizeFormat(rule.exampleMessage)
+        val literalExample = fingerprint(rule.exampleMessage)
+        return if (saved == legacyExample && legacyExample != literalExample) literalExample else saved
     }
 
     fun fields(rule: AnalysisRule): Set<String> = rule.fields.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
@@ -66,7 +93,7 @@ object AnalysisRules {
             first.sourceId.orEmpty().trim() == second.sourceId.orEmpty().trim() &&
             first.sender.orEmpty().trim().equals(second.sender.orEmpty().trim(), true) &&
             (if (first.scope == AnalysisRule.FORMAT)
-                fingerprint(first.matchText) == fingerprint(second.matchText)
+                formatPattern(first) == formatPattern(second)
             else MerchantNormalizer.normalize(first.matchText) == MerchantNormalizer.normalize(second.matchText) &&
                 directive(first.prompt, "Direction").equals(directive(second.prompt, "Direction"), true))
 
@@ -76,7 +103,7 @@ object AnalysisRules {
         if (!rule.sender.isNullOrBlank() && !rule.sender.equals(message.sender, ignoreCase = true)) return false
         return when (rule.scope) {
             AnalysisRule.FORMAT -> {
-                val pattern = fingerprint(rule.matchText)
+                val pattern = formatPattern(rule)
                 val variableMerchant = pattern.contains("{merchant}")
                 (!variableMerchant || !parsed?.merchantRaw.isNullOrBlank()) &&
                     formatFor(message, parsed, variableMerchant) == pattern
@@ -93,7 +120,7 @@ object AnalysisRules {
     /** Explicit priority, then format specificity, then stable ID. Equally specific overlaps are rejected on save. */
     private val precedence = compareByDescending<AnalysisRule> { it.priority }
                 .thenByDescending { when {
-                    it.scope == AnalysisRule.FORMAT && !fingerprint(it.matchText).contains("{merchant}") -> 3
+                    it.scope == AnalysisRule.FORMAT && !formatPattern(it).contains("{merchant}") -> 3
                     it.scope == AnalysisRule.MERCHANT -> 2
                     else -> 1
                 } }
@@ -223,19 +250,10 @@ object AnalysisRules {
         require(rule.name.length <= 120 && rule.prompt.length in 1..16_000) { "Keep the name under 120 characters and the prompt under 16,000." }
         require(rule.scope in setOf(AnalysisRule.FORMAT, AnalysisRule.MERCHANT)) { "Choose a matching scope." }
         require(rule.matchText.isNotBlank() && rule.matchText.length <= 8_000) { "Provide the message format or merchant to match." }
-        require(rule.exampleMessage.isNotBlank() && rule.exampleMessage.length <= 8_000) { "Provide an example message." }
+        require(rule.exampleMessage.length <= 8_000) { "Keep the saved message under 8,000 characters." }
         require(fields(rule).isNotEmpty() && fields(rule).all { it in availableFields }) { "Select the fields this rule can change." }
-        if ("amount" in fields(rule)) require(directive(rule.prompt, "Amount field") != null) {
-            "Choose the amount to read from each matching message with an Amount field line."
-        }
-        if ("direction" in fields(rule)) require(directive(rule.prompt, "Direction") != null) {
-            "Provide a Direction line for the transaction type."
-        }
-        directive(rule.prompt, "Amount field")?.let { value ->
-            require(value.toIntOrNull()?.let { it in 1..amounts(rule.exampleMessage).size } == true) {
-                "Amount field must name a currency amount in the example, counting from 1."
-            }
-            require(amounts(rule.exampleMessage)[value.toInt() - 1].amountMinor > 0) { "Choose a positive payment amount." }
+        directive(rule.prompt, "Amount field")?.takeIf { "amount" in fields(rule) }?.let { value ->
+            require(value.toIntOrNull()?.let { it > 0 } == true) { "Amount field must be a positive index, counting currency amounts from 1." }
             require(rule.scope == AnalysisRule.FORMAT) { "Amount extraction must match a message format." }
         }
         directive(rule.prompt, "Direction")?.let { value ->
@@ -244,10 +262,6 @@ object AnalysisRules {
         if (rule.scope == AnalysisRule.MERCHANT) {
             require(directive(rule.prompt, "Direction") != null) { "Merchant rules need a Direction line to distinguish purchases from credits." }
             require("amount" !in fields(rule)) { "Use message-format scope for amount corrections." }
-        }
-        val example = rule.exampleRawMessage()
-        require(matches(rule.copy(enabled = true), example, TemplateParser.parse(example))) {
-            "The example doesn't match this rule. Update the matching format or example."
         }
     }
 
@@ -265,7 +279,20 @@ object AnalysisRules {
         else -> json.encodeToString(ListSerializer(AnalysisRule.serializer()), rules)
     }
 
+    fun correctionOwner(original: Txn, corrected: Txn): AnalysisRule? {
+        val matches = decodeAll(original.analysisRuleJson)
+        val changed = buildSet {
+            if (original.merchant != corrected.merchant) add("title")
+            if (original.category != corrected.category || original.customCategory != corrected.customCategory) add("category")
+            if (original.amountMinor != corrected.amountMinor && original.sourceCurrency == null) add("amount")
+            if (original.direction != corrected.direction) add("direction")
+        }
+        val owners = changed.mapNotNull { field -> effective(matches).firstOrNull { field in fields(it) }?.id }.distinct()
+        return owners.singleOrNull()?.let { id -> matches.firstOrNull { it.id == id } }
+    }
+
     fun propose(original: Txn, corrected: Txn, message: RawMessage, existing: AnalysisRule?): AnalysisRule? {
+        if (message.sourceId.isBlank() || message.sender.isBlank()) return null
         if (original.sourceMessageBody.isNullOrBlank() || original.splitGroupId != null || original.source == com.example.petu.feature.finance.data.model.TxnSource.NEARBY_SPLIT) return null
         val changed = buildList {
             if (original.merchant != corrected.merchant) add("title")
@@ -282,6 +309,7 @@ object AnalysisRules {
         if (learnable.isEmpty()) return null
         // A personal correction must not silently widen an existing cross-merchant extractor.
         val reusable = existing?.takeUnless {
+            (it.scope == AnalysisRule.MERCHANT && "amount" in learnable) ||
             it.scope == AnalysisRule.FORMAT && fingerprint(it.matchText).contains("{merchant}") &&
                 learnable.any { field -> field == "title" || field == "category" }
         }
@@ -294,7 +322,7 @@ object AnalysisRules {
         var prompt = reusable?.prompt ?: (
             "Analyze matching transaction messages. Return title, category, amountMinor and direction as JSON. " +
                 "Amounts are integer minor units of the message currency. Read changing amounts, dates, OTPs and references " +
-                "from each new message; never reuse the example's numeric values. Preserve fields not selected for this rule. " +
+                "from each new message; never reuse the example's numeric values. " +
                 "The field lines below take precedence over other instructions.\n\n"
             )
         directives.forEach { line ->

@@ -89,7 +89,14 @@ class NutritionBackupContributor @Inject constructor(
         require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<NutritionBackupPayload>(payload)
         restoreImages(decoded.meals.mapNotNull { it.imageFileName } + decoded.savedMeals.mapNotNull { it.imageUrl }, ctx)
-        mealLogger.replaceAll(decoded.meals)
+        mealLogger.replaceAll(decoded.meals.map { meal ->
+            if (meal.analysisStatus in setOf(NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                    NutritionLocalAnalysisScheduler.STATUS_RUNNING, NutritionLocalAnalysisScheduler.STATUS_FAILED))
+                meal.copy(analysisJobId = java.util.UUID.randomUUID().toString(),
+                    analysisStatus = if (meal.analysisStatus == NutritionLocalAnalysisScheduler.STATUS_FAILED)
+                        NutritionLocalAnalysisScheduler.STATUS_FAILED else NutritionLocalAnalysisScheduler.STATUS_PENDING)
+            else meal
+        })
         mealLogger.replaceAllSavedMeals(decoded.savedMeals)
         targetRepository.replaceAll(decoded.targets)
         userPreferencesRepository.updateTargetSettingInfo(

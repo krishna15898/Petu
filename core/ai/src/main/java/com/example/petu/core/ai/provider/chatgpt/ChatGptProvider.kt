@@ -33,7 +33,7 @@ class ChatGptProvider @Inject constructor(
                 accept(ContentType.Text.EventStream)
                 setBody(body(request).toString())
             }.execute { response ->
-                if (response.status.value !in 200..299) throw ChatGptAccountRepository.remoteError(response.status.value)
+                if (response.status.value !in 200..299) throw ChatGptAccountRepository.remoteError(response)
                 val type = response.headers[HttpHeaders.ContentType]?.substringBefore(';')?.trim()?.lowercase()
                 if (type != null && type != "text/event-stream") throw ChatGptException("ChatGPT did not return a response stream. Please retry.")
                 val parser = ChatGptStream()

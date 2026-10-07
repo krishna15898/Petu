@@ -2,29 +2,62 @@ package com.example.petu
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import androidx.core.content.getSystemService
 import androidx.work.WorkManager
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.miniapp.MiniAppRegistry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.io.File
 
 /**
- * Reads every registered MiniApp's notificationChannels/workers at startup and acts
- * on them - the shell-side consumer of the contract fields :core:miniapp added in
- * P6.1. Harmless no-op with today's MiniApp set (none populate these fields yet);
- * starts doing real work the moment any MiniApp does (:feature:todo's TodoMiniApp,
- * in P6.5).
+ * Initializes registered mini-app channels/workers and cancels retired jobs first.
  */
 @Singleton
 class MiniAppInitializer @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val miniAppRegistry: MiniAppRegistry,
+    private val autoBackupScheduler: AutoBackupScheduler,
 ) {
     fun initialize() {
+        cleanupRetiredFeatures()
         registerNotificationChannels()
         enqueueWorkers()
+    }
+
+    /** Upgrade cleanup only: no retired feature classes or databases are loaded. */
+    private fun cleanupRetiredFeatures() {
+        val workManager = WorkManager.getInstance(context)
+        listOf("todo.reminder-sync", "todo_reminder_fire", "investments.fd-accrual")
+            .forEach { workManager.cancelUniqueWork(it) }
+        val alarmIntent = Intent("com.example.petu.feature.todo.action.FIRE")
+            .setClassName(context, "com.example.petu.feature.todo.reminder.TodoReminderReceiver")
+        PendingIntent.getBroadcast(context, 1001, alarmIntent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let {
+            context.getSystemService<AlarmManager>()?.cancel(it)
+            it.cancel()
+        }
+        context.getSystemService<NotificationManager>()?.let { manager ->
+            manager.activeNotifications.filter { it.notification.channelId == "todo.reminders" }
+                .forEach { manager.cancel(it.tag, it.id) }
+            manager.deleteNotificationChannel("todo.reminders")
+        }
+        var removedData = false
+        for (name in listOf("todo_database", "notes_database", "investments_database")) {
+            val hadFiles = context.databaseList().any { it == name || it.startsWith("$name-") }
+            // Also deletes orphan WAL/SHM/journal files when the main file is absent.
+            val deleted = context.deleteDatabase(name)
+            removedData = removedData || (hadFiles && deleted)
+        }
+        for (name in listOf("investments.preferences_pb", "investments.preferences_pb.tmp")) {
+            val file = File(context.filesDir, "datastore/$name")
+            if (file.exists() && file.delete()) removedData = true
+        }
+        if (removedData) autoBackupScheduler.requestBackup()
     }
 
     private fun registerNotificationChannels() {

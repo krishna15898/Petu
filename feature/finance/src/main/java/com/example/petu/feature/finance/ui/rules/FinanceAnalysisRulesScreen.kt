@@ -30,20 +30,40 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.ui.mvi.CollectEffects
 import com.example.petu.feature.finance.data.model.AnalysisRule
+import com.example.petu.feature.finance.domain.rules.AnalysisRules
 
 @Composable
 fun FinanceAnalysisRulesScreen(
     onNavigateBack: () -> Unit,
     initialRuleId: String? = null,
     previewId: String? = null,
+    appliedTxnId: Long? = null,
     viewModel: AnalysisRulesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf<AnalysisRule?>(null) }
     var openedInitial by rememberSaveable(initialRuleId) { mutableStateOf(false) }
     LaunchedEffect(previewId) { previewId?.let(viewModel::openPreview) }
+    LaunchedEffect(appliedTxnId, initialRuleId) { appliedTxnId?.let { viewModel.openApplied(it, initialRuleId) } }
+    if (state.appliedRules.isNotEmpty()) AlertDialog(
+        onDismissRequest = viewModel::closeApplied,
+        title = { Text("Rule used for this spend") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Saved at capture time. Changes to current rules do not change this spend's analysis.")
+                state.appliedRules.forEach { rule ->
+                    Text("${rule.name} · version ${rule.revision}", style = MaterialTheme.typography.titleMedium)
+                    Text("Message format", style = MaterialTheme.typography.labelLarge)
+                    Text(AnalysisRules.forEditor(rule).matchText)
+                    Text("AI prompt", style = MaterialTheme.typography.labelLarge)
+                    Text(rule.prompt)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = viewModel::closeApplied) { Text("Close") } },
+    )
     LaunchedEffect(initialRuleId, state.rules) {
-        if (previewId == null && !openedInitial && initialRuleId != null) state.rules.firstOrNull { it.id == initialRuleId }?.let {
+        if (appliedTxnId == null && previewId == null && !openedInitial && initialRuleId != null) state.rules.firstOrNull { it.id == initialRuleId }?.let {
             openedInitial = true
             viewModel.open(it)
         }
@@ -75,9 +95,7 @@ fun FinanceAnalysisRulesScreen(
                     Text(rule.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     Switch(checked = rule.enabled, onCheckedChange = { viewModel.toggle(rule) })
                 }
-                Text(if (rule.scope == AnalysisRule.FORMAT) "Similar message format" else "Merchant: ${rule.matchText}")
-                Text("Sender: ${rule.sender ?: "Any"} · Changes: ${rule.fields.replace("direction", "type")}",
-                    style = MaterialTheme.typography.bodySmall)
+                Text(AnalysisRules.forEditor(rule).matchText, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PetuOutlinedPillButton(text = "Review & edit", onClick = { viewModel.open(rule) })
                     TextButton(onClick = { deleting = rule }) { Text("Delete", color = MaterialTheme.colorScheme.error) }

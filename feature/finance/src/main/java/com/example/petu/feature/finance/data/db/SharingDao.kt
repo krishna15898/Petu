@@ -30,7 +30,7 @@ interface SharingDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertPending(items: List<PendingSplit>)
     @Query("SELECT * FROM split_outbox ORDER BY status, nextAttemptAt") fun observeOutbox(): Flow<List<PendingSplit>>
     @Query("SELECT * FROM split_outbox") suspend fun outboxSnapshot(): List<PendingSplit>
-    @Query("SELECT * FROM split_outbox WHERE recipientDeviceId = :deviceId AND status = 'PENDING' AND nextAttemptAt <= :now ORDER BY attempts LIMIT 20")
+    @Query("SELECT * FROM split_outbox WHERE recipientDeviceId = :deviceId AND status = 'PENDING' AND lastError IS NULL AND nextAttemptAt <= :now ORDER BY attempts LIMIT 20")
     suspend fun due(deviceId: String, now: Long): List<PendingSplit>
     @Query("SELECT * FROM split_outbox WHERE transferId = :transferId") suspend fun pending(transferId: String): PendingSplit?
     @Upsert suspend fun upsertPending(item: PendingSplit)
@@ -38,7 +38,7 @@ interface SharingDao {
     suspend fun markDelivered(transferId: String)
     @Query("UPDATE split_outbox SET attempts = attempts + 1, nextAttemptAt = :nextAttemptAt, lastError = :error WHERE transferId = :transferId AND status = 'PENDING'")
     suspend fun markFailed(transferId: String, nextAttemptAt: Long, error: String)
-    @Query("UPDATE split_outbox SET nextAttemptAt = 0 WHERE status = 'PENDING'") suspend fun retryAll()
+    @Query("UPDATE split_outbox SET nextAttemptAt = 0, lastError = NULL WHERE status = 'PENDING'") suspend fun retryAll()
     @Query("SELECT COUNT(*) FROM split_outbox WHERE status = 'PENDING'") suspend fun pendingCount(): Int
     @Query("DELETE FROM split_outbox") suspend fun clearOutbox()
     @Query("DELETE FROM split_outbox WHERE groupId = :groupId AND status = 'PENDING'")

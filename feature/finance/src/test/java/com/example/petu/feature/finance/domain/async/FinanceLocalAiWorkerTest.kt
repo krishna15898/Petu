@@ -83,13 +83,13 @@ class FinanceLocalAiWorkerTest {
         assertNull(repository.getCategoryRule("swiggy"))
     }
 
-    @Test fun temporaryAccountOutageStillRetriesPinnedRuleJob() = runBlocking {
+    @Test fun temporaryAccountOutageFailsImmediatelyAndKeepsPinnedRuleForManualRetry() = runBlocking {
         val txn = capture(withRule = true)
         val outage = AppError.Llm.AccountAccess("Try again shortly.", retryable = true)
         whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.analyzeRule), any(), any()))
             .thenReturn(AppResult.Failure(outage))
-        assertEquals(Result.retry(), worker(txn.id).doWork())
-        assertEquals(txn.copy(aiAnalysisError = outage.message), repository.getTxnById(txn.id))
+        assertEquals(Result.failure(), worker(txn.id).doWork())
+        assertEquals(txn.copy(aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_FAILED, aiAnalysisError = outage.message), repository.getTxnById(txn.id))
     }
 
     @Test fun exhaustedTemporaryAccountOutageFailsInsteadOfRetrying() = runBlocking {
@@ -149,4 +149,22 @@ class FinanceLocalAiWorkerTest {
         whenever(params.foregroundUpdater).thenReturn(foreground)
         return FinanceLocalAiWorker(context, params, llm, repository, RuleAnalysisService(llm), mock(), db)
     }
+    @Test fun amountOnlyRuleDoesNotHideFallbackTitleFailureOrReexecuteFailedJob() = runBlocking {
+        val base = capture()
+        val rule = AnalysisRule(id = "amount", name = "Amount", matchText = "Paid INR {number} to SWIGGY.",
+            fields = "amount", prompt = "Amount field: 1", exampleMessage = "Paid INR 680 to SWIGGY.")
+        val txn = base.copy(category = Category.FOOD_DELIVERY, analysisRuleJson = AnalysisRules.encode(rule))
+        repository.upsertTxn(txn)
+        val outage = AppError.Network(null)
+        whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.analyzeRule), any(), any()))
+            .thenReturn(AppResult.Success(RuleAnalysisResult(amountMinor = 68_000)))
+        whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.extractTitle), any(), any()))
+            .thenReturn(AppResult.Failure(outage))
+        assertEquals(Result.failure(), worker(txn.id).doWork())
+        assertEquals(FinanceLocalAiScheduler.STATUS_FAILED, repository.getTxnById(txn.id)?.aiAnalysisStatus)
+        assertEquals(Result.success(), worker(txn.id).doWork())
+        org.mockito.kotlin.verify(llm, org.mockito.kotlin.times(1)).executeWithModelId(eq(modelId), eq(FinanceTasks.extractTitle), any(), any())
+        Unit
+    }
+
 }

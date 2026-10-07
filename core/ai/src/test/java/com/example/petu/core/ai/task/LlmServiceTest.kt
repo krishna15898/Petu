@@ -82,7 +82,7 @@ class LlmServiceTest {
     }
 
     @Test
-    fun `local invalid JSON gets one repair turn on the same model`() = runBlocking {
+    fun `local invalid JSON fails after one inference without a repair retry`() = runBlocking {
         val router = mock<LlmRouter>()
         val selected = ModelInfo("local-test", ProviderId.LOCAL, "Local model", supportsVision = false)
         val task = task()
@@ -100,7 +100,7 @@ class LlmServiceTest {
 
         val result = service.execute(task, parts = listOf(LlmPart.Text("hello")))
 
-        assertEquals(AppResult.Success(TestPayload("repaired")), result)
-        assertEquals(2, provider.calls)
+        assertTrue(result is AppResult.Failure && result.error is AppError.Llm.UnparseableOutput)
+        assertEquals(1, provider.calls)
     }
 }

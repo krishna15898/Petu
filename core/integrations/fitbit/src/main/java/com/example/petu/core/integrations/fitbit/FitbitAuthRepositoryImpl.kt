@@ -7,7 +7,6 @@ import com.example.petu.core.integrations.fitbit.dto.FitbitFoodLogResponse
 import com.example.petu.core.integrations.fitbit.dto.FitbitTokenResponse
 import io.ktor.client.*
 import io.ktor.client.call.*
-import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.*
 import io.ktor.client.request.forms.*
 import io.ktor.client.statement.HttpResponse
@@ -19,11 +18,22 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import io.ktor.client.plugins.ClientRequestException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 class FitbitAuthRepositoryImpl @Inject constructor(
     @FitbitClient private val httpClient: HttpClient,
     private val encryptedPrefs: SharedPreferences,
 ) : FitbitAuthRepository {
+    private val tokenLock = Mutex()
 
     override suspend fun exchangeCodeForToken(authCode: String, codeVerifier: String): Result<Unit> {
         return try {
@@ -40,6 +50,8 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 
             saveTokens(response)
             Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             PetuDiagnostics.failure("fitbit", "operation_failed", e)
             if (e is UnknownHostException || e.cause is UnknownHostException) {
@@ -56,9 +68,11 @@ class FitbitAuthRepositoryImpl @Inject constructor(
     override suspend fun refreshTokenOnAppStart() {
         PetuDiagnostics.event("fitbit.auth", "startup_refresh_check")
         val refreshToken = encryptedPrefs.getString("fitbit_refresh_token", null)
-        if (refreshToken != null) {
+        if (refreshToken != null && encryptedPrefs.getLong("fitbit_expires_at", 0) <= System.currentTimeMillis() + 60_000) {
             PetuDiagnostics.event("fitbit.auth", "refresh_requested")
-            refreshAccessToken()
+            tokenLock.withLock {
+                if (encryptedPrefs.getLong("fitbit_expires_at", 0) <= System.currentTimeMillis() + 60_000) refreshAccessToken()
+            }
         } else {
             PetuDiagnostics.event("fitbit.auth", "refresh_not_needed")
         }
@@ -68,8 +82,8 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         return try {
             val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(entry.timestampMillis))
 
-            withTokenRefresh { accessToken ->
-                val response: FitbitFoodLogResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log.json") {
+            withAccessToken { accessToken ->
+                val httpResponse: HttpResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log.json") {
                     header("Authorization", "Bearer $accessToken")
                     contentType(ContentType.Application.FormUrlEncoded)
                     setBody(FormDataContent(Parameters.build {
@@ -86,7 +100,13 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                             }
                         }
                     }))
-                }.body()
+                }
+                if (!httpResponse.status.isSuccess()) {
+                    if (httpResponse.status == HttpStatusCode.Unauthorized) expireAccessToken()
+                    PetuDiagnostics.status("fitbit.food", "create_failed", httpResponse.status.value)
+                    return@withAccessToken Result.failure(Exception("Failed to create Fitbit log: ${httpResponse.status}"))
+                }
+                val response: FitbitFoodLogResponse = httpResponse.body()
 
                 if (response.foodLog != null) {
                     Result.success(response.foodLog.logId)
@@ -97,6 +117,8 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                     Result.failure(Exception("Unknown error from Fitbit API."))
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             PetuDiagnostics.failure("fitbit", "operation_failed", e)
             Result.failure(e)
@@ -105,7 +127,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 
     override suspend fun deleteFoodLog(foodLogId: Long): Result<Unit> {
         return try {
-            withTokenRefresh { accessToken ->
+            withAccessToken { accessToken ->
                 val response: HttpResponse =
                     httpClient.delete("${FitbitConfig.API_URL}/1/user/-/foods/log/${foodLogId}.json") {
                         header("Authorization", "Bearer $accessToken")
@@ -114,10 +136,13 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                 if (response.status == HttpStatusCode.NoContent) {
                     Result.success(Unit)
                 } else {
+                    if (response.status == HttpStatusCode.Unauthorized) expireAccessToken()
                     PetuDiagnostics.status("fitbit.food", "delete_failed", response.status.value)
                     Result.failure(Exception("Failed to delete Fitbit log: ${response.status}"))
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             PetuDiagnostics.failure("fitbit", "operation_failed", e)
             Result.failure(e)
@@ -128,7 +153,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         PetuDiagnostics.event("fitbit.food", "update_started")
 
         return try {
-            withTokenRefresh { accessToken ->
+            withAccessToken { accessToken ->
                 val response: HttpResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log/$foodLogId.json") {
                     header("Authorization", "Bearer $accessToken")
                     contentType(ContentType.Application.FormUrlEncoded)
@@ -152,9 +177,12 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                 if (response.status.isSuccess()) {
                     Result.success(Unit)
                 } else {
+                    if (response.status == HttpStatusCode.Unauthorized) expireAccessToken()
                     Result.failure(Exception("Fitbit API Error: ${response.status} - ${response.bodyAsText()}"))
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             PetuDiagnostics.failure("fitbit", "operation_failed", e)
             Result.failure(e)
@@ -162,10 +190,12 @@ class FitbitAuthRepositoryImpl @Inject constructor(
     }
 
     private fun saveTokens(tokenResponse: FitbitTokenResponse) {
+        require(tokenResponse.expiresIn > 0) { "Fitbit returned an expired access token." }
         encryptedPrefs.edit {
             putString("fitbit_access_token", tokenResponse.accessToken)
                 .putString("fitbit_refresh_token", tokenResponse.refreshToken)
                 .putString("fitbit_user_id", tokenResponse.userId)
+                .putLong("fitbit_expires_at", System.currentTimeMillis() + tokenResponse.expiresIn.toLong() * 1000)
         }
     }
 
@@ -173,6 +203,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         encryptedPrefs.edit {
             remove("fitbit_access_token")
             remove("fitbit_refresh_token")
+            remove("fitbit_expires_at")
         }
     }
 
@@ -182,44 +213,55 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             ?: return Result.failure(Exception("No refresh token available. Please reconnect Fitbit."))
 
         return try {
-            val response: FitbitTokenResponse = httpClient.post(FitbitConfig.OAUTH_ACCESS_REFRESH_TOKEN_URI) {
+            val response = httpClient.post(FitbitConfig.OAUTH_ACCESS_REFRESH_TOKEN_URI) {
                 contentType(ContentType.Application.FormUrlEncoded)
                 setBody(FormDataContent(Parameters.build {
                     append("client_id", BuildConfig.FITBIT_CLIENT_ID)
                     append("grant_type", "refresh_token")
                     append("refresh_token", refreshToken)
                 }))
-            }.body()
+            }
+            if (!response.status.isSuccess()) {
+                val rejectedGrant = runCatching {
+                    val body = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+                    body["error"]?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.contentOrNull == "invalid_grant" ||
+                        (body["errors"] as? JsonArray)?.any { (it as? JsonObject)?.get("errorType")?.jsonPrimitive?.contentOrNull == "invalid_grant" } == true
+                }.getOrDefault(false)
+                if (response.status == HttpStatusCode.Unauthorized || rejectedGrant) {
+                    clearTokens()
+                    return Result.failure(Exception("Your Fitbit session has expired. Please reconnect in settings."))
+                }
+                return Result.failure(Exception("Couldn't renew your Fitbit connection. Please try again."))
+            }
 
-            saveTokens(response)
+            saveTokens(response.body())
             PetuDiagnostics.event("fitbit.auth", "refresh_succeeded")
             Result.success(Unit)
-        } catch (e: Exception) {
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (e: Exception) {
             PetuDiagnostics.failure("fitbit", "operation_failed", e)
             PetuDiagnostics.failure("fitbit.auth", "refresh_failed", e)
-            clearTokens()
-            Result.failure(Exception("Your Fitbit session has expired. Please reconnect in settings.", e))
+            Result.failure(Exception("Couldn't renew your Fitbit connection. Please try again.", e))
         }
     }
 
-    /**
-     * Wraps an authenticated API call; on a 401 it refreshes the token once and retries.
-     */
-    private suspend fun <T> withTokenRefresh(apiCall: suspend (String) -> T): T {
-        val accessToken = getAccessToken() ?: throw Exception("Not authenticated with Fitbit.")
-        try {
-            return apiCall(accessToken)
-        } catch (e: ClientRequestException) {
-            if (e.response.status == HttpStatusCode.Unauthorized) {
-                PetuDiagnostics.event("fitbit.auth", "access_token_expired")
+    /** One authenticated attempt. An error is surfaced without replaying the API call. */
+    private suspend fun <T> withAccessToken(apiCall: suspend (String) -> T): T {
+        val accessToken = tokenLock.withLock {
+            checkNotNull(getAccessToken()) { "Not authenticated with Fitbit." }
+            if (encryptedPrefs.getLong("fitbit_expires_at", 0) <= System.currentTimeMillis() + 60_000) {
                 refreshAccessToken().getOrThrow()
-                val newAccessToken = getAccessToken() ?: throw Exception("Failed to get new access token after refresh.")
-                return apiCall(newAccessToken)
-            } else {
-                throw e
             }
+            checkNotNull(getAccessToken()) { "Not authenticated with Fitbit." }
+        }
+        return try { apiCall(accessToken) }
+        catch (error: ClientRequestException) {
+            if (error.response.status == HttpStatusCode.Unauthorized) expireAccessToken()
+            throw error
         }
     }
+
+    private fun expireAccessToken() = encryptedPrefs.edit { putLong("fitbit_expires_at", 0) }
 
     // Maps our generic nutrient names to Fitbit's specific query parameter names.
     private fun String.toFitbitParam(): String = when (this.lowercase()) {

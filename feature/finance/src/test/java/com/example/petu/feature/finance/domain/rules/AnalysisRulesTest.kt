@@ -19,6 +19,15 @@ class AnalysisRulesTest {
         sourceId = "notification", sender = "bank", matchText = AnalysisRules.fingerprint(body),
         fields = "title,category", prompt = "Title: Swiggy order\nCategory: FOOD_DELIVERY\nDirection: DEBIT", exampleMessage = body)
 
+    @Test fun allFieldFormatCanBeSavedWithoutExampleOrFixedDirectives() {
+        val editable = AnalysisRules.forEditor(rule()).copy(exampleMessage = "", prompt = "Classify food orders as Food delivery. Read the title, amount and type from each message.")
+        AnalysisRules.validate(editable)
+        val next = message("INR 1,680.50 debited from A/c XX5678 to SWIGGY on 23-Aug-2026. Ref XY987654.", "another-bank", "another-app")
+        assertTrue(AnalysisRules.matches(editable, next, TemplateParser.parse(next)))
+        AnalysisRules.validate(editable.copy(matchText = "Paid INR {number} to UBER."))
+        assertTrue(runCatching { AnalysisRules.validate(editable.copy(prompt = "Amount field: 0")) }.isFailure)
+    }
+
     @Test fun formatKeepsMeaningWhileAmountsDatesAndReferencesChange() {
         val next = message("INR 1,680.50 debited from A/c XX5678 to SWIGGY on 23-Aug-2026. Ref XY987654.")
         assertTrue(AnalysisRules.matches(rule(), next, TemplateParser.parse(next)))
@@ -140,4 +149,76 @@ class AnalysisRulesTest {
         assertFalse(category.matchText.contains("{merchant}"))
         assertFalse(AnalysisRules.matches(category, next, TemplateParser.parse(next)))
     }
+    @Test fun literalMerchantDigitsRemainSpecificEvenWhenFormatIsEdited() {
+        val first = message(body.replace("SWIGGY", "STORE1"))
+        val second = message(body.replace("SWIGGY", "STORE2"))
+        val literal = rule().copy(matchText = AnalysisRules.formatFor(first, TemplateParser.parse(first), false), exampleMessage = first.body)
+        assertTrue(AnalysisRules.matches(literal, first, TemplateParser.parse(first)))
+        assertFalse(AnalysisRules.matches(literal, second, TemplateParser.parse(second)))
+        assertFalse(AnalysisRules.sameConditions(literal, literal.copy(matchText = literal.matchText.replace("store1", "store2"))))
+    }
+
+    @Test fun generalizedMerchantReplacesOnlyParsedOccurrence() {
+        val first = message("Payment of INR 420 to PAY.")
+        val next = message("Payment of INR 680 to UBER.")
+        val amount = rule().copy(fields = "amount", prompt = "Amount field: 1",
+            matchText = AnalysisRules.formatFor(first, TemplateParser.parse(first), true), exampleMessage = first.body)
+        assertTrue(amount.matchText.startsWith("payment"))
+        assertTrue(AnalysisRules.matches(amount, next, TemplateParser.parse(next)))
+    }
+
+    @Test fun merchantAmountCorrectionCreatesSeparateFormatRuleAndCategoryCorrectionUsesItsOwner() {
+        val text = "Balance INR 9000. Paid INR 420 to SWIGGY."
+        val original = spend().copy(amountMinor = 900_000, sourceMessageBody = text)
+        val merchant = rule().copy(scope = AnalysisRule.MERCHANT, matchText = "SWIGGY", fields = "category")
+        val extractor = AnalysisRules.propose(original, original.copy(amountMinor = 42_000), message(text), merchant)!!
+        assertNotEquals(merchant.id, extractor.id)
+        assertEquals(AnalysisRule.FORMAT, extractor.scope)
+        AnalysisRules.validate(extractor)
+        val corrected = original.copy(category = Category.FOOD_DELIVERY)
+        assertEquals(merchant, AnalysisRules.correctionOwner(original.copy(analysisRuleJson = AnalysisRules.encodeAll(listOf(extractor, merchant))), corrected))
+        assertEquals(merchant.id, AnalysisRules.propose(original, corrected, message(text), merchant)?.id)
+    }
+
+    @Test fun deselectedAmountDirectiveDoesNotBlockMerchantRuleOrChangedExample() {
+        val merchant = rule().copy(scope = AnalysisRule.MERCHANT, matchText = "SWIGGY", prompt = rule().prompt + "\nAmount field: 99")
+        AnalysisRules.validate(merchant)
+    }
+
+    @Test fun missingCaptureOriginCannotGenerateUnrestrictedRule() {
+        assertNull(AnalysisRules.propose(spend(), spend().copy(category = Category.FOOD_DELIVERY), message(source = "", sender = ""), null))
+    }
+
+    @Test fun legacyNumericMerchantFormatMatchesItsOriginalMerchantAfterUpgrade() {
+        val first = message(body.replace("SWIGGY", "STORE1"))
+        val legacy = rule().copy(exampleMessage = first.body,
+            matchText = AnalysisRules.fingerprint(first.body).replace("store1", "store{number}"))
+        val next = message(first.body.replace("420", "680").replace("1234", "9876"))
+        assertTrue(AnalysisRules.matches(legacy, next, TemplateParser.parse(next)))
+        val otherMerchant = message(next.body.replace("STORE1", "STORE2"))
+        assertFalse(AnalysisRules.matches(legacy, otherMerchant, TemplateParser.parse(otherMerchant)))
+        AnalysisRules.validate(legacy)
+    }
+
+    @Test fun correctionOwnerUsesAppliedSnapshotEvenWhenLiveRulesHaveChanged() {
+        val applied = rule().copy(id = "captured", fields = "category", revision = 2)
+        val original = spend().copy(analysisRuleJson = AnalysisRules.encode(applied))
+        val changed = original.copy(category = Category.FOOD_DELIVERY)
+        assertEquals(applied, AnalysisRules.correctionOwner(original, changed))
+        // A pre-rules spend does not claim a newly created live rule as its owner.
+        assertNull(AnalysisRules.correctionOwner(spend(), changed))
+    }
+
+    @Test fun mixedOwnedAndUnownedCorrectionsRetainTheSoleAppliedOwner() {
+        val applied = rule().copy(id = "captured", fields = "category")
+        val original = spend().copy(analysisRuleJson = AnalysisRules.encode(applied))
+        assertEquals(applied, AnalysisRules.correctionOwner(original,
+            original.copy(category = Category.FOOD_DELIVERY, amountMinor = original.amountMinor + 100)))
+        assertNull(AnalysisRules.correctionOwner(original, original.copy(amountMinor = original.amountMinor + 100)))
+        val other = applied.copy(id = "other", fields = "amount")
+        val twoOwners = original.copy(analysisRuleJson = AnalysisRules.encodeAll(listOf(applied, other)))
+        assertNull(AnalysisRules.correctionOwner(twoOwners,
+            twoOwners.copy(category = Category.FOOD_DELIVERY, amountMinor = original.amountMinor + 100)))
+    }
+
 }

@@ -1,8 +1,7 @@
 # Petu Super-App — Architecture Overview
 
 Petu evolves from a single-purpose nutrition tracker into a modular **super app**: one
-Android application hosting independent mini-apps (Nutrition, Finance, Todo, Notes,
-Period Tracker) behind a shared shell, with an extension contract that makes adding a
+Android application hosting independent mini-apps (Nutrition, Spends, Period Tracker) behind a shared shell, with an extension contract that makes adding a
 new mini-app a one-module job.
 
 This document set is the output of the architecture planning session. It is the
@@ -28,7 +27,7 @@ blueprint for the refactor on branch `claude/super-app-refactor-arch-gp34ek`.
 | 2 | Databases | **One Room database per mini-app** (`petu_database` stays as nutrition's DB to preserve existing data). |
 | 3 | Finance + AI | **Honor the selected app-wide model.** Finance categorization/title extraction run exactly once against whichever model the user selected; there is no finance-only privacy gate or cross-provider fallback (ADR-003's 2026-07-26 update). |
 | 4 | Distribution | **Play Store, one build.** Transaction ingestion runs entirely on `NotificationListenerService` (Play-compliant); the sideload-only `READ_SMS`/`SmsInboxSource` flavor was tried (ADR-005) and removed (ADR-009) - two APKs plus Google Play Protect blocking the sideloaded one on-device cost more than the historical-backfill capability delivered. |
-| 5 | Shell UX | **Registry-driven dashboard.** Home renders the mini-apps whose manifests set `visibleInShell=true`; hidden apps remain registered for routes/data/backups. The standalone Apps grid was retired after the surfaced set narrowed to Nutrition, Spends and Period. |
+| 5 | Shell UX | **Registry-driven dashboard.** Home renders registered mini-apps. Nutrition, Spends and Period are the complete shipped set; the former hidden apps were removed by owner decision on 2026-10-07. |
 | 6 | App identity | **Full rename still pending.** Namespace is `com.example.petu` and applicationId is `com.srikrishna.petu`; the final `com.petu.*` id/package tree must be confirmed by the owner before the one-time reinstall/migration PR. |
 | 7 | Fitbit | **Shared integration module** (`:core:integrations:fitbit`), abstracted like the AI module so a future fitness mini-app can reuse it. |
 
@@ -43,14 +42,10 @@ routing.
 graph TD
     APP[":app (shell)"] --> FN[":feature:nutrition"]
     APP --> FF[":feature:finance"]
-    APP --> FT[":feature:todo"]
-    APP --> FO[":feature:notes"]
     APP --> FP[":feature:period"]
 
     FN --> MA[":core:miniapp"]
     FF --> MA
-    FT --> MA
-    FO --> MA
     FP --> MA
 
     FN --> AI[":core:ai"]
@@ -61,14 +56,10 @@ graph TD
     MA --> DS[":core:designsystem"]
     FN --> DS
     FF --> DS
-    FT --> DS
-    FO --> DS
     FP --> DS
 
     FN --> UI[":core:ui"]
     FF --> UI
-    FT --> UI
-    FO --> UI
     FP --> UI
 
     AI --> NET[":core:network"]
@@ -78,14 +69,10 @@ graph TD
 
     FN --> DB[":core:database"]
     FF --> DB
-    FT --> DB
-    FO --> DB
     FP --> DB
 
     FN --> BK[":core:backup"]
     FF --> BK
-    FT --> BK
-    FO --> BK
     FP --> BK
 
     DS --> CM[":core:common"]
@@ -115,7 +102,7 @@ graph TD
 | `:core:miniapp` | The `MiniApp` contract interfaces + `MiniAppRegistry`. Interfaces only; zero feature knowledge. |
 | `:core:backup` | Backup engine: versioned zip envelope, `BackupContributor` contract, legacy v1 import, SAF plumbing, auto-backup scheduling. |
 | `:feature:nutrition` | Everything the app does today, moved (see `04-feature-specs/nutrition.md`). |
-| `:feature:finance` / `:feature:todo` / `:feature:notes` / `:feature:period` | New mini-apps (see their specs). `:feature:period` is the furthest out — noted here so the module map and dependency rules already account for it, not yet scheduled with a firm phase number. |
+| `:feature:finance` / `:feature:period` | Spends and Period, with independent data, routes, workers and backups (see their specs). |
 
 ## Dependency rules (enforced, not aspirational)
 
@@ -153,3 +140,14 @@ composition described in the older correction below. `AppNavHost` and
 `MiniAppManifest.visibleInShell`, and feature foreground work uses
 `MiniApp.onAppForegroundChanged`. Adding a visible mini-app no longer requires a
 named Home callback/card parameter or shell import.
+## Retired mini-apps — 2026-10-07
+
+The owner removed Todo, Notes and Net Worth completely from shipped code, Gradle
+registration, navigation, DI, workers/listeners, schemas, backup contributors and
+feature specs. The former preservation-by-hiding policy is superseded. Historical
+progress records describe past work, not modules to restore. Old work/alarm/channel
+identifiers exist only for upgrade cleanup and backup regression fixtures.
+Upgrade cleanup deletes the three retired Room stores/sidecars and Investments
+consent files, leaving retained stores and user-selected archives intact. Imports
+skip their unregistered domains; new exports contain only shell and retained apps.
+Finance's persisted transaction categories remain independent of the removed app.

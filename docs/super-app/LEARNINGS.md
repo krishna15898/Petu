@@ -317,3 +317,39 @@ standing relative to `origin/main` first (`git rev-list --left-right --count
 HEAD...origin/main`), and rebase if it's behind. Catches doc-merge conflicts
 and stale-base issues before they show up as a confusing PR diff or, worse,
 get silently resolved wrong.
+
+### 2026-10-07: save Actions minutes by batching before review readiness
+
+The owner's usage snapshot shows 883 Linux minutes used by October 7. Default to
+draft/local work, resolve current-main conflicts and run local checks before one
+reviewable push; mark ready only then. Returning to draft now cancels the older PR
+run through concurrency without allocating Android jobs. The superseded/conflicted
+run 37642880231 was cancelled while integrating merged PR #128. This is a process
+change; no numerical savings are claimed yet. Compare summed runner-minutes as well
+as elapsed time before adding test shards or other parallel work. The first filtered
+dependency submission (37643042077) passed, but old managed submissions still run
+until the separately approved repository-setting switch is completed.
+
+### 2026-10-07: remove three retired feature build graphs
+
+Owner approval now removes Todo, Notes and Net Worth rather than hiding them.
+The Android project count falls from 18 to 15, and local preflight requests 408
+tasks instead of 492. No retained-module tests are disabled. Its 25s local run
+uses a different cache/source state from older runs and is not proof of hosted
+minute savings. Upgrade cleanup and old-backup compatibility are verified in
+regressions. All 331 retained-module/build-logic tests, seven-module local lint,
+25 CI-helper tests and workflow validation pass; final hosted timing remains to be measured. The old managed submission
+disable API returned 422 even after explicit approval; its separate owner/admin UI
+control still needs changing, while the filtered main replacement has passed.
+
+### 2026-10-07: failure gates must survive process death
+
+An in-memory pause is not fail-fast across Android process death: a periodic worker
+can recreate the service and retry. Nearby session/probe failure gates now persist
+in device-local preferences and reset only from explicit Retry; unrelated new peers
+stay eligible. Network-specific pause/error state is deliberately excluded from
+portable backups. HTTP clients without `expectSuccess` require an explicit status
+check before response-body decoding; create/update/delete Fitbit 401 paths expire
+the token without replaying the failed operation. Precisely deleting retired Room
+stores must include orphan WAL/SHM/journal sidecars and retired DataStore scratch
+files, while leaving retained stores and backup archives intact.

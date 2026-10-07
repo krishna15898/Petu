@@ -47,6 +47,8 @@ class AnalysisViewModel @Inject constructor(
 
     private val _navigateBackEvent = Channel<Unit>()
     val navigateBackEvent = _navigateBackEvent.receiveAsFlow()
+    private val _navigateToTodayEvent = Channel<Unit>()
+    val navigateToTodayEvent = _navigateToTodayEvent.receiveAsFlow()
 
     private val _feedbackEvent = Channel<String>()
     val feedbackEvent = _feedbackEvent.receiveAsFlow()
@@ -66,25 +68,27 @@ class AnalysisViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true) }
             val meal = mealLogger.getMealById(mealId)
 
-            if (meal != null) {
-                val imageFile = meal.imageFileName?.let(imagePersistor::getImageFile)
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        analysisResult = ParsedNutritionResponse(
-                            foodName = meal.foodName,
-                            nutrients = meal.nutrients
-                        ),
-                        isEditingLoggedMeal = true, // This is a logged meal being edited
-                        imageUri = imageFile?.toUri(),
-                        mealId = meal.id,
-                        imageFileName = meal.imageFileName,
-                        timestamp = meal.timestamp,
-                        fitbitLogId = meal.fitbitLogId,
-                    )
-                }
-            } else {
-                _uiState.update { it.copy(isLoading = false, error = "Meal not found.") }
+            if (meal == null || meal.analysisStatus != null || meal.nutrients.isEmpty()) {
+                _uiState.update { it.copy(isLoading = false, analysisResult = null) }
+                _navigateToTodayEvent.send(Unit)
+                return@launch
+            }
+
+            val imageFile = meal.imageFileName?.let(imagePersistor::getImageFile)
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    analysisResult = ParsedNutritionResponse(
+                        foodName = meal.foodName,
+                        nutrients = meal.nutrients
+                    ),
+                    isEditingLoggedMeal = true, // This is a logged meal being edited
+                    imageUri = imageFile?.toUri(),
+                    mealId = meal.id,
+                    imageFileName = meal.imageFileName,
+                    timestamp = meal.timestamp,
+                    fitbitLogId = meal.fitbitLogId,
+                )
             }
         }
     }
@@ -232,7 +236,10 @@ class AnalysisViewModel @Inject constructor(
             if (mealIdToDelete != null) {
                 val mealToDelete = mealLogger.getMealById(mealIdToDelete)
                 if (mealToDelete != null) {
-                    fitbitLogService.deleteLogFromFitbitIfConnected(mealToDelete)
+                    if (fitbitLogService.deleteLogFromFitbitIfConnected(mealToDelete).isFailure) {
+                        _uiState.update { it.copy(error = "Couldn't delete this meal from Fitbit. It has been kept on this device. Check your connection or reconnect Fitbit, then try Delete again.") }
+                        return@launch
+                    }
                 }
 
                 mealLogger.deleteMealById(mealIdToDelete)

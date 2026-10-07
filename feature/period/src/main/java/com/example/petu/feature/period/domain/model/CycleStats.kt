@@ -33,7 +33,7 @@ data class CycleProjection(
 
 /**
  * Pure cycle-stats math, kept separate from the repository so it's directly testable
- * (mirrors Recurrence.nextOccurrenceAfter's separation in :feature:todo). v1 doesn't
+ * (keeps date arithmetic independent of UI). v1 doesn't
  * do irregular-cycle detection - see 04-feature-specs/period-tracker.md's "Later slices".
  *
  * Ovulation/fertile-window estimates use the standard calendar method: ovulation is

@@ -33,6 +33,23 @@ class ChatGptStreamTest {
         assertEquals("{\"value\":\"₹🍎\"}", parser.finish())
     }
 
+    @Test fun `streaming quota codes have the same plan guidance as HTTP errors`() {
+        for (payload in listOf(
+            """{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}""",
+            """{"type":"error","error":{"code":"subscription_sharing_usage_limit_exceeded"}}""",
+            """{"type":"error","code":"subscription_sharing_usage_limit_exceeded"}""",
+        )) {
+            try { ChatGptStream().feed("data: $payload\n\n"); fail("Quota failure accepted") }
+            catch (error: ChatGptException) {
+                assertFalse(error.retryable)
+                assertEquals(429, error.status)
+                assertEquals(ChatGptAccountRepository.remoteError(429, "subscription_sharing_usage_limit_exceeded").safeMessage, error.safeMessage)
+            }
+        }
+        try { ChatGptStream().feed("data: {\"type\":\"response.failed\"}\n\n"); fail("Failure accepted") }
+        catch (error: ChatGptException) { assertEquals(503, error.status) }
+    }
+
     @Test fun `plan request uses a namespaced account model without billed API parameters`() {
         val model = requireNotNull(ModelCatalog.find("chatgpt/gpt-6-sol"))
         val schema = buildJsonObject { put("type", "object") }
