@@ -1,5 +1,19 @@
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     id("petu.verification")
+}
+
+// One runner/compile graph. Gradle's worker budget also bounds concurrent test JVMs.
+// Included-build TestKit tests retain their serial default (nested Gradle daemons).
+val unitTestForks = providers.gradleProperty("petu.unitTestForks").map { value ->
+    require(value in listOf("1", "2")) { "petu.unitTestForks must be 1 or 2." }
+    value.toInt()
+}.orElse(1)
+subprojects {
+    tasks.withType<Test>().configureEach {
+        maxParallelForks = unitTestForks.get()
+    }
 }
 
 val preflight = tasks.register("preflight") {

@@ -47,7 +47,7 @@ def run_data():
 
 class PlanningTest(unittest.TestCase):
     def test_docs_allowlist_is_narrow(self):
-        for path in ["AGENTS.md", "README.md", "docs/a.md", ".claude/skills/petu/SKILL.md",
+        for path in ["AGENTS.md", "README.md", "TESTING.md", "docs/threat-model.md", "docs/a.md", ".claude/skills/petu/SKILL.md",
                      ".github/AGENTS.md", ".github/pull_request_template.md"]:
             with self.subTest(path=path):
                 self.assertFalse(CI.is_build_path(path))
