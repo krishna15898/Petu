@@ -281,6 +281,9 @@ native CPU vision path; other current local entries are text-only. Disable Nutri
 camera/gallery actions for a text-only selection, retaining text/voice/saved meals.
 Validate capability again when queuing/executing; do not discard images or switch
 providers on failure. Native phone inference remains a device acceptance check.
+Vision requests may contain only images with instructions in the system prompt
+(Nutrition's actual worker payload). Test that caller shape when adding capabilities;
+do not invent a mandatory text part at the provider boundary.
 Notifications use the shared alpha-only Petu small icon from `:core:common`, not
 Android's generic sync/download/error icons. Normal backup import requires an
 8-character minimum password before enabling replacement.

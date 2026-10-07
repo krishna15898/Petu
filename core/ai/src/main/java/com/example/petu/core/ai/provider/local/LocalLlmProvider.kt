@@ -157,7 +157,10 @@ internal fun <T> localMessageParts(
     text: (String) -> T,
     image: (ByteArray) -> T,
 ): List<T> {
-    require(parts.any { it is LlmPart.Text && it.text.isNotBlank() }) { "Local provider received no text content" }
+    // Nutrition photos carry instructions in the system prompt and only an image here.
+    require(parts.any { it is LlmPart.Image || it is LlmPart.Text && it.text.isNotBlank() }) {
+        "Local provider received no content"
+    }
     require(supportsVision || parts.none { it is LlmPart.Image }) { "The selected local model supports text only" }
     return parts.map { part ->
         when (part) {

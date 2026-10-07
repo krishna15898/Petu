@@ -16,8 +16,12 @@ still usable. Account sign-in is removed per owner choice; API-key access remain
 without implicit replacement of stored account/local selections. Import replacement
 requires eight password characters and all production notifications use Petu's
 alpha-only small icon. Component/inset/capability rules are saved in AGENTS, the
-Petu skill and shared/feature ADR docs. All 339 retained Android/build-logic tests pass (zero failures/errors/skips),
-as do full local lint and source compilation. Final hosted verification is pending. Phone geometry,
+Petu skill and shared/feature ADR docs. Review caught a text-part requirement that
+rejected Nutrition's actual image-only photo payload; the adapter now accepts it,
+with positive/negative capability regression coverage and a durable caller-shape
+testing rule. All 339 retained Android/build-logic tests pass (zero failures/errors/
+skips), as do full local lint and source compilation. The review fix passes
+preflight plus all 58 AI tests and AI lint. Final hosted verification is pending. Phone geometry,
 status icon rendering and native Gemma photo quality/memory/latency remain unverified.
 
 **2026-10-07 retired mini-apps and Actions budget (PR #126):**
