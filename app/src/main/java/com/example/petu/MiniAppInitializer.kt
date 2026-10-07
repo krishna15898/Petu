@@ -8,10 +8,12 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.getSystemService
 import androidx.work.WorkManager
+import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.miniapp.MiniAppRegistry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.io.File
 
 /**
  * Initializes registered mini-app channels/workers and cancels retired jobs first.
@@ -20,6 +22,7 @@ import javax.inject.Singleton
 class MiniAppInitializer @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val miniAppRegistry: MiniAppRegistry,
+    private val autoBackupScheduler: AutoBackupScheduler,
 ) {
     fun initialize() {
         cleanupRetiredFeatures()
@@ -43,6 +46,18 @@ class MiniAppInitializer @Inject constructor(
                 .forEach { manager.cancel(it.tag, it.id) }
             manager.deleteNotificationChannel("todo.reminders")
         }
+        var removedData = false
+        for (name in listOf("todo_database", "notes_database", "investments_database")) {
+            val hadFiles = context.databaseList().any { it == name || it.startsWith("$name-") }
+            // Also deletes orphan WAL/SHM/journal files when the main file is absent.
+            val deleted = context.deleteDatabase(name)
+            removedData = removedData || (hadFiles && deleted)
+        }
+        for (name in listOf("investments.preferences_pb", "investments.preferences_pb.tmp")) {
+            val file = File(context.filesDir, "datastore/$name")
+            if (file.exists() && file.delete()) removedData = true
+        }
+        if (removedData) autoBackupScheduler.requestBackup()
     }
 
     private fun registerNotificationChannels() {

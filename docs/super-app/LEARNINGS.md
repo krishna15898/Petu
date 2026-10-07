@@ -341,3 +341,15 @@ regressions. All 331 retained-module/build-logic tests, seven-module local lint,
 25 CI-helper tests and workflow validation pass; final hosted timing remains to be measured. The old managed submission
 disable API returned 422 even after explicit approval; its separate owner/admin UI
 control still needs changing, while the filtered main replacement has passed.
+
+### 2026-10-07: failure gates must survive process death
+
+An in-memory pause is not fail-fast across Android process death: a periodic worker
+can recreate the service and retry. Nearby session/probe failure gates now persist
+in device-local preferences and reset only from explicit Retry; unrelated new peers
+stay eligible. Network-specific pause/error state is deliberately excluded from
+portable backups. HTTP clients without `expectSuccess` require an explicit status
+check before response-body decoding; create/update/delete Fitbit 401 paths expire
+the token without replaying the failed operation. Precisely deleting retired Room
+stores must include orphan WAL/SHM/journal sidecars and retired DataStore scratch
+files, while leaving retained stores and backup archives intact.

@@ -83,7 +83,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(entry.timestampMillis))
 
             withAccessToken { accessToken ->
-                val response: FitbitFoodLogResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log.json") {
+                val httpResponse: HttpResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log.json") {
                     header("Authorization", "Bearer $accessToken")
                     contentType(ContentType.Application.FormUrlEncoded)
                     setBody(FormDataContent(Parameters.build {
@@ -100,7 +100,13 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                             }
                         }
                     }))
-                }.body()
+                }
+                if (!httpResponse.status.isSuccess()) {
+                    if (httpResponse.status == HttpStatusCode.Unauthorized) expireAccessToken()
+                    PetuDiagnostics.status("fitbit.food", "create_failed", httpResponse.status.value)
+                    return@withAccessToken Result.failure(Exception("Failed to create Fitbit log: ${httpResponse.status}"))
+                }
+                val response: FitbitFoodLogResponse = httpResponse.body()
 
                 if (response.foodLog != null) {
                     Result.success(response.foodLog.logId)

@@ -51,11 +51,9 @@ the local LLM (decisions #3 and #4).
 > account, just not create one); and **the transaction row/editor treat this field
 > as a general "title," not strictly a merchant name** - `merchant`/"Merchant" is
 > still the underlying field/DB column name (no rename, to avoid a schema change
-> for a display-only shift) but the editor now labels it "Title". **Investments were
-> split out of this spec entirely** - §4's `Instrument`/`ValuationSnapshot` sketch
-> and the Investments screen row in §5 are superseded by a fully independent
-> mini-app, `:feature:investments` (ADR-010, `00-overview.md#retired-mini-apps-2026-10-07`,
-> roadmap P12) - PR1 (schema + repository) has landed there, see `PROGRESS.md`.
+> for a display-only shift) but the editor now labels it "Title". **Net Worth and
+> its Investments module were removed completely on 2026-10-07**; the old
+> Instrument/ValuationSnapshot and Investments-screen sketches are retired.
 > **The review queue described in §2/§5 is gone entirely** (owner request) -
 > `RawMessage`/`ParsedTxn`/`IngestPipeline` still route through the same relevance
 > → dedupe → template-parse pipeline, but a message the template parser can't
@@ -322,7 +320,10 @@ send new, never-failed shares immediately, with a periodic WorkManager discovery
 window while backgrounded. Failed deliveries retain their payload and error until
 explicit Retry. Periodic work, reconnects, new shares and saved-person edits never
 clear another delivery's failure. Failed discovery/probes also require Retry, which
-is available on People even without an outgoing share. Android may defer background work, so same-Wi-Fi delivery
+is available on People even without an outgoing share. Session/probe failures
+persist across process restarts in device-local preferences; only Retry clears
+these gates. New peers remain eligible. These local network-service identities and
+pause/error state are deliberately excluded from portable backups. Android may defer background work, so same-Wi-Fi delivery
 is eventual rather than real-time when both apps are closed.
 
 ## 2. Parsing pipeline (deterministic first, LLM fallback)
@@ -418,11 +419,7 @@ Pipeline per transaction:
 )
 @Entity data class ReviewItem(...)                    // pending queue
 
-// Superseded (ADR-010) - Instrument/ValuationSnapshot now live in :feature:investments's
-// own database instead of finance.db. See 00-overview.md#retired-mini-apps-2026-10-07 §2 for the
-// current shape (broadly similar - single-table enum-discriminated Instrument, a shared
-// ValuationSnapshot time series - but with a Liability table added, since net worth there
-// is assets minus liabilities, not assets alone as originally sketched here).
+// Net Worth/Investments and its separate database were removed on 2026-10-07.
 ```
 
 ## 5. Screens
@@ -444,7 +441,6 @@ notification access provides no historical SMS inbox backfill.
 | Accounts | Detected bank/card accounts; rename from Spends settings |
 | Analysis Rules | Read-only format with Edit format, editable AI prompt, all-field defaults, enable/disable/delete, version review |
 | People & sharing | Profile, saved people and nearby pairing |
-| ~~Investments~~ | Superseded - now `:feature:investments`'s own home screen, see `investments.md` §5 |
 | Spends settings (via `settingsEntries`) | Notification access plus links to Captured notifications, Analysis Rules, Accounts, and People & sharing. App-wide AI provider/model selection stays in general Settings |
 
 Current Spends home intentionally exposes **monthly aggregation only**. The selected

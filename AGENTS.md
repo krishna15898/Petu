@@ -220,7 +220,9 @@ connectivity changes, periodic workers and import must not revive failed work.
 Check/renew expired credentials before a later explicit attempt; never replay the
 failed API request. Fail-fast workers must persist and surface failures with a
 usable user retry path. Streaming and HTTP errors must give the same quota/auth
-guidance, and one failed item must not block unrelated new work. Retain the last retry handle until a remote change succeeds; a failed synced-item deletion must not discard its local record.
+guidance, and one failed item must not block unrelated new work. Device-local failure
+gates must survive process restart and clear only on explicit Retry; document deliberate
+backup exclusions for network-specific state. Retain the last retry handle until a remote change succeeds; a failed synced-item deletion must not discard its local record.
 
 ## User-facing copy and controls
 
@@ -425,7 +427,8 @@ When more than one session is running at once:
 Ship only Nutrition, Spends and Period. Todo, Notes and Net Worth/Investments were
 removed completely, superseding the former keep-hidden-modules policy. Do not
 restore their build edges, source, routes, listeners, workers or backup contributors
-based on historical docs. Old identifiers may remain solely for upgrade cleanup and
+based on historical docs. Upgrade cleanup deletes only the known retired stores/sidecars
+and consent files, preserves retained data and requests backup after deletion. Old identifiers may remain solely for upgrade cleanup and
 old-backup compatibility tests; imports ignore unregistered domains. Verify all
 remaining modules, rather than disabling any retained tests for CI savings.
 

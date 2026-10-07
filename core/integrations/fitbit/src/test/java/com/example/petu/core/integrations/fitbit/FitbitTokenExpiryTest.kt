@@ -88,4 +88,32 @@ class FitbitTokenExpiryTest {
         assertEquals("synthetic-refresh", storage.values["fitbit_refresh_token"])
         client.close()
     }
+
+    @Test fun rejectedCreateExpiresTokenWithoutReplayAndNextExplicitCreateRenews() = runBlocking {
+        val storage = Storage(expired = false)
+        var refreshes = 0; var creates = 0
+        val client = client(MockEngine { request ->
+            if (request.url.encodedPath.contains("oauth2")) {
+                refreshes++
+                respond(tokenBody, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            } else {
+                creates++
+                if (creates == 1) respond("not JSON", HttpStatusCode.Unauthorized)
+                else {
+                    assertEquals("Bearer rotated-access", request.headers[HttpHeaders.Authorization])
+                    respond("""{"foodLog":{"logId":99}}""", HttpStatusCode.Created, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
+            }
+        })
+        val repo = FitbitAuthRepositoryImpl(client, storage.prefs)
+        val entry = FitbitFoodLogEntry("Meal", System.currentTimeMillis(), emptyMap())
+        assertTrue(repo.logFood(entry).isFailure)
+        assertEquals(1, creates)
+        assertEquals(0, refreshes)
+        assertEquals(0L, storage.values["fitbit_expires_at"])
+        assertEquals(99L, repo.logFood(entry).getOrThrow())
+        assertEquals(2, creates)
+        assertEquals(1, refreshes)
+        client.close()
+    }
 }
