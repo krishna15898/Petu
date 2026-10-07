@@ -87,16 +87,19 @@ does not replace full CI.
 Developers can run `bash scripts/install-git-hooks.sh` once to install a local
 pre-commit hook that runs this preflight only for source/build changes (docs-only
 commits skip it). Agent sandboxes without an Android SDK still use CI as the build
-oracle, but the PR workflow itself runs the same preflight first so compile failures
-surface before lint/tests/R8.
+oracle. Hosted CI compiles the same source sets through parallel unit-test and
+APK/R8 jobs rather than running a separate serial preflight.
 
 ## The one build-verification oracle: CI
 
 There is no local Android SDK in most agent sandboxes here. **You cannot compile or
-run this app locally.** Push your branch and check GitHub Actions (`verifyModuleBoundaries`, `lintDebug`,
-`testDebugUnitTest`, `:app:assembleDebug`, and the unsigned release/R8 candidate
+run this app locally.** Push your branch and check GitHub Actions (`verifyModuleBoundaries`,
+all module unit tests, debug/androidTest compilation, and the unsigned release/R8 candidate
 all run before merge) — that's the only way to know if something actually compiles. Don't claim something builds
-without having seen a green CI run.
+without having seen a green CI run. **Lint stays local:** use
+`bash scripts/lint.sh` (`lintLocal`); do not add lint or release lintVital to hosted
+Actions. Unit tests and APK/R8 builds run in parallel, and `verify-pr` requires
+both jobs to succeed. Keep all shipped modules covered.
 
 Gradle parallel execution + build caching are on (`gradle.properties`) specifically
 because of the above: every check has to round-trip through CI, so CI wall-clock
@@ -125,7 +128,7 @@ assume the whole allowance remains; check usage when switching over. Keep
 fallback builds reuse the same Gradle/SDK downloads.
 
 Routine build failures are agent-owned work. During PR creation/update, once a real
-runner executes, inspect the first compile/lint/unit-test/R8 failure, make the smallest
+runner executes, inspect the first compile/unit-test/R8 failure, make the smallest
 correct fix, push, and rerun until the latest head passes. Do not hand ordinary lint
 or compiler errors back to the owner as a TODO; only escalate genuine external
 blockers, missing credentials that cannot be accessed safely, or physical-device-only
