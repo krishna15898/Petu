@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -116,7 +117,7 @@ fun FinanceTxnEditorScreen(
             viewModel.finishRuleReview()
         }
         if (reviewingRule) {
-            AnalysisRuleReviewSheet(rulesViewModel, onDismiss = ::keepThisSpendOnly, dismissLabel = "Just this spend")
+            AnalysisRuleReviewSheet(rulesViewModel, onDismiss = ::keepThisSpendOnly)
         } else {
             AlertDialog(
                 onDismissRequest = ::keepThisSpendOnly,
@@ -255,7 +256,7 @@ fun FinanceTxnEditorScreen(
             }
         }
 
-        state.aiAnalysisStatus?.let { status ->
+        state.aiAnalysisStatus?.takeIf { it in setOf("PENDING", "RUNNING", "FAILED") }?.let { status ->
             PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -269,25 +270,23 @@ fun FinanceTxnEditorScreen(
                         Text(
                             when (status) {
                                 "RUNNING" -> "Analyzing transaction…"
-                                "FAILED" -> "AI analysis failed"
+                                "FAILED" -> "Couldn't finish AI analysis"
                                 else -> "AI analysis queued"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             color = if (status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         )
-                        val detail = state.aiAnalysisError
-                            ?: if (status == "FAILED") "Retry analysis or edit the transaction yourself."
-                            else "You can leave this screen. Petu will update the transaction when analysis finishes."
+                        val detail = if (status == "FAILED")
+                            "${state.aiAnalysisError ?: "Try again or edit the transaction yourself."}\nExisting transaction details have been kept."
+                        else "You can leave this screen. Petu will update the transaction when analysis finishes."
                         Text(
                             detail,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (status == "FAILED") {
-                        TextButton(onClick = viewModel::onRetryLocalAnalysis) { Text("Retry") }
-                    }
                 }
+                if (status == "FAILED") PetuOutlinedPillButton(text = "Re-analyse transaction", onClick = viewModel::onRetryLocalAnalysis, leadingIcon = Icons.Filled.Refresh)
             }
         }
 

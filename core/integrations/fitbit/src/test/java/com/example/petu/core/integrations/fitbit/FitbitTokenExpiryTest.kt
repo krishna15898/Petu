@@ -1,0 +1,91 @@
+package com.example.petu.core.integrations.fitbit
+
+import android.content.SharedPreferences
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.kotlin.*
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE)
+class FitbitTokenExpiryTest {
+    private class Storage(expired: Boolean) {
+        val values = mutableMapOf<String, Any>("fitbit_access_token" to "synthetic-access", "fitbit_refresh_token" to "synthetic-refresh",
+            "fitbit_expires_at" to if (expired) 0L else System.currentTimeMillis() + 600_000)
+        val prefs = mock<SharedPreferences>()
+        val editor = mock<SharedPreferences.Editor>()
+        init {
+            whenever(prefs.getString(any(), anyOrNull())).thenAnswer { values[it.getArgument<String>(0)] as? String }
+            whenever(prefs.getLong(any(), any())).thenAnswer { values[it.getArgument<String>(0)] as? Long ?: 0L }
+            whenever(prefs.edit()).thenReturn(editor)
+            whenever(editor.putString(any(), anyOrNull())).thenAnswer { values[it.getArgument(0)] = it.getArgument<String>(1); editor }
+            whenever(editor.putLong(any(), any())).thenAnswer { values[it.getArgument(0)] = it.getArgument<Long>(1); editor }
+            whenever(editor.remove(any())).thenAnswer { values.remove(it.getArgument<String>(0)); editor }
+        }
+    }
+    private val tokenBody = """{"access_token":"rotated-access","refresh_token":"rotated-refresh","expires_in":3600,"scope":"nutrition","token_type":"Bearer","user_id":"user"}"""
+    private fun client(engine: MockEngine) = HttpClient(engine) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
+
+    @Test fun expiredTokenIsRenewedBeforeOneExplicitApiAttempt() = runBlocking {
+        val storage = Storage(expired = true)
+        val paths = mutableListOf<String>()
+        val client = client(MockEngine { request ->
+            paths += request.url.encodedPath
+            if (request.url.encodedPath.contains("oauth2")) respond(tokenBody, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            else { assertEquals("Bearer rotated-access", request.headers[HttpHeaders.Authorization]); respond("", HttpStatusCode.NoContent) }
+        })
+        val repo = FitbitAuthRepositoryImpl(client, storage.prefs)
+        assertTrue(repo.deleteFoodLog(7).isSuccess)
+        assertEquals(2, paths.size)
+        assertTrue((storage.values["fitbit_expires_at"] as Long) > System.currentTimeMillis())
+        assertTrue(repo.deleteFoodLog(8).isSuccess)
+        assertEquals(3, paths.size)
+        client.close()
+    }
+
+    @Test fun failedApiIsNeverReplayedAndLaterUserAttemptCanRenew() = runBlocking {
+        val storage = Storage(expired = false)
+        var refreshes = 0; var deletes = 0
+        val client = client(MockEngine { request ->
+            if (request.url.encodedPath.contains("oauth2")) {
+                refreshes++
+                respond(tokenBody, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            } else {
+                deletes++
+                respond("", if (deletes == 1) HttpStatusCode.Unauthorized else HttpStatusCode.NoContent)
+            }
+        })
+        val repo = FitbitAuthRepositoryImpl(client, storage.prefs)
+        assertTrue(repo.deleteFoodLog(7).isFailure)
+        assertEquals(1, deletes)
+        assertEquals(0, refreshes)
+        assertTrue(repo.deleteFoodLog(7).isSuccess)
+        assertEquals(2, deletes)
+        assertEquals(1, refreshes)
+        client.close()
+    }
+
+    @Test fun refreshOutageStopsBeforeApiAndPreservesGrantForAnExplicitAttempt() = runBlocking {
+        val storage = Storage(expired = true)
+        var refreshes = 0; var deletes = 0
+        val client = client(MockEngine { request ->
+            if (request.url.encodedPath.contains("oauth2")) { refreshes++; respond("", HttpStatusCode.ServiceUnavailable) }
+            else { deletes++; respond("", HttpStatusCode.NoContent) }
+        })
+        assertTrue(FitbitAuthRepositoryImpl(client, storage.prefs).deleteFoodLog(7).isFailure)
+        assertEquals(1, refreshes)
+        assertEquals(0, deletes)
+        assertEquals("synthetic-refresh", storage.values["fitbit_refresh_token"])
+        client.close()
+    }
+}

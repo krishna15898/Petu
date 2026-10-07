@@ -13,6 +13,7 @@ private object Keys {
     val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
     val OVERRIDE_BACKUP = booleanPreferencesKey("override_backup")
     val BACKUP_FOLDER_URI = stringPreferencesKey("backup_folder_uri")
+    val LAST_BACKUP_ERROR = stringPreferencesKey("last_auto_backup_error")
 }
 
 /**
@@ -30,6 +31,12 @@ class AutoBackupPreferences @Inject constructor(
     val isEnabled: Flow<Boolean> = store.data.map { it[Keys.AUTO_BACKUP_ENABLED] ?: false }
     val shouldOverride: Flow<Boolean> = store.data.map { it[Keys.OVERRIDE_BACKUP] ?: true }
     val folderUri: Flow<String?> = store.data.map { it[Keys.BACKUP_FOLDER_URI] }
+    /** Device-local delivery state; excluded from exported application preferences. */
+    val lastError: Flow<String?> = store.data.map { it[Keys.LAST_BACKUP_ERROR] }
+
+    suspend fun setLastError(message: String?) {
+        store.edit { if (message == null) it.remove(Keys.LAST_BACKUP_ERROR) else it[Keys.LAST_BACKUP_ERROR] = message }
+    }
 
     suspend fun setEnabled(enabled: Boolean) {
         store.edit { it[Keys.AUTO_BACKUP_ENABLED] = enabled }

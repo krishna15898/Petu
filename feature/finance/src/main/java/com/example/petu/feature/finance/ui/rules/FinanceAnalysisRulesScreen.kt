@@ -30,6 +30,7 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.ui.mvi.CollectEffects
 import com.example.petu.feature.finance.data.model.AnalysisRule
+import com.example.petu.feature.finance.domain.rules.AnalysisRules
 
 @Composable
 fun FinanceAnalysisRulesScreen(
@@ -52,12 +53,10 @@ fun FinanceAnalysisRulesScreen(
                 Text("Saved at capture time. Changes to current rules do not change this spend's analysis.")
                 state.appliedRules.forEach { rule ->
                     Text("${rule.name} · version ${rule.revision}", style = MaterialTheme.typography.titleMedium)
-                    Text("Changes: ${rule.fields}")
-                    Text("Matching: ${rule.matchText}")
+                    Text("Message format", style = MaterialTheme.typography.labelLarge)
+                    Text(AnalysisRules.forEditor(rule).matchText)
                     Text("AI prompt", style = MaterialTheme.typography.labelLarge)
                     Text(rule.prompt)
-                    Text("Example message", style = MaterialTheme.typography.labelLarge)
-                    Text(rule.exampleMessage)
                 }
             }
         },
@@ -96,9 +95,7 @@ fun FinanceAnalysisRulesScreen(
                     Text(rule.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     Switch(checked = rule.enabled, onCheckedChange = { viewModel.toggle(rule) })
                 }
-                Text(if (rule.scope == AnalysisRule.FORMAT) "Similar message format" else "Merchant: ${rule.matchText}")
-                Text("Sender: ${rule.sender ?: "Any"} · Changes: ${rule.fields.replace("direction", "type")}",
-                    style = MaterialTheme.typography.bodySmall)
+                Text(AnalysisRules.forEditor(rule).matchText, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PetuOutlinedPillButton(text = "Review & edit", onClick = { viewModel.open(rule) })
                     TextButton(onClick = { deleting = rule }) { Text("Delete", color = MaterialTheme.colorScheme.error) }

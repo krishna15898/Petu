@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -62,6 +63,16 @@ fun DailyAnalysisScreen(
     viewModel: DailyAnalysisViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var deletingMeal by remember { mutableStateOf<LoggedMeal?>(null) }
+    deletingMeal?.let { meal ->
+        AlertDialog(
+            onDismissRequest = { deletingMeal = null },
+            title = { Text("Delete this meal?") },
+            text = { Text("This removes ${meal.foodName} and stops any ongoing analysis.") },
+            confirmButton = { TextButton(onClick = { deletingMeal = null; viewModel.deleteMeal(meal.id) }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deletingMeal = null }) { Text("Cancel") } },
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -136,12 +147,12 @@ fun DailyAnalysisScreen(
                     )
                 }
             } else {
-                items(uiState.mealsForDate) { meal ->
+                items(uiState.mealsForDate, key = { it.id }) { meal ->
                     MealItem(
                         meal = meal,
                         onClick = { onNavigateToMealDetail(meal.id) },
                         onRetry = { viewModel.retryAnalysis(meal.id) },
-                        onDelete = { viewModel.deleteMeal(meal.id) },
+                        onDelete = { deletingMeal = meal },
                     )
                 }
             }
@@ -362,11 +373,17 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                 Spacer(Modifier.width(14.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = meal.foodName,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = PetuInk,
-                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = meal.foodName,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = PetuInk,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (meal.analysisStatus != null) IconButton(onClick = onDelete) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete meal and stop analysis", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
                 Text(
                     text = timeFormat.format(Date(meal.timestamp)),
                     style = MaterialTheme.typography.bodySmall,
@@ -390,7 +407,7 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                     NutritionLocalAnalysisScheduler.STATUS_FAILED -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -399,7 +416,7 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = onRetry) { Text("Retry") }
+                            PetuOutlinedPillButton(text = "Retry", onClick = onRetry, leadingIcon = Icons.Filled.Refresh)
                         }
                     }
                     else -> {
@@ -418,15 +435,6 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                             NutrientDisplay(value = "${fat}g", color = NotesOnContainer)
                         }
                     }
-                }
-            }
-            if (meal.analysisStatus != null) {
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = "Delete meal and stop analysis",
-                        tint = MaterialTheme.colorScheme.error,
-                    )
                 }
             }
         }

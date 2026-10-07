@@ -231,6 +231,13 @@ fun BackupRestoreScreen(
             }
 
             if (autoBackupState.isEnabled) {
+                autoBackupState.lastError?.let { error ->
+                    PetuOutlineCard(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        Text("Last automatic backup failed", color = MaterialTheme.colorScheme.error)
+                        Text(error, style = MaterialTheme.typography.bodySmall)
+                        PetuOutlinedPillButton(text = "Retry backup", onClick = viewModel::retryAutomaticBackup, enabled = !busy)
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 PetuOutlinedPillButton(
                     text = if (autoBackupState.folderUri == null) "Select backup folder" else "Change backup folder",

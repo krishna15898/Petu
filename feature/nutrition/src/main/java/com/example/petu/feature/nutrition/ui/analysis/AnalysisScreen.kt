@@ -71,6 +71,7 @@ import java.time.format.DateTimeFormatter
 fun AnalysisScreen(
     imageUriToAnalyze: Uri?, onNavigateToLog: () -> Unit, textAnalysisResultJson: String?,
     onNavigateBack: () -> Unit, viewModel: AnalysisViewModel = hiltViewModel(),
+    onNavigateToToday: () -> Unit = onNavigateToLog,
 ) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -125,6 +126,7 @@ fun AnalysisScreen(
     LaunchedEffect(viewModel) { viewModel.feedbackEvent.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
     LaunchedEffect(viewModel) { viewModel.navigationEvent.collect { onNavigateToLog() } }
     LaunchedEffect(viewModel) { viewModel.navigateBackEvent.collect { onNavigateBack() } }
+    LaunchedEffect(viewModel) { viewModel.navigateToTodayEvent.collect { onNavigateToToday() } }
 
     if (showAi) {
         val requester = remember { FocusRequester() }

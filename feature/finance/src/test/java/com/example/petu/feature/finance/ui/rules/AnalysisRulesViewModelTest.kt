@@ -60,14 +60,14 @@ class AnalysisRulesViewModelTest {
         val first = model()
         first.openPreview(pending.id)
         idle()
-        assertEquals(rule, first.state.value.draft)
+        assertEquals(AnalysisRules.forEditor(rule), first.state.value.draft)
         assertTrue(first.state.value.isTesting)
         store.clear()
 
         val recreated = model()
         recreated.openPreview(pending.id)
         idle()
-        assertEquals(rule, recreated.state.value.draft)
+        assertEquals(AnalysisRules.forEditor(rule), recreated.state.value.draft)
         assertEquals("Category: Current preference", recreated.state.value.previousPrompt)
         persisted.value = pending.copy(status = "COMPLETE", resultJson = "{\"category\":\"FOOD_DELIVERY\"}")
         idle()
@@ -75,6 +75,22 @@ class AnalysisRulesViewModelTest {
         assertFalse(recreated.state.value.isTesting)
         verify(repository, never()).save(any())
         verify(scheduler, never()).enqueue(any())
+        Unit
+    }
+
+    @Test fun openingRuleUsesAllFieldsAndFormatWithoutRewritingItsPromptOrSaving() = runBlocking {
+        val viewModel = model()
+        viewModel.open(rule.copy(scope = AnalysisRule.MERCHANT, matchText = "SWIGGY", sender = "bank", sourceId = "sms", priority = 9))
+        idle()
+        val draft = viewModel.state.value.draft!!
+        assertEquals(AnalysisRules.availableFields.toSet(), AnalysisRules.fields(draft))
+        assertEquals(AnalysisRule.FORMAT, draft.scope)
+        assertEquals(AnalysisRules.fingerprint(rule.exampleMessage), draft.matchText)
+        assertEquals(rule.prompt, draft.prompt)
+        assertNull(draft.sender)
+        assertNull(draft.sourceId)
+        assertEquals(0, draft.priority)
+        verify(repository, never()).save(any())
         Unit
     }
 

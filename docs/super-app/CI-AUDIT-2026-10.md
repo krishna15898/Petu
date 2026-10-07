@@ -1,6 +1,38 @@
 # CI minutes audit and hosted-runner return — 2026-10-01
 
-## Scope and status
+## Current policy update — 2026-10-07
+
+The owner now prioritizes faster feedback through parallel unit-test and APK/R8
+jobs. This supersedes the audit's older one-workspace and hosted-lint decisions
+below; historical findings and timings remain useful context. `verify-pr` is an
+aggregate that accepts only successful results from both jobs. All module unit
+tests and production/androidTest compilation remain included. Lint, including
+release lintVital, runs only via the explicit local `lintLocal` command.
+
+Shared Android setup uses the same standard hosted runners and external Gradle
+cache. APK builds alone save Gradle state; unit tests save Robolectric runtime jars
+separately. There is no extra planning runner or serial preflight invocation. Main
+still promotes only a fully successful workflow's exact verified candidate, with
+unchanged source/version/input/checksum checks; fallback runs `verify` plus R8
+without lint. Draft/docs handling, signing isolation and retention remain intact.
+
+Baseline hosted PR #126 verification was **20m22s**, including **3m29s** preflight
+and **15m34s** combined debug/tests/lint/R8. First parallel hosted
+[run 37613619044](https://github.com/krishna15898/Petu/actions/runs/37613619044)
+passed: **8m41s elapsed**, **11m25s summed verification runner time** (unit **2m46s**,
+APK **8m35s**, aggregate **4s**). APK/R8 Gradle work was **6m53s**; units **2m02s**.
+Source/cache states differ, so these observed results are not a controlled benchmark.
+The separate managed dependency submission added **3m25s** of job time. Unit tests
+are off the critical path; further test sharding should follow measurements rather
+than an assumed speedup.
+
+Additional opportunities: compare cold/warm cache restores, keep release metadata
+stable before final verification, examine managed dependency submission separately,
+and investigate configuration-cache compatibility or dependency-aware test selection
+in a separate measured change. Existing cancellation, docs filtering, build caching,
+zero-compression APK uploads and exact candidate promotion already save work.
+
+## Historical scope and status
 
 Baseline: PR #118, branch `fix/split-amount-nutrition-downloads`, commit
 `44b9e266b3a75eadeeafbbdcdd3c8595c87cc23c`; default main was

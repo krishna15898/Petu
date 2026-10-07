@@ -53,6 +53,8 @@ all errors fail immediately and retain saved input/error for user Retry. Import
 preserves failed state while assigning fresh generations; only pending/interrupted
 jobs resume automatically. Photo input requires a model
 with confirmed image support. Restored ChatGPT selections require device sign-in.
+Fitbit errors keep local meal changes and show sync guidance; expiry is checked
+before a later user attempt, without replaying a failed API request.
 
 Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 `NutritionPrompts`. Behavior fixes while rewiring:
@@ -118,10 +120,16 @@ system-speech transcripts, camera photos, and gallery photos all persist a pendi
 - foreground WorkManager executes the pinned model, whether it is local or online,
   normalizes the result, updates the existing row, syncs Fitbit, and posts completion
   macros when notifications are allowed;
-- pending/running meals can be deleted; deletion cancels their unique work and the
+- deleting a pending/running/failed meal requires confirmation; deletion cancels
+  its unique work and the
   worker checks the generation/row again before writing, so a late result cannot
   resurrect a deleted meal;
-- failed jobs remain visible with Retry, which creates a new generation;
+- failed jobs remain visible with an aligned, themed Retry button and refresh icon,
+  which creates a new generation;
+- notification taps read the current database state: pending/running/failed meals
+  open today's Daily Nutrition, even if another date was previously selected.
+  Completed meals open Nutrients with the saved values; missing/empty meals return
+  to today rather than displaying an empty editor;
 - backup carries pending status/input/model/job metadata and restore requeues it.
   Model binaries themselves are never backed up.
 

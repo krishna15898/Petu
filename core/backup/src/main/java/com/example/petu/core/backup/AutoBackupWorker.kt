@@ -14,6 +14,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
+import androidx.work.Data
 
 @HiltWorker
 class AutoBackupWorker @AssistedInject constructor(
@@ -26,14 +28,24 @@ class AutoBackupWorker @AssistedInject constructor(
     private val preferences: AutoBackupPreferences,
 ) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = try {
+        performBackup()
+    } catch (cancelled: CancellationException) { throw cancelled }
+    catch (_: Exception) { failure("Couldn't save the automatic backup. Check the selected folder and try again.") }
+
+    private suspend fun failure(message: String): Result {
+        preferences.setLastError(message)
+        return Result.failure(Data.Builder().putString("error", message).build())
+    }
+
+    private suspend fun performBackup(): Result {
         if (!preferences.isEnabled.first()) return Result.success()
-        val folderUriString = preferences.folderUri.first() ?: return Result.success()
-        val passphrase = passphraseStore.getPassphrase() ?: return Result.failure()
+        val folderUriString = preferences.folderUri.first() ?: return failure("Choose a backup folder in Backup & Restore.")
+        val passphrase = passphraseStore.getPassphrase() ?: return failure("Set a backup password in Backup & Restore.")
 
         val dir = DocumentFile.fromTreeUri(applicationContext, Uri.parse(folderUriString))
-            ?: return Result.failure()
-        if (!dir.canWrite()) return Result.failure()
+            ?: return failure("The backup folder is unavailable. Choose it again in Backup & Restore.")
+        if (!dir.canWrite()) return failure("Petu can't write to the backup folder. Choose it again in Backup & Restore.")
 
         val override = preferences.shouldOverride.first()
         val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.getDefault()).format(Date())
@@ -41,7 +53,7 @@ class AutoBackupWorker @AssistedInject constructor(
         // Never stream into/delete the last known-good override file. A complete
         // timestamped replacement is written first; only then is the old file retired.
         val writeName = if (override) "petu_auto_backup_$timestamp.petu" else finalName
-        val file = dir.createFile("application/octet-stream", writeName) ?: return Result.failure()
+        val file = dir.createFile("application/octet-stream", writeName) ?: return failure("Couldn't create a backup file. Check the folder and available space.")
 
         val appVersionCode = applicationContext.packageManager
             .getPackageInfo(applicationContext.packageName, 0)
@@ -51,7 +63,7 @@ class AutoBackupWorker @AssistedInject constructor(
         val rawOutput = applicationContext.contentResolver.openOutputStream(file.uri)
             ?: run {
                 file.delete()
-                return Result.failure()
+                return failure("Couldn't open the backup file. Check the folder and try again.")
             }
 
         val exportResult = rawOutput.use { raw ->
@@ -64,8 +76,10 @@ class AutoBackupWorker @AssistedInject constructor(
 
         if (exportResult is AppResult.Failure) {
             file.delete()
-            return Result.failure()
+            return failure("Couldn't export the automatic backup. Your previous backup has been kept. Try again.")
         }
+
+        preferences.setLastError(null)
 
         if (!override) return Result.success()
 

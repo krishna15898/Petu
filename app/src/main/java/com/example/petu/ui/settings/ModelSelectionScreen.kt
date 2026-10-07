@@ -44,10 +44,13 @@ fun ModelSelectionScreen(
     var backgroundConsent by remember { mutableStateOf(false) }
     val persistedModel = ModelCatalog.find(selectedModelId.orEmpty())
     val availableProviders = remember {
-        (ModelCatalog.models.map { it.provider } + ProviderId.CHATGPT).distinct()
+        providerDropdownChoices(ModelCatalog.models.map { it.provider } + ProviderId.CHATGPT)
     }
     var selectedProvider by remember(selectedModelId) {
         mutableStateOf(persistedModel?.provider ?: ModelCatalog.default.provider)
+    }
+    var chatGptAccess by remember(selectedModelId) {
+        mutableStateOf(persistedModel?.provider?.takeIf { it == ProviderId.OPENAI || it == ProviderId.CHATGPT } ?: ProviderId.OPENAI)
     }
     val providerModels = if (selectedProvider == ProviderId.CHATGPT) chatGptAccount.models
         else ModelCatalog.models.filter { it.provider == selectedProvider }
@@ -107,8 +110,18 @@ fun ModelSelectionScreen(
                 ProviderDropdown(
                     providers = availableProviders,
                     selected = selectedProvider,
-                    onSelected = { selectedProvider = it },
+                    onSelected = { selectedProvider = if (it == ProviderId.OPENAI) chatGptAccess else it },
                 )
+            }
+
+            if (selectedProvider == ProviderId.OPENAI || selectedProvider == ProviderId.CHATGPT) item {
+                Text("Use ChatGPT with", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = selectedProvider == ProviderId.CHATGPT,
+                        onClick = { chatGptAccess = ProviderId.CHATGPT; selectedProvider = chatGptAccess }, label = { Text("ChatGPT account") })
+                    FilterChip(selected = selectedProvider == ProviderId.OPENAI,
+                        onClick = { chatGptAccess = ProviderId.OPENAI; selectedProvider = chatGptAccess }, label = { Text("API key") })
+                }
             }
 
             if (providerModels.isNotEmpty()) item {
@@ -122,8 +135,7 @@ fun ModelSelectionScreen(
 
             if (selectedProvider == ProviderId.OPENAI) {
                 item {
-                    Text("Use an OpenAI API key, or connect your ChatGPT account to use an eligible plan.", color = PetuInkMuted)
-                    PetuPillButton(text = "Use my ChatGPT account", onClick = { selectedProvider = ProviderId.CHATGPT })
+                    Text("Uses your OpenAI API key. API usage is billed separately from your ChatGPT plan.", color = PetuInkMuted)
                 }
             }
 
@@ -330,11 +342,13 @@ private fun ModelDropdown(
     }
 }
 
-private fun providerDisplayName(provider: ProviderId): String = when (provider) {
-    ProviderId.GEMINI -> "Google Gemini"
-    ProviderId.OPENAI -> "OpenAI (API key)"
-    ProviderId.CHATGPT -> "ChatGPT (my account)"
-    ProviderId.ANTHROPIC -> "Anthropic (Claude)"
+internal fun providerDropdownChoices(providers: List<ProviderId>): List<ProviderId> =
+    providers.map { if (it == ProviderId.CHATGPT) ProviderId.OPENAI else it }.distinct()
+
+internal fun providerDisplayName(provider: ProviderId): String = when (provider) {
+    ProviderId.GEMINI -> "Gemini"
+    ProviderId.OPENAI, ProviderId.CHATGPT -> "ChatGPT"
+    ProviderId.ANTHROPIC -> "Claude"
     ProviderId.OPENAI_COMPAT -> "OpenAI-compatible"
     ProviderId.LOCAL -> "Local (on-device)"
 }

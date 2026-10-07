@@ -99,8 +99,24 @@ val preflight = tasks.register("preflight") {
 
 val verify = tasks.register("verify") {
     group = "verification"
-    description = "Runs Petu's architecture, hygiene, lint, unit-test, debug-build, and androidTest compile gates."
+    description = "Runs CI unit-test and debug/androidTest build gates (lint is local only)."
+}
+
+val ciUnitTest = tasks.register("ciUnitTest") {
+    group = "verification"
+    description = "Runs unit tests in every Android module without lint or APK packaging."
     dependsOn("verifyModuleBoundaries", "verifySourceHygiene")
+}
+
+val ciBuild = tasks.register("ciBuild") {
+    group = "verification"
+    description = "Builds the debug APK and compiles production/androidTest sources without lint."
+    dependsOn("verifyModuleBoundaries", "verifySourceHygiene")
+}
+
+val lintLocal = tasks.register("lintLocal") {
+    group = "verification"
+    description = "Runs debug lint in every Android module locally; never part of hosted CI."
 }
 
 gradle.projectsEvaluated {
@@ -118,15 +134,17 @@ gradle.projectsEvaluated {
         dependsOn(compileChecks)
     }
 
-    val moduleChecks = subprojects.flatMap { subproject ->
-        listOfNotNull(
-            subproject.tasks.findByName("lintDebug"),
-            subproject.tasks.findByName("testDebugUnitTest"),
-        )
+    ciUnitTest.configure {
+        dependsOn(subprojects.mapNotNull { it.tasks.findByName("testDebugUnitTest") })
+    }
+    lintLocal.configure {
+        dependsOn(subprojects.mapNotNull { it.tasks.findByName("lintDebug") })
+    }
+    ciBuild.configure {
+        dependsOn(compileChecks.filterNot { "UnitTest" in it.name })
+        dependsOn(project(":app").tasks.getByName("assembleDebug"))
     }
     verify.configure {
-        dependsOn(moduleChecks)
-        dependsOn(project(":app").tasks.getByName("assembleDebug"))
-        dependsOn(project(":app").tasks.getByName("compileDebugAndroidTestKotlin"))
+        dependsOn(ciUnitTest, ciBuild)
     }
 }

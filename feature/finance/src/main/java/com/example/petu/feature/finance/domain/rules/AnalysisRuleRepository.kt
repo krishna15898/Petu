@@ -29,7 +29,7 @@ class AnalysisRuleRepository @Inject constructor(
             require(dao.snapshot().none { other ->
                 other.id != input.id && other.enabled && input.enabled &&
                     other.priority == input.priority && AnalysisRules.sameConditions(other, input)
-            }) { "Another enabled rule already has this scope and priority. Edit that rule or change the scope." }
+            }) { "Another enabled rule matches these messages. Edit or disable that rule first." }
             val now = System.currentTimeMillis()
             input.copy(
                 revision = (previous?.revision ?: 0) + 1,

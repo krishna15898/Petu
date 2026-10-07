@@ -335,7 +335,12 @@ class ChatGptAccountRepository @Inject constructor(
             return remoteError(response.status.value, code)
         }
 
-        internal fun remoteError(status: Int, code: String? = null): ChatGptException = ChatGptException(when (status) {
+        internal fun remoteError(status: Int, code: String? = null): ChatGptException {
+            if (code == "subscription_sharing_usage_limit_exceeded") return ChatGptException(
+                "Your ChatGPT plan limit has been reached. Manage usage in AI Model Settings or try again later.",
+                429, retryable = false,
+            )
+            return ChatGptException(when (status) {
             401 -> "Your ChatGPT connection expired or was revoked. Reconnect in AI Model Settings."
             403 -> "This account cannot use the selected ChatGPT model. Check your plan or reconnect."
             402 -> "Your ChatGPT plan limit has been reached. Manage usage in AI Model Settings or try again later."
@@ -345,6 +350,7 @@ class ChatGptAccountRepository @Inject constructor(
             else -> "ChatGPT could not complete the request. Please try again."
         }, status, retryable = status >= 500 || status == 408 ||
             (status == 429 && code != "subscription_sharing_usage_limit_exceeded"))
+        }
 
         internal fun safeError(error: Exception): AppError = when (error) {
             is ChatGptException -> AppError.Llm.AccountAccess(error.safeMessage, retryable = error.retryable)

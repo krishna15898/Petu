@@ -45,7 +45,7 @@ class AnalysisRulesViewModel @Inject constructor(
 
     fun open(rule: AnalysisRule) {
         previewObserver?.cancel()
-        setState { copy(draft = rule, previousPrompt = null, versions = emptyList(), preview = null, isTesting = false, error = null) }
+        setState { copy(draft = AnalysisRules.forEditor(rule), previousPrompt = null, versions = emptyList(), preview = null, isTesting = false, error = null) }
         viewModelScope.launch {
             val existing = repository.get(rule.id)
             val history = repository.versions(rule.id)
@@ -69,10 +69,10 @@ class AnalysisRulesViewModel @Inject constructor(
     fun closeApplied() = setState { copy(appliedRules = emptyList()) }
 
     fun create() = open(AnalysisRule(
-        id = UUID.randomUUID().toString(), name = "", matchText = "", fields = "title,category",
+        id = UUID.randomUUID().toString(), name = "", matchText = "", fields = AnalysisRules.availableFields.joinToString(","),
         prompt = "Analyze matching transaction messages. Return title, category, amountMinor and direction as JSON.\n" +
             "Read values from each new message. Never reuse example amounts, dates, OTPs or references.\n" +
-            "Change only the selected fields.\n\n",
+            "Classify the transaction using the instructions below.\n\n",
         exampleMessage = "",
     ))
 
@@ -91,7 +91,7 @@ class AnalysisRulesViewModel @Inject constructor(
                     return@launch
                 }
                 open(rule)
-                observePreview(id, rule)
+                observePreview(id, AnalysisRules.forEditor(rule))
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { setState { copy(error = "Couldn't open this preview. Please try again.") } }
         }
@@ -117,7 +117,7 @@ class AnalysisRulesViewModel @Inject constructor(
     fun restore(version: AnalysisRuleVersion) {
         val current = state.value.draft ?: return
         val snapshot = AnalysisRules.decode(version.snapshotJson) ?: return
-        change { snapshot.copy(revision = current.revision, createdAtEpochMs = current.createdAtEpochMs) }
+        change { AnalysisRules.forEditor(snapshot).copy(revision = current.revision, createdAtEpochMs = current.createdAtEpochMs) }
     }
 
     fun close() {

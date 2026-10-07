@@ -60,7 +60,11 @@ internal class ChatGptStream {
                 if (text.length + delta.length > MAX_TEXT) throw ChatGptException("ChatGPT returned an oversized analysis.")
                 text.append(delta)
             }
-            "response.failed", "error" -> throw ChatGptException("ChatGPT could not complete the analysis. Please retry.", 503)
+            "response.failed", "error" -> {
+                val error = event["error"] as? JsonObject
+                    ?: (event["response"] as? JsonObject)?.get("error") as? JsonObject
+                throw ChatGptAccountRepository.remoteError(503, error?.string("code") ?: event.string("code"))
+            }
             "response.incomplete" -> throw ChatGptException("ChatGPT stopped before completing the analysis. Please retry.", 503)
             "response.completed" -> {
                 val response = event["response"] as? JsonObject

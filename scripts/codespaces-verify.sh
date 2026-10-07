@@ -56,7 +56,7 @@ echo "== Fast compile preflight =="
 ./gradlew --stop >/dev/null 2>&1 || true
 run_gradle preflight
 
-echo "== Full debug/lint/unit-test verification =="
+echo "== Full debug/unit-test verification (lint: bash scripts/lint.sh) =="
 ./gradlew --stop >/dev/null 2>&1 || true
 run_gradle verify
 

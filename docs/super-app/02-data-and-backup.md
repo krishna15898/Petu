@@ -227,3 +227,8 @@ stream in a password-derived AES-256-GCM envelope (`.petu`): PBKDF2-HMAC-SHA256
 uses a per-file salt, the password is never embedded in the archive, and the
 automatic-backup copy is stored through `:core:security`/KeyVault. Historical
 plaintext ZIP/JSON backups remain importable for migration compatibility.
+
+Automatic-backup failures are stored on this device and shown in Backup & Restore
+with an explicit Retry backup action. The error clears after a successful export;
+disabling backups does not erase it. This folder/delivery-specific error is excluded
+from the typed backup contributors, alongside backup folder/password permissions.

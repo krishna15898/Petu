@@ -4,8 +4,8 @@
 reviewed merged PRs #123/#124/#125 (no findings on #125). Analysis rules preserve
 literal merchant digits, generalize only the parsed occurrence, select corrected-field
 owners, create format rules for merchant amount corrections, reject missing-origin
-suggestions, ignore deselected amount directives, request preview notification
-permission, and show each spend's actual applied revision even after deletion.
+suggestions, ignore deselected amount directives, and show each spend's actual
+applied revision even after deletion.
 ChatGPT login retains identity-only success, avoids forced consent on routine
 reconnect, honors earliest refresh time, finishes/checkpoints token rotation despite
 caller cancellation, clears revoked credentials and resets registration on sign-out.
@@ -16,10 +16,43 @@ Import preserves failed state/errors and invalidates old worker generations.
 PR review also preserves valid sessions after rejected reconnect codes, selects
 correction owners from applied spend snapshots, retains legacy numeric-merchant
 format compatibility and keeps new shares eligible after another transfer fails.
-Standing fail-fast preference is recorded in AGENTS.md. Local compile preflight,
-lint for all five changed modules and all 259 targeted unit tests pass (AI/backup/
-Fitbit/Finance/Nutrition: 55/10/5/173/16, no failures/errors/skips). Latest-head hosted
-CI is pending; real account/phone acceptance is not claimed.
+The spend editor follows live analysis results without replacing unsaved edits,
+shows one analysis/review state at a time, explains retained parsed fields after AI
+failure and offers Re-analyse transaction. Rule editing now shows name, format with
+Edit format, full editable prompt and enabled state; all fields/format matching
+are the defaults, without sender/source/scope/priority/example/test controls.
+Back while typing dismisses the keyboard and clears focus while retaining the rule
+editor. Explicit edits save new revisions; backups/historical snapshots stay intact.
+AI Models now groups account/API-key access under ChatGPT, alongside Gemini and
+Claude, with explicit authentication choices inside ChatGPT. Daily Nutrition asks
+before deleting incomplete analysis and gives failures an aligned Retry button with
+a refresh icon. Meal notifications read current saved status: incomplete/failed
+meals return to today's page; completed meals open their saved nutrient values.
+Automatic-backup errors persist on the device and expose Retry backup. Fitbit
+checks expiry before a later user attempt, surfaces sync errors and never replays a
+failed request. HTTP/stream quota guidance agrees; empty merchant captures are safe;
+failed nearby probes show persistent Retry guidance without blocking other peers.
+Standing fail-fast and ongoing PR-review/retention preferences are recorded in
+AGENTS.md and the Petu skill. Local compile preflight, lint for the seven changed
+modules and all 282 targeted unit
+tests pass (AI/backup/Fitbit/Finance/Nutrition/app: 56/13/8/184/19/2, no failures,
+errors or skips). Latest-head hosted CI is pending; real account/phone acceptance
+is not claimed.
+
+**2026-10-07 parallel CI and local-only lint (branch `ci/parallel-verification`):**
+PR verification splits all-module unit tests from debug/androidTest/release-R8
+builds, with an always-evaluated `verify-pr` requiring both to succeed. `verify`
+combines those gates for main fallback/manual local verification. Hosted lint,
+including implicit release lintVital, is removed; `bash scripts/lint.sh` runs
+all-module `lintLocal` explicitly. Shared Android setup keeps one cache provider;
+APK builds alone save Gradle state, and unit tests cache Robolectric runtime jars.
+Docs-only runs still skip Android setup; drafts wait for review readiness. Candidate
+provenance/signing/promotion remains intact. Local preflight passes (1m44s, 381 tasks from cache); 19 helper tests, actionlint
+and YAML/shell checks pass. Dry-run graphs account for all 18 Android modules and
+confirm no hosted lint. Full hosted run 37613619044 passes on implementation head
+`a24834c5`: 8m41s elapsed, 11m25s total verification runner time; unit 2m46s, APK
+8m35s, aggregate 4s. LEARNINGS/CI audit record the source/cache comparability limits.
+Latest PR checks remain authoritative for subsequent documentation revisions.
 
 **2026-10-06 remembered spend analysis rules (branch `feat/spend-analysis-rules`):**
 captured-spend corrections now offer an explicit remembered-rule review after

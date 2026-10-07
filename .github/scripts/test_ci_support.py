@@ -6,8 +6,10 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -241,17 +243,40 @@ class WorkflowContractTest(unittest.TestCase):
     def test_hosted_checks_and_no_old_dispatch_switch(self):
         workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"
         text = workflow.read_text()
-        self.assertEqual(text.count("runs-on: ubuntu-24.04"), 2)
+        self.assertEqual(text.count("runs-on: ubuntu-24.04"), 4)
         self.assertNotIn("vars.PETU_RUNNER", text)
         self.assertNotIn("--no-build-cache", text)
         self.assertNotIn("types: [opened, synchronize, reopened, closed]", text)
         self.assertIn("  verify-pr:", text)
-        self.assertIn("./gradlew preflight", text)
+        self.assertIn("needs: [unit-tests, build-apks]", text)
+        self.assertIn("./gradlew ciUnitTest", text)
+        self.assertIn("./gradlew ciBuild :app:assembleRelease", text)
         self.assertIn("./gradlew verify :app:assembleRelease", text)
+        self.assertNotIn("./gradlew preflight", text)
+        self.assertNotIn("lintDebug", text)
         self.assertNotIn("cache-provider: enhanced", text)
         self.assertNotIn("-x test", text)
         self.assertNotIn("paths-ignore:", text)
-        self.assertEqual(text.count("cache-provider: external"), 2)
+        setup = (workflow.parents[1] / "actions/setup-android/action.yml").read_text()
+        self.assertEqual(setup.count("cache-provider: external"), 1)
+        self.assertIn("if: inputs.restore-gradle == 'true'", setup)
+
+    def test_required_check_rejects_failure_cancellation_skips_and_missing_results(self):
+        workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"
+        text = workflow.read_text()
+        gate = text.split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
+        self.assertIn("if: always()", gate)
+        self.assertIn("github.event.pull_request.draft != true", gate)
+        match = re.search(r"        run: \|\n((?:          .+\n)+)", gate)
+        self.assertIsNotNone(match)
+        script = textwrap.dedent(match[1])
+        for tests in ["success", "failure", "cancelled", "skipped", ""]:
+            for build in ["success", "failure", "cancelled", "skipped", ""]:
+                with self.subTest(tests=tests, build=build):
+                    result = subprocess.run(["bash", "-c", script],
+                                            env=dict(os.environ, UNIT_TESTS_RESULT=tests,
+                                                     BUILD_APKS_RESULT=build))
+                    self.assertEqual(result.returncode == 0, tests == build == "success")
 
 
 if __name__ == "__main__":
