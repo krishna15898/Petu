@@ -4,6 +4,9 @@ inputs:
   restore-gradle:
     description: Skip Gradle setup when only signing a promoted APK
     default: 'true'
+  configuration-cache-key:
+    description: Dedicated encryption secret; empty means no cross-run project cache
+    default: ''
 outputs:
   cache-hit:
     description: Whether the exact Gradle cache was restored
@@ -11,6 +14,15 @@ outputs:
   cache-primary-key:
     description: Key for the sole Gradle cache writer
     value: ${{ steps.cache.outputs.cache-primary-key }}
+  configuration-cache-enabled:
+    description: Whether encrypted cross-run configuration caching is available
+    value: ${{ steps.configuration.outputs.enabled }}
+  configuration-cache-hit:
+    description: Whether the exact configuration cache was restored
+    value: ${{ steps.configuration-cache.outputs.cache-hit }}
+  configuration-cache-primary-key:
+    description: Key for encrypted project state, separate for each Gradle task graph
+    value: ${{ steps.configuration-cache.outputs.cache-primary-key }}
 runs:
   using: composite
   steps:
@@ -38,6 +50,31 @@ runs:
       uses: gradle/actions/setup-gradle@v6
       with:
         cache-provider: external
+        cache-encryption-key: ${{ inputs.configuration-cache-key }}
+
+    - name: Configure encrypted project cache
+      if: inputs.restore-gradle == 'true'
+      id: configuration
+      shell: bash
+      env:
+        GRADLE_ENCRYPTION_KEY: ${{ inputs.configuration-cache-key }}
+      run: python3 .github/scripts/ci_support.py configuration-cache
+
+    - name: Restore encrypted configuration model
+      if: steps.configuration.outputs.enabled == 'true'
+      id: configuration-cache
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          .gradle/configuration-cache
+          build-logic/.gradle
+          build-logic/build
+          !build-logic/build/reports/**
+          !build-logic/build/test-results/**
+        key: petu-configuration-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ steps.configuration.outputs.fingerprint }}-${{ github.job }}-${{ hashFiles('**/*.gradle*', '**/gradle.properties', 'gradle/**', 'build-logic/**') }}-${{ github.sha }}
+        restore-keys: |
+          petu-configuration-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ steps.configuration.outputs.fingerprint }}-${{ github.job }}-${{ hashFiles('**/*.gradle*', '**/gradle.properties', 'gradle/**', 'build-logic/**') }}-
+          petu-configuration-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ steps.configuration.outputs.fingerprint }}-${{ github.job }}-
 
     - name: Check Android SDK
       shell: bash
@@ -50,4 +87,3 @@ runs:
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
         fi
         test -f "$ANDROID_HOME/platforms/android-36/android.jar"
-
