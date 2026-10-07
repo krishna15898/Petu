@@ -48,15 +48,12 @@ class FitbitLogService @Inject constructor(
         reportFailure(fitbitAuthRepository.updateFoodLog(logId, meal.toFitbitFoodLogEntry()))
     }
 
-    suspend fun deleteLogFromFitbitIfConnected(meal: LoggedMeal) {
-        val token = fitbitAuthRepository.getAccessToken()
-        val logId = meal.fitbitLogId
-
-        if (token.isNullOrBlank() || logId == null) {
-            return
+    suspend fun deleteLogFromFitbitIfConnected(meal: LoggedMeal): Result<Unit> {
+        val logId = meal.fitbitLogId ?: return Result.success(Unit)
+        if (fitbitAuthRepository.getAccessToken().isNullOrBlank()) {
+            return Result.failure(IllegalStateException("Reconnect Fitbit before deleting this synced meal."))
         }
-
-        reportFailure(fitbitAuthRepository.deleteFoodLog(logId))
+        return fitbitAuthRepository.deleteFoodLog(logId)
     }
 
     private fun reportFailure(result: Result<*>) {

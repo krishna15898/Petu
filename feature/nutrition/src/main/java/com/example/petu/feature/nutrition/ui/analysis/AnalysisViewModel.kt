@@ -236,7 +236,10 @@ class AnalysisViewModel @Inject constructor(
             if (mealIdToDelete != null) {
                 val mealToDelete = mealLogger.getMealById(mealIdToDelete)
                 if (mealToDelete != null) {
-                    fitbitLogService.deleteLogFromFitbitIfConnected(mealToDelete)
+                    if (fitbitLogService.deleteLogFromFitbitIfConnected(mealToDelete).isFailure) {
+                        _uiState.update { it.copy(error = "Couldn't delete this meal from Fitbit. It has been kept on this device. Check your connection or reconnect Fitbit, then try Delete again.") }
+                        return@launch
+                    }
                 }
 
                 mealLogger.deleteMealById(mealIdToDelete)

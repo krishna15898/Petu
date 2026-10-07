@@ -58,7 +58,7 @@ private val SymptomColor = Color(0xFFFFB74D)
 /**
  * A minimal hand-built month grid - no calendar library dependency exists in this
  * codebase, and one week-grid-of-circles doesn't warrant adding one (same call made
- * for :feature:notes' MarkdownText). Supports paging to any month (past or future) so
+ * for compact content previews). Supports paging to any month (past or future) so
  * logged history and calendar-projected period/ovulation days are both browsable.
  */
 @OptIn(ExperimentalLayoutApi::class)

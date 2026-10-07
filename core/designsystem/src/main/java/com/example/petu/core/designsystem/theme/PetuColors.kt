@@ -8,8 +8,5 @@ data class AppTint(val container: Color, val onContainer: Color, val accent: Col
 object AppTints {
     val Nutrition = AppTint(NutritionContainer, NutritionOnContainer, NutritionAccent)
     val Finance = AppTint(FinanceContainer, FinanceOnContainer, FinanceAccent)
-    val Todo = AppTint(TodoContainer, TodoOnContainer, TodoAccent)
-    val Notes = AppTint(NotesContainer, NotesOnContainer, NotesMuted)
     val Period = AppTint(PeriodContainer, PeriodOnContainer, PeriodAccent)
-    val Investments = AppTint(InvestmentsContainer, InvestmentsOnContainer, InvestmentsAccent)
 }

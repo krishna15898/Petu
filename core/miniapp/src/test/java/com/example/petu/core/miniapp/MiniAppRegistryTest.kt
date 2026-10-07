@@ -49,14 +49,14 @@ class MiniAppRegistryTest {
 
     @Test
     fun `byId finds a registered app`() {
-        val registry = MiniAppRegistry(setOf(fakeApp("todo"), fakeApp("notes")))
+        val registry = MiniAppRegistry(setOf(fakeApp("finance"), fakeApp("nutrition")))
 
-        assertEquals("todo", registry.byId("todo")?.manifest?.id)
+        assertEquals("finance", registry.byId("finance")?.manifest?.id)
     }
 
     @Test
     fun `byId returns null for an unregistered id`() {
-        val registry = MiniAppRegistry(setOf(fakeApp("todo")))
+        val registry = MiniAppRegistry(setOf(fakeApp("finance")))
 
         assertNull(registry.byId("nonexistent"))
     }
@@ -64,7 +64,7 @@ class MiniAppRegistryTest {
     @Test
     fun `construction rejects two apps sharing the same id`() {
         assertThrows(IllegalArgumentException::class.java) {
-            MiniAppRegistry(setOf(fakeApp("todo", order = 0), fakeApp("todo", order = 1)))
+            MiniAppRegistry(setOf(fakeApp("finance", order = 0), fakeApp("finance", order = 1)))
         }
     }
 
@@ -78,7 +78,7 @@ class MiniAppRegistryTest {
     @Test
     fun `construction rejects a blank manifest displayName`() {
         assertThrows(IllegalArgumentException::class.java) {
-            MiniAppRegistry(setOf(fakeApp("todo", displayName = "")))
+            MiniAppRegistry(setOf(fakeApp("finance", displayName = "")))
         }
     }
 

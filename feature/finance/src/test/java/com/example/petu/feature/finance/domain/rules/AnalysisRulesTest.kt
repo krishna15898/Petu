@@ -209,4 +209,16 @@ class AnalysisRulesTest {
         assertNull(AnalysisRules.correctionOwner(spend(), changed))
     }
 
+    @Test fun mixedOwnedAndUnownedCorrectionsRetainTheSoleAppliedOwner() {
+        val applied = rule().copy(id = "captured", fields = "category")
+        val original = spend().copy(analysisRuleJson = AnalysisRules.encode(applied))
+        assertEquals(applied, AnalysisRules.correctionOwner(original,
+            original.copy(category = Category.FOOD_DELIVERY, amountMinor = original.amountMinor + 100)))
+        assertNull(AnalysisRules.correctionOwner(original, original.copy(amountMinor = original.amountMinor + 100)))
+        val other = applied.copy(id = "other", fields = "amount")
+        val twoOwners = original.copy(analysisRuleJson = AnalysisRules.encodeAll(listOf(applied, other)))
+        assertNull(AnalysisRules.correctionOwner(twoOwners,
+            twoOwners.copy(category = Category.FOOD_DELIVERY, amountMinor = original.amountMinor + 100)))
+    }
+
 }

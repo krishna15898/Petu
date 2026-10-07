@@ -29,12 +29,9 @@ INPUT_NAMES = ("FITBIT_CLIENT_ID", "GEMINI_API_KEY", "OPENAI_API_KEY")
 ROUTES = (
     "com.example.petu.ui.navigation.HomeRoute",
     "com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute",
-    "com.example.petu.feature.todo.ui.navigation.TodoEditorRoute",
-    "com.example.petu.feature.notes.ui.navigation.NoteEditorRoute",
     "com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute",
     "com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute",
     "com.example.petu.feature.finance.ui.navigation.FinanceAnalysisRulesRoute",
-    "com.example.petu.feature.investments.ui.navigation.InstrumentEditorRoute",
 )
 SHA = re.compile(r"^[0-9a-f]{40}$")
 SEMVER = re.compile(r"^v\d+\.\d+\.\d+$")

@@ -38,11 +38,11 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.FinanceAccent
-import com.example.petu.core.designsystem.theme.NotesOnContainer
+import com.example.petu.core.designsystem.theme.PetuBeigeDeep
 import com.example.petu.core.designsystem.theme.NutritionAccent
 import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
-import com.example.petu.core.designsystem.theme.TodoAccent
+import com.example.petu.core.designsystem.theme.PetuLavender
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import java.io.File
@@ -251,14 +251,14 @@ fun DailySummarySection(totals: DailyTotals) {
             target = totals.protein.second,
             label = "Protein",
             unit = "g",
-            color = TodoAccent,
+            color = PetuLavender,
         )
         NutrientProgressBar(
             progress = totals.fats.first,
             target = totals.fats.second,
             label = "Fats",
             unit = "g",
-            color = NotesOnContainer,
+            color = PetuBeigeDeep,
         )
     }
 }
@@ -431,8 +431,8 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
 
                             NutrientDisplay(value = "${cal}kcal", color = NutritionAccent)
                             NutrientDisplay(value = "${carbs}g", color = FinanceAccent)
-                            NutrientDisplay(value = "${protein}g", color = TodoAccent)
-                            NutrientDisplay(value = "${fat}g", color = NotesOnContainer)
+                            NutrientDisplay(value = "${protein}g", color = PetuLavender)
+                            NutrientDisplay(value = "${fat}g", color = PetuBeigeDeep)
                         }
                     }
                 }

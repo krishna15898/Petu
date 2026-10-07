@@ -54,7 +54,8 @@ preserves failed state while assigning fresh generations; only pending/interrupt
 jobs resume automatically. Photo input requires a model
 with confirmed image support. Restored ChatGPT selections require device sign-in.
 Fitbit errors keep local meal changes and show sync guidance; expiry is checked
-before a later user attempt, without replaying a failed API request.
+before a later user attempt, without replaying a failed API request. A failed Fitbit deletion keeps the meal and its Fitbit log ID
+for another explicit Delete; reconnect is required if the saved link lacks credentials.
 
 Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 `NutritionPrompts`. Behavior fixes while rewiring:

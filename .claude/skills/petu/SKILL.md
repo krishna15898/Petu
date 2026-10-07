@@ -1,6 +1,6 @@
 ---
 name: petu
-description: Workflow playbook for working on the Petu Android super-app repo (krishna15898/Petu) — the decision procedure for using Claude Code well on this specific codebase, layered on top of AGENTS.md's standing rules. Covers what to read before touching anything (including how to answer "what's next"/"what's the status" questions), whether a task is one session's job or safe to split across parallel sessions, when to delegate research to a background subagent instead of burning the main thread's context, and how to land work once you start it. Trigger this whenever picking up roadmap work, starting or resuming a mini-app phase (nutrition/finance/todo/notes/period), the user asks "what's next"/"what should I work on"/"where did we leave off"/"what's the status of Petu", deciding between one session or several for a batch of work, investigating a toolchain or dependency question in this repo, or on any request like "work on Petu," "continue the roadmap," "let's do the next phase," "what should I parallelize" — not only when the skill is named explicitly.
+description: Workflow playbook for working on the Petu Android super-app repo (krishna15898/Petu) — the decision procedure for using Claude Code well on this specific codebase, layered on top of AGENTS.md's standing rules. Covers what to read before touching anything (including how to answer "what's next"/"what's the status" questions), whether a task is one session's job or safe to split across parallel sessions, when to delegate research to a background subagent instead of burning the main thread's context, and how to land work once you start it. Trigger this whenever picking up roadmap work, starting or resuming a mini-app phase (nutrition/finance/period), the user asks "what's next"/"what should I work on"/"where did we leave off"/"what's the status of Petu", deciding between one session or several for a batch of work, investigating a toolchain or dependency question in this repo, or on any request like "work on Petu," "continue the roadmap," "let's do the next phase," "what should I parallelize" — not only when the skill is named explicitly.
 ---
 
 # Petu development playbook
@@ -69,7 +69,8 @@ it exists for the "pick up a chunk of roadmap work" case.
 Fail fast means retain the input, surface a useful error, and provide explicit
 user retry. Credential renewal before a later attempt is allowed; replaying a
 failed request is not. Keep HTTP/stream quota guidance consistent and failures
-isolated to the item that failed.
+isolated to the item that failed. Preserve remote-operation retry handles until
+success, including local records needed to retry failed synced-item deletion.
 
 ## 1. Before you touch anything (also: how to answer "what's next")
 
@@ -125,7 +126,7 @@ chain across sessions just adds handoff overhead with no parallelism to gain.
 
 Reach for a second, parallel session only when both hold:
 - The work splits into genuinely independent `:feature:*` phases (no
-  cross-feature dependency, per `00-overview.md` rule 1 — e.g. Todo vs. Notes
+  cross-feature dependency, per `00-overview.md` rule 1 — e.g. Nutrition vs. Spends
   vs. Period, not "schema for X" vs. "UI for X").
 - Every `:core:*` module each phase needs is actually **merged**, not just
   in-progress — check `PROGRESS.md`, the roadmap doc's phase list is the plan,
@@ -176,6 +177,10 @@ Write the answer down somewhere durable even when it's "no, don't do this" or
 question in the first place. A negative result with no PR to carry it is the
 easiest kind of finding to lose, and the next session (or you, in six months)
 will otherwise re-run the same investigation from scratch.
+
+The owner's 2026-10-07 scope removes Todo, Notes and Net Worth entirely; only
+Nutrition, Spends and Period ship. Historical phase/docs references do not authorize
+restoring retired modules. Retain upgrade cleanup and old-backup compatibility.
 
 ## 4. Once you're building (skip if step 3 already ended the task)
 
