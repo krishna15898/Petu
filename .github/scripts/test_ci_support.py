@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fast CI orchestration tests; no Android SDK, credentials or network required."""
 from contextlib import contextmanager
+import base64
 import copy
 import importlib.util
 import json
@@ -112,6 +113,56 @@ class PlanningTest(unittest.TestCase):
                 with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"}):
                     CI.plan()
                     self.assertTrue(json.loads((Path(root) / "petu-ci-plan.json").read_text())["required"])
+
+
+class ConfigurationCacheTest(unittest.TestCase):
+    def test_missing_key_disables_persistent_configuration_cache(self):
+        with patch.dict(os.environ, {"GRADLE_ENCRYPTION_KEY": ""}), patch.object(CI, "output") as out:
+            CI.configuration_cache()
+            out.assert_called_once_with("enabled", False)
+
+    def test_key_validation_does_not_disclose_invalid_secrets(self):
+        for value in ["invalid-secret!", base64.b64encode(b"short").decode()]:
+            with self.subTest(value=value), patch.dict(os.environ, {"GRADLE_ENCRYPTION_KEY": value}):
+                with self.assertRaises(ValueError) as error:
+                    CI.configuration_cache()
+                self.assertNotIn(value, str(error.exception))
+
+    def test_encryption_key_and_baked_input_rotation_use_distinct_caches(self):
+        with tempfile.TemporaryDirectory() as root, working_directory(root):
+            def fingerprint(key, properties):
+                Path("local.properties").write_text(properties)
+                with patch.dict(os.environ, {"GRADLE_ENCRYPTION_KEY": base64.b64encode(key).decode()}), \
+                        patch.object(CI, "output") as out:
+                    CI.configuration_cache()
+                    self.assertIn(unittest.mock.call("enabled", True), out.call_args_list)
+                    return next(call.args[1] for call in out.call_args_list if call.args[0] == "fingerprint")
+            original = fingerprint(b"a" * 32, "OPENAI_API_KEY=test-key")
+            self.assertEqual(original, fingerprint(b"a" * 32, "OPENAI_API_KEY=test-key"))
+            self.assertNotEqual(original, fingerprint(b"b" * 32, "OPENAI_API_KEY=test-key"))
+            self.assertNotEqual(original, fingerprint(b"a" * 32, "OPENAI_API_KEY=rotated"))
+            self.assertNotEqual(original, fingerprint(b"a" * 16, "OPENAI_API_KEY=test-key"))
+
+
+class ApkVersionTest(unittest.TestCase):
+    def test_cached_build_must_emit_current_versions_for_both_apks(self):
+        with tempfile.TemporaryDirectory() as root, working_directory(root), \
+                patch.dict(os.environ, {"GITHUB_RUN_NUMBER": "812", "PETU_VERSION_NAME": "1.2.3"}):
+            paths = [Path(f"app/build/outputs/apk/{variant}/output-metadata.json")
+                     for variant in ("debug", "release")]
+            valid = {"elements": [{"versionCode": 812, "versionName": "1.2.3"}]}
+            for path in paths:
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(valid))
+            CI.check_versions()
+            for path in paths:
+                for invalid in [{"versionCode": 811, "versionName": "1.2.3"},
+                                {"versionCode": 812, "versionName": "1.2.2"}]:
+                    with self.subTest(path=path, invalid=invalid):
+                        path.write_text(json.dumps({"elements": [invalid]}))
+                        with self.assertRaises(RuntimeError):
+                            CI.check_versions()
+                        path.write_text(json.dumps(valid))
 
 
 class FingerprintTest(unittest.TestCase):
@@ -240,6 +291,29 @@ class CandidateTest(unittest.TestCase):
 
 
 class WorkflowContractTest(unittest.TestCase):
+    def test_encrypted_configuration_state_never_shares_the_default_decryption_keystore(self):
+        root = Path(__file__).parents[2]
+        workflow = (root / ".github/workflows/android-ci.yml").read_text()
+        self.assertEqual(workflow.count("!~/.gradle/caches/**/cc-keystore/**"), 2)
+        self.assertEqual(workflow.count(".gradle/configuration-cache"), 3)
+        self.assertEqual(workflow.count("configuration-cache-enabled == 'true'"), 3)
+        setup = (root / ".github/actions/setup-android/action.yml").read_text()
+        self.assertIn("if: steps.configuration.outputs.enabled == 'true'", setup)
+        self.assertIn("${{ github.job }}", setup)
+
+    def test_dependency_submission_only_runs_on_main_dependency_inputs(self):
+        root = Path(__file__).parents[2]
+        text = (root / ".github/workflows/dependency-submission.yml").read_text()
+        self.assertIn("branches: [main]", text)
+        self.assertNotIn("pull_request:", text)
+        self.assertIn("workflow_dispatch:", text)
+        for pattern in ["**/*.gradle.kts", "gradle/**", "build-logic/**", "**/gradle.lockfile"]:
+            self.assertIn(pattern, text)
+        self.assertIn("--no-configuration-cache", text)
+        self.assertIn("dependency-graph: generate-and-submit", text)
+        self.assertIn("cache-provider: external", text)
+        self.assertNotIn("cache/save", text)
+
     def test_hosted_checks_and_no_old_dispatch_switch(self):
         workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"
         text = workflow.read_text()

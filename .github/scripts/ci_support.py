@@ -8,6 +8,8 @@ and release inputs. A cache hit is never a reason to skip a verification task.
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import hashlib
 import json
 import os
@@ -182,6 +184,28 @@ def prepare_inputs() -> None:
     output("candidate_ready", ready)
 
 
+def configuration_cache() -> None:
+    # No persistent project configuration cache without a dedicated encryption
+    # secret. The Gradle-generated keystore must never accompany cached state.
+    key = os.environ.get("GRADLE_ENCRYPTION_KEY", "").strip()
+    if not key:
+        output("enabled", False)
+        return
+    try:
+        decoded = base64.b64decode(key, validate=True)
+    except (ValueError, binascii.Error):
+        raise ValueError("GRADLE_ENCRYPTION_KEY must be a base64-encoded AES key") from None
+    if len(decoded) not in {16, 24, 32}:
+        raise ValueError("GRADLE_ENCRYPTION_KEY must encode 16, 24 or 32 bytes")
+    properties = Path("local.properties")
+    contents = properties.read_bytes() if properties.exists() else b""
+    # Rotating the encryption key or baked inputs selects a different cache;
+    # neither value is exposed in cache names or helper logs.
+    fingerprint = hashlib.sha256(decoded + b"\0" + contents).hexdigest()
+    output("fingerprint", fingerprint)
+    output("enabled", True)
+
+
 def file_hash(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -194,8 +218,21 @@ def check_routes() -> None:
         raise RuntimeError("R8 changed/removed navigation routes: " + ", ".join(missing))
 
 
+def check_versions() -> None:
+    expected_code = int(os.environ["GITHUB_RUN_NUMBER"])
+    expected_name = os.environ["PETU_VERSION_NAME"]
+    for variant in ("debug", "release"):
+        metadata = json.loads(Path(f"app/build/outputs/apk/{variant}/output-metadata.json").read_text())
+        elements = metadata.get("elements", [])
+        if len(elements) != 1:
+            raise RuntimeError(f"Expected one {variant} APK version record")
+        if elements[0].get("versionCode") != expected_code or elements[0].get("versionName") != expected_name:
+            raise RuntimeError(f"{variant} APK version differs from the planned CI version")
+
+
 def pack() -> None:
     check_routes()
+    check_versions()
     plan_data = load_plan()
     pr = plan_data.get("pr")
     if not pr:
@@ -315,7 +352,8 @@ def publish() -> None:
 
 if __name__ == "__main__":
     commands = {"plan": plan, "version": version, "prepare-inputs": prepare_inputs,
-                "check-routes": check_routes, "pack": pack, "reuse": reuse, "publish": publish}
+                "check-routes": check_routes, "pack": pack, "reuse": reuse, "publish": publish,
+                "configuration-cache": configuration_cache, "check-versions": check_versions}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=commands)
     args = parser.parse_args()

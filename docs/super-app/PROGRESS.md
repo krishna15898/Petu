@@ -32,12 +32,43 @@ Automatic-backup errors persist on the device and expose Retry backup. Fitbit
 checks expiry before a later user attempt, surfaces sync errors and never replays a
 failed request. HTTP/stream quota guidance agrees; empty merchant captures are safe;
 failed nearby probes show persistent Retry guidance without blocking other peers.
-Standing fail-fast and ongoing PR-review/retention preferences are recorded in
+PR #126 was returned to draft and superseded run 37642880231 cancelled while
+merging PR #128/current main. Development now defaults to locally verified batches,
+one push before review readiness, and cancellation on returning to draft; full
+latest-head checks and safe main publication remain required. The replacement
+dependency submission's first main run 37643042077 succeeded; old managed jobs
+remain a separate repository-setting approval step.
+Standing fail-fast, Actions-minute and ongoing PR-review/retention preferences are recorded in
 AGENTS.md and the Petu skill. Local compile preflight, lint for the seven changed
-modules and all 282 targeted unit
-tests pass (AI/backup/Fitbit/Finance/Nutrition/app: 56/13/8/184/19/2, no failures,
-errors or skips). Latest-head hosted CI is pending; real account/phone acceptance
-is not claimed.
+modules and all 282 targeted unit tests pass (AI/backup/Fitbit/Finance/Nutrition/app: 56/13/8/184/19/2, no failures,
+errors or skips). After merging PR #128, strict-cache preflight passes (1m36s),
+all 282 targeted tests pass (30s), and all 25 CI helper tests plus actionlint pass.
+The PR stays draft until the completed batch is pushed; latest-head hosted CI and
+real account/phone acceptance remain pending.
+
+**2026-10-07 strict configuration cache and filtered dependency submission
+(PR #128, merged):** typed build-logic verification tasks replace
+execution-time Project/script access. TestKit regressions prove cached source
+checks detect new unsafe files/placeholders and dependency edits invalidate the
+model for core, feature and miniapp boundaries. CI unit tests include these tests.
+Lazy variant output providers preserve manifest/BuildConfig versions across reused
+configurations; hosted artifact metadata must match the planned version. Separate
+AES-encrypted configuration caches use a dedicated repository secret and key/input
+namespaces, excluding Gradle's default keystore from home-cache uploads. Missing
+secret/forks use local/per-job caching only. A new all-module dependency submission
+workflow is restricted to main dependency/build-input changes or manual dispatch,
+with no compilation/tests and configuration caching explicitly disabled. Local
+strict reuse/version/baked-input tests, preflight (1m58s), all 344 Android/build-logic
+tests (1m28s, repeated graph 1s) and 25 helper tests pass. Hosted run
+37638047372 passed on `af20995b`: unit 8m54s, APK 18m17s, aggregate 4s. This
+first build-logic run was slower than PR #127; no hosted speedup or cross-run
+configuration-cache hit is claimed. The owner chose per-job caching for now,
+without adding an encryption secret.
+The integration cannot inspect repository secrets (403). Automatic approval review
+rejected disabling the managed workflow before the replacement is established;
+it remains active, and switching it requires explicit approval once the merged
+replacement has successfully submitted a dependency snapshot.
+
 
 **2026-10-07 parallel CI and local-only lint (branch `ci/parallel-verification`):**
 PR verification splits all-module unit tests from debug/androidTest/release-R8

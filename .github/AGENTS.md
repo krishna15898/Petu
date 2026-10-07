@@ -18,7 +18,13 @@ LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tr
 - Notes/Todo/Net Worth are hidden, NOT removed. Their Room state, backup contributors,
   workers and routes remain shipped. Do not exclude their Gradle modules or blanket
   disable tests unless the corresponding runtime/data contract is safely split.
-- PR runs are cancellable and drafts wait until ready for review. A documentation-only
+- Start agent-authored work as draft/local, finish the planned changes and resolve
+  main conflicts, run local preflight/useful tests, then push a single batch and mark
+  ready. Return to draft before more development; batch compatible review fixes.
+  Do not create paid runs for status polling or every local edit.
+- PR runs are cancellable and drafts wait until ready for review. Conversion back
+  to draft triggers the same concurrency group and cancels older PR verification
+  without starting Android jobs. A documentation-only
   PR still completes the required check cheaply; unknown impact means full checking.
   Do not use a global `**/*.md` ignore: Markdown may be a packaged application asset.
 - `push: main` alone owns post-merge promotion and direct-push verification. Do not
@@ -36,6 +42,19 @@ LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tr
   APK builds are the sole Gradle cache writer; unit tests separately cache Robolectric
   runtime jars. Forks do not write cache state; PR caches are not automatically shared
   across PRs. Shared JDK/SDK/Gradle setup lives in `.github/actions/setup-android`.
+- The owner currently chooses per-job configuration caching without adding an
+  encryption secret. Do not request that setup again unless the owner revisits it.
+- Configuration caching is strict and enabled locally/per job. Cross-run project
+  state uses a separate encrypted cache per job/graph, only when the dedicated
+  `GRADLE_ENCRYPTION_KEY` secret is available. Key/baked-input rotation changes its
+  namespace. Exclude `**/cc-keystore/**` from Gradle-home uploads; never persist
+  encrypted project state with its default decryption key. Missing secret/forks
+  skip persistent project-state caching, not verification.
+- `.github/workflows/dependency-submission.yml` submits all-module dependency graphs
+  on main dependency/build-input changes or manual dispatch, without builds/tests
+  or configuration-cache reuse. It only reads the shared Gradle cache. The managed
+  automatic workflow is a separate repository setting: replacement YAML cannot
+  restrict it. Verify replacement activation before requesting its disablement.
 - Retain reusable candidates for seven days, debug APKs for one, failure reports for
   two, direct-main APKs for three. Published GitHub Releases retain merge APKs, so
   avoid a second month-long Actions copy. APK compression is zero (already compressed).
