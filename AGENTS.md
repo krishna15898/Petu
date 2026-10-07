@@ -101,6 +101,14 @@ without having seen a green CI run. **Lint stays local:** use
 Actions. Unit tests and APK/R8 builds run in parallel, and `verify-pr` requires
 both jobs to succeed. Keep all shipped modules covered.
 
+Gradle configuration caching is strict. Keep task actions independent of `Project`
+and declare their inputs; never hide compatibility errors with warning mode. CI
+version providers must remain lazy and update both manifests and BuildConfig.
+Cross-run project state requires the dedicated `GRADLE_ENCRYPTION_KEY` secret;
+never cache its key or Gradle's default `cc-keystore` alongside encrypted state.
+Dependency submission belongs on main dependency/build-input changes plus manual
+dispatch, with `--no-configuration-cache` so it generates a fresh graph.
+
 Gradle parallel execution + build caching are on (`gradle.properties`) specifically
 because of the above: every check has to round-trip through CI, so CI wall-clock
 time is dev-loop time here. Keep that in mind before adding new modules/dependencies
