@@ -9,8 +9,13 @@ retained tests/compile/R8 checks. Upgrade cleanup cancels only old reminder/FD
 work, the old reminder alarm/channel; older archives still restore retained domains
 and new exports omit retired data. Local preflight passes (25s, 408 tasks versus
 the prior 492-task graph; timings are not comparable cache benchmarks). Final local preflight and all 331 retained-module/build-logic unit tests pass,
-as do seven-module lint, 25 CI helper tests and workflow validation. Final hosted
-verification is pending. All earlier rule,
+as do seven-module lint, 25 CI helper tests and workflow validation. Hosted unit
+checks passed on cdc063ae, but that run was cancelled after three new review findings:
+nearby failure gates now survive process restart (device-local, Retry-only reset),
+Fitbit create-log 401 expires the token without replay, and upgrade cleanup deletes
+known retired stores/sidecars and consent files while preserving retained data and
+requesting backup. All 335 unit tests and final local preflight pass (27s combined), as does local
+lint for the three newly changed modules (43s). Final hosted verification is pending. All earlier rule,
 analysis-state, provider and Nutrition UI/notification changes remain included.
 The old managed submission still needs its owner-only UI switch: explicit approval
 was granted, but the Actions disable API returned 422 and did not change it.

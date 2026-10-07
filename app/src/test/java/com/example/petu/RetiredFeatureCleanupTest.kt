@@ -15,11 +15,16 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.example.petu.core.miniapp.MiniAppRegistry
+import com.example.petu.core.backup.AutoBackupScheduler
+import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -52,7 +57,30 @@ class RetiredFeatureCleanupTest {
             notifications.createNotificationChannel(NotificationChannel("todo.reminders", "Old reminders", NotificationManager.IMPORTANCE_DEFAULT))
             notifications.createNotificationChannel(NotificationChannel("nutrition.analysis", "Meal analysis", NotificationManager.IMPORTANCE_DEFAULT))
 
-            MiniAppInitializer(context, MiniAppRegistry(emptySet())).initialize()
+            val retiredNames = listOf("todo_database", "notes_database", "investments_database")
+            val retainedNames = listOf("finance_database", "period_database", "petu_database")
+            for (name in retiredNames + retainedNames) {
+                context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use {
+                    it.execSQL("CREATE TABLE records (value TEXT)")
+                    it.execSQL("INSERT INTO records VALUES ('saved')")
+                }
+            }
+            val retiredFiles = retiredNames.flatMap { name ->
+                listOf("", "-wal", "-shm", "-journal").map { suffix -> context.getDatabasePath(name + suffix) }
+            }
+            retiredFiles.filterNot(File::exists).forEach { it.writeText("old sidecar") }
+            // Cleanup must also remove sidecars after an interrupted main-file deletion.
+            assertTrue(context.getDatabasePath("notes_database").delete())
+            val consent = File(context.filesDir, "datastore/investments.preferences_pb")
+            consent.parentFile!!.mkdirs()
+            consent.writeText("retired consent")
+            val scratch = File(consent.path + ".tmp").apply { writeText("interrupted write") }
+            val retainedPreferences = listOf("settings", "ai", "profile", "finance", "period").map {
+                File(consent.parentFile, "$it.preferences_pb").apply { writeText("retained preference") }
+            }
+            val backups = mock<AutoBackupScheduler>()
+            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups)
+            initializer.initialize()
 
             for (name in names.take(3)) assertEquals(WorkInfo.State.CANCELLED,
                 workManager.getWorkInfoById(requests.getValue(name).id).get(5, TimeUnit.SECONDS)?.state)
@@ -60,6 +88,18 @@ class RetiredFeatureCleanupTest {
             assertNull(PendingIntent.getBroadcast(context, 1001, intent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE))
             assertNull(notifications.getNotificationChannel("todo.reminders"))
             assertNotNull(notifications.getNotificationChannel("nutrition.analysis"))
+            retiredFiles.forEach { assertFalse("Retired file remains: ${it.name}", it.exists()) }
+            assertFalse(consent.exists())
+            assertFalse(scratch.exists())
+            retainedPreferences.forEach { assertEquals("retained preference", it.readText()) }
+            for (name in retainedNames) context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
+                db.rawQuery("SELECT value FROM records", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("saved", cursor.getString(0))
+                }
+            }
+            initializer.initialize()
+            verify(backups, times(1)).requestBackup()
         } finally { executor.shutdownNow() }
     }
 }

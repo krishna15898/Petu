@@ -70,7 +70,9 @@ Fail fast means retain the input, surface a useful error, and provide explicit
 user retry. Credential renewal before a later attempt is allowed; replaying a
 failed request is not. Keep HTTP/stream quota guidance consistent and failures
 isolated to the item that failed. Preserve remote-operation retry handles until
-success, including local records needed to retry failed synced-item deletion.
+success, including local records needed to retry failed synced-item deletion. Failure
+gates must survive process restart; explicit Retry alone clears them. Inspect HTTP
+status before decoding error bodies when the client does not throw on non-success.
 
 ## 1. Before you touch anything (also: how to answer "what's next")
 

@@ -232,3 +232,14 @@ Removed mini-app domains are not registered or included in new exports. A regres
 restores retained JSON/files from a backup carrying the three retired domains, even
 with newer retired payload versions, and verifies a later export omits them. No
 retained database schema/version changes are needed for this removal.
+
+Nearby session/probe failure gates survive process restart but remain device-local:
+network-service names, pause/error state and their Retry reset are excluded from
+portable backup contributors. Restoring a portable archive does not clear a paused
+nearby failure on this device.
+
+Upgrade cleanup deletes exactly `todo_database`, `notes_database`,
+`investments_database` and their sidecars, plus the Investments consent DataStore
+and scratch file. This intentionally removes inaccessible retired records; retained
+stores and user-selected archives remain intact. A successful deletion requests a
+debounced automatic backup of the remaining apps.

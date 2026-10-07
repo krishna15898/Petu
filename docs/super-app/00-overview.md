@@ -146,6 +146,8 @@ The owner removed Todo, Notes and Net Worth completely from shipped code, Gradle
 registration, navigation, DI, workers/listeners, schemas, backup contributors and
 feature specs. The former preservation-by-hiding policy is superseded. Historical
 progress records describe past work, not modules to restore. Old work/alarm/channel
-identifiers exist only for upgrade cleanup and backup regression fixtures. Imports
+identifiers exist only for upgrade cleanup and backup regression fixtures.
+Upgrade cleanup deletes the three retired Room stores/sidecars and Investments
+consent files, leaving retained stores and user-selected archives intact. Imports
 skip their unregistered domains; new exports contain only shell and retained apps.
 Finance's persisted transaction categories remain independent of the removed app.
