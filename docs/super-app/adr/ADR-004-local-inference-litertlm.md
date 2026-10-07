@@ -277,7 +277,9 @@ disables camera/gallery for a text-only selection while retaining text/voice pat
 
 Pinned LiteRT-LM 0.17.1 exposes `Content.ImageBytes(ByteArray)` and
 `Contents.of(List<Content>)`. Initialize CPU text plus CPU vision backends for
-Gemma; preserve ordered text/image parts and original JPEG bytes. Cache identity
+Gemma; preserve ordered text/image parts and original JPEG bytes. Image-only requests
+are valid: Nutrition puts the instructions in `system` and sends only an image part.
+Cache identity
 includes vision configuration, clear old engine identity before replacement, and
 serialize complete generations/conversation cleanup. No image stripping, provider
 fallback or automatic retries. Regression tests exercise the ordered conversion

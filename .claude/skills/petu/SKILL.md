@@ -81,6 +81,8 @@ ownership. Check selected-model capabilities and billing invariants separately f
 visual changes. Current owner preference removes ChatGPT account sign-in from UI;
 API-key use requires an explicit model selection. Compile/API checks do not prove
 native photo inference or phone keyboard geometry; report those checks accurately.
+For capability changes, trace and test the actual feature request shape, including
+image-only Nutrition payloads with system instructions, not only mixed text/image fixtures.
 
 ## 1. Before you touch anything (also: how to answer "what's next")
 
