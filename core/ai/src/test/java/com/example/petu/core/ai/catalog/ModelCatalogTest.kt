@@ -8,14 +8,15 @@ import org.junit.Test
 class ModelCatalogTest {
 
     @Test
-    fun `new local choices have unique IDs and remain text-only`() {
+    fun `local vision capability matches the supported native artifact`() {
         assertEquals(ModelCatalog.models.size, ModelCatalog.models.map { it.id }.toSet().size)
         listOf("local-gemma4-e2b", "local-phi4-mini", "local-smollm2-360m").forEach { id ->
             val model = checkNotNull(ModelCatalog.find(id))
             assertEquals(com.example.petu.core.ai.provider.ProviderId.LOCAL, model.provider)
-            assertFalse(model.supportsVision)
+            assertEquals(id == "local-gemma4-e2b", model.supportsVision)
             assertTrue(checkNotNull(model.local).downloadUrl.orEmpty().endsWith(".litertlm"))
         }
+        assertTrue(ModelCatalog.models.filter { it.local != null && it.id != "local-gemma4-e2b" }.none { it.supportsVision })
     }
 
     @Test

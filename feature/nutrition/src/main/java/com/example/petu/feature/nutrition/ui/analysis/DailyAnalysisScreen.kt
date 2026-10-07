@@ -1,5 +1,8 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -47,9 +50,7 @@ import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import java.io.File
 import java.text.SimpleDateFormat
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.*
 import kotlin.math.roundToInt
@@ -69,8 +70,8 @@ fun DailyAnalysisScreen(
             onDismissRequest = { deletingMeal = null },
             title = { Text("Delete this meal?") },
             text = { Text("This removes ${meal.foodName} and stops any ongoing analysis.") },
-            confirmButton = { TextButton(onClick = { deletingMeal = null; viewModel.deleteMeal(meal.id) }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deletingMeal = null }) { Text("Cancel") } },
+            confirmButton = { PetuActionButton(onClick = { deletingMeal = null; viewModel.deleteMeal(meal.id) }, style = PetuActionStyle.Destructive) { Text("Delete") } },
+            dismissButton = { PetuActionButton(onClick = { deletingMeal = null }) { Text("Cancel") } },
         )
     }
 

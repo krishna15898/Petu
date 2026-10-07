@@ -74,6 +74,14 @@ success, including local records needed to retry failed synced-item deletion. Fa
 gates must survive process restart; explicit Retry alone clears them. Inspect HTTP
 status before decoding error bodies when the client does not throw on non-success.
 
+For UI work, survey same-purpose controls across the shell and retained mini-apps
+before editing. Reuse the component matrix in `03-shared-infra.md` §3; do not add
+screen-local dropdowns, calendar dialogs, bare text actions or duplicate IME inset
+ownership. Check selected-model capabilities and billing invariants separately from
+visual changes. Current owner preference removes ChatGPT account sign-in from UI;
+API-key use requires an explicit model selection. Compile/API checks do not prove
+native photo inference or phone keyboard geometry; report those checks accurately.
+
 ## 1. Before you touch anything (also: how to answer "what's next")
 
 Read `AGENTS.md`, then `PROGRESS.md`'s "In progress"/"Remaining" sections,

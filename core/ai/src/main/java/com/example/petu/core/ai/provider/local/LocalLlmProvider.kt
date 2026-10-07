@@ -47,6 +47,7 @@ class LocalLlmProvider @Inject constructor(
     private val engineMutex = Mutex()
     private var engine: Engine? = null
     private var loadedModelId: String? = null
+    private var loadedVision = false
 
     override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> =
         generationMutex.withLock {
@@ -70,17 +71,12 @@ class LocalLlmProvider @Inject constructor(
         val modelFile = modelManager.localModelFile(request.model.id)
             ?: return AppResult.Failure(AppError.Llm.LocalModelUnavailable)
 
-        val prompt = request.parts.filterIsInstance<LlmPart.Text>().joinToString(separator = "\n") { it.text }
-        if (prompt.isBlank()) {
-            // Vision isn't supported locally yet (ModelInfo.supportsVision is false for
-            // every local catalog entry) - LlmRouter never routes an image-bearing task
-            // here, so this is a defensive guard, not an expected path.
-            return AppResult.Failure(AppError.Unexpected(IllegalStateException("Local provider received no text content")))
-        }
-
         return try {
+            val contents = Contents.of(localMessageParts<Content>(
+                request.parts, request.model.supportsVision, Content::Text, Content::ImageBytes,
+            ))
             withContext(inferenceDispatcher) {
-                val engine = engineFor(request.model.id, modelFile.path)
+                val engine = engineFor(request.model.id, modelFile.path, request.model.supportsVision)
                 val systemInstruction = buildSystemInstruction(request.system, request.jsonSchema)
 
                 // Conversation is AutoCloseable, not java.io.Closeable, so the stdlib's
@@ -93,7 +89,7 @@ class LocalLlmProvider @Inject constructor(
                     // by decompiling the pinned LiteRT-LM AAR, not just the docs, after
                     // that assumption broke CI) - text parts live in message.contents.contents
                     // (Message.contents: Contents, Contents.contents: List<Content>).
-                    val responseParts = conversation.sendMessage(prompt).contents.contents
+                    val responseParts = conversation.sendMessage(contents).contents.contents
                     responseParts.filterIsInstance<Content.Text>().joinToString(separator = "") { it.text }
                 } finally {
                     conversation.close()
@@ -134,17 +130,39 @@ class LocalLlmProvider @Inject constructor(
             Build.MANUFACTURER == "Genymotion" ||
             (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic"))
 
-    private suspend fun engineFor(modelId: String, modelPath: String): Engine = engineMutex.withLock {
+    private suspend fun engineFor(modelId: String, modelPath: String, supportsVision: Boolean): Engine = engineMutex.withLock {
         val current = engine
-        if (current != null && loadedModelId == modelId) return current
+        if (current != null && loadedModelId == modelId && loadedVision == supportsVision) return current
 
+        engine = null
+        loadedModelId = null
         current?.close()
         val newEngine = Engine(
-            EngineConfig(modelPath = modelPath, backend = Backend.CPU(), cacheDir = context.cacheDir.path),
+            EngineConfig(modelPath = modelPath, backend = Backend.CPU(),
+                visionBackend = if (supportsVision) Backend.CPU() else null,
+                cacheDir = context.cacheDir.path),
         )
         newEngine.initialize()
         engine = newEngine
         loadedModelId = modelId
+        loadedVision = supportsVision
         newEngine
+    }
+}
+
+/** Keep images and their order intact; never silently downgrade a photo to text analysis. */
+internal fun <T> localMessageParts(
+    parts: List<LlmPart>,
+    supportsVision: Boolean,
+    text: (String) -> T,
+    image: (ByteArray) -> T,
+): List<T> {
+    require(parts.any { it is LlmPart.Text && it.text.isNotBlank() }) { "Local provider received no text content" }
+    require(supportsVision || parts.none { it is LlmPart.Image }) { "The selected local model supports text only" }
+    return parts.map { part ->
+        when (part) {
+            is LlmPart.Text -> text(part.text)
+            is LlmPart.Image -> image(part.jpegBytes)
+        }
     }
 }

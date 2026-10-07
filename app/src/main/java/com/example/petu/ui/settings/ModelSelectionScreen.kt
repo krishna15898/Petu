@@ -1,13 +1,31 @@
 package com.example.petu.ui.settings
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,11 +42,10 @@ import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.ai.provider.local.ModelDownloadState
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuSelectField
+import com.example.petu.core.designsystem.components.PetuSelectOption
 import com.example.petu.core.designsystem.components.PetuTopBar
-import com.example.petu.core.designsystem.components.PetuPillButton
-import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.SectionLabel
-import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,50 +55,15 @@ fun ModelSelectionScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val selectedModelId by viewModel.selectedModelId.collectAsStateWithLifecycle(initialValue = null)
-    val chatGptAccount by viewModel.chatGptAccount.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    var consentDialog by remember { mutableStateOf(false) }
-    var backgroundConsent by remember { mutableStateOf(false) }
     val persistedModel = ModelCatalog.find(selectedModelId.orEmpty())
     val availableProviders = remember {
-        providerDropdownChoices(ModelCatalog.models.map { it.provider } + ProviderId.CHATGPT)
+        providerDropdownChoices(ModelCatalog.models.map { it.provider })
     }
     var selectedProvider by remember(selectedModelId) {
-        mutableStateOf(persistedModel?.provider ?: ModelCatalog.default.provider)
+        mutableStateOf(persistedModel?.provider?.takeUnless { it == ProviderId.CHATGPT } ?: ModelCatalog.default.provider)
     }
-    var chatGptAccess by remember(selectedModelId) {
-        mutableStateOf(persistedModel?.provider?.takeIf { it == ProviderId.OPENAI || it == ProviderId.CHATGPT } ?: ProviderId.OPENAI)
-    }
-    val providerModels = if (selectedProvider == ProviderId.CHATGPT) chatGptAccount.models
-        else ModelCatalog.models.filter { it.provider == selectedProvider }
+    val providerModels = ModelCatalog.models.filter { it.provider == selectedProvider }
     val selectedProviderModel = providerModels.firstOrNull { it.id == selectedModelId }
-
-    fun openBrowser(url: String) {
-        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-    }
-
-    if (consentDialog) {
-        AlertDialog(
-            onDismissRequest = { consentDialog = false },
-            title = { Text("Connect your ChatGPT account") },
-            text = {
-                Column {
-                    Text("Continue in your browser to sign in, including with Google. OpenAI decides which plans and models are eligible; Free-plan AI access is not guaranteed.")
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = backgroundConsent, onCheckedChange = { backgroundConsent = it })
-                        Text("Allow Petu to use this account for AI, including queued meal analysis and automatic Spends analysis when enabled.")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = backgroundConsent, onClick = {
-                    consentDialog = false
-                    viewModel.signInWithChatGpt(::openBrowser)
-                }) { Text("Sign in with ChatGPT") }
-            },
-            dismissButton = { TextButton(onClick = { consentDialog = false }) { Text("Cancel") } },
-        )
-    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -96,6 +78,10 @@ fun ModelSelectionScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item { PetuTopBar(title = "AI Models", onNavigateBack = onNavigateBack) }
+            if (persistedModel?.provider == ProviderId.CHATGPT) item {
+                Text("ChatGPT account sign-in is no longer available. Choose a model to continue; API-key use is billed separately.",
+                    color = MaterialTheme.colorScheme.error)
+            }
 
             item {
                 Text(
@@ -110,18 +96,8 @@ fun ModelSelectionScreen(
                 ProviderDropdown(
                     providers = availableProviders,
                     selected = selectedProvider,
-                    onSelected = { selectedProvider = if (it == ProviderId.OPENAI) chatGptAccess else it },
+                    onSelected = { selectedProvider = it },
                 )
-            }
-
-            if (selectedProvider == ProviderId.OPENAI || selectedProvider == ProviderId.CHATGPT) item {
-                Text("Use ChatGPT with", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = selectedProvider == ProviderId.CHATGPT,
-                        onClick = { chatGptAccess = ProviderId.CHATGPT; selectedProvider = chatGptAccess }, label = { Text("ChatGPT account") })
-                    FilterChip(selected = selectedProvider == ProviderId.OPENAI,
-                        onClick = { chatGptAccess = ProviderId.OPENAI; selectedProvider = chatGptAccess }, label = { Text("API key") })
-                }
             }
 
             if (providerModels.isNotEmpty()) item {
@@ -136,52 +112,6 @@ fun ModelSelectionScreen(
             if (selectedProvider == ProviderId.OPENAI) {
                 item {
                     Text("Uses your OpenAI API key. API usage is billed separately from your ChatGPT plan.", color = PetuInkMuted)
-                }
-            }
-
-            if (selectedProvider == ProviderId.CHATGPT) {
-                item {
-                    PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(chatGptAccount.label ?: "ChatGPT account", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                if (chatGptAccount.planAllowed && chatGptAccount.models.isNotEmpty()) "Using your ChatGPT plan · choose a model above"
-                                else if (chatGptAccount.planAllowed) "ChatGPT plan connected · refresh available models"
-                                else "Connect an eligible ChatGPT plan. No API key or model download is needed.",
-                                color = PetuInkMuted,
-                            )
-                            chatGptAccount.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            if (chatGptAccount.busy) {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                Text("Finish signing in in your browser, then return to Petu.")
-                                PetuOutlinedPillButton(text = "Cancel sign-in", onClick = viewModel::cancelChatGptSignIn)
-                            } else {
-                                PetuPillButton(text = if (chatGptAccount.connected) "Reconnect ChatGPT" else "Sign in with ChatGPT",
-                                    onClick = { backgroundConsent = false; consentDialog = true })
-                                if (chatGptAccount.planAllowed) {
-                                    PetuOutlinedPillButton(text = "Refresh models", onClick = viewModel::refreshChatGptModels)
-                                }
-                                if (chatGptAccount.connected) {
-                                    PetuOutlinedPillButton(text = "Manage usage", onClick = { openBrowser(com.example.petu.core.ai.provider.chatgpt.ChatGptAccountRepository.USAGE_URL) })
-                                    TextButton(onClick = viewModel::disconnectChatGpt) { Text("Sign out") }
-                                }
-                            }
-                            Text("Plan limits apply. Petu uses the account and model you select; it never switches to API-key billing automatically.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
-                            if (selectedProviderModel?.supportsVision == false) {
-                                Text("Photo analysis is available only for models with confirmed image support. Text and voice entries use text analysis.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (selectedProvider == ProviderId.ANTHROPIC) {
-                item {
-                    Text(
-                        "Anthropic models require an Anthropic API key in Settings → AI Provider Keys.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PetuInkMuted,
-                    )
                 }
             }
 
@@ -208,7 +138,7 @@ fun ModelSelectionScreen(
                         providerModels.forEachIndexed { index, model ->
                             val downloadState by viewModel.modelManager
                                 .downloadState(model.id)
-                                .collectAsState(initial = ModelDownloadState.NotDownloaded)
+                                .collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
                             LocalModelRow(
                                 modelInfo = model,
                                 isSelected = model.id == selectedModelId,
@@ -227,123 +157,47 @@ fun ModelSelectionScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProviderDropdown(
-    providers: List<ProviderId>,
-    selected: ProviderId,
-    onSelected: (ProviderId) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-
+private fun ProviderDropdown(providers: List<ProviderId>, selected: ProviderId, onSelected: (ProviderId) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionLabel(text = "Provider", modifier = Modifier.padding(horizontal = 4.dp))
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { expanded = !expanded },
-        ) {
-            OutlinedTextField(
-                value = providerDisplayName(selected),
-                onValueChange = {},
-                readOnly = true,
-                singleLine = true,
-                label = { Text("AI provider") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier = Modifier
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth(),
-            )
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                providers.forEach { provider ->
-                    DropdownMenuItem(
-                        text = { Text(providerDisplayName(provider)) },
-                        onClick = {
-                            expanded = false
-                            onSelected(provider)
-                        },
-                    )
-                }
+        SectionLabel("Provider", Modifier.padding(horizontal = 4.dp))
+        PetuSelectField("AI provider", providerDisplayName(selected), Modifier.fillMaxWidth()) { close ->
+            providers.forEach { provider ->
+                PetuSelectOption(providerDisplayName(provider), selected = provider == selected,
+                    onClick = { close(); onSelected(provider) })
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ModelDropdown(
-    models: List<ModelInfo>,
-    selected: ModelInfo?,
-    modelManager: com.example.petu.core.ai.provider.local.ModelManager,
-    onSelected: (ModelInfo) -> Unit,
+    models: List<ModelInfo>, selected: ModelInfo?,
+    modelManager: com.example.petu.core.ai.provider.local.ModelManager, onSelected: (ModelInfo) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionLabel(text = "Model", modifier = Modifier.padding(horizontal = 4.dp))
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { expanded = !expanded },
-        ) {
-            OutlinedTextField(
-                value = selected?.displayName ?: "Select a model",
-                onValueChange = {},
-                readOnly = true,
-                singleLine = true,
-                label = { Text("AI model") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier = Modifier
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth(),
-            )
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                models.forEach { model ->
-                    if (model.provider == ProviderId.LOCAL) {
-                        val state by modelManager
-                            .downloadState(model.id)
-                            .collectAsState(initial = ModelDownloadState.NotDownloaded)
-                        val ready = state == ModelDownloadState.Downloaded
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(model.displayName)
-                                    if (!ready) {
-                                        Text(
-                                            localModelMenuSubtitle(model, state),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = PetuInkMuted,
-                                        )
-                                    }
-                                }
-                            },
-                            enabled = ready,
-                            onClick = {
-                                expanded = false
-                                onSelected(model)
-                            },
-                        )
-                    } else {
-                        DropdownMenuItem(
-                            text = { Text(model.displayName) },
-                            onClick = {
-                                expanded = false
-                                onSelected(model)
-                            },
-                        )
-                    }
+        SectionLabel("Model", Modifier.padding(horizontal = 4.dp))
+        PetuSelectField("AI model", selected?.displayName ?: "Select a model", Modifier.fillMaxWidth()) { close ->
+            models.forEach { model ->
+                if (model.provider == ProviderId.LOCAL) {
+                    val state by modelManager.downloadState(model.id).collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
+                    PetuSelectOption(model.displayName, selected = model.id == selected?.id,
+                        enabled = state == ModelDownloadState.Downloaded,
+                        supportingText = "${modelCapabilityLabel(model)} · ${localModelMenuSubtitle(model, state)}",
+                        onClick = { close(); onSelected(model) })
+                } else {
+                    PetuSelectOption(model.displayName, selected = model.id == selected?.id,
+                        supportingText = modelCapabilityLabel(model), onClick = { close(); onSelected(model) })
                 }
             }
         }
     }
 }
 
+internal fun modelCapabilityLabel(model: ModelInfo): String = if (model.supportsVision) "Text and image" else "Text only"
+
 internal fun providerDropdownChoices(providers: List<ProviderId>): List<ProviderId> =
-    providers.map { if (it == ProviderId.CHATGPT) ProviderId.OPENAI else it }.distinct()
+    providers.filterNot { it == ProviderId.CHATGPT }.distinct()
 
 internal fun providerDisplayName(provider: ProviderId): String = when (provider) {
     ProviderId.GEMINI -> "Gemini"
@@ -364,25 +218,6 @@ private fun localModelMenuSubtitle(
             listOfNotNull("Downloading ${state.progressPercent}%", size).joinToString(" · ")
         ModelDownloadState.Downloaded -> listOfNotNull("Downloaded", size).joinToString(" · ")
         is ModelDownloadState.Failed -> listOfNotNull("Download failed", size).joinToString(" · ")
-    }
-}
-
-/**
- * A local model can only be selected once it's downloaded - selecting it earlier
- * would just fail every request with LocalModelUnavailable.
- */
-@Composable
-private fun DownloadPieProgress(progressPercent: Int) {
-    val fill = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.primaryContainer
-    Canvas(modifier = Modifier.size(40.dp)) {
-        drawCircle(color = track)
-        drawArc(
-            color = fill,
-            startAngle = -90f,
-            sweepAngle = 360f * (progressPercent.coerceIn(0, 100) / 100f),
-            useCenter = true,
-        )
     }
 }
 
@@ -414,58 +249,58 @@ private fun LocalModelRow(
         previousDownloadState = downloadState
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val ready = downloadState == ModelDownloadState.Downloaded
+    val progress = when (downloadState) {
+        is ModelDownloadState.Downloading -> downloadState.progressPercent.coerceIn(0, 100) / 100f
+        ModelDownloadState.Downloaded -> 1f
+        else -> 0f
+    }
+    val colors = MaterialTheme.colorScheme
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp))
+            .background(colors.primaryContainer.copy(alpha = 0.25f))
+            .then(if (ready) Modifier.selectable(isSelected, role = Role.RadioButton, onClick = onSelect) else Modifier)
+            .semantics {
+                if (downloadState is ModelDownloadState.Downloading) progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+            },
     ) {
-        if (downloadState is ModelDownloadState.Downloading) {
-            DownloadPieProgress(downloadState.progressPercent)
-        } else {
-            RadioButton(
-                selected = isSelected,
-                onClick = onSelect,
-                enabled = downloadState == ModelDownloadState.Downloaded,
-            )
+        Canvas(Modifier.matchParentSize()) {
+            val width = size.width * progress
+            drawRect(colors.primaryContainer, topLeft = androidx.compose.ui.geometry.Offset(
+                if (rightToLeft) size.width - width else 0f, 0f), size = Size(width, size.height))
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = modelInfo.displayName,
-                style = MaterialTheme.typography.bodyLarge,
-                color = PetuInk,
-            )
-            val sizeMb = modelInfo.local?.sizeMb
-            val sizeText = sizeMb?.let { "$it MB" }
-            val subtitle = when (downloadState) {
-                ModelDownloadState.NotDownloaded ->
-                    listOfNotNull("Not downloaded", sizeText).joinToString(" · ")
-                is ModelDownloadState.Downloading ->
-                    listOfNotNull("Downloading ${downloadState.progressPercent}%", sizeText).joinToString(" · ")
-                ModelDownloadState.Downloaded ->
-                    listOfNotNull("Downloaded", sizeText).joinToString(" · ")
-                is ModelDownloadState.Failed ->
-                    listOfNotNull(downloadState.message, sizeText).joinToString(" · ")
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = isSelected, onClick = null, enabled = ready)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(modelInfo.displayName, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+                Text("${modelCapabilityLabel(modelInfo)} · ${localModelMenuSubtitle(modelInfo, downloadState)}",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                if (downloadState is ModelDownloadState.Failed) Text(downloadState.message,
+                    style = MaterialTheme.typography.bodySmall, color = colors.error)
             }
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (downloadState is ModelDownloadState.Failed) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    PetuInkMuted
-                },
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        when (downloadState) {
-            ModelDownloadState.NotDownloaded, is ModelDownloadState.Failed ->
-                TextButton(onClick = onDownload) {
-                    Text(if (downloadState is ModelDownloadState.Failed) "Retry" else "Download")
+            IconButton(onClick = {
+                when (downloadState) {
+                    is ModelDownloadState.Downloading -> onCancelDownload()
+                    ModelDownloadState.Downloaded -> showDeleteConfirm = true
+                    else -> onDownload()
                 }
-            is ModelDownloadState.Downloading ->
-                TextButton(onClick = onCancelDownload) { Text("Cancel") }
-            ModelDownloadState.Downloaded ->
-                TextButton(onClick = { showDeleteConfirm = true }) { Text("Delete") }
+            }) {
+                val icon = when (downloadState) {
+                    is ModelDownloadState.Downloading -> Icons.Filled.Close
+                    ModelDownloadState.Downloaded -> Icons.Filled.Delete
+                    is ModelDownloadState.Failed -> Icons.Filled.Refresh
+                    else -> Icons.Filled.Download
+                }
+                val action = when (downloadState) {
+                    is ModelDownloadState.Downloading -> "Cancel download"
+                    ModelDownloadState.Downloaded -> "Delete model"
+                    is ModelDownloadState.Failed -> "Retry download"
+                    else -> "Download model"
+                }
+                Icon(icon, "$action: ${modelInfo.displayName}", tint = if (ready) colors.error else colors.primary)
+            }
         }
     }
 
@@ -479,15 +314,14 @@ private fun LocalModelRow(
                 )
             },
             confirmButton = {
-                TextButton(
+                PetuActionButton(
                     onClick = {
                         showDeleteConfirm = false
                         onDelete()
-                    },
-                ) { Text("Delete") }
+                    }, style = PetuActionStyle.Destructive) { Text("Delete") }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+                PetuActionButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
             },
         )
     }

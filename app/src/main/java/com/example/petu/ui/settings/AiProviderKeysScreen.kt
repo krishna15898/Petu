@@ -1,5 +1,12 @@
 package com.example.petu.ui.settings
 
+import androidx.compose.foundation.layout.imePadding
+
+import androidx.compose.foundation.layout.WindowInsets
+
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +28,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,10 +59,11 @@ fun AiProviderKeysScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxSize().imePadding()
                 .padding(padding)
                 .padding(horizontal = 18.dp)
                 .padding(top = 14.dp, bottom = 10.dp),
@@ -84,7 +91,7 @@ fun AiProviderKeysScreen(
                     onValueChange = viewModel::onGeminiKeyChange,
                 )
                 if (uiState.geminiHasOverride) {
-                    TextButton(onClick = viewModel::clearGeminiOverride) { Text("Use built-in Gemini key") }
+                    PetuActionButton(onClick = viewModel::clearGeminiOverride) { Text("Use built-in Gemini key") }
                 }
 
                 ApiKeyField(
@@ -93,7 +100,7 @@ fun AiProviderKeysScreen(
                     onValueChange = viewModel::onOpenAiKeyChange,
                 )
                 if (uiState.openAiHasOverride) {
-                    TextButton(onClick = viewModel::clearOpenAiOverride) { Text("Use built-in OpenAI key") }
+                    PetuActionButton(onClick = viewModel::clearOpenAiOverride) { Text("Use built-in OpenAI key") }
                 }
 
                 ApiKeyField(
@@ -102,7 +109,7 @@ fun AiProviderKeysScreen(
                     onValueChange = viewModel::onAnthropicKeyChange,
                 )
                 if (uiState.anthropicHasOverride) {
-                    TextButton(onClick = viewModel::clearAnthropicKey) { Text("Remove Anthropic key") }
+                    PetuActionButton(onClick = viewModel::clearAnthropicKey, style = PetuActionStyle.Destructive) { Text("Remove Anthropic key") }
                 }
 
                 Spacer(Modifier.height(8.dp))

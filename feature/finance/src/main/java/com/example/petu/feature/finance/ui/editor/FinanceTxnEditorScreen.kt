@@ -1,8 +1,10 @@
 package com.example.petu.feature.finance.ui.editor
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -24,21 +24,16 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +53,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.petu.core.designsystem.components.PetuEditableRow
+import com.example.petu.core.designsystem.components.PetuSelectMenu
+import com.example.petu.core.designsystem.components.PetuSelectOption
 import com.example.petu.core.designsystem.components.PetuAvatar
 import com.example.petu.core.designsystem.components.PetuDatePickerDialog
 import com.example.petu.core.designsystem.components.PetuListDivider
@@ -123,8 +121,8 @@ fun FinanceTxnEditorScreen(
                 onDismissRequest = ::keepThisSpendOnly,
                 title = { Text("Use this correction for similar messages?") },
                 text = { Text("Your spend is saved. Review ${if (proposal.revision > 0) "an update to" else "a new rule for"} ${proposal.name} before using it for future messages.") },
-                confirmButton = { TextButton(onClick = { reviewingRule = true }) { Text("Review rule") } },
-                dismissButton = { TextButton(onClick = ::keepThisSpendOnly) { Text("Just this spend") } },
+                confirmButton = { PetuActionButton(onClick = { reviewingRule = true }, style = PetuActionStyle.Primary) { Text("Review rule") } },
+                dismissButton = { PetuActionButton(onClick = ::keepThisSpendOnly) { Text("Just this spend") } },
             )
         }
     }
@@ -197,16 +195,15 @@ fun FinanceTxnEditorScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                PetuActionButton(
                     onClick = {
                         showDeleteDialog = false
                         viewModel.onDeleteClicked()
-                    },
-                ) {
+                    }, style = PetuActionStyle.Destructive) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") } },
+            dismissButton = { PetuActionButton(onClick = { showDeleteDialog = false }) { Text("Cancel") } },
         )
     }
 
@@ -321,7 +318,7 @@ fun FinanceTxnEditorScreen(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 2.dp),
         ) {
-            EditorTextRow(
+            PetuEditableRow(
                 label = "Amount (₹)",
                 value = state.amountText,
                 editable = amountEditable,
@@ -346,7 +343,7 @@ fun FinanceTxnEditorScreen(
                 )
             }
             PetuListDivider()
-            EditorTextRow(
+            PetuEditableRow(
                 label = "Title",
                 value = state.merchant,
                 editable = fieldsEditable,
@@ -434,7 +431,7 @@ fun FinanceTxnEditorScreen(
         }
 
         AnalysisRules.decodeAll(state.analysisRuleJson).forEach { rule ->
-            TextButton(onClick = { onNavigateToAnalysisRule(rule.id) }) {
+            PetuActionButton(onClick = { onNavigateToAnalysisRule(rule.id) }) {
                 Text("Analysis rule: ${rule.name} · version ${rule.revision}")
             }
         }
@@ -460,61 +457,18 @@ fun FinanceTxnEditorScreen(
 }
 
 @Composable
-private fun EditorTextRow(
-    label: String,
-    value: String,
-    editable: Boolean,
-    isError: Boolean = false,
-    keyboardType: KeyboardType = KeyboardType.Text,
-    onValueChange: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(0.8f),
-        )
-        if (editable) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.End,
-                ),
-                modifier = Modifier.weight(1.2f),
-            )
-        } else {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1.2f),
-            )
-        }
-    }
-}
-
-@Composable
 private fun EditorPickerRow(
     label: String,
     value: String,
     enabled: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(enabled = enabled, onClick = onClick),
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -582,11 +536,10 @@ private fun TransactionNoteSection(
             enabled = !saving && draft.trim() != note.trim(),
             modifier = Modifier.fillMaxWidth(),
         )
-        TextButton(
+        PetuActionButton(
             onClick = onCancel,
             enabled = !saving,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+            modifier = Modifier.fillMaxWidth(),) {
             Text("Cancel")
         }
     } else {
@@ -739,41 +692,15 @@ private fun SharedExpenseSummary(
 
 @Composable
 private fun AccountDropdownField(
-    accounts: List<Account>,
-    selectedId: Long?,
-    enabled: Boolean,
-    onSelected: (Long?) -> Unit,
+    accounts: List<Account>, selectedId: Long?, enabled: Boolean, onSelected: (Long?) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val selectedName = accounts.firstOrNull { it.id == selectedId }?.name ?: "No account"
-
-    Box {
-        EditorPickerRow(
-            label = "Account",
-            value = selectedName,
-            enabled = enabled,
-            onClick = { expanded = true },
-        )
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            DropdownMenuItem(
-                text = { Text("No account") },
-                onClick = {
-                    onSelected(null)
-                    expanded = false
-                },
-            )
-            accounts.forEach { account ->
-                DropdownMenuItem(
-                    text = { Text(account.name) },
-                    onClick = {
-                        onSelected(account.id)
-                        expanded = false
-                    },
-                )
-            }
+    PetuSelectMenu(enabled = enabled, anchor = { modifier, _ ->
+        EditorPickerRow("Account", accounts.firstOrNull { it.id == selectedId }?.name ?: "No account",
+            enabled = enabled, modifier = modifier, onClick = null)
+    }) { close ->
+        PetuSelectOption("No account", selected = selectedId == null, onClick = { onSelected(null); close() })
+        accounts.forEach { account ->
+            PetuSelectOption(account.name, selected = account.id == selectedId, onClick = { onSelected(account.id); close() })
         }
     }
 }

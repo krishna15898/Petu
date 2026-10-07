@@ -1,5 +1,8 @@
 package com.example.petu.feature.period.ui.history
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,7 +21,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -179,9 +181,9 @@ fun CycleEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(startDate, endDate) }) { Text("Save") }
+            PetuActionButton(onClick = { onSave(startDate, endDate) }, style = PetuActionStyle.Primary) { Text("Save") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { PetuActionButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

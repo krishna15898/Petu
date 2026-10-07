@@ -45,7 +45,7 @@ class NearbySharingService : Service() {
             requestCode = NOTIFICATION_ID,
         )
         val notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+            .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
             .setContentTitle("Petu nearby sharing is on")
             .setContentText("Shared expenses sync on Wi-Fi. Tap Pause to stop.")
             .setContentIntent(open)
