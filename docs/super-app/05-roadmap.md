@@ -1,5 +1,8 @@
 # Roadmap — Strangler-Fig Phases
 
+Todo, Notes and Net Worth were removed by owner decision on 2026-10-07. Only
+Nutrition, Spends and Period ship; former phase numbering is historical.
+
 Ground rules:
 
 - **The app builds, installs, and passes its checks at the end of every phase.**
@@ -17,23 +20,20 @@ Ground rules:
 | P3 | `:core:ai` — provider SPI, tasks, catalog, key vault | P2 |
 | P4 | Shell + contract + carve out `:feature:nutrition` (+ fitbit core) | P3 |
 | P5 | Backup v2 | P4 |
-| P6 | `:feature:todo` | P4 |
-| P7 | `:feature:notes` | P4 |
 | P8 | Local LLM engine (`LocalLlmProvider` + `ModelManager`) | P3 |
 | P9 | `:feature:finance` (three slices) | P4, P8 |
 | P10 | Hardening: rename, migrations, PKCE, release config | P5 (backup round-trip) |
 | P11 | `:feature:period` — cycle tracking (see `04-feature-specs/period-tracker.md`) | P4 |
-| P12 | `:feature:investments` — net worth tracking (see `04-feature-specs/investments.md`, ADR-010) | P4 |
 
-P6/P7/P8/P11/P12 are parallelizable after P4; P9 needs P8. Unlike P9, P12 needs no
-`:core:ai` (its ingestion is fully deterministic - see ADR-010).
+P8/P11 are independent after their core prerequisites; P9 needs P8.
+P6/P7/P12 were retired by owner decision; they are not current roadmap work.
 
 ### Parallelization
 
-Every `:feature:*` phase (P6, P7, P9, P11) only ever depends on `:core:*` modules
+Every retained `:feature:*` phase (P9, P11) only ever depends on `:core:*` modules
 that already exist by P4 (P9's finance also needs P8's local-LLM engine) — never on
 each other (rule 1, `00-overview.md`). Once P4 and P5 are done, there's nothing
-structurally stopping P6/P7/P9/P11 from being built at the same time by separate
+structurally stopping P9/P11 from being built at the same time by separate
 agents/sessions instead of one after another: each one is its own Gradle module, its
 own PR stack, touches no shared file except one `include(...)` line in
 `settings.gradle.kts` and one `implementation(project(...))` line in
@@ -111,17 +111,6 @@ saved meals + profile; shell contributor.
 **Exit:** round-trip test green (export → wipe → import → equivalent state,
 including images); v1 JSON backups import correctly.
 
-## P6 — `:feature:todo`
-
-**Scope:** per `04-feature-specs/todo.md`, plus first use of shared notifications,
-`ReminderScheduler`, and contract-driven workers/permissions.
-**Exit:** todo fully usable; its addition touched zero shell files (the proof of P4).
-
-## P7 — `:feature:notes`
-
-**Scope:** per `04-feature-specs/notes.md` (FTS, markdown viewer).
-**Exit:** notes usable; FTS search verified; backup contributor round-trips.
-
 ## P8 — Local LLM engine
 
 **Scope:** local-inference runtime dependency (uncommenting history's intent —
@@ -129,7 +118,7 @@ landed as `litertlm-android`/LiteRT-LM, not MediaPipe `tasks-genai`; see
 ADR-004's 2026-07-25 update for why); `LocalLlmProvider` real implementation
 (done); `ModelManager` (WorkManager download, SHA-256 verify, delete, state flow
 — done); Settings > AI local-model management UI (done, folded into the existing
-`ModelSelectionScreen`); one-turn local JSON repair + task capability checks
+`ModelSelectionScreen`); fail-fast local JSON decoding + task capability checks
 (**done in #99**); resumable/range downloads + free-space checks (**done in #99**).
 **Exit:** a downloaded catalog model answers `nutrition.analyze_text` and a
 synthetic categorization task fully offline (airplane-mode smoke test).
@@ -143,8 +132,7 @@ low; inference behind its own dispatcher with a watchdog timeout.
 - **P9b — Ingestion + parsing + categorization:** notification listener source
   (the only source - see ADR-009), template bank + fixtures, selected-model title +
   categorization tasks (ADR-003's 2026-10-06 update), review queue, rules editor.
-- **P9c — Investments:** superseded — split out to its own phase, P12, as a fully
-  independent mini-app rather than a `:feature:finance` slice (ADR-010).
+- **P9c/P12:** retired by owner decision on 2026-10-07; no Net Worth module.
 
 **Exit:** the owner's real device parses live transaction messages into categorized
 spend; durable ledger/capture data stays on-device, while optional AI request text
@@ -159,7 +147,7 @@ remaining blockers are explicit owner/device/toolchain follow-ups, not missing
 scaffolding.
 
 **Done:**
-- Room schema export everywhere, Finance/Investments migration regression coverage,
+- Room schema export everywhere, Finance/Nutrition migration regression coverage,
   and reconstructed Nutrition v1→v5 migrations; Nutrition's destructive fallback is
   removed.
 - Backup round-trip tests plus hostile-input bounds/path/version validation and
@@ -172,7 +160,7 @@ scaffolding.
   continuous builds are GitHub prereleases.
 - Registry-driven shell composition, executable feature/core dependency rules,
   lifecycle-aware Compose Flow collection, repository hygiene/docs, Dependabot,
-  local-model resume/storage checks, and AI capability/local-repair tests.
+  local-model resume/storage checks, and AI capability/fail-fast tests.
 
 **Intentionally deferred / externally blocked:**
 - **Identity rename:** unify namespace/applicationId into the final `com.petu.*`
@@ -195,31 +183,11 @@ complete and AGP's temporary Kotlin/DSL opt-outs retired.
 **Scope:** per `04-feature-specs/period-tracker.md`'s v1 slice (cycle logging,
 symptom tags, calendar view, dashboard card) — not the later fertility-window/
 irregular-cycle slices noted in that spec for whenever they're actually scoped.
-**Exit:** period tracking fully usable; its addition touched zero shell files (same
-proof as P6); backup contributor round-trips.
-**Note:** not yet firmly ordered relative to P6/P7/P9 — see "Parallelization" above.
-Whichever of P6/P7/P9/P11 is picked up first, this one has no hard blocker beyond P4.
+**Exit:** period tracking fully usable; its addition touched zero shell files (registry contract); backup contributor round-trips.
+**Note:** independent of P9 — see "Parallelization" above.
+Whichever of P9/P11 is picked up first, this one has no hard blocker beyond P4.
 
 ---
-
-## P12 — `:feature:investments`
-
-**Scope:** per `04-feature-specs/investments.md` — `Instrument`/`Liability`/
-`ValuationSnapshot` schema and repository (PR1), manual add/edit/list UI + dashboard
-card + backup contributor (PR2), FD-accrual worker (PR3), deterministic parsing
-pipeline (PR4), own notification-listener ingestion (PR5), pending-matches +
-Sources screens (PR6).
-**Exit:** net worth (assets minus liabilities) tracked with FD values accruing
-automatically and bank/liability balances plus mutual-fund/stock purchases captured
-from notifications the same way Spends already does; anything ambiguous surfaces in
-a pending-matches list rather than being guessed or requiring fully manual entry.
-**Risk:** message-format variance for the AMC/broker/credit-card template bank,
-same risk class as P9b - mitigated the same way (real redacted sample messages
-before finalizing templates, narrow/high-precision matching, a pending-matches
-queue as the fallback for anything not confidently parsed).
-**Note:** originally scoped as P9c inside `:feature:finance`; split into its own
-phase per ADR-010 after the owner chose full module independence over the
-lower-cost same-module alternative.
 
 ## P13 — Welcome tour & per-mini-app onboarding
 
@@ -297,13 +265,13 @@ physical-device/process-death verification and a real Android build remain requi
 
 ## Verification strategy (applies to every phase)
 
-- **Unit/JVM:** parsing pipeline fixtures (finance), AI routing/capability/repair
+- **Unit/JVM:** parsing pipeline fixtures (finance), AI routing/capability/failure
   tests, backup round-trips + malicious-archive cases, recurrence math, pure feature
   logic and download sizing.
 - **Contract:** `:core:miniapp` invariants against every registered app.
 - **Android-backed JVM / instrumented:** Room migrations for every DB transition
   that has historical state; keep a small real-device/navigation smoke rather than
-  default-template instrumentation. Finance/Investments/Nutrition migration paths
+  default-template instrumentation. Finance/Nutrition migration paths
   have Robolectric coverage in #97/#99.
 - **Manual smoke per phase:** capture→analyze→save on a real device, plus the
   phase's new surface.

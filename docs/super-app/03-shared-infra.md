@@ -112,12 +112,14 @@ bundle SHA under the same filename. `ModelCatalogTest` enforces immutable revisi
 Local structured output: the LiteRT-LM Kotlin API has no native JSON-mode/
 response-schema request field the way Gemini/OpenAI's HTTP APIs do, so
 `LocalLlmProvider` asks for JSON via the system instruction (schema-in-prompt)
-instead. **Still open, not yet built**: enumerated-label decoding for
-classification tasks (matching the response against a fixed label list instead of
-parsing JSON — far more reliable at this model size) and an automatic JSON-repair
-retry (re-prompt with the parse error) before `LlmService.decode()` gives up with
-`AppError.Llm.UnparseableOutput`. Both are named in `05-roadmap.md`'s P8 exit
-criteria as follow-up work, not part of the first `LocalLlmProvider` slice.
+instead. Invalid typed output returns `AppError.Llm.UnparseableOutput` immediately,
+without a second repair inference. The owner requires fail-fast errors with explicit
+user retry. Enumerated-label decoding remains deferred until a real task needs it.
+
+The AI provider dropdown shows Gemini, ChatGPT, Claude and the local option.
+ChatGPT API-key/account access is selected inside that provider group; the actual
+provider/model, grants and billing remain distinct. HTTP and streaming account
+quota errors share the same plan/usage guidance.
 
 ### Layer 3 — Tasks and the structured execution API
 
@@ -265,7 +267,7 @@ the connection machinery is shared.
 composables currently duplicated inline across screens: screen scaffold with
 top bar, list item card (from `LogScreen`'s private `MealCard`), empty state,
 loading overlay, confirmation dialog (backup import, deletions), section header,
-date/time pickers (todo needs them). `PetuTheme` stops taking a `ThemeViewModel`
+date/time pickers. `PetuTheme` stops taking a `ThemeViewModel`
 (a `:app` concern) and takes plain `Theme` state.
 
 **The blessed ViewModel pattern** — today `BaseViewModel`/`UiState` are dead code and
@@ -319,7 +321,7 @@ Plus mapping helpers (`map`, `onSuccess`, `onFailure`, `getOrElse`) and a single
 *inside* a module; `AppResult` is the cross-boundary currency.
 
 Also here: dispatcher qualifiers (`@IoDispatcher`, `@DefaultDispatcher`), `Clock`
-abstraction for testability, currency/date formatting (finance and todo both need
+abstraction for testability, currency/date formatting (retained mini-apps need
 locale-aware formatting; INR by default for finance).
 
 ---
@@ -328,12 +330,12 @@ locale-aware formatting; INR by default for finance).
 
 **Background work** — Hilt-WorkManager (`androidx.hilt:hilt-work`) added once in
 `:app`; features contribute `WorkerRegistration`s via the contract. Users: finance
-notification/SMS rescans, todo reminders, auto-backup, local-model downloads.
+capture coordination, auto-backup and local-model downloads.
 
 **Notifications** — channels registered from the contract
-(`ChannelSpec(id = "todo.reminders", ...)`); a small `Notifier` helper in `:core:ui`
+(`ChannelSpec(id = "nutrition.analysis", ...)`); a small `Notifier` helper in `:core:ui`
 wraps `NotificationManagerCompat` + the Android 13 `POST_NOTIFICATIONS` runtime
-permission (a `PermissionSpec` on todo and finance).
+permission (feature-owned permissions).
 
 **Permissions** — `PermissionUtils` (partly dead: it checks storage permissions that
 aren't even declared) is replaced by contract-driven `PermissionSpec` + one shared
@@ -346,7 +348,6 @@ access) get a guided settings-redirect flow.
 |---|---|
 | Nutrition | Meal photos/descriptions to the *user-selected* online LLM; food logs to Fitbit if connected |
 | Finance | Durable ledger/capture data stays local. AI title/category request text goes to the user-selected online provider when one is selected; a downloaded local model keeps inference on-device |
-| Todo / Notes | Nothing |
 | Shell | Nothing (no analytics; API calls only to user-configured providers) |
 
 
@@ -355,15 +356,16 @@ access) get a guided settings-redirect flow.
 - `LlmTask` now declares required capabilities. Image-bearing tasks require vision,
   and a text-only selected model fails with `UnsupportedCapability` rather than
   silently routing elsewhere.
-- Local structured JSON gets one bounded repair turn on the **same** local model.
+- Local structured JSON fails after its first invalid output (owner change,
+  2026-10-07); the former bounded repair inference has been removed.
   The unused speculative `outputLabels` field/enum-label branch was removed; add a
   new strategy only when a real task needs it.
 - Local model downloads are resumable through `.part` files + HTTP Range, check
   free space before transfer, and keep checksum verification as the final trust
   boundary. Resume appends only when the server's `Content-Range` begins exactly at
   the local file length and requests use identity encoding. If a resumed file still
-  fails SHA-256, Petu automatically retries once from byte zero; a fresh mismatch is
-  surfaced as likely upstream/catalog drift instead of repeatedly reusing bad bytes.
+  fails SHA-256, or a server returns an invalid resume range, Petu deletes the invalid
+  partial and reports failure. Only a user Retry starts a fresh transfer.
 - **2026-09-21 owner change (historical):** Finance transaction AI became a hard
   local-only boundary.
 - **2026-10-06 owner change (supersedes 2026-09-21):** Finance now follows the same

@@ -32,6 +32,27 @@ and investigate configuration-cache compatibility or dependency-aware test selec
 in a separate measured change. Existing cancellation, docs filtering, build caching,
 zero-compression APK uploads and exact candidate promotion already save work.
 
+## Actions-minute budget and development batches — 2026-10-07
+
+The owner reports 883 Linux Actions minutes used by October 7. Treat this as the
+owner's supplied usage snapshot, not live billing access. Parallel jobs reduce wait
+but can repeat setup/compilation and increase total minutes. Do not add more shards
+without measuring both totals and elapsed time.
+
+Development defaults to draft PRs or local-only work. Complete a coherent batch,
+resolve conflicts with current main, run local preflight and useful tests, then push
+once and mark ready. Return to draft/cancel the old PR verification while preparing
+another batch. The `converted_to_draft` event shares the PR's concurrency group;
+all verification jobs are skipped for that event, so it cancels old runs without
+allocating Android runners. Ready PR changes retain full unit/APK/R8 checks and
+main's verified-candidate promotion; publishing on main is not cancelled mid-flight.
+
+The filtered dependency replacement merged in PR #128 and its first main run
+37643042077 succeeded. The old managed submission still starts extra work even for
+draft pushes; workflow YAML cannot change that repository setting. Disabling only
+the old managed workflow after explicit approval would remove these duplicate runs
+while retaining the filtered dependency graph submission and security alerts.
+
 ## Configuration cache and dependency workflow follow-up — 2026-10-07
 
 Strict configuration caching is enabled. Root verification moves to typed build-logic
@@ -53,12 +74,14 @@ and submits dependencies without compiling/testing or uploading duplicate graph
 artifacts, and explicitly disables configuration caching to force graph generation.
 Only APK verification writes the shared Gradle-home cache.
 
-The managed automatic submission is still active. Automatic approval review rejected
-its disable operation because it is a persistent security-control change and the
-replacement is not yet established. The source PR does not claim to change that
-setting. After the replacement is ready/merged, request explicit approval for the
-switch; verify its state and the first successful replacement submission. Dependency
-graph and security alerts are not part of the proposed disable operation.
+The filtered replacement is merged and its first main run succeeded. The owner
+explicitly approved disabling only managed automatic submission on 2026-10-07.
+The Actions disable endpoint returned 422 for that managed workflow; no setting was
+changed. GitHub documents this personal-repository control in Settings > Security
+and quality > Advanced Security > Dependency graph > Automatic dependency submission.
+The integration cannot access repository Administration, so the remaining owner UI
+step is Disabled for automatic submission only; retain dependency graph/alerts.
+Do not ask for permission again or claim YAML disabled the separate setting.
 
 ## Historical scope and status
 
@@ -114,40 +137,20 @@ installed on the clean x64 runner. The original hosted test runtime applies.
 | Draft pushes need not consume full Android minutes. | Skip draft build jobs and trigger on ready_for_review; no reduced checks on review-ready code. |
 | Weekly Dependabot updates already use one multi-ecosystem group. | Keep that optimization; do not disable security updates. |
 
-## Disabled mini-apps: why not simply remove them?
+## Removed mini-apps — owner decision 2026-10-07
 
-`settings.gradle.kts` includes all six feature modules, and `app/build.gradle.kts`
-uses `implementation(project(...))` for all six. `visibleInShell=false` affects
-navigation/dashboard presentation, not Gradle inclusion or dependency resolution.
-The root `preflight` and `verify` tasks discover compile/lint/test tasks across all
-subprojects. The application debug and release graphs also pull in these modules.
+The owner explicitly removed Todo, Notes and Net Worth instead of retaining hidden
+features. Their source, manifests/services/receivers, Room schemas, tests, Gradle
+registration and app edges, feature tints and R8 route checks are removed. The app
+now ships Nutrition, Spends and Period. All 15 remaining Android modules retain
+unit/compilation/release checks; no retained tests are disabled for savings.
 
-The hidden modules still do real work:
-
-- Notes and Todo remain registered mini-apps with backup contributors and routes.
-- Net Worth is `:feature:investments`. Its manifest is hidden, but it supplies
-  `InvestmentsBackupContributor` and registers daily `investments.fd-accrual` work.
-- `BackupContributorRegistry.all` deliberately collects contributors from **all**
-  registered mini-apps, not only visible ones. Removing the dependencies would omit
-  historical hidden-feature data from future exports/restores. Keeping Room files on
-  one installation is not enough to preserve export -> reinstall -> import.
-- Existing release checks explicitly preserve Todo/Notes/Investments route classes.
-
-**Decision for this change:** do not exclude these modules and do not use `-x test`,
-`lint.enabled=false`, `test.enabled=false`, or an unverified active-only build. Cache
-reuse already avoids executing eligible unchanged work without losing its checks.
-The existing Room/backup tests return to the regular x64 native runtime, not the
-phone's modified legacy SQLite runtime.
-
-**Safe follow-up for larger savings:** split each hidden feature into a small shipped
-persistence/backup compatibility component and an optional UI/feature component.
-Keep the former registered and tested, preserve restore of historical payloads and
-existing databases, decide worker cancellation/migration explicitly, update navigation
-contracts, then remove only the optional component from the ordinary app dependency
-graph and settings. Test restore round trips and re-enablement before shipping.
-A separate active-only development profile must not become the only authoritative
-release gate for a different, full-featured APK. Three hidden modules out of six does
-not imply a 50% saving: shared dependencies and release/R8 dominate parts of the graph.
+Upgrade initialization cancels only the old Todo reminder work, FD-accrual work,
+Todo alarm and reminder channel. Retained jobs/channels remain. Backup imports skip
+unregistered retired domains and restore retained JSON/files; new exports omit
+retired data. That omission is intentional, replacing the old preservation policy.
+Historical progress entries are history, not instructions to restore the modules.
+No hosted timing improvement is claimed before observing the final CI run.
 
 ## Remaining opportunities, ordered by value/risk
 

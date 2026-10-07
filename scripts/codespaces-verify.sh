@@ -74,12 +74,9 @@ while IFS= read -r class_name; do
 done <<'EOF'
 com.example.petu.ui.navigation.HomeRoute
 com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute
-com.example.petu.feature.todo.ui.navigation.TodoEditorRoute
-com.example.petu.feature.notes.ui.navigation.NoteEditorRoute
 com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
 com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
 com.example.petu.feature.finance.ui.navigation.FinanceAnalysisRulesRoute
-com.example.petu.feature.investments.ui.navigation.InstrumentEditorRoute
 EOF
 
 APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"

@@ -167,6 +167,7 @@ fun FinancePeopleScreen(
                         enabled = !state.busy,
                     )
                 }
+                if (state.profile.nearbyEnabled) TextButton(onClick = viewModel::retryNearby) { Text("Retry nearby sharing") }
                 Text(
                     "Pair once while both phones are on the same Wi-Fi. Saved people stay available for expense splits, and shares send when you reconnect.",
                     style = MaterialTheme.typography.bodySmall,

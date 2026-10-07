@@ -41,14 +41,31 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
     private val fitbitLogService: FitbitLogService,
 ) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = try {
+        analyze()
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        val mealId = inputData.getLong(NutritionLocalAnalysisScheduler.KEY_MEAL_ID, 0)
+        val jobId = inputData.getString(NutritionLocalAnalysisScheduler.KEY_JOB_ID)
+        val latest = mealLogger.getMealById(mealId)
+        if (latest != null && latest.analysisJobId == jobId && latest.analysisStatus in setOf(
+                NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) {
+            mealLogger.updateMeal(latest.copy(analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
+                analysisError = "Couldn't analyze this meal. Please try again."))
+            notifyFailure(latest.foodName, mealId)
+        }
+        Result.failure()
+    }
+
+    private suspend fun analyze(): Result {
         val mealId = inputData.getLong(NutritionLocalAnalysisScheduler.KEY_MEAL_ID, 0)
         val jobId = inputData.getString(NutritionLocalAnalysisScheduler.KEY_JOB_ID).orEmpty()
         if (mealId <= 0 || jobId.isBlank()) return Result.failure()
 
         ensureNotificationChannel()
         val current = mealLogger.getMealById(mealId) ?: return Result.success()
-        if (current.analysisJobId != jobId) return Result.success()
+        if (current.analysisJobId != jobId || current.analysisStatus !in setOf(NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) return Result.success()
         val modelId = current.analysisModelId?.takeIf { it.isNotBlank() } ?: return Result.success()
         val textInput = current.analysisInputText?.takeIf { it.isNotBlank() }
         val imageFile = current.imageFileName?.let(imagePersistor::getImageFile)
@@ -105,21 +122,12 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                 val latest = mealLogger.getMealById(mealId) ?: return Result.success()
                 if (latest.analysisJobId != jobId) return Result.success()
                 val message = result.error.toUserMessage()
-                val accountError = result.error as? com.example.petu.core.common.AppError.Llm.AccountAccess
-                if (runAttemptCount < MAX_RETRIES && accountError?.retryable != false) {
-                    mealLogger.updateMeal(latest.copy(
-                        analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
-                        analysisError = message,
-                    ))
-                    Result.retry()
-                } else {
-                    mealLogger.updateMeal(latest.copy(
-                        analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
-                        analysisError = message,
-                    ))
-                    notifyFailure(latest.foodName, mealId)
-                    Result.failure()
-                }
+                mealLogger.updateMeal(latest.copy(
+                    analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
+                    analysisError = message,
+                ))
+                notifyFailure(latest.foodName, mealId)
+                Result.failure()
             }
         }
     }
@@ -201,5 +209,4 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
 
-    private companion object { const val MAX_RETRIES = 2 }
 }

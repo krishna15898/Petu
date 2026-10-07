@@ -45,7 +45,7 @@ private data class Categorization(val category: Category, val source: CategorySo
 /**
  * One message at a time is claimed and processed. Serializing claims prevents two
  * concurrent notification callbacks for the same content from both treating a
- * PROCESSING row as abandoned. A caught failure is explicitly marked retryable, so
+ * PROCESSING row as abandoned. A caught failure is explicitly marked retryable for user-initiated Track, so
  * the next delivery of the same content resumes instead of being permanently
  * suppressed by the dedupe record.
  */
@@ -87,7 +87,7 @@ class IngestPipeline @Inject constructor(
         val recordId = insertedId ?: run {
             val existing = repository.getRawMessageByHash(hash) ?: return@withLock IngestOutcome.Duplicate
             if (existing.resultingTxnId != null ||
-                existing.status !in setOf(RawMessageStatus.PROCESSING, RawMessageStatus.FAILED_RETRYABLE)
+                existing.status != RawMessageStatus.PROCESSING
             ) {
                 return@withLock IngestOutcome.Duplicate
             }

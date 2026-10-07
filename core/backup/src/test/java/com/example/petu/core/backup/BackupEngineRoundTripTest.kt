@@ -81,30 +81,55 @@ class BackupEngineRoundTripTest {
     @Test
     fun `export then import restores the same JSON payload, version, and file for each domain`() = runBlocking {
         val exportSide = listOf(
-            FakeContributor("todo", 3, "hello todo", "todo file contents"),
-            FakeContributor("notes", 1, "hello notes", "notes file contents"),
+            FakeContributor("finance", 3, "hello spend", "spend file contents"),
+            FakeContributor("nutrition", 1, "hello meal", "meal file contents"),
         )
         val archive = ByteArrayOutputStream()
         assertTrue(engine.export(archive, exportSide, appVersionCode = 42) is AppResult.Success)
 
         val importSide = listOf(
-            FakeContributor("todo", 3, "", ""),
-            FakeContributor("notes", 1, "", ""),
+            FakeContributor("finance", 3, "", ""),
+            FakeContributor("nutrition", 1, "", ""),
         )
         val result = engine.import(ByteArrayInputStream(archive.toByteArray()), importSide)
         assertTrue("import failed: $result", result is AppResult.Success)
 
-        val todo = importSide.first { it.domain == "todo" }
-        assertEquals("hello todo", todo.importedNote)
-        assertEquals(3, todo.importedPayloadVersion)
-        assertEquals("todo file contents", todo.importedFileContent)
+        val spend = importSide.first { it.domain == "finance" }
+        assertEquals("hello spend", spend.importedNote)
+        assertEquals(3, spend.importedPayloadVersion)
+        assertEquals("spend file contents", spend.importedFileContent)
     }
 
     @Test
     fun `import skips domains that have no matching contributor`() = runBlocking {
         val archive = ByteArrayOutputStream()
-        engine.export(archive, listOf(FakeContributor("todo", 1, "n", "f")), 1)
-        assertTrue(engine.import(ByteArrayInputStream(archive.toByteArray()), emptyList()) is AppResult.Success)
+        val olderDomains = listOf(
+            FakeContributor("finance", 1, "retained spend", "retained file"),
+            FakeContributor("todo", 99, "old task", "old task file"),
+            FakeContributor("notes", 99, "old note", "old note file"),
+            FakeContributor("investments", 99, "old asset", "old asset file"),
+        )
+        assertTrue(engine.export(archive, olderDomains, 1) is AppResult.Success)
+        val retained = FakeContributor("finance", 1, "new export", "new file")
+        assertTrue(engine.import(ByteArrayInputStream(archive.toByteArray()), listOf(retained)) is AppResult.Success)
+        assertEquals("retained spend", retained.importedNote)
+        assertEquals("retained file", retained.importedFileContent)
+        val newArchive = ByteArrayOutputStream()
+        assertTrue(engine.export(newArchive, listOf(retained), 1) is AppResult.Success)
+        val entries = mutableListOf<String>()
+        java.util.zip.ZipInputStream(ByteArrayInputStream(newArchive.toByteArray())).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                entries += entry.name
+                if (entry.name == "backup.json") {
+                    val envelope = kotlinx.serialization.json.Json.decodeFromString(BackupEnvelope.serializer(), zip.readBytes().decodeToString())
+                    assertEquals(setOf("finance"), envelope.domains.keys)
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+        assertEquals(setOf("files/finance/payload.txt", "backup.json"), entries.toSet())
     }
 
     @Test

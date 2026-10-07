@@ -1,10 +1,9 @@
 # Petu
 
 Petu is a local-first Android app that combines a few personal tools in one native
-Kotlin/Jetpack Compose application. The currently surfaced mini-apps are Nutrition,
-Spends, and Period tracking; Todo, Notes, and Net Worth remain registered in the
-codebase so their existing data and backups are preserved while they are hidden from
-the current Home experience.
+Kotlin/Jetpack Compose application. Its mini-apps are Nutrition, Spends, and Period
+tracking. Todo, Notes, and Net Worth were removed from the application and build on
+2026-10-07 to reduce CI work; older backups can still restore retained domains.
 
 ## Architecture
 

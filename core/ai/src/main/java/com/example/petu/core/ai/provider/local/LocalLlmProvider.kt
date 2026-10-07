@@ -111,7 +111,7 @@ class LocalLlmProvider @Inject constructor(
     // Local models don't get native structured-output support the way Gemini/OpenAI's
     // APIs do (no response-schema request field in the LiteRT-LM Kotlin API) - the
     // best-effort fallback ADR-004 describes is asking for it in the prompt instead.
-    // A JSON-repair retry is a documented follow-up, not built here yet.
+    // Invalid structured output fails immediately in LlmService; only the user retries.
     private fun buildSystemInstruction(system: String?, jsonSchema: JsonObject?): String? {
         val schemaInstruction = jsonSchema?.let { "Respond with JSON only, matching this schema:\n$it" }
         return listOfNotNull(system, schemaInstruction).takeIf { it.isNotEmpty() }?.joinToString(separator = "\n\n")

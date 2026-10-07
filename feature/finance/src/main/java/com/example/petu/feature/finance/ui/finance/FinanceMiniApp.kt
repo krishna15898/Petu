@@ -161,7 +161,7 @@ class FinanceMiniApp @Inject constructor(
                 route.txnId,
                 { navController.popBackStack() },
                 { navController.navigate(FinancePeopleRoute) },
-                onNavigateToAnalysisRule = { navController.navigate(FinanceAnalysisRulesRoute(it)) },
+                onNavigateToAnalysisRule = { navController.navigate(FinanceAnalysisRulesRoute(ruleId = it, appliedTxnId = route.txnId)) },
             )
         }
         composable<FinanceSourcesRoute> {
@@ -184,6 +184,7 @@ class FinanceMiniApp @Inject constructor(
                 onNavigateBack = { navController.popBackStack() },
                 initialRuleId = route.ruleId,
                 previewId = route.previewId,
+                appliedTxnId = route.appliedTxnId,
             )
         }
         composable<FinanceCapturedMessagesRoute> {

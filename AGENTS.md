@@ -55,7 +55,25 @@ Every AI agent making a code or product change in this repo follows the same loo
    AGENTS.md. Promote information only when it is a reusable rule, invariant, or
    recurring gotcha. If a standing rule changes, update or replace the old rule
    instead of appending a contradictory one.
-8. **Land with a truthful PR.** Keep release notes concrete, list real device checks,
+8. **Own the review loop.** Poll PR review comments and unresolved threads while
+   CI/review runs and after each push. Fix relevant findings, verify the latest
+   head, and resolve satisfied threads; repeat until no actionable comments remain.
+   Save accepted, reusable feedback in these instructions/the Petu skill and the
+   relevant durable docs. If feedback conflicts with a saved instruction, ask the
+   owner which takes precedence before making that conflicting change; continue
+   independent work while waiting.
+9. **Spend CI minutes deliberately.** Start work in a draft PR (or keep it local).
+   Complete the planned changes, resolve current-main conflicts, run local preflight
+   and useful unit tests, then push one reviewable batch and mark ready. For another
+   development batch, return to draft and cancel its superseded PR run before
+   pushing. Ready-head CI still owns final compilation/release verification; do not
+   disable required checks or claim older green checks apply to a new head. Poll
+   review reads without creating CI runs, batch compatible review fixes, and repeat
+   the draft -> local checks -> push -> ready loop. Branch pushes without an open
+   ready PR do not need full Actions. Concurrency cancels older runs of the same PR;
+   main publication must finish safely. Track summed runner-minutes as well as wait
+   time: parallel jobs shorten the latter but may increase the former.
+10. **Land with a truthful PR.** Keep release notes concrete, list real device checks,
    and never claim green/buildable until the latest relevant CI run actually passed.
 
 This loop is part of the definition of done for agent-authored changes.
@@ -90,10 +108,11 @@ commits skip it). Agent sandboxes without an Android SDK still use CI as the bui
 oracle. Hosted CI compiles the same source sets through parallel unit-test and
 APK/R8 jobs rather than running a separate serial preflight.
 
-## The one build-verification oracle: CI
+## Final build verification: CI
 
-There is no local Android SDK in most agent sandboxes here. **You cannot compile or
-run this app locally.** Push your branch and check GitHub Actions (`verifyModuleBoundaries`,
+Use a local Android SDK when available for preflight and useful unit tests before
+a review-ready push. Sandboxes without one must rely on hosted compilation.
+The final build gate remains GitHub Actions (`verifyModuleBoundaries`,
 all module unit tests, debug/androidTest compilation, and the unsigned release/R8 candidate
 all run before merge) — that's the only way to know if something actually compiles. Don't claim something builds
 without having seen a green CI run. **Lint stays local:** use
@@ -191,18 +210,39 @@ Other audit follow-ups that genuinely need external evidence or an owner decisio
 belong in `PROGRESS.md` rather than being guessed (notably the final package-id
 rename and physical-device acceptance).
 
+## Error handling
+
+Fail fast on app errors. Never automatically retry failed network, AI, download,
+backup, ingestion or sharing operations, including JSON-repair inference. Preserve
+saved inputs and useful errors; only an explicit user Retry starts another attempt.
+New work and resuming genuinely interrupted work may run automatically, but startup,
+connectivity changes, periodic workers and import must not revive failed work.
+Check/renew expired credentials before a later explicit attempt; never replay the
+failed API request. Fail-fast workers must persist and surface failures with a
+usable user retry path. Streaming and HTTP errors must give the same quota/auth
+guidance, and one failed item must not block unrelated new work. Device-local failure
+gates must survive process restart and clear only on explicit Retry; document deliberate
+backup exclusions for network-specific state. Retain the last retry handle until a remote change succeeds; a failed synced-item deletion must not discard its local record.
+
 ## User-facing copy and controls
 
 Spends remembers corrections only after explicit user review. Its generated analysis
 prompts must be visible and editable in **Analysis Rules**; never regenerate over a
 saved user edit. Persist rules and their version history in Finance's database and
 backup payload. Rule changes apply to future captures; existing spends retain the
-exact applied prompt versions and manual corrections.
+exact applied prompt versions and manual corrections. The rule editor exposes the
+message format and full prompt, defaults to all four analysis fields, and omits
+scope/sender/source/field/priority/example/test controls. Back while typing clears
+focus and dismisses the keyboard before dismissing the editor. Analysis status must
+follow persisted results without overwriting unsaved edits or showing conflicting
+progress/failure/review banners.
 
 ChatGPT account inference is a separate provider from OpenAI API-key billing
 (ADR-011). Honor granted scopes/models and plan limits; never substitute API-key
 billing or promise Free-plan entitlement. OAuth credentials and account consent
-stay device-bound and are excluded from backups.
+stay device-bound and are excluded from backups. The provider dropdown groups
+API-key/account access under ChatGPT alongside Gemini and Claude; authentication
+choices remain explicit inside ChatGPT settings, never implicit billing fallback.
 
 Keep normal product UI focused on what a feature does, what the user needs to do,
 and the visible consequence. Avoid exposing implementation details such as install
@@ -255,7 +295,10 @@ queues either the selected online model or a downloaded selected local model.
 Pinned worker execution must still enforce task routing policies. Completion
 notifications are contextual/best-effort: request
 `POST_NOTIFICATIONS` when a user enables/queues the background feature, but the
-durable job must still finish if notification permission is denied.
+durable job must still finish if notification permission is denied. Meal notification
+taps read the current saved state: incomplete/failed meals open today's Daily
+Nutrition; completed meals open nutrient details. Confirm before deleting a meal
+whose analysis is queued/running/failed, then cancel its generation.
 
 ## Backup coverage is part of every persistence change
 
@@ -378,6 +421,16 @@ When more than one session is running at once:
 - The win is overlapping CI round-trips across independent features, not making any
   one feature build faster — CI is still the only build oracle (see above), so each
   session still pays its own several-minute feedback loop per push.
+
+## Shipped mini-app scope (owner decision 2026-10-07)
+
+Ship only Nutrition, Spends and Period. Todo, Notes and Net Worth/Investments were
+removed completely, superseding the former keep-hidden-modules policy. Do not
+restore their build edges, source, routes, listeners, workers or backup contributors
+based on historical docs. Upgrade cleanup deletes only the known retired stores/sidecars
+and consent files, preserves retained data and requests backup after deletion. Old identifiers may remain solely for upgrade cleanup and
+old-backup compatibility tests; imports ignore unregistered domains. Verify all
+remaining modules, rather than disabling any retained tests for CI savings.
 
 ## Runtime dependency compatibility
 

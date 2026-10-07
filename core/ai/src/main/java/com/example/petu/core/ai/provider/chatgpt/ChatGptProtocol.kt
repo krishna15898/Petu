@@ -16,7 +16,10 @@ internal const val RESOURCE = "https://api.openai.com/v1"
 internal const val PLAN_SCOPE = "chatgpt.tokens.use.direct"
 internal const val SCOPES = "openid profile email offline_access resource.invoke $PLAN_SCOPE"
 
-internal class ChatGptException(val safeMessage: String, val status: Int = 400) : Exception(safeMessage)
+internal class ChatGptException(
+    val safeMessage: String, val status: Int = 400,
+    val retryable: Boolean = status >= 500 || status == 408,
+) : Exception(safeMessage)
 internal class IdentityUnavailable : Exception()
 
 internal fun randomSecret(): String = base64Url(ByteArray(32).also { SecureRandom().nextBytes(it) })
@@ -42,7 +45,10 @@ internal data class Discovery(val authorization: String, val token: String, val 
 }
 
 @Serializable
-internal data class Credentials(val accessToken: String, val refreshToken: String?, val expiresAt: Long)
+internal data class Credentials(
+    val accessToken: String, val refreshToken: String?, val expiresAt: Long,
+    val earliestRefreshAtEpochMs: Long? = null,
+)
 
 @Serializable
 internal data class PendingRefresh(val credentials: Credentials, val scopes: List<String>, val idToken: String, val receivedAt: Long)
@@ -83,7 +89,12 @@ internal data class TokenFields(val credentials: Credentials?, val scopes: List<
                 !seconds.isFinite() || seconds <= 0 || seconds > (Long.MAX_VALUE - now) / 1000.0 ||
                 (("offline_access" in scopes || previousScopes != null) && refresh == null))
                 throw ChatGptException("ChatGPT returned incomplete account credentials. Sign in again.")
-            return TokenFields(Credentials(access, refresh, now + (seconds * 1000).toLong()), scopes)
+            val earliest = (body["earliest_refresh_at"] as? JsonPrimitive)?.let { value ->
+                if (value.isString) runCatching { java.time.Instant.parse(value.content).toEpochMilli() }.getOrNull()
+                else value.doubleOrNull?.takeIf { it.isFinite() && it >= 0 && it <= Long.MAX_VALUE / 1000.0 }
+                    ?.let { (it * 1000).toLong() }
+            }
+            return TokenFields(Credentials(access, refresh, now + (seconds * 1000).toLong(), earliest), scopes)
         }
     }
 }

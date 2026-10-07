@@ -51,11 +51,9 @@ the local LLM (decisions #3 and #4).
 > account, just not create one); and **the transaction row/editor treat this field
 > as a general "title," not strictly a merchant name** - `merchant`/"Merchant" is
 > still the underlying field/DB column name (no rename, to avoid a schema change
-> for a display-only shift) but the editor now labels it "Title". **Investments were
-> split out of this spec entirely** - §4's `Instrument`/`ValuationSnapshot` sketch
-> and the Investments screen row in §5 are superseded by a fully independent
-> mini-app, `:feature:investments` (ADR-010, `04-feature-specs/investments.md`,
-> roadmap P12) - PR1 (schema + repository) has landed there, see `PROGRESS.md`.
+> for a display-only shift) but the editor now labels it "Title". **Net Worth and
+> its Investments module were removed completely on 2026-10-07**; the old
+> Instrument/ValuationSnapshot and Investments-screen sketches are retired.
 > **The review queue described in §2/§5 is gone entirely** (owner request) -
 > `RawMessage`/`ParsedTxn`/`IngestPipeline` still route through the same relevance
 > → dedupe → template-parse pipeline, but a message the template parser can't
@@ -97,8 +95,8 @@ The durable #97 split model remains, but transport/pairing is hardened:
   not replace ledger-level dedupe.
 
 Finance notification ingestion also uses `PROCESSING` / `FAILED_RETRYABLE`
-states: a transient exception after the raw-message row is inserted no longer makes
-the next delivery look permanently duplicate. Fuzzy cross-source matching still uses
+states: a transient exception retains a captured message for explicit Track/Retry.
+Duplicate notification deliveries never automatically repeat a failed ingest. Fuzzy cross-source matching still uses
 amount/direction/time, but when no account tail is known it now also requires a
 matching normalized merchant.
 
@@ -124,7 +122,11 @@ behind the saved transaction for both online and downloaded local selections:
 - Spends home/list/editor show that persisted pending/running/failed status. The
   transaction itself is never hidden behind AI latency;
 - completion updates the same transaction and can learn the resulting category rule;
-  failure leaves deterministic data intact and exposes Retry;
+  failure leaves deterministic data intact and exposes **Re-analyse transaction**;
+- the editor observes saved status/results while open. Analysis and review-warning
+  banners are mutually exclusive; a failed AI request explains that existing details
+  were kept. Successful completion clears the failure, and incoming results preserve
+  unsaved user edits;
 - the exact selected model id and a job-generation id are persisted. Every worker checks
   the generation again before writes, so process death, backup import, retry, or
   replace-all cannot let stale output overwrite current finance data;
@@ -176,16 +178,22 @@ review with the original foreign amount visible so the user can enter INR manual
 
 Saving a correction to a captured, non-shared spend saves that spend first, then
 offers **Use this correction for similar messages?**. **Just this spend** creates
-no preference. **Review rule** opens the full editable generated prompt, matching
-conditions, affected fields and an example preview. Notes, account/date edits,
+no preference. **Review rule** opens a reusable-rule editor with its name,
+read-only message format, an **Edit format** button and the full editable AI prompt.
+The sheet uses **Cancel**, rather than a Just this spend action. Back while typing
+clears focus and closes the keyboard, keeping the rule editor open. Notes, account/date edits,
 manual entries and shared ledger edits are one-off; an amount correction is
 learnable only when it uniquely identifies a currency amount in the source message.
 Category edits no longer silently update the merchant cache.
 
 **Spends settings → Analysis Rules** supports creating, reviewing, editing,
 enabling/disabling and deleting rules, as well as reviewing a previous version
-before saving it as a new revision. All matcher conditions and the generated prompt
-are editable. Rule changes apply to future captures and do not reprocess history.
+before saving it as a new revision. The prompt explains how future matching
+messages are classified. New rules and explicitly edited rules use format matching
+across senders/source apps and may change title, category, amount and type. The
+editor has no scope, sender/source, field-selection, example, preview-test or priority
+controls. Legacy conditions/field selections continue to work until the owner
+explicitly saves an edit; immutable history and applied snapshots are unchanged. Rule changes apply to future captures and do not reprocess history.
 The existing full-backup restore replaces the dataset, including rules and history;
 there is no separate partial-rule import or historical bulk rewrite.
 
@@ -218,20 +226,32 @@ ordinary enrichment. Updating an existing rule preserves other prompt instructio
 and shows the previous prompt; optimistic revisions prevent stale edits overwriting
 newer user changes.
 
-ChatGPT account/plan errors stop automatic retries in both remembered-rule analysis
-and ordinary enrichment, including when only an unselected field fails. Retryable
-account-service outages retain the bounded retry policy. Failure writes use the same
-atomic job-generation guard as successful results, preserving concurrent user edits.
+Every analysis failure stops immediately, including ordinary enrichment of a field
+outside a remembered rule. Saved input, pinned prompts/model and the error remain
+available for explicit Retry. No WorkManager backoff/retry, second enrichment after a
+failed call, duplicate-notification retry, or failed-job restart on import occurs.
+Failure writes use the same atomic job-generation guard as successful results,
+preserving concurrent user edits. Import preserves failed state/error and replaces
+job generations; only pending/interrupted jobs resume automatically.
 
-**Test prompt** is a read-only, foreground WorkManager preview using the exact
-draft prompt and pinned selected model. It never creates a spend or saves a rule.
-The deterministic preview remains available without a ready AI model. Preview
-results are invalidated when the draft changes. The
-foreground notification opens the exact persisted preview draft and reattaches to
-its job/result after navigation or process recreation. The temporary
-`analysis_rule_previews` table is a bounded disposable cache, deliberately excluded
-from backups and automatic-backup triggers. No SMS simulator/debug testing tool is
-part of this feature.
+Literal merchant digits stay literal in format matching, and generalized merchant
+formats replace only the parsed occurrence. Older saved numeric-merchant formats
+recover the literal merchant from their saved example without rewriting prompts or
+version snapshots. Amount corrections against merchant
+preferences create a separate format rule. Correction proposals select the rule that
+owned the corrected field in the spend snapshot, then resolve its current revision
+for user review (or propose a new rule when it was deleted); missing capture origin suppresses automatic suggestions.
+Deselected amount directives do not affect validation. A spend's applied-rule link
+shows its immutable snapshot and revision even after the current rule is edited or
+deleted; editing current rules remains available in Analysis Rules settings.
+
+The editor no longer offers example messages or a Test prompt action. Previously
+persisted preview deep links can still reopen their drafts; disposable preview data
+remains excluded from backups. Rules can be saved using only a format and AI prompt:
+fixed Amount field/Direction directives are optional, and all AI amount/type
+validation still runs against the actual incoming message. Editing the format does
+not depend on a hidden old example matching it. No SMS simulator/debug testing tool
+is part of this feature.
 
 Finance Room v13 adds current rules, immutable rule revisions, the preview cache,
 capture origin on transactions and the exact applied rule snapshots. Durable
@@ -296,8 +316,14 @@ from the user-editable transaction date. The editor shows both the current Date 
 the Original timestamp.
 
 Networking is DNS-SD/TCP on Wi-Fi; foreground app sessions
-sync immediately and a periodic WorkManager pass provides best-effort retry while
-the app is backgrounded. Android may defer background work, so same-Wi-Fi delivery
+send new, never-failed shares immediately, with a periodic WorkManager discovery
+window while backgrounded. Failed deliveries retain their payload and error until
+explicit Retry. Periodic work, reconnects, new shares and saved-person edits never
+clear another delivery's failure. Failed discovery/probes also require Retry, which
+is available on People even without an outgoing share. Session/probe failures
+persist across process restarts in device-local preferences; only Retry clears
+these gates. New peers remain eligible. These local network-service identities and
+pause/error state are deliberately excluded from portable backups. Android may defer background work, so same-Wi-Fi delivery
 is eventual rather than real-time when both apps are closed.
 
 ## 2. Parsing pipeline (deterministic first, LLM fallback)
@@ -393,11 +419,7 @@ Pipeline per transaction:
 )
 @Entity data class ReviewItem(...)                    // pending queue
 
-// Superseded (ADR-010) - Instrument/ValuationSnapshot now live in :feature:investments's
-// own database instead of finance.db. See 04-feature-specs/investments.md §2 for the
-// current shape (broadly similar - single-table enum-discriminated Instrument, a shared
-// ValuationSnapshot time series - but with a Liability table added, since net worth there
-// is assets minus liabilities, not assets alone as originally sketched here).
+// Net Worth/Investments and its separate database were removed on 2026-10-07.
 ```
 
 ## 5. Screens
@@ -417,9 +439,8 @@ notification access provides no historical SMS inbox backfill.
 | Transactions | Reverse-chronological searchable list; Category dropdown on the left and Account dropdown on the right, usable independently or together; day/month shown at the left of every row |
 | Captured notifications | Full capture audit, manual Track as transaction, open tracked transaction, clear-history action with count/confirmation |
 | Accounts | Detected bank/card accounts; rename from Spends settings |
-| Analysis Rules | Editable prompts, matching scopes, affected fields, test previews, enable/disable/delete, version review |
+| Analysis Rules | Read-only format with Edit format, editable AI prompt, all-field defaults, enable/disable/delete, version review |
 | People & sharing | Profile, saved people and nearby pairing |
-| ~~Investments~~ | Superseded - now `:feature:investments`'s own home screen, see `investments.md` §5 |
 | Spends settings (via `settingsEntries`) | Notification access plus links to Captured notifications, Analysis Rules, Accounts, and People & sharing. App-wide AI provider/model selection stays in general Settings |
 
 Current Spends home intentionally exposes **monthly aggregation only**. The selected
@@ -470,3 +491,7 @@ anonymized real messages per bank/UPI app, asserted through
 template-parser → extractor → categorizer as pure-function tests (no Android deps).
 Every review-queue resolution that creates a template also appends its message to
 the fixture corpus.
+
+Corrections choose their existing owner from the immutable applied snapshot, ignoring
+unowned changed fields when exactly one applied rule owns another changed field.
+Multiple distinct owners remain ambiguous; a newly matching live rule is not an owner.

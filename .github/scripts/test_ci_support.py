@@ -51,7 +51,7 @@ class PlanningTest(unittest.TestCase):
                      ".github/AGENTS.md", ".github/pull_request_template.md"]:
             with self.subTest(path=path):
                 self.assertFalse(CI.is_build_path(path))
-        for path in ["app/src/main/assets/NOTICE.md", "feature/notes/build.gradle.kts",
+        for path in ["app/src/main/assets/NOTICE.md", "feature/period/build.gradle.kts",
                      "settings.gradle.kts", "gradle/libs.versions.toml", "build-logic/x.kt",
                      "core/backup/a.kt", CI.WORKFLOW, "unknown.txt"]:
             with self.subTest(path=path):

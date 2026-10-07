@@ -567,7 +567,9 @@ class IngestPipelineTest {
         assertEquals(RawMessageStatus.FAILED_RETRYABLE, repo.rawMessages.single().status)
         assertTrue(repo.txns.isEmpty())
 
-        val retry = ingest.process(message)
+        assertEquals(IngestOutcome.Duplicate, ingest.process(message))
+        assertEquals(RawMessageStatus.FAILED_RETRYABLE, repo.rawMessages.single().status)
+        val retry = ingest.trackCaptured(repo.rawMessages.single().id)
         assertTrue(retry is IngestOutcome.Created)
         assertEquals(RawMessageStatus.AUTO_MATCHED, repo.rawMessages.single().status)
         assertEquals("Recovered title", repo.txns.single().merchant)

@@ -8,7 +8,7 @@ sealed interface AppError {
         data object LocalModelUnavailable : Llm
         data class UnsupportedCapability(val capability: String, val modelName: String) : Llm
         data class UnparseableOutput(val raw: String) : Llm
-        /** Safe, app-authored account/plan guidance; never raw provider output. */
+        /** Safe account guidance. retryable classifies user retry; it never authorizes automatic retry. */
         data class AccountAccess(val message: String, val retryable: Boolean = false) : Llm
     }
     data class Unexpected(val cause: Throwable) : AppError

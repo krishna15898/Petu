@@ -43,10 +43,10 @@ data class MiniAppManifest(
 ```
 
 The shell renders Home and mini-app Settings entries from
-`MiniAppRegistry.apps.filter { it.manifest.visibleInShell }`. Hidden apps remain
-registered: their routes, databases, backup contributors and workers still exist so
-hiding Todo/Notes/Net Worth from today's Home does not destroy data or make old
-backups unreadable.
+`MiniAppRegistry.apps.filter { it.manifest.visibleInShell }`. Nutrition, Spends and
+Period are the registered features. Retired features are removed from registration,
+routes and backup contributors; the backup engine ignores unregistered domains in
+older archives so retained data can still be restored.
 
 `onAppForegroundChanged` is the narrow feature-lifecycle seam. For example, Spends
 starts/stops its nearby discovery owner and foreground-sharing coordination there;
@@ -60,10 +60,10 @@ Every feature binds one implementation with Hilt:
 ```kotlin
 @Module
 @InstallIn(SingletonComponent::class)
-interface TodoMiniAppModule {
+interface FinanceMiniAppModule {
     @Binds
     @IntoSet
-    fun bindMiniApp(impl: TodoMiniApp): MiniApp
+    fun bindMiniApp(impl: FinanceMiniApp): MiniApp
 }
 ```
 
@@ -100,7 +100,7 @@ The backup contract types live here rather than in `:core:backup` so
 
 `workers` and `notificationChannels` are initialized generically by
 `MiniAppInitializer`. Runtime permission UX is **not** represented by a speculative
-`requiredPermissions` field anymore: Todo/Spends/Net Worth already own the screens
+`requiredPermissions` field anymore: Nutrition/Spends/Period already own the screens
 and Android settings redirects where permission/access context is meaningful.
 Reintroduce a shared permission contract only if multiple real feature flows can use
 the same semantics.

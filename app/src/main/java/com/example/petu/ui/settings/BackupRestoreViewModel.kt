@@ -38,6 +38,7 @@ data class AutoBackupUiState(
     val shouldOverride: Boolean = true,
     val folderUri: String? = null,
     val hasPassword: Boolean = false,
+    val lastError: String? = null,
 )
 
 @HiltViewModel
@@ -59,11 +60,17 @@ class BackupRestoreViewModel @Inject constructor(
         autoBackupPreferences.shouldOverride,
         autoBackupPreferences.folderUri,
         passphraseStore.hasPassphrase,
-    ) { isEnabled, shouldOverride, folderUri, hasPassword ->
-        AutoBackupUiState(isEnabled, shouldOverride, folderUri, hasPassword)
+        autoBackupPreferences.lastError,
+    ) { isEnabled, shouldOverride, folderUri, hasPassword, lastError ->
+        AutoBackupUiState(isEnabled, shouldOverride, folderUri, hasPassword, lastError)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AutoBackupUiState())
 
     suspend fun getStoredBackupPassword(): String? = passphraseStore.getPassphrase()
+
+    fun retryAutomaticBackup() {
+        autoBackupScheduler.requestBackup()
+        _uiState.value = BackupRestoreUiState.Success("Automatic backup queued.")
+    }
 
     fun exportData(uri: Uri, passphrase: String) {
         viewModelScope.launch {

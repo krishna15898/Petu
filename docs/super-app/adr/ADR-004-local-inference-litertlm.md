@@ -42,8 +42,8 @@ isn't among them at any size, see that update for why.
 - Local structured output is best-effort: the LiteRT-LM Kotlin API has no
   native response-schema parameter the way Gemini/OpenAI's HTTP APIs do, so
   `LocalLlmProvider` asks for JSON via the system instruction instead. A
-  JSON-repair retry is now implemented centrally in `LlmService`: one bounded
-  repair turn uses the same selected local model when typed JSON fails to decode.
+  typed JSON failure now returns immediately from `LlmService`; the owner's
+  2026-10-07 fail-fast policy supersedes the earlier one-turn repair retry.
   Dedicated enum-label decoding is no longer carried as speculative task plumbing;
   classification tasks use the same typed JSON path.
 - Model files are large; download is explicit (`ModelManager.requestDownload`,

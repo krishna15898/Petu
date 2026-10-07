@@ -100,6 +100,14 @@ class NutritionMiniApp @Inject constructor(
                 onNavigateBack = {
                     navController.popBackStack()
                 },
+                onNavigateToToday = {
+                    val hasDailyEntry = runCatching { navController.getBackStackEntry(DailyAnalysisRoute) }.isSuccess
+                    navController.navigate(DailyAnalysisRoute) {
+                        if (hasDailyEntry) popUpTo(DailyAnalysisRoute) { inclusive = true }
+                        else popUpTo(AnalysisRoute::class) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
                 viewModel = viewModel,
                 textAnalysisResultJson = route.textResultJson
             )

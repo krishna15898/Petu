@@ -1,7 +1,6 @@
 package com.example.petu.feature.nutrition.domain.async
 
 import android.content.Context
-import androidx.work.BackoffPolicy
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -9,7 +8,6 @@ import androidx.work.WorkManager
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,7 +26,6 @@ class NutritionLocalAnalysisScheduler @Inject constructor(
                     .putString(KEY_JOB_ID, jobId)
                     .build(),
             )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(uniqueName(mealId, jobId), ExistingWorkPolicy.KEEP, request)
     }
@@ -40,7 +37,7 @@ class NutritionLocalAnalysisScheduler @Inject constructor(
 
     suspend fun resumeRestoredPending() {
         mealLogger.getPendingAnalysisMealsSnapshot()
-            .filter { it.analysisStatus in setOf(STATUS_PENDING, STATUS_RUNNING, STATUS_FAILED) }
+            .filter { it.analysisStatus in setOf(STATUS_PENDING, STATUS_RUNNING) }
             .forEach { meal ->
                 val jobId = meal.analysisJobId ?: newJobId().also { fresh ->
                     mealLogger.updateMeal(meal.copy(analysisJobId = fresh, analysisStatus = STATUS_PENDING))

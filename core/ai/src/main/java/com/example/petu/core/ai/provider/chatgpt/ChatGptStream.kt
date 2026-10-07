@@ -32,8 +32,8 @@ internal class ChatGptStream {
             if (line.isNotEmpty()) acceptLine(line.toString())
             dispatch()
         }
-        if (!completed) throw ChatGptException("ChatGPT stopped before completing the analysis. Please retry.")
-        if (text.isBlank()) throw ChatGptException("ChatGPT returned an empty analysis. Please retry.")
+        if (!completed) throw ChatGptException("ChatGPT stopped before completing the analysis. Please retry.", 503)
+        if (text.isBlank()) throw ChatGptException("ChatGPT returned an empty analysis. Please retry.", 503)
         return text.toString()
     }
 
@@ -52,7 +52,7 @@ internal class ChatGptStream {
         data.setLength(0)
         if (value.isEmpty() || value == "[DONE]") return
         val event = try { Json.parseToJsonElement(value).jsonObject } catch (_: Exception) {
-            throw ChatGptException("ChatGPT returned an invalid response stream. Please retry.")
+            throw ChatGptException("ChatGPT returned an invalid response stream. Please retry.", 503)
         }
         when (event.string("type")) {
             "response.output_text.delta" -> {
@@ -60,12 +60,16 @@ internal class ChatGptStream {
                 if (text.length + delta.length > MAX_TEXT) throw ChatGptException("ChatGPT returned an oversized analysis.")
                 text.append(delta)
             }
-            "response.failed", "error" -> throw ChatGptException("ChatGPT could not complete the analysis. Check your plan usage or retry.")
-            "response.incomplete" -> throw ChatGptException("ChatGPT stopped before completing the analysis. Please retry.")
+            "response.failed", "error" -> {
+                val error = event["error"] as? JsonObject
+                    ?: (event["response"] as? JsonObject)?.get("error") as? JsonObject
+                throw ChatGptAccountRepository.remoteError(503, error?.string("code") ?: event.string("code"))
+            }
+            "response.incomplete" -> throw ChatGptException("ChatGPT stopped before completing the analysis. Please retry.", 503)
             "response.completed" -> {
                 val response = event["response"] as? JsonObject
                 if (response?.string("status")?.let { it != "completed" } == true)
-                    throw ChatGptException("ChatGPT stopped before completing the analysis. Please retry.")
+                    throw ChatGptException("ChatGPT stopped before completing the analysis. Please retry.", 503)
                 completed = true
             }
         }

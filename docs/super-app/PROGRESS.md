@@ -1,7 +1,74 @@
 # Super-App Progress Tracker
 
+**2026-10-07 retired mini-apps and Actions budget (PR #126):**
+The owner removed Todo, Notes and Net Worth/Investments from all shipped code and
+build registrations, superseding the former hidden-feature preservation policy.
+Source, tests, Room schemas, feature specs/ADR, listeners/receivers, tints and CI
+route sentinels are removed. The build now includes 15 Android modules with all
+retained tests/compile/R8 checks. Upgrade cleanup cancels only old reminder/FD
+work, the old reminder alarm/channel; older archives still restore retained domains
+and new exports omit retired data. Local preflight passes (25s, 408 tasks versus
+the prior 492-task graph; timings are not comparable cache benchmarks). Final local preflight and all 331 retained-module/build-logic unit tests pass,
+as do seven-module lint, 25 CI helper tests and workflow validation. Hosted unit
+checks passed on cdc063ae, but that run was cancelled after three new review findings:
+nearby failure gates now survive process restart (device-local, Retry-only reset),
+Fitbit create-log 401 expires the token without replay, and upgrade cleanup deletes
+known retired stores/sidecars and consent files while preserving retained data and
+requesting backup. All 335 unit tests and final local preflight pass (27s combined), as does local
+lint for the three newly changed modules (43s). Final hosted verification is pending. All earlier rule,
+analysis-state, provider and Nutrition UI/notification changes remain included.
+The old managed submission still needs its owner-only UI switch: explicit approval
+was granted, but the Actions disable API returned 422 and did not change it.
+
+**2026-10-07 fail-fast errors and merged-PR review follow-up (branch `fix/fail-fast-errors`):**
+reviewed merged PRs #123/#124/#125 (no findings on #125). Analysis rules preserve
+literal merchant digits, generalize only the parsed occurrence, select corrected-field
+owners, create format rules for merchant amount corrections, reject missing-origin
+suggestions, ignore deselected amount directives, and show each spend's actual
+applied revision even after deletion.
+ChatGPT login retains identity-only success, avoids forced consent on routine
+reconnect, honors earliest refresh time, finishes/checkpoints token rotation despite
+caller cancellation, clears revoked credentials and resets registration on sign-out.
+Automatic error retries are removed from analysis workers, local JSON repair,
+download recovery, backup export, Fitbit API replay, duplicate capture callbacks,
+and nearby sharing. Explicit Retry remains; new work does not reset other failures.
+Import preserves failed state/errors and invalidates old worker generations.
+PR review also preserves valid sessions after rejected reconnect codes, selects
+correction owners from applied spend snapshots, retains legacy numeric-merchant
+format compatibility and keeps new shares eligible after another transfer fails.
+The spend editor follows live analysis results without replacing unsaved edits,
+shows one analysis/review state at a time, explains retained parsed fields after AI
+failure and offers Re-analyse transaction. Rule editing now shows name, format with
+Edit format, full editable prompt and enabled state; all fields/format matching
+are the defaults, without sender/source/scope/priority/example/test controls.
+Back while typing dismisses the keyboard and clears focus while retaining the rule
+editor. Explicit edits save new revisions; backups/historical snapshots stay intact.
+AI Models now groups account/API-key access under ChatGPT, alongside Gemini and
+Claude, with explicit authentication choices inside ChatGPT. Daily Nutrition asks
+before deleting incomplete analysis and gives failures an aligned Retry button with
+a refresh icon. Meal notifications read current saved status: incomplete/failed
+meals return to today's page; completed meals open their saved nutrient values.
+Automatic-backup errors persist on the device and expose Retry backup. Fitbit
+checks expiry before a later user attempt, surfaces sync errors and never replays a
+failed request. A failed synced-meal deletion keeps its local record/log id for explicit
+Delete retry; mixed corrected fields retain the sole applied rule owner. HTTP/stream quota guidance agrees; empty merchant captures are safe;
+failed nearby probes show persistent Retry guidance without blocking other peers.
+PR #126 was returned to draft and superseded run 37642880231 cancelled while
+merging PR #128/current main. Development now defaults to locally verified batches,
+one push before review readiness, and cancellation on returning to draft; full
+latest-head checks and safe main publication remain required. The replacement
+dependency submission's first main run 37643042077 succeeded; old managed jobs
+remain a separate repository-setting switch (approved; Actions disable API returned 422).
+Standing fail-fast, Actions-minute and ongoing PR-review/retention preferences are recorded in
+AGENTS.md and the Petu skill. Local compile preflight, lint for the seven changed
+modules and all 282 targeted unit tests pass (AI/backup/Fitbit/Finance/Nutrition/app: 56/13/8/184/19/2, no failures,
+errors or skips). After merging PR #128, strict-cache preflight passes (1m36s),
+all 282 targeted tests pass (30s), and all 25 CI helper tests plus actionlint pass.
+The PR stays draft until the completed batch is pushed; latest-head hosted CI and
+real account/phone acceptance remain pending.
+
 **2026-10-07 strict configuration cache and filtered dependency submission
-(branch `ci/configuration-cache`):** typed build-logic verification tasks replace
+(PR #128, merged):** typed build-logic verification tasks replace
 execution-time Project/script access. TestKit regressions prove cached source
 checks detect new unsafe files/placeholders and dependency edits invalidate the
 model for core, feature and miniapp boundaries. CI unit tests include these tests.
@@ -13,11 +80,15 @@ secret/forks use local/per-job caching only. A new all-module dependency submiss
 workflow is restricted to main dependency/build-input changes or manual dispatch,
 with no compilation/tests and configuration caching explicitly disabled. Local
 strict reuse/version/baked-input tests, preflight (1m58s), all 344 Android/build-logic
-tests (1m28s, repeated graph 1s) and 25 helper tests pass. Latest-head hosted
-verification is pending.
+tests (1m28s, repeated graph 1s) and 25 helper tests pass. Hosted run
+37638047372 passed on `af20995b`: unit 8m54s, APK 18m17s, aggregate 4s. This
+first build-logic run was slower than PR #127; no hosted speedup or cross-run
+configuration-cache hit is claimed. The owner chose per-job caching for now,
+without adding an encryption secret.
 The integration cannot inspect repository secrets (403). Automatic approval review
 rejected disabling the managed workflow before the replacement is established;
-it remains active, and switching it requires explicit approval after the PR is ready.
+it remains active, and switching it requires explicit approval once the merged
+replacement has successfully submitted a dependency snapshot.
 
 
 **2026-10-07 parallel CI and local-only lint (branch `ci/parallel-verification`):**
@@ -586,7 +657,7 @@ PR description — it's just not blocking the merge during this run.
 | P6.6 | Todo list view: `TodoListScreen`/`TodoListViewModel` show one list's open tasks (complete-toggle, same row style as home). No reorder — `Task` has no `order` field and the spec's "reorder" mention isn't worth a speculative schema addition for a screen that's still this early; revisit if it's actually needed. New `TodoListRoute(listId)`; Todo home's list-switcher chips get a "View full list" button that navigates there. Task editor screen (create/edit with due date/time, priority, recurrence, reminder offset) turned out big enough (date/time pickers, a 4-variant recurrence picker) to warrant its own PR rather than bundling both screens here — split per judgment call, not attempted in this PR | #33 |
 | P6.7 | Task editor: `TodoEditorScreen`/`TodoEditorViewModel`, one screen for both create and edit (`TodoEditorRoute(taskId: Long? = null)` — null means create). Title/notes, list picker, due date+time (`DatePicker`/`DatePickerDialog` mirrors the existing pattern in `feature/nutrition/.../AnalysisScreen.kt`; there was no `TimePicker` precedent anywhere in the app, so a minimal `TimePicker`-in-`AlertDialog` wrapper was built the same way), priority (`FilterChip` row over the 4 `Priority` values), recurrence (type chips + the minimal per-variant fields — weekly day toggles, monthly day-of-month; deliberately no interval UI, keeping v1 to "every N" = 1), reminder offset (a handful of common presets, not every possible lead time). Delete lives on the ViewModel (`onDeleteClicked`), reusing the same `NavigateBack` effect as save, rather than routing it through `TodoMiniApp` — it already has `TodoRepository` injected, no reason to plumb it further out. Wired: `TodoHomeScreen`/`TodoListScreen` task rows are now tappable (`PetuListRow.onClick`) and both screens gained a "New task" button in their top bar. **Needs an on-device pass**: same reasons as #32, plus this is the first screen combining both date and time pickers and the full recurrence/reminder field set | #34 |
 | P6.8 | `TodoBackupContributor` (domain `todo`, version 1, no `LegacyV1BackupImporter` — todo never existed pre-v2): exports/imports `TaskList`+`Task` as one JSON payload. Added `@Serializable` directly to the `Task`/`TaskList` Room entities (mirrors nutrition's `LoggedMeal` pattern of one class serving both Room and kotlinx.serialization), plus a small `InstantSerializer` (epoch millis) since `java.time.Instant` has no built-in `KSerializer` — same reasoning as P6.2's `DayOfWeekSerializer`. Added unfiltered `getAll`/`replaceAll` to both DAOs (backup needs archived lists and completed tasks too, not just the active/open queries the UI uses) and matching `TodoRepository` snapshot/replace methods. Wired as `TodoMiniApp.backupContributor` (was `null`). Picked up automatically by `BackupContributorRegistry` — no shell wiring needed, same as nutrition's contributor. **P6 (`:feature:todo`) is now code-complete.** Needs an on-device backup export → wipe → import round-trip pass, same as P5's flag below | #35 |
-| P7.1 | New `:feature:notes` module (data layer only, no UI yet): `Note` entity, `NoteFts` (Room FTS4 `contentEntity = Note::class`, auto-synced via SQLite triggers — matches `04-feature-specs/notes.md`'s schema exactly), `NotesDatabase`/`NoteDao` (active/archived/search/pin/archive queries, plus unfiltered `getAll`/`replaceAll` for the eventual backup contributor), `NotesRepository` + Room impl (`search()` turns raw text into an ANDed FTS4 prefix query, e.g. `"foo bar"` → `"foo* bar*"`), Hilt wiring. `:core:common`/`:core:designsystem`/`:core:ui`/`:core:miniapp` and kotlinx.serialization deliberately not added yet — nothing in this slice uses them (mirrors P6.2's exact reasoning; `Note` has no nested type needing JSON storage the way `Recurrence` did, so serialization waits for the backup slice) | #36 |
+| P7.1 | New `:feature:notes` module (data layer only, no UI yet): `Note` entity, `NoteFts` (Room FTS4 `contentEntity = Note::class`, auto-synced via SQLite triggers — matches `00-overview.md#retired-mini-apps-2026-10-07`'s schema exactly), `NotesDatabase`/`NoteDao` (active/archived/search/pin/archive queries, plus unfiltered `getAll`/`replaceAll` for the eventual backup contributor), `NotesRepository` + Room impl (`search()` turns raw text into an ANDed FTS4 prefix query, e.g. `"foo bar"` → `"foo* bar*"`), Hilt wiring. `:core:common`/`:core:designsystem`/`:core:ui`/`:core:miniapp` and kotlinx.serialization deliberately not added yet — nothing in this slice uses them (mirrors P6.2's exact reasoning; `Note` has no nested type needing JSON storage the way `Recurrence` did, so serialization waits for the backup slice) | #36 |
 | P7.2 | `NotesMiniApp` (manifest; no workers/permissions/notificationChannels — per the spec, Notes needs none; `backupContributor` still null) + Notes home screen (pinned section + reverse-chronological list, debounced FTS search field, FAB new-note) + Note editor/viewer screen in one slice, not split further like Todo's list/editor were — Notes' editor is a single markdown `TextField` (no date/time pickers, no recurrence), and the home screen's tap-to-open/FAB-new both fundamentally need a real editor route to land on, unlike Todo's home (which had inline quick-add and didn't need its editor until P6.7). Editor: view⇄edit toggle (autosave 800ms after the last keystroke, plus on exiting edit mode or navigating back - "no explicit save button" per spec), pin/archive/delete/share-as-text (`Intent.ACTION_SEND`), and a small in-house `MarkdownText` renderer (`ui/editor/MarkdownText.kt`) covering headings/bold/italic/bullet-and-checkbox lines/link-text-only (not clickable in v1) - not a general CommonMark parser, just the spec's stated subset. `NotesDashboardCard`/`NotesDashboardViewModel` (pinned-or-latest note's title + first line). `Note.displayTitle()`/`firstBodyLine()` extensions shared between the home list and the dashboard card so the "blank title falls back to first body line" rule lives in one place. Wired the shell: `AppNavHost.kt`/`DashboardScreen.kt`/`AppsScreen.kt` touched (registry.byId("notes"), onNavigateToNotes threaded through), replacing the static placeholder `NotesBentoCard`, same one-time wiring Nutrition (#18) and Todo (#32) needed. Archive screen and backup contributor are separate follow-up slices | #37 |
 | P7.3 | Notes archive screen: `NotesArchiveScreen`/`NotesArchiveViewModel` show `NotesRepository.getArchivedNotes()` in the same `PetuOutlineCard`/`PetuListRow` list style as home, with a "Restore" `TextButton` per row (`setArchived(id, false)`) and tap-to-open (same editor route as home/search). New `NotesArchiveRoute`, reached via an archive `IconButton` added to Notes home's top-bar actions (no explicit nav trigger was specified beyond the screens table existing in the spec, so this was a judgment call). Also fixed a small UX gap noticed while wiring this: the editor's archive `IconButton` was always showing the "Archive" icon/label even when a note was already archived (opening a note from the new Archive screen would show "Archive" instead of "Unarchive") - now swaps to `Icons.Filled.Unarchive` when `isArchived` is true | #38 |
 | P7.4 | `NotesBackupContributor` (domain `notes`, version 1, no `LegacyV1BackupImporter` — notes never existed pre-v2): exports/imports a single `notes: List<Note>` payload via the `getAllNotesSnapshot`/`replaceAllNotes` repository methods P7.1 already added for exactly this. Added `@Serializable` directly to `Note` (mirrors `Task`/`TaskList`'s P6.8 pattern) plus a small `InstantSerializer` (epoch millis, same reasoning as `:feature:todo`'s). kotlinx.serialization was already on the module's classpath since P7.2 (needed for the `@Serializable` route objects), so no build-file change was needed here. `NoteFts` isn't part of the payload — Room's content-entity triggers rebuild it automatically from the imported `Note` rows. Wired as `NotesMiniApp.backupContributor` (was `null`). **P7 (`:feature:notes`) is now code-complete.** Needs an on-device backup export → wipe → import round-trip pass, same as P5/P6's flags below | #39 |
@@ -687,7 +758,7 @@ PR description — it's just not blocking the merge during this run.
   5. **Previous months/weeks on the spend card**: the Week/Month toggle removed earlier this session (owner decision, was wrapping onto two lines) is back, redesigned to avoid the same bug - prev/next (‹/›) arrows around the period label on their own row, the Week/Month `FilterChip` pair on a separate row below with nothing squeezed against a label. `FinanceHomeViewModel` gained `PeriodSelection(period, offset)` state (`offset` 0 = current, negative = that many periods back, never positive) driving a `flatMapLatest`-based reactive re-query of `getCategoryTotalsForRange` - not a frozen range computed once, the same class of bug already fixed once for this exact card (see the "this month's spend inconsistency" entry below).
   6. **Dashboard card bar chart labeled**: added a plain "Top categories" caption above the (still-unlabeled, still same-color) bar row - it previously read as a generic decorative graph. A fuller per-bar-labeled redesign was considered and deferred - dashboard card space is tight and this sandbox has no device to verify a denser layout wouldn't clip.
 
-- **New: `:feature:investments` (roadmap P12), planned then started - PR1-PR6 landed (the full planned sequence), not yet in a PR.** The owner asked to plan a net-worth/investment tracker after researching 7 leading apps (INDmoney, Kuvera, ET Money, Zerodha Console, Money View, Empower/Personal Capital, plus a broader comparison surfacing Kubera/Monarch Money). Scope locked in via Q&A: net worth = assets minus liabilities (loans/credit cards/EMIs now tracked, not just assets); simple gain/loss only (`currentValueMinor - totalInvestedMinor`), not XIRR - no per-purchase ledger, one manually-maintained running "total invested" per instrument instead; ingestion extends to investment-related notifications (mutual fund/broker confirmations, bank/liability balance messages), with liabilities auto-creating from a confident parsed match at the same trust level as bank-balance instruments; exactly 4 asset types for v1 (`BANK_BALANCE`/`FD`/`MUTUAL_FUND`/`STOCK`, EPF dropped entirely rather than left as a half-supported dead end); INR-only. **Architecturally, this is a fully independent mini-app, not a `:feature:finance` slice** (ADR-010) - the owner was shown a lower-cost same-module alternative (reusing Spends' already-running notification listener, real DB foreign keys to its `Account`/`Txn`) and chose full independence anyway: own `investments_database`, own (future) `NotificationListenerService`, own template bank, duplicating a couple of small pure-function files rather than sharing them. This supersedes `finance.md`'s original P9c sketch (`Instrument`/`ValuationSnapshot` living in `finance.db`) entirely - see the new `04-feature-specs/investments.md` and `05-roadmap.md`'s new P12 entry.
+- **New: `:feature:investments` (roadmap P12), planned then started - PR1-PR6 landed (the full planned sequence), not yet in a PR.** The owner asked to plan a net-worth/investment tracker after researching 7 leading apps (INDmoney, Kuvera, ET Money, Zerodha Console, Money View, Empower/Personal Capital, plus a broader comparison surfacing Kubera/Monarch Money). Scope locked in via Q&A: net worth = assets minus liabilities (loans/credit cards/EMIs now tracked, not just assets); simple gain/loss only (`currentValueMinor - totalInvestedMinor`), not XIRR - no per-purchase ledger, one manually-maintained running "total invested" per instrument instead; ingestion extends to investment-related notifications (mutual fund/broker confirmations, bank/liability balance messages), with liabilities auto-creating from a confident parsed match at the same trust level as bank-balance instruments; exactly 4 asset types for v1 (`BANK_BALANCE`/`FD`/`MUTUAL_FUND`/`STOCK`, EPF dropped entirely rather than left as a half-supported dead end); INR-only. **Architecturally, this is a fully independent mini-app, not a `:feature:finance` slice** (ADR-010) - the owner was shown a lower-cost same-module alternative (reusing Spends' already-running notification listener, real DB foreign keys to its `Account`/`Txn`) and chose full independence anyway: own `investments_database`, own (future) `NotificationListenerService`, own template bank, duplicating a couple of small pure-function files rather than sharing them. This supersedes `finance.md`'s original P9c sketch (`Instrument`/`ValuationSnapshot` living in `finance.db`) entirely - see the new `00-overview.md#retired-mini-apps-2026-10-07` and `05-roadmap.md`'s new P12 entry.
 
   **PR1 landed**: module scaffold, `Instrument`/`Liability`/`ValuationSnapshot` entities + enums (`InstrumentType`, `LiabilityType`, `CompoundingFrequency`, `OwnerType`, `ValueSource`), `InvestmentsConverters`, `InvestmentsDatabase` (v1, `investments_database`), three DAOs, `InvestmentsRepository`+`RoomInvestmentsRepositoryImpl`, DB/repository Hilt modules. No new test files this PR - matches the original finance PR1 precedent (schema/DI wiring has no interesting pure-function logic yet; Room DAOs aren't unit-tested in this repo without Robolectric, which isn't used here). The v1 schema's JSON export (`feature/investments/schemas/.../1.json`) will only actually appear once a real build runs (KSP-generated, not hand-authored) - no local Android SDK in this sandbox, same caveat every other schema bump in this repo carries.
 
