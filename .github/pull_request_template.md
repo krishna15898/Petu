@@ -28,10 +28,12 @@ override line below.
 
 ## Verification
 
-- [ ] `verifyModuleBoundaries`, lint, unit tests, and required APK build are green in CI.
+- [ ] Latest-head unit tests, module/source guards and required APK/R8 builds are green in CI.
+- [ ] Affected checks from `TESTING.md` passed; lint/link checks stay local.
 - [ ] Room schema/migration changes include regression coverage.
 - [ ] Relevant living docs/ADR/PROGRESS entries are updated in this PR.
 - [ ] No secrets, private notification text, backups, or personal test data were committed.
+- [ ] `docs/threat-model.md` is updated if security boundaries changed.
 
 ## Device checks
 

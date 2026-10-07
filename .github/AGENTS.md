@@ -15,6 +15,11 @@ LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tr
   lintVital. All shipped-module tests and production/androidTest compilation remain
   covered. Avoid redundant serial preflight/configuration and measure both elapsed
   time and total runner minutes when adding more jobs.
+- Keep the unit gate on one runner/compile graph. `petu.unitTestForks=2` permits
+  two Android test JVMs within the existing two-worker budget; local default and
+  included-build TestKit stay at one fork. The XML summary is reporting only, not
+  another test run. `TESTING.md` is documentation-only for build planning; Markdown
+  inside shipped assets remains a build input. Measure before adding Actions shards.
 - Todo, Notes and Net Worth/Investments were removed by explicit owner decision
   on 2026-10-07. Verify all remaining 15 Android modules; do not restore old build
   edges/route checks from historical docs or drop tests from retained modules.

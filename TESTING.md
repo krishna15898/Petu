@@ -1,0 +1,64 @@
+# Testing Petu
+
+Keep one regression per distinct behavior at the lowest layer that can prove it.
+Reuse an existing case before adding another. Cover success, invalid input and
+failure/recovery boundaries; do not duplicate the same assertions across layers.
+Run only affected checks locally; readiness CI runs the complete suite once.
+
+## Commands
+
+| Purpose | Command |
+| --- | --- |
+| Focused development | `./gradlew :feature:finance:testDebugUnitTest --tests '*AnalysisRulesTest'` (replace module/class) |
+| Complete unit gate | `./gradlew ciUnitTest -Ppetu.unitTestForks=2 --max-workers=2` |
+| APK / Android test-source / release gate | `./gradlew ciBuild :app:assembleRelease` |
+| CI helper changes only | `python3 -m unittest discover -s .github/scripts -p 'test_*.py'` and `actionlint` |
+| Local lint only | `bash scripts/lint.sh` (or the changed module's `lintDebug`) |
+
+The compile-only `bash scripts/preflight.sh` hook is early feedback, not another
+CI job. Unit tests already compile their dependencies; do not run them again inside
+the APK job. Android test sources compile in CI; device UI tests are not executed
+there. Markdown link checks stay local.
+
+## Minimum automated coverage
+
+These are coverage areas, not additional suites to run alongside `ciUnitTest`.
+
+| Area | Distinct invariants to keep covered |
+| --- | --- |
+| Spends | Relevant capture / dedupe; amount, direction, merchant digits and dates; reusable format/prompt rules and applied revisions; filters; live analysis updates preserve unsaved edits. |
+| Nutrition | Typed nutrient normalization and totals; text/photo/voice inputs; notification routing by saved status; failed synced-meal deletion retains its retry handle. |
+| Period | Cycle/date boundaries, predictions, symptom persistence and history formatting. |
+| Durable analysis | Pinned model/generation; pending/running/success/failure; stale result rejection after retry/delete/import; cancellation; one failed attempt, explicit retry only. |
+| AI / credentials | Routing and capabilities; malformed JSON/stream completion; quota/auth guidance; PKCE/OIDC/callback checks; grant rotation, revocation and account isolation; Fitbit 401 expiry without replay. |
+| Backup / persistence | Historical Room migrations; export/import records, rules, photos and split history; password/tamper rejection; bounded/path-safe import and rollback; excluded credentials; retired-store cleanup preserves retained data. |
+| Nearby sharing | Allocation totals; approved/pinned peers; version/digest/replay checks; failed deliveries and discovery stay paused across restart; unrelated new work remains eligible. |
+| Runtime / shell / build | Download bounds/checksums and coroutine ABI regression; registry/provider choices; cached source/module guards detect changed inputs; CI candidate source/version/input validation. |
+
+Use fake clocks, network/storage responses and synthetic credentials. No live LLM,
+Fitbit requests or paid tokens in unit tests. New durable state needs one owning
+round-trip/migration case; a second identical backup test adds no coverage.
+
+## Phone checks — only for affected behavior
+
+- Capture/edit a spend, reuse its rule on a different amount, dismiss the keyboard
+  with Back, and check dates/filters plus large-font layout.
+- Background a meal/spend analysis; exercise failure and explicit Retry, notification
+  navigation and deletion confirmation. Successful details must show saved values.
+- Export fixture data, restore on a fresh test installation, and compare retained
+  records/rules/photos/splits. Reconnect excluded credentials explicitly.
+- Exercise real browser/provider/Fitbit login, cancellation, expiry and plan errors
+  when those paths change. Mocks do not prove account eligibility or live access.
+- For sharing changes, use two devices on Wi-Fi: approval, duplicate delivery,
+  disconnect/restart and explicit Retry. For Period UI changes, check date selection
+  and saved symptoms. Record unavailable device checks as unverified.
+
+## CI budget
+
+One unit runner runs modules concurrently and permits two Android test JVMs within
+the shared two-worker budget. Local default is one fork; TestKit remains serial.
+The APK runner is separate. Test reports print counts and suite durations; summed
+suite time is not elapsed time. Compare both elapsed and total runner-minutes before
+adding Actions shards: each extra runner repeats setup and dependency compilation.
+
+Security-review context: [docs/threat-model.md](docs/threat-model.md).

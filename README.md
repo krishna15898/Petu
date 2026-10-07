@@ -24,16 +24,15 @@ Start with:
 The repository uses Gradle convention plugins under `build-logic/` and a version
 catalog under `gradle/libs.versions.toml`.
 
-```bash
-./gradlew verify :app:assembleRelease
-# Lint stays local, separate from CI:
-bash scripts/lint.sh
-```
+Commands and the minimal regression/phone-check matrix live in [TESTING.md](TESTING.md).
+Security-review context lives in [docs/threat-model.md](docs/threat-model.md); set
+that repository-relative path in Codex's security-review settings.
 
 GitHub Actions is the authoritative build oracle for agent-driven work because many
 agent sandboxes do not have an Android SDK. PR CI also builds the unsigned release
 candidate/R8 output that is promoted after merge when the verified Git tree is
-identical to final `main`. Unit tests and APK/R8 builds run in parallel; the
+identical to final `main`. Unit tests and APK/R8 builds run in parallel; the unit
+runner also permits two test JVMs within its two-worker limit, with TestKit serial. The
 required `verify-pr` check passes only when both jobs pass. Hosted CI does not run
 lint, including release lintVital. Local `lintLocal` checks every Android module.
 
@@ -42,11 +41,10 @@ verification tasks still validate current source and module dependencies. CI
 version changes update both manifests and BuildConfig without rebuilding the
 configuration model.
 
-For encrypted configuration reuse across hosted runs, add a repository Actions
-secret named `GRADLE_ENCRYPTION_KEY`, generated with `openssl rand -base64 32`.
-Keep the value out of chat and Git. Without that secret, Gradle still caches
-configuration locally/per job, but CI does not upload project configuration state.
-The encryption key and Gradle's default keystore are excluded from cached data.
+The owner's current choice is local/per-job configuration caching, with no secret
+setup required. Optional cross-run project-state caching stays disabled unless a
+separate `GRADLE_ENCRYPTION_KEY` is supplied. Its key and Gradle's default keystore
+are excluded from cached data.
 
 The replacement dependency-submission workflow runs on main dependency/build-input
 changes or manual dispatch. It generates a fresh graph without compiling or testing.

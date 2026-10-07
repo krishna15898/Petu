@@ -7,6 +7,12 @@ description: Workflow playbook for working on the Petu Android super-app repo (k
 
 ## 0. The mandatory change loop
 
+Use `TESTING.md` for the minimal distinct-behavior regression/phone-check matrix.
+Keep `docs/threat-model.md` current when a trust boundary changes; accepted owner
+exceptions must inform security review rather than silently changing product policy.
+Bound test parallelism to the existing runner budget before adding runners; measure
+suite durations as well as compilation/setup and total runner-minutes.
+
 For **any** Petu change, not only roadmap phases:
 
 1. Read `AGENTS.md`, this skill, current `PROGRESS.md`, and relevant feature/ADR docs.
