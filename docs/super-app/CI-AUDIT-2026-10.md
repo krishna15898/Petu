@@ -17,9 +17,14 @@ unchanged source/version/input/checksum checks; fallback runs `verify` plus R8
 without lint. Draft/docs handling, signing isolation and retention remain intact.
 
 Baseline hosted PR #126 verification was **20m22s**, including **3m29s** preflight
-and **15m34s** combined debug/tests/lint/R8. New hosted elapsed and total runner
-minutes are pending. Parallel compilation repeats some work; further test sharding
-should follow measurements rather than an assumed speedup.
+and **15m34s** combined debug/tests/lint/R8. First parallel hosted
+[run 37613619044](https://github.com/krishna15898/Petu/actions/runs/37613619044)
+passed: **8m41s elapsed**, **11m25s summed verification runner time** (unit **2m46s**,
+APK **8m35s**, aggregate **4s**). APK/R8 Gradle work was **6m53s**; units **2m02s**.
+Source/cache states differ, so these observed results are not a controlled benchmark.
+The separate managed dependency submission added **3m25s** of job time. Unit tests
+are off the critical path; further test sharding should follow measurements rather
+than an assumed speedup.
 
 Additional opportunities: compare cold/warm cache restores, keep release metadata
 stable before final verification, examine managed dependency submission separately,

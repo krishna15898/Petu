@@ -10,8 +10,10 @@ APK builds alone save Gradle state, and unit tests cache Robolectric runtime jar
 Docs-only runs still skip Android setup; drafts wait for review readiness. Candidate
 provenance/signing/promotion remains intact. Local preflight passes (1m44s, 381 tasks from cache); 19 helper tests, actionlint
 and YAML/shell checks pass. Dry-run graphs account for all 18 Android modules and
-confirm no hosted lint. Latest-head hosted verification/timing is pending; baseline
-and results belong in LEARNINGS and the CI audit.
+confirm no hosted lint. Full hosted run 37613619044 passes on implementation head
+`a24834c5`: 8m41s elapsed, 11m25s total verification runner time; unit 2m46s, APK
+8m35s, aggregate 4s. LEARNINGS/CI audit record the source/cache comparability limits.
+Latest PR checks remain authoritative for subsequent documentation revisions.
 
 **2026-10-06 remembered spend analysis rules (branch `feat/spend-analysis-rules`):**
 captured-spend corrections now offer an explicit remembered-rule review after
