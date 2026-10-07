@@ -17,9 +17,22 @@ consumed minutes must both be measured before adding more shards.
 
 Baseline: [PR #126 run 37515648711](https://github.com/krishna15898/Petu/actions/runs/37515648711)
 took **20m22s**: preflight **3m29s**, combined debug/tests/lint/R8 **15m34s**,
-Gradle cache restore **23s**, save **32s**. The first new hosted result is pending;
-no measured speedup is claimed yet. Different source/cache states limit direct
-before/after conclusions.
+Gradle cache restore **23s**, save **32s**.
+
+First new hosted result: [PR #127 run 37613619044](https://github.com/krishna15898/Petu/actions/runs/37613619044),
+implementation head `a24834c5`, passed in **8m41s** from the parallel jobs' start
+through the required aggregate's completion. Unit job **2m46s** (Gradle **2m02s**),
+APK job **8m35s** (Gradle **6m53s**), aggregate **4s**; summed verification runner
+time **11m25s**. APK setup took **53s**, Gradle cache save **34s**. Workflow dispatch
+latency/queue time and the separate managed dependency job are excluded from that
+sum. Source/cache states differ from #126, so this is an observed comparison,
+not a controlled attribution or guaranteed speedup.
+
+The separate managed dependency submission took **3m25s** on this revision; its
+settings were not changed. Unit tests finish well before APK/R8, so additional test
+shards would not shorten this run's critical path. Splitting debug and release is
+the next build-time experiment; first compare its duplicate setup/compilation cost.
+Robolectric runtime cache populates only when uncached tests download jars.
 
 ## Cloud test cache under a writable directory (2026-10-06)
 
