@@ -1,5 +1,26 @@
 # SDLC / Workflow Learnings
 
+## Parallel verification and local-only lint (2026-10-07)
+
+Owner preference: hosted CI runs unit tests and builds, with lint available only
+locally through `bash scripts/lint.sh`. Two parallel Android jobs feed the existing
+required `verify-pr`; its shell gate rejects failed, cancelled, skipped and missing
+results. APK compilation and R8 share a runner, preserving unsigned candidate
+promotion. All modules remain covered. The separate hosted preflight invocation is
+removed; its production/unit/androidTest compilation is covered by the new graphs.
+
+APK builds are the only Gradle cache writer. Unit tests also cache Robolectric's
+Maven runtime jars, which live outside Gradle's cache. Shared setup remains on
+standard hosted x64 with one external open-source cache provider. Extra job setup
+and overlapping compilation may increase total runner minutes, so elapsed time and
+consumed minutes must both be measured before adding more shards.
+
+Baseline: [PR #126 run 37515648711](https://github.com/krishna15898/Petu/actions/runs/37515648711)
+took **20m22s**: preflight **3m29s**, combined debug/tests/lint/R8 **15m34s**,
+Gradle cache restore **23s**, save **32s**. The first new hosted result is pending;
+no measured speedup is claimed yet. Different source/cache states limit direct
+before/after conclusions.
+
 ## Cloud test cache under a writable directory (2026-10-06)
 
 Robolectric 4.16.1 creates its download lock under Java's `user.home`; the cloud
