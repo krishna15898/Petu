@@ -55,7 +55,14 @@ Every AI agent making a code or product change in this repo follows the same loo
    AGENTS.md. Promote information only when it is a reusable rule, invariant, or
    recurring gotcha. If a standing rule changes, update or replace the old rule
    instead of appending a contradictory one.
-8. **Land with a truthful PR.** Keep release notes concrete, list real device checks,
+8. **Own the review loop.** Poll PR review comments and unresolved threads while
+   CI/review runs and after each push. Fix relevant findings, verify the latest
+   head, and resolve satisfied threads; repeat until no actionable comments remain.
+   Save accepted, reusable feedback in these instructions/the Petu skill and the
+   relevant durable docs. If feedback conflicts with a saved instruction, ask the
+   owner which takes precedence before making that conflicting change; continue
+   independent work while waiting.
+9. **Land with a truthful PR.** Keep release notes concrete, list real device checks,
    and never claim green/buildable until the latest relevant CI run actually passed.
 
 This loop is part of the definition of done for agent-authored changes.
@@ -87,16 +94,19 @@ does not replace full CI.
 Developers can run `bash scripts/install-git-hooks.sh` once to install a local
 pre-commit hook that runs this preflight only for source/build changes (docs-only
 commits skip it). Agent sandboxes without an Android SDK still use CI as the build
-oracle, but the PR workflow itself runs the same preflight first so compile failures
-surface before lint/tests/R8.
+oracle. Hosted CI compiles the same source sets through parallel unit-test and
+APK/R8 jobs rather than running a separate serial preflight.
 
 ## The one build-verification oracle: CI
 
 There is no local Android SDK in most agent sandboxes here. **You cannot compile or
-run this app locally.** Push your branch and check GitHub Actions (`verifyModuleBoundaries`, `lintDebug`,
-`testDebugUnitTest`, `:app:assembleDebug`, and the unsigned release/R8 candidate
+run this app locally.** Push your branch and check GitHub Actions (`verifyModuleBoundaries`,
+all module unit tests, debug/androidTest compilation, and the unsigned release/R8 candidate
 all run before merge) — that's the only way to know if something actually compiles. Don't claim something builds
-without having seen a green CI run.
+without having seen a green CI run. **Lint stays local:** use
+`bash scripts/lint.sh` (`lintLocal`); do not add lint or release lintVital to hosted
+Actions. Unit tests and APK/R8 builds run in parallel, and `verify-pr` requires
+both jobs to succeed. Keep all shipped modules covered.
 
 Gradle parallel execution + build caching are on (`gradle.properties`) specifically
 because of the above: every check has to round-trip through CI, so CI wall-clock
@@ -125,7 +135,7 @@ assume the whole allowance remains; check usage when switching over. Keep
 fallback builds reuse the same Gradle/SDK downloads.
 
 Routine build failures are agent-owned work. During PR creation/update, once a real
-runner executes, inspect the first compile/lint/unit-test/R8 failure, make the smallest
+runner executes, inspect the first compile/unit-test/R8 failure, make the smallest
 correct fix, push, and rerun until the latest head passes. Do not hand ordinary lint
 or compiler errors back to the owner as a TODO; only escalate genuine external
 blockers, missing credentials that cannot be accessed safely, or physical-device-only
@@ -187,7 +197,10 @@ backup, ingestion or sharing operations, including JSON-repair inference. Preser
 saved inputs and useful errors; only an explicit user Retry starts another attempt.
 New work and resuming genuinely interrupted work may run automatically, but startup,
 connectivity changes, periodic workers and import must not revive failed work.
-Normal pre-expiry token renewal is allowed; errors must not replay the API request.
+Check/renew expired credentials before a later explicit attempt; never replay the
+failed API request. Fail-fast workers must persist and surface failures with a
+usable user retry path. Streaming and HTTP errors must give the same quota/auth
+guidance, and one failed item must not block unrelated new work.
 
 ## User-facing copy and controls
 
@@ -195,12 +208,19 @@ Spends remembers corrections only after explicit user review. Its generated anal
 prompts must be visible and editable in **Analysis Rules**; never regenerate over a
 saved user edit. Persist rules and their version history in Finance's database and
 backup payload. Rule changes apply to future captures; existing spends retain the
-exact applied prompt versions and manual corrections.
+exact applied prompt versions and manual corrections. The rule editor exposes the
+message format and full prompt, defaults to all four analysis fields, and omits
+scope/sender/source/field/priority/example/test controls. Back while typing clears
+focus and dismisses the keyboard before dismissing the editor. Analysis status must
+follow persisted results without overwriting unsaved edits or showing conflicting
+progress/failure/review banners.
 
 ChatGPT account inference is a separate provider from OpenAI API-key billing
 (ADR-011). Honor granted scopes/models and plan limits; never substitute API-key
 billing or promise Free-plan entitlement. OAuth credentials and account consent
-stay device-bound and are excluded from backups.
+stay device-bound and are excluded from backups. The provider dropdown groups
+API-key/account access under ChatGPT alongside Gemini and Claude; authentication
+choices remain explicit inside ChatGPT settings, never implicit billing fallback.
 
 Keep normal product UI focused on what a feature does, what the user needs to do,
 and the visible consequence. Avoid exposing implementation details such as install
@@ -253,7 +273,10 @@ queues either the selected online model or a downloaded selected local model.
 Pinned worker execution must still enforce task routing policies. Completion
 notifications are contextual/best-effort: request
 `POST_NOTIFICATIONS` when a user enables/queues the background feature, but the
-durable job must still finish if notification permission is denied.
+durable job must still finish if notification permission is denied. Meal notification
+taps read the current saved state: incomplete/failed meals open today's Daily
+Nutrition; completed meals open nutrient details. Confirm before deleting a meal
+whose analysis is queued/running/failed, then cancel its generation.
 
 ## Backup coverage is part of every persistence change
 

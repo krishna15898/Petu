@@ -32,6 +32,13 @@ data class MessageAmount(val amountMinor: Long, val currency: String)
 object AnalysisRules {
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     val availableFields = listOf("title", "category", "amount", "direction")
+    /** Editor defaults. Historical snapshots stay unchanged until an explicit save. */
+    fun forEditor(rule: AnalysisRule): AnalysisRule = rule.copy(
+        scope = AnalysisRule.FORMAT,
+        matchText = if (rule.scope == AnalysisRule.MERCHANT) fingerprint(rule.exampleMessage) else rule.matchText,
+        sourceId = null, sender = null, priority = 0,
+        fields = availableFields.joinToString(","),
+    )
     private val monetaryValue = Regex(
         """(rs\.?|inr|₹|sgd|usd|\$|eur|€|gbp|£|aed|thb|฿)\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)""",
         RegexOption.IGNORE_CASE,
@@ -243,19 +250,10 @@ object AnalysisRules {
         require(rule.name.length <= 120 && rule.prompt.length in 1..16_000) { "Keep the name under 120 characters and the prompt under 16,000." }
         require(rule.scope in setOf(AnalysisRule.FORMAT, AnalysisRule.MERCHANT)) { "Choose a matching scope." }
         require(rule.matchText.isNotBlank() && rule.matchText.length <= 8_000) { "Provide the message format or merchant to match." }
-        require(rule.exampleMessage.isNotBlank() && rule.exampleMessage.length <= 8_000) { "Provide an example message." }
+        require(rule.exampleMessage.length <= 8_000) { "Keep the saved message under 8,000 characters." }
         require(fields(rule).isNotEmpty() && fields(rule).all { it in availableFields }) { "Select the fields this rule can change." }
-        if ("amount" in fields(rule)) require(directive(rule.prompt, "Amount field") != null) {
-            "Choose the amount to read from each matching message with an Amount field line."
-        }
-        if ("direction" in fields(rule)) require(directive(rule.prompt, "Direction") != null) {
-            "Provide a Direction line for the transaction type."
-        }
         directive(rule.prompt, "Amount field")?.takeIf { "amount" in fields(rule) }?.let { value ->
-            require(value.toIntOrNull()?.let { it in 1..amounts(rule.exampleMessage).size } == true) {
-                "Amount field must name a currency amount in the example, counting from 1."
-            }
-            require(amounts(rule.exampleMessage)[value.toInt() - 1].amountMinor > 0) { "Choose a positive payment amount." }
+            require(value.toIntOrNull()?.let { it > 0 } == true) { "Amount field must be a positive index, counting currency amounts from 1." }
             require(rule.scope == AnalysisRule.FORMAT) { "Amount extraction must match a message format." }
         }
         directive(rule.prompt, "Direction")?.let { value ->
@@ -264,10 +262,6 @@ object AnalysisRules {
         if (rule.scope == AnalysisRule.MERCHANT) {
             require(directive(rule.prompt, "Direction") != null) { "Merchant rules need a Direction line to distinguish purchases from credits." }
             require("amount" !in fields(rule)) { "Use message-format scope for amount corrections." }
-        }
-        val example = rule.exampleRawMessage()
-        require(matches(rule.copy(enabled = true), example, TemplateParser.parse(example))) {
-            "The example doesn't match this rule. Update the matching format or example."
         }
     }
 
@@ -328,7 +322,7 @@ object AnalysisRules {
         var prompt = reusable?.prompt ?: (
             "Analyze matching transaction messages. Return title, category, amountMinor and direction as JSON. " +
                 "Amounts are integer minor units of the message currency. Read changing amounts, dates, OTPs and references " +
-                "from each new message; never reuse the example's numeric values. Preserve fields not selected for this rule. " +
+                "from each new message; never reuse the example's numeric values. " +
                 "The field lines below take precedence over other instructions.\n\n"
             )
         directives.forEach { line ->

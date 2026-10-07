@@ -1,6 +1,6 @@
 # CI and release workflow rules
 
-This is the current workflow policy as of 2026-10-01. It supersedes the older
+This is the current workflow policy as of 2026-10-07. It supersedes the older
 `PETU_RUNNER=codespace` switch described in the root playbook and historical
 LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tradeoffs.
 
@@ -9,13 +9,15 @@ LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tr
   reactivate a phone runner. Existing Codespaces/Termux scripts are manual fallback
   tooling, not active CI routing. Do not use paid larger runners or a paid cache
   provider without explicit owner approval. The owner wants no paid overage.
-- Optimize consumed runner minutes, not just the visual wall-clock duration.
-  Keep `verify-pr` as the required check, running compile preflight followed by
-  debug/lint/unit/androidTest-compilation and release/R8 checks in one workspace.
-  Never skip shipped-code checks to manufacture a green result.
+- Keep unit tests and APK/R8 builds in parallel, with `verify-pr` requiring both
+  jobs to succeed (failure, cancellation or unexpected skip must fail the gate).
+  Lint is local only: `bash scripts/lint.sh`; no hosted lintDebug or implicit release
+  lintVital. All shipped-module tests and production/androidTest compilation remain
+  covered. Avoid redundant serial preflight/configuration and measure both elapsed
+  time and total runner minutes when adding more jobs.
 - Notes/Todo/Net Worth are hidden, NOT removed. Their Room state, backup contributors,
   workers and routes remain shipped. Do not exclude their Gradle modules or blanket
-  disable lint/tests unless the corresponding runtime/data contract is safely split.
+  disable tests unless the corresponding runtime/data contract is safely split.
 - PR runs are cancellable and drafts wait until ready for review. A documentation-only
   PR still completes the required check cheaply; unknown impact means full checking.
   Do not use a global `**/*.md` ignore: Markdown may be a packaged application asset.
@@ -31,7 +33,9 @@ LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tr
 - Use `gradle/actions/setup-gradle` with `cache-provider: external` plus the declared
   open-source `actions/cache` restore/save pair. Do not also enable setup-java caching,
   silently opt into enhanced/commercial caching, or disable Gradle's build cache.
-  Forks do not write cache state; PR caches are not automatically shared across PRs.
+  APK builds are the sole Gradle cache writer; unit tests separately cache Robolectric
+  runtime jars. Forks do not write cache state; PR caches are not automatically shared
+  across PRs. Shared JDK/SDK/Gradle setup lives in `.github/actions/setup-android`.
 - Retain reusable candidates for seven days, debug APKs for one, failure reports for
   two, direct-main APKs for three. Published GitHub Releases retain merge APKs, so
   avoid a second month-long Actions copy. APK compression is zero (already compressed).

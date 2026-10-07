@@ -124,7 +124,11 @@ behind the saved transaction for both online and downloaded local selections:
 - Spends home/list/editor show that persisted pending/running/failed status. The
   transaction itself is never hidden behind AI latency;
 - completion updates the same transaction and can learn the resulting category rule;
-  failure leaves deterministic data intact and exposes Retry;
+  failure leaves deterministic data intact and exposes **Re-analyse transaction**;
+- the editor observes saved status/results while open. Analysis and review-warning
+  banners are mutually exclusive; a failed AI request explains that existing details
+  were kept. Successful completion clears the failure, and incoming results preserve
+  unsaved user edits;
 - the exact selected model id and a job-generation id are persisted. Every worker checks
   the generation again before writes, so process death, backup import, retry, or
   replace-all cannot let stale output overwrite current finance data;
@@ -176,16 +180,22 @@ review with the original foreign amount visible so the user can enter INR manual
 
 Saving a correction to a captured, non-shared spend saves that spend first, then
 offers **Use this correction for similar messages?**. **Just this spend** creates
-no preference. **Review rule** opens the full editable generated prompt, matching
-conditions, affected fields and an example preview. Notes, account/date edits,
+no preference. **Review rule** opens a reusable-rule editor with its name,
+read-only message format, an **Edit format** button and the full editable AI prompt.
+The sheet uses **Cancel**, rather than a Just this spend action. Back while typing
+clears focus and closes the keyboard, keeping the rule editor open. Notes, account/date edits,
 manual entries and shared ledger edits are one-off; an amount correction is
 learnable only when it uniquely identifies a currency amount in the source message.
 Category edits no longer silently update the merchant cache.
 
 **Spends settings → Analysis Rules** supports creating, reviewing, editing,
 enabling/disabling and deleting rules, as well as reviewing a previous version
-before saving it as a new revision. All matcher conditions and the generated prompt
-are editable. Rule changes apply to future captures and do not reprocess history.
+before saving it as a new revision. The prompt explains how future matching
+messages are classified. New rules and explicitly edited rules use format matching
+across senders/source apps and may change title, category, amount and type. The
+editor has no scope, sender/source, field-selection, example, preview-test or priority
+controls. Legacy conditions/field selections continue to work until the owner
+explicitly saves an edit; immutable history and applied snapshots are unchanged. Rule changes apply to future captures and do not reprocess history.
 The existing full-backup restore replaces the dataset, including rules and history;
 there is no separate partial-rule import or historical bulk rewrite.
 
@@ -237,15 +247,13 @@ Deselected amount directives do not affect validation. A spend's applied-rule li
 shows its immutable snapshot and revision even after the current rule is edited or
 deleted; editing current rules remains available in Analysis Rules settings.
 
-**Test prompt** is a read-only, foreground WorkManager preview using the exact
-draft prompt and pinned selected model. It never creates a spend or saves a rule.
-The deterministic preview remains available without a ready AI model. Preview
-results are invalidated when the draft changes. The
-foreground notification opens the exact persisted preview draft and reattaches to
-its job/result after navigation or process recreation. The temporary
-`analysis_rule_previews` table is a bounded disposable cache, deliberately excluded
-from backups and automatic-backup triggers. No SMS simulator/debug testing tool is
-part of this feature.
+The editor no longer offers example messages or a Test prompt action. Previously
+persisted preview deep links can still reopen their drafts; disposable preview data
+remains excluded from backups. Rules can be saved using only a format and AI prompt:
+fixed Amount field/Direction directives are optional, and all AI amount/type
+validation still runs against the actual incoming message. Editing the format does
+not depend on a hidden old example matching it. No SMS simulator/debug testing tool
+is part of this feature.
 
 Finance Room v13 adds current rules, immutable rule revisions, the preview cache,
 capture origin on transactions and the exact applied rule snapshots. Durable
@@ -434,7 +442,7 @@ notification access provides no historical SMS inbox backfill.
 | Transactions | Reverse-chronological searchable list; Category dropdown on the left and Account dropdown on the right, usable independently or together; day/month shown at the left of every row |
 | Captured notifications | Full capture audit, manual Track as transaction, open tracked transaction, clear-history action with count/confirmation |
 | Accounts | Detected bank/card accounts; rename from Spends settings |
-| Analysis Rules | Editable prompts, matching scopes, affected fields, test previews, enable/disable/delete, version review |
+| Analysis Rules | Read-only format with Edit format, editable AI prompt, all-field defaults, enable/disable/delete, version review |
 | People & sharing | Profile, saved people and nearby pairing |
 | ~~Investments~~ | Superseded - now `:feature:investments`'s own home screen, see `investments.md` §5 |
 | Spends settings (via `settingsEntries`) | Notification access plus links to Captured notifications, Analysis Rules, Accounts, and People & sharing. App-wide AI provider/model selection stays in general Settings |

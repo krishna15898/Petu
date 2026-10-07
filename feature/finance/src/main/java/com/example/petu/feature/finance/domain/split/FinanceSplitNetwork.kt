@@ -313,7 +313,11 @@ class FinanceSplitNetwork @Inject constructor(
                 for (info in resolutions) {
                     try {
                         val resolved = resolve(info)
-                        if (resolved == null) { failedServices.add(info.serviceName); continue }
+                        if (resolved == null) {
+                            failedServices.add(info.serviceName)
+                            connectionStatus.value = nearbyConnectionStatus(nearby.value.size, failedServices.size)
+                            continue
+                        }
                         @Suppress("DEPRECATION") val address = resolved.host ?: continue
                         if (!allowed(address) || resolved.port !in 1..65535) continue
                         val reply = exchange(address, resolved.port, NearbyRequest(type = "hello", sender = local))
@@ -333,7 +337,11 @@ class FinanceSplitNetwork @Inject constructor(
                         nearby.update { peers -> (peers.filterNot { it.id == peer.id } + peer).sortedBy { it.name.lowercase() } }
                         wake.trySend(Unit)
                     } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { failedServices.add(info.serviceName); serviceIds[info.serviceName]?.let(::offline) }
+                    catch (_: Exception) {
+                        failedServices.add(info.serviceName)
+                        serviceIds[info.serviceName]?.let(::offline)
+                        connectionStatus.value = nearbyConnectionStatus(nearby.value.size, failedServices.size)
+                    }
                     finally { queued.remove(info.serviceName) }
                 }
             }
@@ -349,7 +357,7 @@ class FinanceSplitNetwork @Inject constructor(
                 check(!failed.get()) { "NSD discovery failed" }
                 nearby.update { peers -> peers.filter { System.currentTimeMillis() - (lastSeen[it.id] ?: 0L) < 60_000L } }
                 flush()
-                connectionStatus.value = if (nearby.value.isEmpty()) "Ready on Wi-Fi · looking for people" else "${nearby.value.size} people nearby · shares sync automatically"
+                connectionStatus.value = nearbyConnectionStatus(nearby.value.size, failedServices.size)
                 withTimeoutOrNull(10_000) { wake.receive() }
             }
         } finally {
@@ -452,4 +460,10 @@ internal fun sameSubnet(address: ByteArray, network: ByteArray, prefixLength: In
     if (remaining == 0) return true
     val mask = (0xff shl (8 - remaining)) and 0xff
     return (address[full].toInt() and mask) == (network[full].toInt() and mask)
+}
+
+internal fun nearbyConnectionStatus(peerCount: Int, failedProbeCount: Int): String = when {
+    failedProbeCount > 0 -> "Couldn't connect to some nearby people. Tap Retry to reconnect."
+    peerCount == 0 -> "Ready on Wi-Fi · looking for people"
+    else -> "$peerCount people nearby · shares sync automatically"
 }

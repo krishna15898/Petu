@@ -125,6 +125,7 @@ object TemplateParser {
         val match = template?.let { merchantRegex(it.merchantPreposition).find(body) }
             ?: MerchantPreposition.entries.firstNotNullOfOrNull { merchantRegex(it).find(body) }
         val group = match?.groups?.get(1) ?: return null
+        if (group.value.isBlank()) return null
         val leading = group.value.length - group.value.trimStart().length
         val trailing = group.value.length - group.value.trimEnd().length
         return (group.range.first + leading)..(group.range.last - trailing)

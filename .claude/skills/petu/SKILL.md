@@ -27,7 +27,12 @@ For **any** Petu change, not only roadmap phases:
    in the same PR. Cross-cutting rules go to `AGENTS.md`; workflow procedure belongs
    here; architecture in ADR/shared-infra; feature behavior in the feature spec;
    current state in `PROGRESS.md`; measured workflow improvements in `LEARNINGS.md`.
-7. Do not declare done until the latest branch head has the required green checks,
+7. Poll review comments/unresolved threads during CI/review and after each push.
+   Implement relevant findings, verify the latest head, resolve satisfied threads,
+   and repeat before finishing. Promote accepted generic feedback to AGENTS.md,
+   this skill and applicable durable docs. A conflict with saved instructions needs
+   an owner choice before implementing that feedback; keep independent work moving.
+8. Do not declare done until the latest branch head has the required green checks,
    except when an external GitHub/runner/account condition prevents jobs from
    starting; in that case report the external blocker explicitly and do not pretend
    it is a code-green result.
@@ -53,6 +58,11 @@ This is a pre-launch side project (`AGENTS.md`'s own framing) — use this skill
 to move faster and avoid re-deriving things that are already settled, not to
 add ceremony. If a step below feels like overhead for a one-line fix, skip it;
 it exists for the "pick up a chunk of roadmap work" case.
+
+Fail fast means retain the input, surface a useful error, and provide explicit
+user retry. Credential renewal before a later attempt is allowed; replaying a
+failed request is not. Keep HTTP/stream quota guidance consistent and failures
+isolated to the item that failed.
 
 ## 1. Before you touch anything (also: how to answer "what's next")
 
@@ -171,8 +181,12 @@ will otherwise re-run the same investigation from scratch.
 - If Actions itself remains unavailable, use `bash scripts/codespaces-verify.sh`
   and describe it as local CI-equivalent verification, never "CI green."
 - Once a runner executes, own the routine failure loop: read the actual
-  compile/lint/test/R8 report, patch the root cause, push, and rerun until the latest
+  compile/test/R8 report, patch the root cause, push, and rerun until the latest
   PR head passes. Do not stop and ask the owner to fix routine lint/compiler errors.
+- Hosted lint is disabled by owner preference. Run `bash scripts/lint.sh` locally
+  when useful. CI runs all module unit tests alongside debug/androidTest/release-R8
+  builds; `verify-pr` requires both jobs. Do not restore a serial preflight or lint
+  dependency in the hosted gate. See `.github/AGENTS.md` for cache ownership.
 - Repository Administration/Variables/billing settings are outside source commits
   and may be unavailable to integration tokens. Do not claim to have changed them
   through workflow edits.

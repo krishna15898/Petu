@@ -116,6 +116,11 @@ instead. Invalid typed output returns `AppError.Llm.UnparseableOutput` immediate
 without a second repair inference. The owner requires fail-fast errors with explicit
 user retry. Enumerated-label decoding remains deferred until a real task needs it.
 
+The AI provider dropdown shows Gemini, ChatGPT, Claude and the local option.
+ChatGPT API-key/account access is selected inside that provider group; the actual
+provider/model, grants and billing remain distinct. HTTP and streaming account
+quota errors share the same plan/usage guidance.
+
 ### Layer 3 — Tasks and the structured execution API
 
 Features never touch providers. They define **tasks** and call one service:

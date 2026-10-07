@@ -19,6 +19,14 @@ class TemplateParserTest {
     private fun msg(body: String, sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = Instant.parse("2026-07-22T10:00:00Z"))
 
+    @Test fun blankMerchantCaptureCannotCreateAnInvalidRange() {
+        for (preposition in listOf("to", "from", "at")) {
+            val message = "Paid INR 1 $preposition    "
+            org.junit.Assert.assertNull(TemplateParser.merchantRange(message))
+            com.example.petu.feature.finance.domain.rules.AnalysisRules.fingerprint(message)
+        }
+    }
+
     @Test
     fun `parses a UPI debit message`() {
         val parsed = TemplateParser.parse(

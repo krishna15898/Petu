@@ -20,6 +20,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.time.Instant
@@ -64,8 +66,9 @@ data class FinanceTxnEditorUiState(
     val canSplit get() = canSave && !isShared && direction == Direction.DEBIT && source != TxnSource.NEARBY_SPLIT && currency == "INR"
     val canEditSplit get() = isOutgoingSplit && !isSaving && splitInfo?.senderDeviceId == profile.deviceId
     val selectedCategoryLabel: String get() = customCategory?.takeIf { it.isNotBlank() } ?: category.label
+    val isAnalyzing get() = aiAnalysisStatus in setOf(FinanceLocalAiScheduler.STATUS_PENDING, FinanceLocalAiScheduler.STATUS_RUNNING)
     val reviewMessage: String? get() {
-        if (isShared) return null
+        if (isShared || aiAnalysisStatus != null) return null
         legacyPlan?.takeIf { it.isSplit }?.let { plan ->
             return "Previously recorded plan: You ${plan.selfPercent}% · ${plan.peers.joinToString { "${it.displayName} ${it.percent}%" }}. " +
                 "This older plan was not sent. Choose saved people to create a delivered split."
@@ -80,6 +83,27 @@ data class FinanceTxnEditorUiState(
         return if (issues.isEmpty()) "Please review this automatically captured transaction."
             else "Couldn't confidently read: ${issues.joinToString(", ")}. Review these fields before saving."
     }
+}
+
+/** Follow saved analysis results while keeping anything the user has started editing. */
+internal fun FinanceTxnEditorUiState.withAnalysisUpdate(previous: Txn, latest: Txn): FinanceTxnEditorUiState {
+    val categoryUntouched = !categoryEdited && category == previous.category && customCategory == previous.customCategory
+    val amountUntouched = parsedAmountMinor == previous.amountMinor ||
+        amountText == BigDecimal.valueOf(previous.amountMinor, 2).stripTrailingZeros().toPlainString()
+    return copy(
+        amountText = if (amountUntouched) BigDecimal.valueOf(latest.amountMinor, 2).stripTrailingZeros().toPlainString() else amountText,
+        merchant = if (merchant == previous.merchant) latest.merchant else merchant,
+        direction = if (direction == previous.direction) latest.direction else direction,
+        category = if (categoryUntouched) latest.category else category,
+        customCategory = if (categoryUntouched) latest.customCategory else customCategory,
+        categorySource = if (categoryUntouched) latest.categorySource else categorySource,
+        sourceCurrency = if (amountUntouched) latest.sourceCurrency else sourceCurrency,
+        sourceAmountMinor = if (amountUntouched) latest.sourceAmountMinor else sourceAmountMinor,
+        needsReview = latest.needsReview,
+        aiAnalysisStatus = latest.aiAnalysisStatus, aiModelId = latest.aiModelId,
+        aiJobId = latest.aiJobId, aiAnalysisError = latest.aiAnalysisError,
+        analysisRuleJson = latest.analysisRuleJson,
+    )
 }
 sealed interface FinanceTxnEditorEffect { data object NavigateBack : FinanceTxnEditorEffect }
 private data class SharingSnapshot(val profile: LocalProfile, val people: List<SavedPerson>, val outbox: List<PendingSplit>)
@@ -147,9 +171,21 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     aiAnalysisStatus = existing.aiAnalysisStatus, aiModelId = existing.aiModelId,
                     aiJobId = existing.aiJobId, aiAnalysisError = existing.aiAnalysisError,
                     analysisRuleJson = existing.analysisRuleJson) }
+                if (existing != null) observeAnalysis(existing.id)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { setState { copy(error = "Couldn't load this transaction. Go back and try again.") } }
             finally { loading = false }
+        }
+    }
+    private fun observeAnalysis(id: Long) {
+        viewModelScope.launch {
+            repository.getAllTxns().map { txns -> txns.firstOrNull { it.id == id } }
+                .distinctUntilChanged().collect { latest ->
+                    val previous = original ?: return@collect
+                    if (latest == null || latest == previous || state.value.isSaving) return@collect
+                    setState { withAnalysisUpdate(previous, latest) }
+                    original = latest.copy(sourceId = latest.sourceId ?: previous.sourceId, sourceSender = latest.sourceSender ?: previous.sourceSender)
+                }
         }
     }
     // Money allocation becomes an immutable ledger operation once a transaction is

@@ -26,9 +26,9 @@ env:
   GRADLE_OPTS: -Dorg.gradle.workers.max=2
 
 jobs:
-  # Keep the existing required check name, but do the work in this job rather
-  # than paying for a third aggregator runner after two duplicate setup jobs.
-  verify-pr:
+  # Unit tests and APK/R8 compilation have independent runners. The aggregate
+  # check below retains the branch-protection name and requires both to pass.
+  build-apks:
     if: github.event_name != 'push' && github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -80,43 +80,10 @@ jobs:
                                   f"repos/{repo}/actions/runs/{old['id']}/force-cancel"], check=True)
           PY_CLEANUP
 
-      - name: Set up JDK 17
+      - name: Set up Android build
         if: steps.plan.outputs.build_required == 'true'
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Restore Gradle state
-        if: steps.plan.outputs.build_required == 'true'
-        id: cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ hashFiles('**/*.gradle*', '**/gradle.properties', 'gradle/**', 'build-logic/**') }}-${{ github.sha }}
-          restore-keys: |
-            petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ hashFiles('**/*.gradle*', '**/gradle.properties', 'gradle/**', 'build-logic/**') }}-
-            petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-
-
-      - name: Set up Gradle (external open-source cache)
-        if: steps.plan.outputs.build_required == 'true'
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-provider: external
-
-      - name: Check Android SDK
-        if: steps.plan.outputs.build_required == 'true'
-        run: |
-          set -euo pipefail
-          chmod +x gradlew
-          mkdir -p "$HOME/.gradle"
-          printf '%s\n' 'org.gradle.workers.max=2' 'kotlin.daemon.jvmargs=-Xmx1024m' > "$HOME/.gradle/gradle.properties"
-          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
-            sdkmanager 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
-          fi
-          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+        id: android
+        uses: ./.github/actions/setup-android
 
       - name: Prepare existing build inputs
         if: steps.plan.outputs.build_required == 'true'
@@ -133,13 +100,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/ci_support.py version
 
-      - name: Fast compile preflight
+      - name: Build debug, androidTest sources and release R8
         if: steps.plan.outputs.build_required == 'true'
-        run: ./gradlew preflight --stacktrace --console=plain
-
-      - name: Verify debug, tests, lint and release R8 in one build
-        if: steps.plan.outputs.build_required == 'true'
-        run: ./gradlew verify :app:assembleRelease --stacktrace --console=plain
+        run: ./gradlew ciBuild :app:assembleRelease --stacktrace --console=plain
 
       - name: Verify R8 navigation contracts
         if: steps.plan.outputs.build_required == 'true'
@@ -182,7 +145,6 @@ jobs:
         with:
           name: diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            **/build/reports/lint-results-*
             **/build/reports/tests/test*UnitTest/**
             **/build/test-results/test*UnitTest/TEST-*.xml
           retention-days: 2
@@ -194,14 +156,100 @@ jobs:
         run: ./gradlew --stop
 
       - name: Save refreshed Gradle state
-        if: success() && steps.plan.outputs.build_required == 'true' && steps.cache.outputs.cache-hit != 'true' && (steps.plan.outputs.trusted_pr == 'true' || github.event_name == 'workflow_dispatch')
+        if: success() && steps.plan.outputs.build_required == 'true' && steps.android.outputs.cache-hit != 'true' && (steps.plan.outputs.trusted_pr == 'true' || github.event_name == 'workflow_dispatch')
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ steps.cache.outputs.cache-primary-key }}
+          key: ${{ steps.android.outputs.cache-primary-key }}
+
+  unit-tests:
+    if: github.event_name != 'push' && github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout tested merge result
+        uses: actions/checkout@v6
+
+      - name: Plan verification
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/ci_support.py plan
+
+      - name: Set up Android build
+        if: steps.plan.outputs.build_required == 'true'
+        uses: ./.github/actions/setup-android
+
+      - name: Prepare existing build inputs
+        if: steps.plan.outputs.build_required == 'true'
+        env:
+          FITBIT_CLIENT_ID: ${{ steps.plan.outputs.trusted_pr == 'true' && secrets.FITBIT_CLIENT_ID || '' }}
+          GEMINI_API_KEY: ${{ steps.plan.outputs.trusted_pr == 'true' && secrets.GEMINI_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ steps.plan.outputs.trusted_pr == 'true' && secrets.OPENAI_API_KEY || '' }}
+        run: python3 .github/scripts/ci_support.py prepare-inputs
+
+      - name: Resolve semantic release version
+        if: steps.plan.outputs.build_required == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/ci_support.py version
+
+      - name: Restore Robolectric Android runtime jars
+        if: steps.plan.outputs.build_required == 'true'
+        id: robolectric
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: petu-robolectric-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml', '**/build.gradle.kts', '**/src/test/**') }}
+          restore-keys: |
+            petu-robolectric-v1-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run all module unit tests
+        if: steps.plan.outputs.build_required == 'true'
+        run: ./gradlew ciUnitTest --stacktrace --console=plain
+
+      - name: Upload failed unit-test reports
+        if: failure() && steps.plan.outputs.build_required == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            **/build/reports/tests/test*UnitTest/**
+            **/build/test-results/test*UnitTest/TEST-*.xml
+          retention-days: 2
+          if-no-files-found: warn
+
+      - name: Stop test Gradle daemon
+        if: always() && steps.plan.outputs.build_required == 'true'
+        continue-on-error: true
+        run: ./gradlew --stop
+
+      # APK builds are the sole Gradle cache writer; test runtimes have a separate cache.
+      - name: Save Robolectric Android runtime jars
+        if: success() && steps.plan.outputs.build_required == 'true' && steps.robolectric.outputs.cache-hit != 'true' && (steps.plan.outputs.trusted_pr == 'true' || github.event_name == 'workflow_dispatch')
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric.outputs.cache-primary-key }}
+
+  verify-pr:
+    if: always() && github.event_name != 'push' && github.event.pull_request.draft != true
+    needs: [unit-tests, build-apks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require both verification jobs
+        env:
+          UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
+          BUILD_APKS_RESULT: ${{ needs.build-apks.result }}
+        run: |
+          set -euo pipefail
+          [[ "$UNIT_TESTS_RESULT" == success && "$BUILD_APKS_RESULT" == success ]]
 
   # One main event owns promotion AND the direct-push fallback. There is no
   # second pull_request:closed run and no dead/duplicate tag-triggered build.
@@ -242,44 +290,13 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: python3 .github/scripts/ci_support.py reuse
 
-      # Java and SDK are required for signing even when no Gradle build runs.
-      - name: Set up JDK 17
+      # Java/SDK also serve the signing-only promotion path.
+      - name: Set up Android build or signing tools
         if: steps.plan.outputs.build_required == 'true'
-        uses: actions/setup-java@v5
+        id: android
+        uses: ./.github/actions/setup-android
         with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Check Android SDK
-        if: steps.plan.outputs.build_required == 'true'
-        run: |
-          set -euo pipefail
-          chmod +x gradlew
-          mkdir -p "$HOME/.gradle"
-          printf '%s\n' 'org.gradle.workers.max=2' 'kotlin.daemon.jvmargs=-Xmx1024m' > "$HOME/.gradle/gradle.properties"
-          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
-            sdkmanager 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
-          fi
-          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
-
-      - name: Restore Gradle state for fallback only
-        if: steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true'
-        id: cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ hashFiles('**/*.gradle*', '**/gradle.properties', 'gradle/**', 'build-logic/**') }}-${{ github.sha }}
-          restore-keys: |
-            petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ hashFiles('**/*.gradle*', '**/gradle.properties', 'gradle/**', 'build-logic/**') }}-
-            petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-
-
-      - name: Set up Gradle for fallback only
-        if: steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true'
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-provider: external
+          restore-gradle: ${{ steps.candidate.outputs.reuse != 'true' }}
 
       - name: Prepare release inputs for fallback
         if: steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true'
@@ -293,7 +310,6 @@ jobs:
         if: steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true'
         run: |
           set -euo pipefail
-          ./gradlew preflight --stacktrace --console=plain
           ./gradlew verify :app:assembleRelease --stacktrace --console=plain
           python3 .github/scripts/ci_support.py check-routes
 
@@ -351,7 +367,6 @@ jobs:
         with:
           name: main-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            **/build/reports/lint-results-*
             **/build/reports/tests/test*UnitTest/**
             **/build/test-results/test*UnitTest/TEST-*.xml
           retention-days: 2
@@ -363,11 +378,11 @@ jobs:
         run: ./gradlew --stop
 
       - name: Save refreshed main Gradle state
-        if: success() && steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true' && steps.cache.outputs.cache-hit != 'true'
+        if: success() && steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true' && steps.android.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ steps.cache.outputs.cache-primary-key }}
+          key: ${{ steps.android.outputs.cache-primary-key }}

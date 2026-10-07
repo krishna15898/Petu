@@ -19,6 +19,15 @@ class AnalysisRulesTest {
         sourceId = "notification", sender = "bank", matchText = AnalysisRules.fingerprint(body),
         fields = "title,category", prompt = "Title: Swiggy order\nCategory: FOOD_DELIVERY\nDirection: DEBIT", exampleMessage = body)
 
+    @Test fun allFieldFormatCanBeSavedWithoutExampleOrFixedDirectives() {
+        val editable = AnalysisRules.forEditor(rule()).copy(exampleMessage = "", prompt = "Classify food orders as Food delivery. Read the title, amount and type from each message.")
+        AnalysisRules.validate(editable)
+        val next = message("INR 1,680.50 debited from A/c XX5678 to SWIGGY on 23-Aug-2026. Ref XY987654.", "another-bank", "another-app")
+        assertTrue(AnalysisRules.matches(editable, next, TemplateParser.parse(next)))
+        AnalysisRules.validate(editable.copy(matchText = "Paid INR {number} to UBER."))
+        assertTrue(runCatching { AnalysisRules.validate(editable.copy(prompt = "Amount field: 0")) }.isFailure)
+    }
+
     @Test fun formatKeepsMeaningWhileAmountsDatesAndReferencesChange() {
         val next = message("INR 1,680.50 debited from A/c XX5678 to SWIGGY on 23-Aug-2026. Ref XY987654.")
         assertTrue(AnalysisRules.matches(rule(), next, TemplateParser.parse(next)))
