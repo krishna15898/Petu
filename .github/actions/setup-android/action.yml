@@ -1,0 +1,53 @@
+name: Set up Android build
+description: JDK 17, Android 36 and one external Gradle cache provider
+inputs:
+  restore-gradle:
+    description: Skip Gradle setup when only signing a promoted APK
+    default: 'true'
+outputs:
+  cache-hit:
+    description: Whether the exact Gradle cache was restored
+    value: ${{ steps.cache.outputs.cache-hit }}
+  cache-primary-key:
+    description: Key for the sole Gradle cache writer
+    value: ${{ steps.cache.outputs.cache-primary-key }}
+runs:
+  using: composite
+  steps:
+    - name: Set up JDK 17
+      uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: '17'
+
+    - name: Restore Gradle state
+      if: inputs.restore-gradle == 'true'
+      id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ hashFiles('**/*.gradle*', '**/gradle.properties', 'gradle/**', 'build-logic/**') }}-${{ github.sha }}
+        restore-keys: |
+          petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ hashFiles('**/*.gradle*', '**/gradle.properties', 'gradle/**', 'build-logic/**') }}-
+          petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-
+
+    - name: Set up Gradle (external open-source cache)
+      if: inputs.restore-gradle == 'true'
+      uses: gradle/actions/setup-gradle@v6
+      with:
+        cache-provider: external
+
+    - name: Check Android SDK
+      shell: bash
+      run: |
+        set -euo pipefail
+        chmod +x gradlew
+        mkdir -p "$HOME/.gradle"
+        printf '%s\n' 'org.gradle.workers.max=2' 'kotlin.daemon.jvmargs=-Xmx1024m' > "$HOME/.gradle/gradle.properties"
+        if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+        fi
+        test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+

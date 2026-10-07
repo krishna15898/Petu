@@ -87,6 +87,12 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
     buildFeatures {
         buildConfig = true
     }
+
+    lint {
+        // The owner keeps lint local. Release assembly must not add lintVital
+        // back to hosted CI; ./gradlew lintLocal still checks every module.
+        checkReleaseBuilds = false
+    }
 }
 
 dependencies {
