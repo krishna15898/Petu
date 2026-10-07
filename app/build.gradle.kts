@@ -24,9 +24,8 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
         // One monotonically increasing Android version code for every CI-produced
         // candidate. The promoted APK is byte-for-byte this PR candidate apart from
         // signing, so it retains the code that was actually tested.
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = System.getenv("PETU_VERSION_NAME")
-            ?: if (System.getenv("GITHUB_RUN_NUMBER") != null) "0.1.0-build.$versionCode" else "0.1.0-dev"
+        versionCode = 1
+        versionName = "0.1.0-dev"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -92,6 +91,23 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
         // The owner keeps lint local. Release assembly must not add lintVital
         // back to hosted CI; ./gradlew lintLocal still checks every module.
         checkReleaseBuilds = false
+    }
+}
+
+// Variant output providers feed both the APK manifest and generated BuildConfig.
+// Read changing CI metadata at task execution, so it does not invalidate the
+// configuration model on every workflow run. Version task inputs still change.
+val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER")
+val ciVersionCode = ciRunNumber.map { it.toIntOrNull() ?: 1 }.orElse(1)
+val ciVersionName = providers.environmentVariable("PETU_VERSION_NAME")
+    .orElse(ciRunNumber.map { "0.1.0-build.${it.toIntOrNull() ?: 1}" })
+    .orElse("0.1.0-dev")
+extensions.configure<com.android.build.api.variant.ApplicationAndroidComponentsExtension> {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            output.versionCode.set(ciVersionCode)
+            output.versionName.set(ciVersionName)
+        }
     }
 }
 

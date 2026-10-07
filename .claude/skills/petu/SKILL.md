@@ -177,6 +177,12 @@ will otherwise re-run the same investigation from scratch.
   when useful. CI runs all module unit tests alongside debug/androidTest/release-R8
   builds; `verify-pr` requires both jobs. Do not restore a serial preflight or lint
   dependency in the hosted gate. See `.github/AGENTS.md` for cache ownership.
+- Configuration-cache problems must fail. Verify actual reuse and invalidation;
+  `ciUnitTest` also runs build-logic cache/guard regressions. CI version providers
+  remain lazy; artifact checks require both APKs to match the planned version.
+  Persistent hosted state needs the dedicated encryption secret, never a cached
+  default keystore. Dependency submission runs separately with configuration
+  caching disabled, restricted to main dependency/build-input changes.
 - Repository Administration/Variables/billing settings are outside source commits
   and may be unavailable to integration tokens. Do not claim to have changed them
   through workflow edits.

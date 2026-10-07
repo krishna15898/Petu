@@ -13,10 +13,16 @@ dependencies {
     implementation(libs.compose.compiler.gradlePlugin)
     implementation(libs.ksp.gradlePlugin)
     implementation(libs.hilt.gradlePlugin)
+    testImplementation(gradleTestKit())
+    testImplementation(libs.junit)
 }
 
 gradlePlugin {
     plugins {
+        register("verification") {
+            id = "petu.verification"
+            implementationClass = "petu.buildlogic.PetuVerificationConventionPlugin"
+        }
         register("androidApplication") {
             id = "petu.android.application"
             implementationClass = "petu.buildlogic.PetuAndroidApplicationConventionPlugin"
