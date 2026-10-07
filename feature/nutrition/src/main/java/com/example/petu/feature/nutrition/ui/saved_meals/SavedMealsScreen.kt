@@ -1,5 +1,8 @@
 package com.example.petu.feature.nutrition.ui.saved_meals
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -60,20 +63,19 @@ fun SavedMealsScreen(
             title = { Text("Log Meal") },
             text = { Text("Are you sure you want to log this meal?") },
             confirmButton = {
-                Button(
+                PetuActionButton(
                     onClick = {
                         selectedMeal?.let {
                             val mealName = viewModel.logMeal(it)
                             Toast.makeText(context, "Logged $mealName", Toast.LENGTH_LONG).show()
                         }
                         showLogConfirmationDialog = false
-                    }
-                ) {
+                    }, style = PetuActionStyle.Primary) {
                     Text("Log")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showLogConfirmationDialog = false }) {
+                PetuActionButton(onClick = { showLogConfirmationDialog = false }) {
                     Text("Cancel")
                 }
             }
@@ -86,21 +88,19 @@ fun SavedMealsScreen(
             title = { Text("Delete favourite meal") },
             text = { Text("Are you sure you want to permanently delete this favourite meal?") },
             confirmButton = {
-                Button(
+                PetuActionButton(
                     onClick = {
                         selectedMeal?.let {
                             viewModel.deleteSavedMeal(it)
                             Toast.makeText(context, "${it.name} deleted", Toast.LENGTH_LONG).show()
                         }
                         showDeleteConfirmationDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
+                    }, style = PetuActionStyle.Destructive) {
                     Text("Yes, Delete")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirmationDialog = false }) {
+                PetuActionButton(onClick = { showDeleteConfirmationDialog = false }) {
                     Text("Cancel")
                 }
             }
@@ -113,27 +113,27 @@ fun SavedMealsScreen(
             title = { Text("Delete favourite meals") },
             text = { Text("Delete ${uiState.selectedIds.size} selected favourite meal(s)? This can't be undone.") },
             confirmButton = {
-                Button(
+                PetuActionButton(
                     onClick = {
                         val count = uiState.selectedIds.size
                         viewModel.deleteSelectedMeals()
                         Toast.makeText(context, "$count favourite meal${if (count == 1) "" else "s"} deleted", Toast.LENGTH_LONG).show()
                         showBulkDeleteDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
+                    }, style = PetuActionStyle.Destructive) {
                     Text("Yes, Delete")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBulkDeleteDialog = false }) {
+                PetuActionButton(onClick = { showBulkDeleteDialog = false }) {
                     Text("Cancel")
                 }
             }
         )
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()

@@ -1,5 +1,10 @@
 package com.example.petu.feature.finance.ui.settings
 
+import androidx.compose.foundation.layout.imePadding
+
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -128,14 +132,13 @@ fun FinanceCapturedMessagesScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                PetuActionButton(
                     onClick = {
                         showClearConfirm = false
                         viewModel.clearHistory()
-                    },
-                ) { Text("Clear", color = MaterialTheme.colorScheme.error) }
+                    }, style = PetuActionStyle.Destructive) { Text("Clear", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") } },
+            dismissButton = { PetuActionButton(onClick = { showClearConfirm = false }) { Text("Cancel") } },
         )
     }
 
@@ -145,7 +148,7 @@ fun FinanceCapturedMessagesScreen(
     ) { padding ->
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxSize().imePadding()
                 .padding(padding)
                 .padding(horizontal = 18.dp)
                 .padding(top = 4.dp),
@@ -249,12 +252,11 @@ private fun CapturedNotificationCard(
             Text(record.body, style = MaterialTheme.typography.bodyMedium)
 
             if (onOpenTransaction != null) {
-                TextButton(onClick = onOpenTransaction) { Text("Open transaction") }
+                PetuActionButton(onClick = onOpenTransaction) { Text("Open transaction") }
             } else {
-                TextButton(
+                PetuActionButton(
                     onClick = onTrack,
-                    enabled = !processing,
-                ) {
+                    enabled = !processing,) {
                     Text(if (processing) "Tracking…" else "Track as transaction")
                 }
             }

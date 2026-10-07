@@ -102,13 +102,11 @@ matching normalized merchant.
 
 ## Durable AI enrichment (updated 2026-10-06)
 
-ChatGPT account models follow this same global selection and pinned job path
-(ADR-011). Connecting requires explicit permission for automatic Spends AI when
-capture is enabled. Account/auth/plan-limit failures surface account guidance and
-stop automatic retries, including when only one enrichment task fails; deterministic
-transaction data stays intact. No API-key billing fallback is allowed. Temporary
-network/signing-key outages retain bounded retries, and restored account-model
-selections require a new device connection.
+The global selected model is pinned for each job. ChatGPT now uses API-key access
+in settings; account sign-in controls are removed (ADR-011). Legacy/restored account
+selections remain explicit and never switch to API billing automatically. All failures
+stop immediately, including network/auth/plan failures; deterministic transaction
+fields remain available with an explanation and explicit Re-analyse action.
 
 Finance keeps deterministic ingestion on the critical path. Slow AI work moves
 behind the saved transaction for both online and downloaded local selections:
@@ -218,6 +216,13 @@ zero balances, rather than OTP/reference digits. Titles can use `{merchant}`,
 `{number:1}` or `{reference:1}` to read changing values; generated suggestions
 replace identifiable order numbers/references rather than freezing them. Extra
 instructions run through `finance.analyze_rule` against the selected model.
+Every matched rule, including one with fixed directives, sends the stable base JSON/
+minor-unit/current-message instructions plus the exact saved editable prompt and its
+matching message format. Generated prompt text stays brief: `When the message
+matches this format:`, Category/Direction and relevant Title/Amount-field correction
+lines. Editing compacts only exact old generated boilerplate in the draft; custom
+prose and persisted/applied revisions remain unchanged until an explicit save.
+The Enabled row is center-aligned; Save/Cancel use full-width shared action pills.
 Directives take precedence, selected fields bound the effect, and amount/type
 validation rejects impossible output. The request schema uses scalar types supported
 by the shared providers, including Gemini's `responseSchema`; empty/zero values for

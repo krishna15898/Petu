@@ -1,5 +1,7 @@
 package com.example.petu.ui.settings
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -125,6 +127,6 @@ private fun ThemeSelectionDialog(currentAccent: AccentColor, onAccentSelected: (
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        confirmButton = { PetuActionButton(onClick = onDismiss) { Text("Done") } },
     )
 }

@@ -1,6 +1,20 @@
 # ADR-011: ChatGPT account provider
 
-Status: implemented; real-account Android acceptance pending (2026-10-06).
+Status: account implementation retained; product sign-in UI removed by owner
+(2026-10-07). The original design below is historical.
+
+## Owner update (2026-10-07)
+
+Remove ChatGPT account sign-in, consent and account controls from AI Models; keep
+ChatGPT via API key. The supplied screenshots show both a plan permission failure
+and a workspace access restriction; an upgrade alone does not establish access.
+Do not offer account login until the owner revisits that product decision.
+
+Persisted account selections and pinned jobs retain their identity/security boundary;
+settings explains that the user must choose another model explicitly. Do not replace
+them automatically with OpenAI API billing or add a synthesized API choice solely
+from an account entry. Legacy credentials stay device-bound/excluded from backups.
+Retained core protocol logic is for existing/pinned state, not a visible login offer.
 
 Petu offers **ChatGPT (my account)** alongside **OpenAI (API key)**. ChatGPT
 sign-in is a real, newly documented feature; do not conflate it with older

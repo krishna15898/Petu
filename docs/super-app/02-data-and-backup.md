@@ -243,3 +243,11 @@ Upgrade cleanup deletes exactly `todo_database`, `notes_database`,
 and scratch file. This intentionally removes inaccessible retired records; retained
 stores and user-selected archives remain intact. A successful deletion requests a
 debounced automatic backup of the remaining apps.
+
+### Import password affordance (2026-10-07)
+
+The normal Import and replace dialog requires at least eight password characters
+before enabling its confirmation button, matching encrypted exports. Core parsing
+retains older unencrypted-archive compatibility, but the normal UI no longer treats
+an empty password as a valid encrypted-import attempt. Failed import preserves
+current data and shows the existing error; there is no automatic retry.

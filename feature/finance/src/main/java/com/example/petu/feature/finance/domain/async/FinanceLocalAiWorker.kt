@@ -249,7 +249,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
 
     private fun foregroundInfo(txnId: Long, title: String): ForegroundInfo {
         val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+            .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
             .setContentTitle("Analyzing transaction")
             .setContentText(title)
             .setContentIntent(transactionContentIntent(txnId))
@@ -267,7 +267,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
         if (!canNotify()) return
         val displayCategory = category.lowercase().replace('_', ' ')
         val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
             .setContentTitle("Transaction analyzed")
             .setContentText(title + " · " + displayCategory)
             .setContentIntent(transactionContentIntent(txnId))
@@ -284,7 +284,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     private fun notifyFailure(title: String, txnId: Long) {
         if (!canNotify()) return
         val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
             .setContentTitle("Transaction analysis needs attention")
             .setContentText(title + " couldn't be analyzed. Tap to review and retry.")
             .setContentIntent(transactionContentIntent(txnId))

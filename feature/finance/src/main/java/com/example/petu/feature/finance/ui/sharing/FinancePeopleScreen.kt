@@ -1,5 +1,8 @@
 package com.example.petu.feature.finance.ui.sharing
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,12 +41,12 @@ fun FinancePeopleScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                PetuActionButton(onClick = {
                     showSharingConsent = false
                     viewModel.toggleNearby(true)
                 }) { Text("Enable sharing") }
             },
-            dismissButton = { TextButton(onClick = { showSharingConsent = false }) { Text("Not now") } },
+            dismissButton = { PetuActionButton(onClick = { showSharingConsent = false }) { Text("Not now") } },
         )
     }
 
@@ -58,7 +61,7 @@ fun FinancePeopleScreen(
                         "3. When the other person appears under Seen nearby, tap them and save them.",
                 )
             },
-            confirmButton = { TextButton(onClick = { showPairingHelp = false }) { Text("Got it") } },
+            confirmButton = { PetuActionButton(onClick = { showPairingHelp = false }) { Text("Got it") } },
         )
     }
 
@@ -88,15 +91,14 @@ fun FinancePeopleScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                PetuActionButton(
                     enabled = !state.busy,
                     onClick = {
                         viewModel.savePerson(person.deviceId, nickname)
                         editingId = null
-                    },
-                ) { Text("Save person") }
+                    }, style = PetuActionStyle.Primary) { Text("Save person") }
             },
-            dismissButton = { TextButton(onClick = { editingId = null }) { Text("Cancel") } },
+            dismissButton = { PetuActionButton(onClick = { editingId = null }) { Text("Cancel") } },
         )
     }
 
@@ -106,12 +108,12 @@ fun FinancePeopleScreen(
             title = { Text("Remove ${person.displayName}?") },
             text = { Text("You can pair with this person again later.") },
             confirmButton = {
-                TextButton(onClick = {
+                PetuActionButton(onClick = {
                     viewModel.forgetPerson(person.deviceId)
                     removingId = null
-                }) { Text("Remove") }
+                }, style = PetuActionStyle.Destructive) { Text("Remove") }
             },
-            dismissButton = { TextButton(onClick = { removingId = null }) { Text("Cancel") } },
+            dismissButton = { PetuActionButton(onClick = { removingId = null }) { Text("Cancel") } },
         )
     }
 
@@ -167,7 +169,7 @@ fun FinancePeopleScreen(
                         enabled = !state.busy,
                     )
                 }
-                if (state.profile.nearbyEnabled) TextButton(onClick = viewModel::retryNearby) { Text("Retry nearby sharing") }
+                if (state.profile.nearbyEnabled) PetuActionButton(onClick = viewModel::retryNearby) { Text("Retry nearby sharing") }
                 Text(
                     "Pair once while both phones are on the same Wi-Fi. Saved people stay available for expense splits, and shares send when you reconnect.",
                     style = MaterialTheme.typography.bodySmall,
@@ -222,7 +224,7 @@ private fun PersonRow(person: SavedPerson, online: Boolean, onClick: () -> Unit,
             onClick = onClick,
             leading = { PetuAvatar(person.displayName, person.photoBase64) },
             trailing = {
-                if (onRemove != null) TextButton(onClick = onRemove) { Text("Remove") }
+                if (onRemove != null) PetuActionButton(onClick = onRemove, style = PetuActionStyle.Destructive) { Text("Remove") }
                 else Text("Save", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             },
         )

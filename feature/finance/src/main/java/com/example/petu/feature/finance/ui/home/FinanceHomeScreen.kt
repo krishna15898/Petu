@@ -1,5 +1,7 @@
 package com.example.petu.feature.finance.ui.home
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -16,13 +18,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -31,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
@@ -98,25 +100,15 @@ fun FinanceHomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "‹",
-                        fontSize = 22.sp,
-                        color = PetuInkMuted,
-                        modifier = Modifier.clickable(onClick = viewModel::onPreviousPeriod),
-                    )
+                    IconButton(onClick = viewModel::onPreviousPeriod) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", tint = PetuInkMuted)
+                    }
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         SectionLabel(text = uiState.periodLabel)
                     }
-                    Text(
-                        text = "›",
-                        fontSize = 22.sp,
-                        color = if (uiState.periodSelection.isCurrent) {
-                            MaterialTheme.colorScheme.outlineVariant
-                        } else {
-                            PetuInkMuted
-                        },
-                        modifier = Modifier.clickable(onClick = viewModel::onNextPeriod),
-                    )
+                    IconButton(onClick = viewModel::onNextPeriod, enabled = !uiState.periodSelection.isCurrent) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month")
+                    }
                 }
 
                 Box(
@@ -175,7 +167,7 @@ fun FinanceHomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SectionLabel(text = "Recent transactions", modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onNavigateToTransactions(null) }) { Text("View all") }
+                    PetuActionButton(onClick = { onNavigateToTransactions(null) }) { Text("View all") }
                 }
                 if (uiState.recentTxns.isEmpty()) {
                     Text(
@@ -209,7 +201,7 @@ fun FinanceHomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SectionLabel(text = "Shared expense sync", modifier = Modifier.weight(1f))
-                        TextButton(onClick = viewModel::retrySharedExpenses) { Text("Retry") }
+                        PetuActionButton(onClick = viewModel::retrySharedExpenses) { Text("Retry") }
                     }
                     PetuOutlineCard(
                         modifier = Modifier.fillMaxWidth(),
