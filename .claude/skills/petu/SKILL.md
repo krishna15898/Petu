@@ -32,7 +32,14 @@ For **any** Petu change, not only roadmap phases:
    and repeat before finishing. Promote accepted generic feedback to AGENTS.md,
    this skill and applicable durable docs. A conflict with saved instructions needs
    an owner choice before implementing that feedback; keep independent work moving.
-8. Do not declare done until the latest branch head has the required green checks,
+8. Default to draft/local work to conserve the owner's free Actions minutes.
+   Finish the planned batch and resolve main conflicts, run local preflight/useful
+   tests, then push once and mark ready. Return to draft/cancel the older PR run
+   before another development batch; batch compatible review fixes rather than
+   pushing each edit. Polling comments is read-only and does not justify new CI.
+   Keep full latest-head CI at readiness and main promotion; do not cancel main
+   publication. Measure total runner-minutes, not only parallel wall-clock time.
+9. Do not declare done until the latest branch head has the required green checks,
    except when an external GitHub/runner/account condition prevents jobs from
    starting; in that case report the external blocker explicitly and do not pretend
    it is a code-green result.
@@ -187,6 +194,12 @@ will otherwise re-run the same investigation from scratch.
   when useful. CI runs all module unit tests alongside debug/androidTest/release-R8
   builds; `verify-pr` requires both jobs. Do not restore a serial preflight or lint
   dependency in the hosted gate. See `.github/AGENTS.md` for cache ownership.
+- Configuration-cache problems must fail. Verify actual reuse and invalidation;
+  `ciUnitTest` also runs build-logic cache/guard regressions. CI version providers
+  remain lazy; artifact checks require both APKs to match the planned version.
+  Persistent hosted state needs the dedicated encryption secret, never a cached
+  default keystore. Dependency submission runs separately with configuration
+  caching disabled, restricted to main dependency/build-input changes.
 - Repository Administration/Variables/billing settings are outside source commits
   and may be unavailable to integration tokens. Do not claim to have changed them
   through workflow edits.

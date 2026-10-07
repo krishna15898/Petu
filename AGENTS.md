@@ -62,7 +62,18 @@ Every AI agent making a code or product change in this repo follows the same loo
    relevant durable docs. If feedback conflicts with a saved instruction, ask the
    owner which takes precedence before making that conflicting change; continue
    independent work while waiting.
-9. **Land with a truthful PR.** Keep release notes concrete, list real device checks,
+9. **Spend CI minutes deliberately.** Start work in a draft PR (or keep it local).
+   Complete the planned changes, resolve current-main conflicts, run local preflight
+   and useful unit tests, then push one reviewable batch and mark ready. For another
+   development batch, return to draft and cancel its superseded PR run before
+   pushing. Ready-head CI still owns final compilation/release verification; do not
+   disable required checks or claim older green checks apply to a new head. Poll
+   review reads without creating CI runs, batch compatible review fixes, and repeat
+   the draft -> local checks -> push -> ready loop. Branch pushes without an open
+   ready PR do not need full Actions. Concurrency cancels older runs of the same PR;
+   main publication must finish safely. Track summed runner-minutes as well as wait
+   time: parallel jobs shorten the latter but may increase the former.
+10. **Land with a truthful PR.** Keep release notes concrete, list real device checks,
    and never claim green/buildable until the latest relevant CI run actually passed.
 
 This loop is part of the definition of done for agent-authored changes.
@@ -97,16 +108,25 @@ commits skip it). Agent sandboxes without an Android SDK still use CI as the bui
 oracle. Hosted CI compiles the same source sets through parallel unit-test and
 APK/R8 jobs rather than running a separate serial preflight.
 
-## The one build-verification oracle: CI
+## Final build verification: CI
 
-There is no local Android SDK in most agent sandboxes here. **You cannot compile or
-run this app locally.** Push your branch and check GitHub Actions (`verifyModuleBoundaries`,
+Use a local Android SDK when available for preflight and useful unit tests before
+a review-ready push. Sandboxes without one must rely on hosted compilation.
+The final build gate remains GitHub Actions (`verifyModuleBoundaries`,
 all module unit tests, debug/androidTest compilation, and the unsigned release/R8 candidate
 all run before merge) — that's the only way to know if something actually compiles. Don't claim something builds
 without having seen a green CI run. **Lint stays local:** use
 `bash scripts/lint.sh` (`lintLocal`); do not add lint or release lintVital to hosted
 Actions. Unit tests and APK/R8 builds run in parallel, and `verify-pr` requires
 both jobs to succeed. Keep all shipped modules covered.
+
+Gradle configuration caching is strict. Keep task actions independent of `Project`
+and declare their inputs; never hide compatibility errors with warning mode. CI
+version providers must remain lazy and update both manifests and BuildConfig.
+Cross-run project state requires the dedicated `GRADLE_ENCRYPTION_KEY` secret;
+never cache its key or Gradle's default `cc-keystore` alongside encrypted state.
+Dependency submission belongs on main dependency/build-input changes plus manual
+dispatch, with `--no-configuration-cache` so it generates a fresh graph.
 
 Gradle parallel execution + build caching are on (`gradle.properties`) specifically
 because of the above: every check has to round-trip through CI, so CI wall-clock

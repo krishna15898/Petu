@@ -1,0 +1,55 @@
+name: Dependency Submission
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.gradle'
+      - '**/*.gradle.kts'
+      - '**/gradle.properties'
+      - '**/gradle.lockfile'
+      - 'gradle/**'
+      - 'build-logic/**'
+      - '.github/workflows/dependency-submission.yml'
+      - '.github/actions/setup-android/**'
+      - '.github/scripts/ci_support.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write # Submit dependency snapshots, never application publication.
+
+concurrency:
+  group: petu-dependency-submission
+  cancel-in-progress: true
+
+jobs:
+  submit-dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout dependency inputs
+        uses: actions/checkout@v6
+
+      - name: Set up JDK and Android SDK
+        uses: ./.github/actions/setup-android
+        with:
+          restore-gradle: 'false'
+
+      - name: Restore shared Gradle state without writing it
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ hashFiles('**/*.gradle*', '**/gradle.properties', 'gradle/**', 'build-logic/**') }}-${{ github.sha }}
+          restore-keys: |
+            petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-${{ hashFiles('**/*.gradle*', '**/gradle.properties', 'gradle/**', 'build-logic/**') }}-
+            petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-
+
+      - name: Resolve and submit all module dependencies
+        uses: gradle/actions/dependency-submission@v6
+        with:
+          cache-provider: external
+          dependency-graph: generate-and-submit
+          # A reused configuration does not generate a fresh dependency graph.
+          additional-arguments: --no-configuration-cache --stacktrace --console=plain

@@ -1,5 +1,44 @@
 # SDLC / Workflow Learnings
 
+## Strict configuration cache and dependency submission routing (2026-10-07)
+
+The old root checks failed strict configuration caching with three Project/script
+serialization problems. Typed build-logic tasks now declare source and dependency
+inputs and avoid execution-time Project access. TestKit covers cached new unsafe
+source/placeholders and invalidation for forbidden core, feature and miniapp edges.
+
+Local guard graph: first successful store **6s**, repeated reuse **757ms**.
+Version-generation/manifest graph: first **3s**, reused **978ms** while changing CI
+version from 81001/9.1.1 to 81002/9.1.2; both variants' BuildConfig and manifests
+contain the new values. These are small local graph timings, not a hosted speedup.
+Local preflight passes in **1m58s**. All **344 Android/build-logic tests** pass;
+the full unit graph takes **1m28s** initially and **1s** on reuse with outputs
+already up to date. Baked-input edits invalidate the configuration and update
+BuildConfig. Full latest-head CI and actual cross-run hosted reuse remain separate
+evidence; unchanged task outputs also affect these local timings.
+
+AGP 9.3 wires BuildConfig versions to variant output properties, so lazy environment
+providers retain exact APK versioning without reconfiguring for every run number.
+Artifact metadata checks reject stale debug/release versions. Baked-input changes
+still invalidate configuration; encryption-key/input fingerprints namespace hosted
+state. External setup-gradle does not persist project configuration automatically,
+so a separate open-source cache pair is used only with a dedicated AES secret.
+Configuration-time build-logic outputs and its workspace state accompany the model;
+a fresh-checkout simulation otherwise invalidated `processResources` inputs.
+Reports/test results are excluded from this adjunct.
+Gradle's default decryption key sits under `caches/<version>/cc-keystore`; exclude it
+from Gradle-home uploads and never upload project state with that default key.
+The integration cannot inspect repository secrets (403); owner setup may be needed.
+
+The replacement dependency workflow submits all-module graphs only on main
+build/dependency-input changes or manual dispatch. It resolves dependencies without
+compiling/testing and uses `--no-configuration-cache`: the collector does not generate
+a graph when a cached configuration is loaded. Managed submission remains a distinct
+setting. Automatic approval review rejected disabling it before a replacement is
+established; no setting was changed. Establish the replacement, then obtain explicit
+approval for switching off the managed workflow. Existing graph/alerts are retained.
+
+
 ## Parallel verification and local-only lint (2026-10-07)
 
 Owner preference: hosted CI runs unit tests and builds, with lint available only
@@ -278,3 +317,15 @@ standing relative to `origin/main` first (`git rev-list --left-right --count
 HEAD...origin/main`), and rebase if it's behind. Catches doc-merge conflicts
 and stale-base issues before they show up as a confusing PR diff or, worse,
 get silently resolved wrong.
+
+### 2026-10-07: save Actions minutes by batching before review readiness
+
+The owner's usage snapshot shows 883 Linux minutes used by October 7. Default to
+draft/local work, resolve current-main conflicts and run local checks before one
+reviewable push; mark ready only then. Returning to draft now cancels the older PR
+run through concurrency without allocating Android jobs. The superseded/conflicted
+run 37642880231 was cancelled while integrating merged PR #128. This is a process
+change; no numerical savings are claimed yet. Compare summed runner-minutes as well
+as elapsed time before adding test shards or other parallel work. The first filtered
+dependency submission (37643042077) passed, but old managed submissions still run
+until the separately approved repository-setting switch is completed.

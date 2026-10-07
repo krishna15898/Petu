@@ -32,6 +32,55 @@ and investigate configuration-cache compatibility or dependency-aware test selec
 in a separate measured change. Existing cancellation, docs filtering, build caching,
 zero-compression APK uploads and exact candidate promotion already save work.
 
+## Actions-minute budget and development batches — 2026-10-07
+
+The owner reports 883 Linux Actions minutes used by October 7. Treat this as the
+owner's supplied usage snapshot, not live billing access. Parallel jobs reduce wait
+but can repeat setup/compilation and increase total minutes. Do not add more shards
+without measuring both totals and elapsed time.
+
+Development defaults to draft PRs or local-only work. Complete a coherent batch,
+resolve conflicts with current main, run local preflight and useful tests, then push
+once and mark ready. Return to draft/cancel the old PR verification while preparing
+another batch. The `converted_to_draft` event shares the PR's concurrency group;
+all verification jobs are skipped for that event, so it cancels old runs without
+allocating Android runners. Ready PR changes retain full unit/APK/R8 checks and
+main's verified-candidate promotion; publishing on main is not cancelled mid-flight.
+
+The filtered dependency replacement merged in PR #128 and its first main run
+37643042077 succeeded. The old managed submission still starts extra work even for
+draft pushes; workflow YAML cannot change that repository setting. Disabling only
+the old managed workflow after explicit approval would remove these duplicate runs
+while retaining the filtered dependency graph submission and security alerts.
+
+## Configuration cache and dependency workflow follow-up — 2026-10-07
+
+Strict configuration caching is enabled. Root verification moves to typed build-logic
+tasks with declared inputs; cached checks still enforce live source/dependency rules.
+Version outputs use lazy providers, updating manifest and BuildConfig together.
+CI validates both APK metadata records against its planned code/name before accepting
+artifacts. Local graph store/reuse tests pass; no hosted speedup is claimed yet.
+
+Hosted project state is separately cached and AES-encrypted only with the dedicated
+`GRADLE_ENCRYPTION_KEY` Actions secret. Each graph/job has its own namespace and
+key/baked-input rotation selects a new namespace. Gradle's default `cc-keystore`
+is excluded from Gradle-home uploads. Configuration-time build-logic outputs/workspace
+state accompany the model; reports/test results are excluded. Missing key/forks keep per-job caching but
+never upload configuration state. Secret inspection returned 403 for this integration.
+
+The new `dependency-submission.yml` triggers only for main dependency/build-input
+changes or explicit dispatch; all shipped modules remain represented. It resolves
+and submits dependencies without compiling/testing or uploading duplicate graph
+artifacts, and explicitly disables configuration caching to force graph generation.
+Only APK verification writes the shared Gradle-home cache.
+
+The managed automatic submission is still active. Automatic approval review rejected
+its disable operation because it is a persistent security-control change and the
+replacement is not yet established. The source PR does not claim to change that
+setting. After the replacement is ready/merged, request explicit approval for the
+switch; verify its state and the first successful replacement submission. Dependency
+graph and security alerts are not part of the proposed disable operation.
+
 ## Historical scope and status
 
 Baseline: PR #118, branch `fix/split-amount-nutrition-downloads`, commit

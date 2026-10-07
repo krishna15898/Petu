@@ -3,7 +3,7 @@ name: Android CI
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
   # Verify main / refresh its shared cache without creating a release.
@@ -15,6 +15,7 @@ permissions:
   contents: read
 
 concurrency:
+  # Returning a PR to draft cancels its older run without allocating build jobs.
   group: android-hosted-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -80,11 +81,6 @@ jobs:
                                   f"repos/{repo}/actions/runs/{old['id']}/force-cancel"], check=True)
           PY_CLEANUP
 
-      - name: Set up Android build
-        if: steps.plan.outputs.build_required == 'true'
-        id: android
-        uses: ./.github/actions/setup-android
-
       - name: Prepare existing build inputs
         if: steps.plan.outputs.build_required == 'true'
         id: inputs
@@ -100,13 +96,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/ci_support.py version
 
+      - name: Set up Android build
+        if: steps.plan.outputs.build_required == 'true'
+        id: android
+        uses: ./.github/actions/setup-android
+        with:
+          configuration-cache-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
       - name: Build debug, androidTest sources and release R8
         if: steps.plan.outputs.build_required == 'true'
         run: ./gradlew ciBuild :app:assembleRelease --stacktrace --console=plain
 
       - name: Verify R8 navigation contracts
         if: steps.plan.outputs.build_required == 'true'
-        run: python3 .github/scripts/ci_support.py check-routes
+        run: |
+          python3 .github/scripts/ci_support.py check-routes
+          python3 .github/scripts/ci_support.py check-versions
 
       - name: Package reusable release candidate
         if: steps.inputs.outputs.candidate_ready == 'true' && github.event_name == 'pull_request'
@@ -163,7 +168,21 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            !~/.gradle/caches/**/cc-keystore/**
           key: ${{ steps.android.outputs.cache-primary-key }}
+
+      - name: Save encrypted configuration model
+        if: success() && steps.plan.outputs.build_required == 'true' && (steps.plan.outputs.trusted_pr == 'true' || github.event_name == 'workflow_dispatch') && steps.android.outputs.configuration-cache-enabled == 'true' && steps.android.outputs.configuration-cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            !build-logic/build/reports/**
+            !build-logic/build/test-results/**
+          key: ${{ steps.android.outputs.configuration-cache-primary-key }}
 
   unit-tests:
     if: github.event_name != 'push' && github.event.pull_request.draft != true
@@ -179,10 +198,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/ci_support.py plan
 
-      - name: Set up Android build
-        if: steps.plan.outputs.build_required == 'true'
-        uses: ./.github/actions/setup-android
-
       - name: Prepare existing build inputs
         if: steps.plan.outputs.build_required == 'true'
         env:
@@ -196,6 +211,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/ci_support.py version
+
+      - name: Set up Android build
+        if: steps.plan.outputs.build_required == 'true'
+        id: android
+        uses: ./.github/actions/setup-android
+        with:
+          configuration-cache-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Restore Robolectric Android runtime jars
         if: steps.plan.outputs.build_required == 'true'
@@ -236,6 +258,19 @@ jobs:
         with:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric.outputs.cache-primary-key }}
+
+      - name: Save encrypted configuration model
+        if: success() && steps.plan.outputs.build_required == 'true' && (steps.plan.outputs.trusted_pr == 'true' || github.event_name == 'workflow_dispatch') && steps.android.outputs.configuration-cache-enabled == 'true' && steps.android.outputs.configuration-cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            !build-logic/build/reports/**
+            !build-logic/build/test-results/**
+          key: ${{ steps.android.outputs.configuration-cache-primary-key }}
 
   verify-pr:
     if: always() && github.event_name != 'push' && github.event.pull_request.draft != true
@@ -290,14 +325,6 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: python3 .github/scripts/ci_support.py reuse
 
-      # Java/SDK also serve the signing-only promotion path.
-      - name: Set up Android build or signing tools
-        if: steps.plan.outputs.build_required == 'true'
-        id: android
-        uses: ./.github/actions/setup-android
-        with:
-          restore-gradle: ${{ steps.candidate.outputs.reuse != 'true' }}
-
       - name: Prepare release inputs for fallback
         if: steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true'
         env:
@@ -306,12 +333,22 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: python3 .github/scripts/ci_support.py prepare-inputs
 
+      # Java/SDK also serve the signing-only promotion path.
+      - name: Set up Android build or signing tools
+        if: steps.plan.outputs.build_required == 'true'
+        id: android
+        uses: ./.github/actions/setup-android
+        with:
+          restore-gradle: ${{ steps.candidate.outputs.reuse != 'true' }}
+          configuration-cache-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
       - name: Full verification fallback with build cache
         if: steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true'
         run: |
           set -euo pipefail
           ./gradlew verify :app:assembleRelease --stacktrace --console=plain
           python3 .github/scripts/ci_support.py check-routes
+          python3 .github/scripts/ci_support.py check-versions
 
       - name: Sign and verify release APK
         if: steps.plan.outputs.build_required == 'true'
@@ -385,4 +422,18 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            !~/.gradle/caches/**/cc-keystore/**
           key: ${{ steps.android.outputs.cache-primary-key }}
+
+      - name: Save encrypted configuration model
+        if: success() && steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true' && steps.android.outputs.configuration-cache-enabled == 'true' && steps.android.outputs.configuration-cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            !build-logic/build/reports/**
+            !build-logic/build/test-results/**
+          key: ${{ steps.android.outputs.configuration-cache-primary-key }}
