@@ -54,7 +54,7 @@ the local LLM (decisions #3 and #4).
 > for a display-only shift) but the editor now labels it "Title". **Investments were
 > split out of this spec entirely** - §4's `Instrument`/`ValuationSnapshot` sketch
 > and the Investments screen row in §5 are superseded by a fully independent
-> mini-app, `:feature:investments` (ADR-010, `04-feature-specs/investments.md`,
+> mini-app, `:feature:investments` (ADR-010, `00-overview.md#retired-mini-apps-2026-10-07`,
 > roadmap P12) - PR1 (schema + repository) has landed there, see `PROGRESS.md`.
 > **The review queue described in §2/§5 is gone entirely** (owner request) -
 > `RawMessage`/`ParsedTxn`/`IngestPipeline` still route through the same relevance
@@ -419,7 +419,7 @@ Pipeline per transaction:
 @Entity data class ReviewItem(...)                    // pending queue
 
 // Superseded (ADR-010) - Instrument/ValuationSnapshot now live in :feature:investments's
-// own database instead of finance.db. See 04-feature-specs/investments.md §2 for the
+// own database instead of finance.db. See 00-overview.md#retired-mini-apps-2026-10-07 §2 for the
 // current shape (broadly similar - single-table enum-discriminated Instrument, a shared
 // ValuationSnapshot time series - but with a Liability table added, since net worth there
 // is assets minus liabilities, not assets alone as originally sketched here).
@@ -495,3 +495,7 @@ anonymized real messages per bank/UPI app, asserted through
 template-parser → extractor → categorizer as pure-function tests (no Android deps).
 Every review-queue resolution that creates a template also appends its message to
 the fixture corpus.
+
+Corrections choose their existing owner from the immutable applied snapshot, ignoring
+unowned changed fields when exactly one applied rule owns another changed field.
+Multiple distinct owners remain ambiguous; a newly matching live rule is not an owner.

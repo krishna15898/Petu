@@ -287,7 +287,7 @@ object AnalysisRules {
             if (original.amountMinor != corrected.amountMinor && original.sourceCurrency == null) add("amount")
             if (original.direction != corrected.direction) add("direction")
         }
-        val owners = changed.map { field -> effective(matches).firstOrNull { field in fields(it) }?.id }.distinct()
+        val owners = changed.mapNotNull { field -> effective(matches).firstOrNull { field in fields(it) }?.id }.distinct()
         return owners.singleOrNull()?.let { id -> matches.firstOrNull { it.id == id } }
     }
 

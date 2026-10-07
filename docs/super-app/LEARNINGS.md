@@ -329,3 +329,15 @@ change; no numerical savings are claimed yet. Compare summed runner-minutes as w
 as elapsed time before adding test shards or other parallel work. The first filtered
 dependency submission (37643042077) passed, but old managed submissions still run
 until the separately approved repository-setting switch is completed.
+
+### 2026-10-07: remove three retired feature build graphs
+
+Owner approval now removes Todo, Notes and Net Worth rather than hiding them.
+The Android project count falls from 18 to 15, and local preflight requests 408
+tasks instead of 492. No retained-module tests are disabled. Its 25s local run
+uses a different cache/source state from older runs and is not proof of hosted
+minute savings. Upgrade cleanup and old-backup compatibility are verified in
+regressions. All 331 retained-module/build-logic tests, seven-module local lint,
+25 CI-helper tests and workflow validation pass; final hosted timing remains to be measured. The old managed submission
+disable API returned 422 even after explicit approval; its separate owner/admin UI
+control still needs changing, while the filtered main replacement has passed.

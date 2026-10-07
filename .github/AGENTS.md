@@ -15,9 +15,9 @@ LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tr
   lintVital. All shipped-module tests and production/androidTest compilation remain
   covered. Avoid redundant serial preflight/configuration and measure both elapsed
   time and total runner minutes when adding more jobs.
-- Notes/Todo/Net Worth are hidden, NOT removed. Their Room state, backup contributors,
-  workers and routes remain shipped. Do not exclude their Gradle modules or blanket
-  disable tests unless the corresponding runtime/data contract is safely split.
+- Todo, Notes and Net Worth/Investments were removed by explicit owner decision
+  on 2026-10-07. Verify all remaining 15 Android modules; do not restore old build
+  edges/route checks from historical docs or drop tests from retained modules.
 - Start agent-authored work as draft/local, finish the planned changes and resolve
   main conflicts, run local preflight/useful tests, then push a single batch and mark
   ready. Return to draft before more development; batch compatible review fixes.

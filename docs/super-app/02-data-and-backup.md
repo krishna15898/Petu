@@ -6,9 +6,7 @@
 |---|---|---|
 | Nutrition | `petu_database` | **Keeps the existing file name** so current installs keep their data through the refactor. Entities/DAOs move to `:feature:nutrition` unchanged (`LoggedMeal`, `SavedMeal`, `NutritionTarget`, `NutrientListConverter`). |
 | Finance | `finance.db` | New. |
-| Todo | `todo.db` | New. |
-| Notes | `notes.db` | New (includes an FTS table). |
-| Period Tracker | `period.db` | New, not yet scheduled — see `04-feature-specs/period-tracker.md`. |
+| Period Tracker | `period.db` | Shipped — see `04-feature-specs/period-tracker.md`. |
 
 Rationale: independent schema versions and migrations per app (no lockstep global
 version bump), clean per-app backup contributors, stronger isolation for financial
@@ -51,7 +49,7 @@ Target layout:
 |---|---|---|
 | `settings` (existing) | shell / `:core:datastore` | `theme`, backup settings (`auto_backup_enabled`, `override_backup`, `backup_folder_uri`) — **plus, frozen in place, the legacy nutrition profile keys** |
 | `ai` | `:core:ai` | per-task model overrides, default model id, `finance_online_llm_allowed` (the decision-#3 toggle), local-model states |
-| `finance` / `todo` / `notes` | each feature | feature preferences |
+| `finance` / `period` | each feature | feature preferences |
 
 Migration approach for the legacy keys: **don't move bytes, move access.** The
 nutrition profile keys stay physically in the `settings` file; `:feature:nutrition`
@@ -146,9 +144,9 @@ Engine behavior:
 - **Export**: iterate `MiniAppRegistry` contributors + a built-in `shell` contributor;
   stream the zip through SAF exactly as today (`ACTION_CREATE_DOCUMENT`, and the
   auto-backup `DocumentFile` tree flow carries over, writing `.zip` instead of `.json`).
-- **Import**: check `formatVersion`. Unknown domains in the file are preserved-and-
-  warned (forward compat: a backup from a newer install with mini-app #5 doesn't
-  fail on an older install). Each contributor receives its own `payloadVersion` and
+- **Import**: check `formatVersion`. Unknown domains in the file are skipped, including retired mini-apps.
+  Their files are path/size validated during staging, then discarded; unknown
+  data is not re-exported. Each contributor receives its own `payloadVersion` and
   handles its own domain migrations. Import remains replace-all *per domain*, behind
   the existing confirmation dialog.
 - **Legacy v1 import**: if the payload is a bare v1 `AppBackup` JSON (no
@@ -184,10 +182,7 @@ Current coverage after the audit:
 | Shell | accent theme, selected AI model, profile name/photo, nearby-sharing preference |
 | Nutrition | logged meals (including pending local-analysis input/status/model/job generation), saved meals, targets, target-setting profile, referenced meal images |
 | Finance / Spends | accounts and transactions (including pending local-enrichment status/model/job generation), original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts |
-| Todo | task lists and tasks, including archived/completed state |
-| Notes | notes, including pinned/archived state; FTS is rebuilt from notes |
 | Period | cycle entries, symptom logs, cycle/period-length overrides |
-| Net Worth | instruments, liabilities, valuation snapshots, captured-message audit state, capture consent |
 
 Deliberate exclusions are device-bound or re-creatable rather than user content:
 provider/API secrets and Fitbit OAuth tokens, the backup password and persisted SAF
@@ -232,3 +227,8 @@ Automatic-backup failures are stored on this device and shown in Backup & Restor
 with an explicit Retry backup action. The error clears after a successful export;
 disabling backups does not erase it. This folder/delivery-specific error is excluded
 from the typed backup contributors, alongside backup folder/password permissions.
+
+Removed mini-app domains are not registered or included in new exports. A regression
+restores retained JSON/files from a backup carrying the three retired domains, even
+with newer retired payload versions, and verifies a later export omits them. No
+retained database schema/version changes are needed for this removal.

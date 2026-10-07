@@ -92,6 +92,7 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
         // back to hosted CI; ./gradlew lintLocal still checks every module.
         checkReleaseBuilds = false
     }
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 // Variant output providers feed both the APK manifest and generated BuildConfig.
@@ -122,11 +123,8 @@ dependencies {
     implementation(project(":core:backup"))
     implementation(project(":core:integrations:fitbit"))
     implementation(project(":feature:nutrition"))
-    implementation(project(":feature:todo"))
-    implementation(project(":feature:notes"))
     implementation(project(":feature:period"))
     implementation(project(":feature:finance"))
-    implementation(project(":feature:investments"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -136,6 +134,7 @@ dependencies {
 
     androidTestImplementation(libs.androidx.junit)
     testImplementation(libs.mockito.kotlin)
+    testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)

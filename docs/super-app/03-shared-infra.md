@@ -267,7 +267,7 @@ the connection machinery is shared.
 composables currently duplicated inline across screens: screen scaffold with
 top bar, list item card (from `LogScreen`'s private `MealCard`), empty state,
 loading overlay, confirmation dialog (backup import, deletions), section header,
-date/time pickers (todo needs them). `PetuTheme` stops taking a `ThemeViewModel`
+date/time pickers. `PetuTheme` stops taking a `ThemeViewModel`
 (a `:app` concern) and takes plain `Theme` state.
 
 **The blessed ViewModel pattern** — today `BaseViewModel`/`UiState` are dead code and
@@ -321,7 +321,7 @@ Plus mapping helpers (`map`, `onSuccess`, `onFailure`, `getOrElse`) and a single
 *inside* a module; `AppResult` is the cross-boundary currency.
 
 Also here: dispatcher qualifiers (`@IoDispatcher`, `@DefaultDispatcher`), `Clock`
-abstraction for testability, currency/date formatting (finance and todo both need
+abstraction for testability, currency/date formatting (retained mini-apps need
 locale-aware formatting; INR by default for finance).
 
 ---
@@ -330,12 +330,12 @@ locale-aware formatting; INR by default for finance).
 
 **Background work** — Hilt-WorkManager (`androidx.hilt:hilt-work`) added once in
 `:app`; features contribute `WorkerRegistration`s via the contract. Users: finance
-notification/SMS rescans, todo reminders, auto-backup, local-model downloads.
+capture coordination, auto-backup and local-model downloads.
 
 **Notifications** — channels registered from the contract
-(`ChannelSpec(id = "todo.reminders", ...)`); a small `Notifier` helper in `:core:ui`
+(`ChannelSpec(id = "nutrition.analysis", ...)`); a small `Notifier` helper in `:core:ui`
 wraps `NotificationManagerCompat` + the Android 13 `POST_NOTIFICATIONS` runtime
-permission (a `PermissionSpec` on todo and finance).
+permission (feature-owned permissions).
 
 **Permissions** — `PermissionUtils` (partly dead: it checks storage permissions that
 aren't even declared) is replaced by contract-driven `PermissionSpec` + one shared
@@ -348,7 +348,6 @@ access) get a guided settings-redirect flow.
 |---|---|
 | Nutrition | Meal photos/descriptions to the *user-selected* online LLM; food logs to Fitbit if connected |
 | Finance | Durable ledger/capture data stays local. AI title/category request text goes to the user-selected online provider when one is selected; a downloaded local model keeps inference on-device |
-| Todo / Notes | Nothing |
 | Shell | Nothing (no analytics; API calls only to user-configured providers) |
 
 
