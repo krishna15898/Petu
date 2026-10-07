@@ -83,6 +83,8 @@ API-key use requires an explicit model selection. Compile/API checks do not prov
 native photo inference or phone keyboard geometry; report those checks accurately.
 For capability changes, trace and test the actual feature request shape, including
 image-only Nutrition payloads with system instructions, not only mixed text/image fixtures.
+When replacing compact controls with shared buttons, account for padding/icon widths;
+use wrapping groups for narrow screens and long localized/large-font labels.
 
 ## 1. Before you touch anything (also: how to answer "what's next")
 

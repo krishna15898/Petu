@@ -290,7 +290,7 @@ and Period. Extend an existing primitive before adding a feature-local variation
 | Primary, secondary, destructive actions | `PetuPillButton`, `PetuOutlinedPillButton`, or slot-based `PetuActionButton` with semantic style; visible themed surface/border and minimum 48dp height |
 | Selection fields, filters and inline selectors | `PetuSelectField` or `PetuSelectMenu` + `PetuSelectOption`; read-only anchor, field-width popup, shared typography/white surface/selected tint |
 | Inline amount/title/nutrient editing | `PetuEditableRow`; whole row focuses the value, 56dp field hit area, select-all on initial focus, normal cursor editing after that |
-| Date picking | `PetuDatePickerDialog`; feature-specific state/date restrictions stay in the caller |
+| Date picking | `PetuDatePickerDialog`; feature-specific state/date restrictions stay in the caller; header groups wrap on narrow/large-font layouts |
 | Enabled state | Theme-default `Switch` in a center-aligned row, label weighted to fill remaining width |
 | Compact independent actions | `IconButton` with an explicit content description and 48dp target; use Download, Cancel, Retry and Delete icons for local models |
 
@@ -307,6 +307,8 @@ before scrolling. Modal dialogs/sheets own their window insets. Do not add extra
 navigation-bar or IME spacers to compensate for a double-inset bug. Check popup
 width, field selection, keyboard gap, enabled/action alignment, theme accents,
 large text and RTL on a physical device; compilation does not prove geometry.
+Group date-picker navigation buttons together in a wrapping header so selector
+padding, icons and long localized month names cannot clip the next-month control.
 
 **The blessed ViewModel pattern** — today `BaseViewModel`/`UiState` are dead code and
 each VM improvises. The standard, in `:core:ui`:

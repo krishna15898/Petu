@@ -273,7 +273,9 @@ at least a 48dp hit area. Ordinary selectable/navigation rows and calendar cells
 remain rows/cells. The root shell owns and consumes system/bottom-bar insets;
 embedded Scaffolds use zero content insets and editable pages apply residual IME
 padding once. Dialog/sheet windows own their insets. Check large fonts, theme accents,
-RTL, keyboard geometry and accessibility on a phone for visual changes.
+RTL, keyboard geometry and accessibility on a phone for visual changes. Button
+padding/icons participate in width measurement: wrap grouped controls rather than
+clipping date-picker selectors/navigation to fit a narrow or large-font header.
 
 Local capabilities describe the exact downloaded artifact and implemented runtime,
 not the model family alone. Gemma 4 E2B supports text and image through LiteRT-LM's
