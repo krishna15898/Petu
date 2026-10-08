@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -51,11 +52,21 @@ fun AnalysisRuleReviewSheet(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val draft = state.draft ?: return
+    val currentSaving by rememberUpdatedState(state.isSaving)
     var handleDismissRequest by remember(draft.id) { mutableStateOf<(() -> Unit)?>(null) }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !currentSaving },
+    )
     ModalBottomSheet(
-        onDismissRequest = { handleDismissRequest?.invoke() },
+        onDismissRequest = {
+            // A completed swipe has already hidden the sheet. Clear its draft
+            // rather than treating the gesture as Back while typing.
+            if (sheetState.currentValue == SheetValue.Hidden) onDismiss()
+            else handleDismissRequest?.invoke()
+        },
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
     ) {
         val focusManager = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
@@ -79,7 +90,6 @@ fun AnalysisRuleReviewSheet(
         }
         val currentFocusedField by rememberUpdatedState(focusedField)
         val currentKeyboardVisible by rememberUpdatedState(keyboardVisible)
-        val currentSaving by rememberUpdatedState(state.isSaving)
         val currentOnDismiss by rememberUpdatedState(onDismiss)
         // The sheet dialog owns platform Back. Route it through the editor's
         // typing handler as well as the activity callback.

@@ -95,8 +95,10 @@ Keep a compact result table in the PR and Notion acceptance chapter.
 
 UI PRs embed actual before/after screenshots with identical synthetic data, window,
 theme and font scale. Match scroll positions and name relevant scrolled states.
-Never commit screenshots to the repository. Upload them to the PR or a stable
-Notion evidence page linked from the PR. Avoid expiring signed image URLs. Verify PNG decoding and
+Never commit screenshots to the repository. Upload them directly in GitHub's PR
+editor and embed them in the description; do not upload routine PR pictures to
+Notion or substitute external gallery links. Report an unavailable direct-upload
+capability rather than picking another host. Avoid expiring signed image URLs. Verify PNG decoding and
 inspect them directly if a client preview pane fails. Do not use generated mockups.
 Stop the emulator when done. Hosted verification remains pending until the latest
 ready head passes; local emulator success is not permission to merge.

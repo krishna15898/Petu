@@ -19,7 +19,10 @@ is slow; inspect activity/logs after wait timeouts before treating them as crash
 ModalBottomSheet owns a separate window Back callback. Route its dismiss request
 through the current editor focus/keyboard handler; an Activity BackHandler alone
 may not receive platform Back. Verify the keyboard is visibly open, then Back
-hides it without leaving the rule sheet.
+hides it without leaving the rule sheet. A swipe invokes dismissal after the sheet
+has transitioned to Hidden: complete that dismissal and clear the draft. Do not
+reuse the focus-only Back handler for a completed hide or the mounted editor can
+become unreachable. Verify both Back-with-keyboard and swipe-dismiss/reopen.
 
 Native inference is deliberately guarded on emulators after a native SIGILL.
 [Functional testing](FUNCTIONAL-TESTING.md) owns the reusable interaction procedure.

@@ -29,10 +29,20 @@ acceptance. Record actual passes and blocked integrations separately.
 
 ## Drafts, CI budget and review
 
-Keep work local or in draft while developing. Complete a coherent batch, resolve
-main conflicts, verify locally, then push once and mark ready when requested/ready.
-Return to draft before another batch; cancel superseded PR verification. Never
-cancel main publication midway. Poll comments without creating CI runs.
+Keep work local or in draft while developing. Complete all scoped changes together,
+resolve main conflicts and verify locally, then push one batch and always mark the
+PR ready for review. Readiness starts Codex review, not expensive Android CI.
+Poll its comments, address actionable findings locally and push compatible fixes
+together. Resolve satisfied threads and check for further findings before CI.
+
+After review fixes and affected local checks are complete, add `ci:run` to the ready
+PR to start Android CI on the latest head. For another verification, remove and
+re-add that label after finishing the new review batch. Merely keeping the label on
+a PR does not run CI on pushes. Readiness and pushes cancel older PR runs without
+allocating Android runners; unrelated labels do neither. Return to draft before
+further planned development; always mark ready after the batch. Never cancel main publication
+midway. Poll comments without creating CI runs. A skipped workflow is not completed
+verification: require actual successful latest-head unit/APK jobs before landing.
 
 [CI rules](../../.github/AGENTS.md) own triggers, cache ownership and exact candidate
 promotion. Unit and APK/R8 jobs run in parallel; aggregate `verify-pr` requires both.
@@ -68,8 +78,11 @@ owner-only UI setting remains outstanding.
 Update contracts and reusable Learnings with code, and project status in Notion, following
 [documentation maintenance](DOCUMENTATION.md). UI descriptions embed actual matched
 before/after images and device/flow results, including affected keyboard/dialog and
-scroll states. Use synthetic data and stable PR uploads or Notion attachments; never
-commit screenshots, project plans or progress records. No generated mockups.
+scroll states. Upload synthetic screenshots directly through GitHub's PR editor and
+embed them in the description. Do not upload routine PR pictures to Notion or replace
+inline images with links to an external gallery. Never commit screenshots, project
+plans or progress records. If direct upload is unavailable to the agent, report that
+limitation; do not silently choose another image host. No generated mockups.
 Flag unsupported live/device checks accurately. Do not merge without user authority;
 a request for autonomous merge-on-green is a scoped override for that run only.
 
