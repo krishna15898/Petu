@@ -38,7 +38,7 @@ jobs:
       actions: write # Cancel only superseded same-repository PR runs below.
     steps:
       - name: Checkout tested merge result
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Test CI and release helpers
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
@@ -190,7 +190,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout tested merge result
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Plan verification
         id: plan
@@ -303,7 +303,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Checkout final main commit
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Test CI and release helpers
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v

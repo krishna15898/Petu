@@ -13,6 +13,7 @@ import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
 import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeByte
 import java.net.Socket
 import java.net.URI
 import kotlinx.coroutines.*
@@ -256,7 +257,7 @@ class ChatGptAccountRepositoryTest {
             val bytes = (delta + terminal).replace("\n", newline).toByteArray(Charsets.UTF_8)
             writers.launch {
                 try { for (byte in bytes) { channel.writeByte(byte); delay(1) } }
-                finally { channel.close(null) }
+                finally { channel.close() }
             }
             respond(channel, headers = headersOf(HttpHeaders.ContentType, "text/event-stream"))
         })

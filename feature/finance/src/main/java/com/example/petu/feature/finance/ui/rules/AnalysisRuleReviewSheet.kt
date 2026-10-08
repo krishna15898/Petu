@@ -22,10 +22,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,9 +51,10 @@ fun AnalysisRuleReviewSheet(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val draft = state.draft ?: return
+    var handleDismissRequest by remember(draft.id) { mutableStateOf<(() -> Unit)?>(null) }
     ModalBottomSheet(
-        onDismissRequest = { if (!state.isSaving) onDismiss() },
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
+        onDismissRequest = { handleDismissRequest?.invoke() },
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         val focusManager = LocalFocusManager.current
@@ -74,10 +77,20 @@ fun AnalysisRuleReviewSheet(
             if (it.hasFocus) focusedField = name
             else if (focusedField == name) focusedField = null
         }
-        BackHandler {
-            if (focusedField != null || keyboardVisible) stopTyping()
-            else if (!state.isSaving) onDismiss()
+        val currentFocusedField by rememberUpdatedState(focusedField)
+        val currentKeyboardVisible by rememberUpdatedState(keyboardVisible)
+        val currentSaving by rememberUpdatedState(state.isSaving)
+        val currentOnDismiss by rememberUpdatedState(onDismiss)
+        // The sheet dialog owns platform Back. Route it through the editor's
+        // typing handler as well as the activity callback.
+        DisposableEffect(focusManager, keyboard, draft.id) {
+            handleDismissRequest = {
+                if (currentFocusedField != null || currentKeyboardVisible) stopTyping()
+                else if (!currentSaving) currentOnDismiss()
+            }
+            onDispose { handleDismissRequest = null }
         }
+        BackHandler { handleDismissRequest?.invoke() }
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

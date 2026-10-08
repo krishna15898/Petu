@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -82,13 +83,20 @@ fun DailyAnalysisScreen(
         // insets again here double-counts space the shell already cleared, showing up
         // as a gap between this screen's content and the shell's bottom bar.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onNavigateToCapture,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        // A floating overlay can cover a meal's Retry/Delete controls. A bottom
+        // action area keeps the same button placement and reserves list clearance.
+        bottomBar = {
+            Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.End,
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add New Meal")
+                FloatingActionButton(
+                    onClick = onNavigateToCapture,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add New Meal")
+                }
             }
         },
     ) { padding ->
@@ -97,9 +105,8 @@ fun DailyAnalysisScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 18.dp),
-            // Scaffold's own `padding` already reserves clearance for the FAB - this
-            // only needs a little extra breathing room below the last item, not a
-            // second manual reservation on top of it.
+            // Scaffold reserves the bottom action area; keep a small gap below
+            // the final meal without counting shell/system insets again.
             contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
         ) {
             item {
@@ -163,6 +170,7 @@ fun DailyAnalysisScreen(
 
 @Composable
 fun DateSelector(selectedDate: LocalDate, loggedDates: Set<LocalDate>, onDateSelected: (LocalDate) -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
     var showDatePicker by remember { mutableStateOf(false) }
     val today = LocalDate.now()
     val yesterday = today.minusDays(1)
@@ -199,7 +207,7 @@ fun DateSelector(selectedDate: LocalDate, loggedDates: Set<LocalDate>, onDateSel
         val pastDateSelected = selectedDate.isBefore(yesterday)
         DateShortcutButton(
             text = if (pastDateSelected) {
-                selectedDate.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+                selectedDate.format(DateTimeFormatter.ofPattern("MMM d", locale))
             } else {
                 "Past date"
             },
@@ -349,11 +357,12 @@ fun NutrientProgressBar(
 @Composable
 fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, onDelete: () -> Unit = {}) {
     val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
     val imageFile = meal.imageFileName
         ?.takeIf { it.isNotBlank() }
         ?.let { File(context.filesDir, "images/$it") }
         ?.takeIf(File::exists)
-    val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
+    val timeFormat = SimpleDateFormat("hh:mm a", locale)
 
     PetuOutlineCard(
         modifier = Modifier

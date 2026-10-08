@@ -8,6 +8,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.*
+import io.ktor.utils.io.readUTF8Line
 import java.util.Base64
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -45,7 +46,7 @@ class ChatGptProvider @Inject constructor(
                         // Suspend without Ktor 2.x's blocking Java adapter, which
                         // references coroutines internals removed in 1.10.x.
                         // The channel reader preserves split UTF-8 and CR/LF lines.
-                        val line = channel.readUTF8Line(limit = 4 * 1024 * 1024) ?: break
+                        val line = channel.readUTF8Line(4 * 1024 * 1024) ?: break
                         parser.feed(line + "\n")
                     }
                     parser.finish()

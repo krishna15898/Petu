@@ -1,6 +1,6 @@
 # ADR-009: Play-Only Distribution — Drop the `petuFull` Sideload Flavor
 
-**Status:** Accepted (2026-07-25)
+**Status:** Accepted
 
 ## Context
 

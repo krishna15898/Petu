@@ -1,8 +1,8 @@
 # CI and release workflow rules
 
-This is the current workflow policy as of 2026-10-07. It supersedes the older
-`PETU_RUNNER=codespace` switch described in the root playbook and historical
-LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tradeoffs.
+This owns workflow implementation rules. Start at root `AGENTS.md`; use
+`docs/super-app/SDLC.md` for the development loop.
+Historical measurements live in the [Notion project](https://example.invalid/private-workspace).
 
 - Standard GitHub-hosted Linux x64 (`ubuntu-24.04`) is the active Actions runner.
   The old Actions variable is intentionally ignored; changing it must not silently
@@ -20,8 +20,8 @@ LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tr
   included-build TestKit stay at one fork. The XML summary is reporting only, not
   another test run. `TESTING.md` is documentation-only for build planning; Markdown
   inside shipped assets remains a build input. Measure before adding Actions shards.
-- Todo, Notes and Net Worth/Investments were removed by explicit owner decision
-  on 2026-10-07. Verify all remaining 15 Android modules; do not restore old build
+- Todo, Notes and Net Worth/Investments were removed by explicit owner decision.
+  Verify all remaining 15 Android modules; do not restore old build
   edges/route checks from historical docs or drop tests from retained modules.
 - Start agent-authored work as draft/local, finish the planned changes and resolve
   main conflicts, run local preflight/useful tests, then push a single batch and mark
