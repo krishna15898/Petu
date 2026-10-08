@@ -57,7 +57,7 @@ relevant scrolled state and compare screenshots at matching scroll positions.
 UI PR descriptions must embed comparable before/after screenshots: same data,
 device/window, theme and font scale; name the emulator/API and tested flow. Include
 menus/dialogs, keyboard and narrow/large-font states when affected. Use small images
-with synthetic records, attached to the PR or Notion evidence page. Never commit
+with synthetic records, uploaded directly into the PR description; no Notion galleries. Never commit
 screenshots or project progress to Git. Native Robolectric/Roborazzi fixtures are optional fast
 feedback before the required emulator run. Both stay local; no extra Actions job.
 Follow the reusable [functional-testing guide](docs/super-app/FUNCTIONAL-TESTING.md)

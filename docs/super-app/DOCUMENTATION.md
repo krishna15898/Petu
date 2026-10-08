@@ -23,7 +23,7 @@ short and avoid duplicating rules across skills or guides.
 | Actions implementation | `.github/AGENTS.md` |
 | Security boundaries | `docs/threat-model.md` |
 | Original plans, completed steps, active work, next work and acceptance evidence | [Notion project](https://example.invalid/private-workspace) |
-| Change-specific screenshots | PR uploads or Notion attachments, never Git |
+| Change-specific screenshots | GitHub image uploads embedded directly in PR descriptions; never Git or routine Notion galleries |
 
 Paths are relative to this directory unless qualified. Project management belongs
 in Notion; repository docs contain current app, development and agent information.
@@ -50,8 +50,10 @@ product proposals and historical acceptance records into Notion.
    saved instructions, ask which to follow and continue independent work.
 5. Check links and contradictions locally; synchronize the root router and skill
    pointers after moves. No hosted link-check job is needed.
-6. Attach sanitized screenshots outside Git. Verify Notion attachments and nesting
-   before removing repository originals.
+6. Upload sanitized screenshots directly into PR descriptions, outside Git. Do not
+   create routine Notion screenshot galleries. If attachment upload is unavailable,
+   report the limitation rather than choosing an external image host. Verify Notion
+   text/history migrations and nesting before removing repository originals.
 
 ## Precedence
 

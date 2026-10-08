@@ -5,7 +5,7 @@
 Run the final APK locally before app pushes using [functional testing](FUNCTIONAL-TESTING.md).
 Production-screen fixtures provide earlier visual feedback, but do not replace
 Android keyboard, navigation, persistence or service checks. Keep captures outside
-Git and attach actual matched evidence to the PR or Notion.
+Git and upload actual matched images directly into the PR description, not Notion.
 
 ## Environment setup
 
@@ -60,7 +60,7 @@ need writable Robolectric/Maven caches.
 Native inference remains a physical-device check because Petu guards emulator
 SIGILL failures. Live AI, downloads and Fitbit require allowed hosts and authorized
 credentials. Mark unavailable checks blocked, not passed. Measurements and demo
-captures belong in Notion/PR evidence. Stop idle emulators.
+captures belong directly in PR descriptions; durable acceptance status belongs in Notion. Stop idle emulators.
 
 References: [Android emulator CLI](https://developer.android.com/studio/run/emulator-commandline),
 [Roborazzi](https://github.com/takahirom/roborazzi#how-to-use).

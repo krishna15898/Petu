@@ -331,6 +331,12 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertNotIn("cache-provider: enhanced", text)
         self.assertNotIn("-x test", text)
         self.assertNotIn("paths-ignore:", text)
+        # All expensive PR jobs share the explicit post-review trigger, including
+        # the aggregate gate. A retained label must not enable synchronize runs.
+        trigger = "github.event.action == 'labeled' && github.event.label.name == 'ci:run'"
+        self.assertEqual(text.count(trigger), 3)
+        self.assertIn("converted_to_draft, labeled]", text)
+        self.assertIn("github.event.action != 'labeled' || github.event.label.name == 'ci:run'", text)
         setup = (workflow.parents[1] / "actions/setup-android/action.yml").read_text()
         self.assertEqual(setup.count("cache-provider: external"), 1)
         self.assertIn("if: inputs.restore-gradle == 'true'", setup)

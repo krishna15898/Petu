@@ -49,9 +49,10 @@ Embed actual before/after captures at stable URLs; use the same synthetic record
 emulator/device and API, window size, font scale and theme. Include changed menus,
 dialogs or keyboard states when relevant. Scroll before diagnosing hidden content;
 match comparison scroll positions and include relevant scrolled states.
-Never commit screenshots to Git. Use PR image uploads or a stable Notion evidence
-page linked here when direct attachment upload is unavailable. Do not use signed
-expiring URLs. No real personal records or generated mockups. Add one short sentence naming the visible fix and the flow exercised.
+Upload screenshots directly using GitHub's PR editor and embed the uploaded images
+here. Never commit screenshots or upload routine PR pictures to Notion. Do not
+substitute an external gallery link. If the agent cannot upload directly, report
+that limitation. Do not use signed expiring URLs. No real personal records or generated mockups. Add one short sentence naming the visible fix and the flow exercised.
 
 | Before | After |
 | --- | --- |

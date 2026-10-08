@@ -37,9 +37,11 @@ needed for the task, plus applicable directory `AGENTS.md` files.
 - Reuse shared same-purpose controls; no bare clickable Save/Cancel/Retry/Download
   text. Read Development's scoped UI/AI rules before changing those paths.
 - Before app pushes, run the final APK locally in an Android emulator. Scroll before
-  judging visibility. UI PRs need actual comparable before/after screenshots, attached outside Git.
+  judging visibility. UI PRs need actual comparable before/after screenshots uploaded
+  directly into the PR description, never Git or routine Notion galleries.
 - Develop locally/in draft, batch verified changes, resolve conflicts before push.
-  Keep lint/link checks local and do not drop retained tests to save CI minutes.
+  Always mark the completed batch ready, address Codex review, then trigger CI with
+  `ci:run`. Keep lint/link checks local and retain tests.
 - Poll review comments, iterate and resolve satisfied threads. Save reusable accepted
   feedback. Ask the owner when a comment conflicts with saved instructions.
 - Verify latest-head CI before claiming hosted success. Report local passes and
