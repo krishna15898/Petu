@@ -12,6 +12,18 @@ import org.junit.Test
 import java.time.Instant
 
 class AnalysisRulesTest {
+    @Test fun editorCompactsOnlyExactGeneratedBoilerplateWithoutChangingSavedHistory() {
+        val boilerplate = "Analyze matching transaction messages. Return title, category, amountMinor and direction as JSON. " +
+            "Amounts are integer minor units of the message currency. Read changing amounts, dates, OTPs and references " +
+            "from each new message; never reuse the example's numeric values. " +
+            "The field lines below take precedence over other instructions."
+        val saved = rule().copy(prompt = "$boilerplate\nCategory: FOOD_DELIVERY\nDirection: DEBIT\nPrefer office lunches.")
+        assertEquals("${AnalysisRules.promptIntroduction}\nCategory: FOOD_DELIVERY\nDirection: DEBIT\nPrefer office lunches.",
+            AnalysisRules.forEditor(saved).prompt)
+        assertEquals("$boilerplate\nCategory: FOOD_DELIVERY\nDirection: DEBIT\nPrefer office lunches.", saved.prompt)
+        val customized = saved.copy(prompt = saved.prompt.replace("minor units", "major units"))
+        assertEquals(customized.prompt, AnalysisRules.forEditor(customized).prompt)
+    }
     private val body = "INR 420 debited from A/c XX1234 to SWIGGY on 22-Jul-26. Ref AB123456."
     private fun message(text: String = body, sender: String = "bank", source: String = "notification") =
         RawMessage(source, sender, text, Instant.parse("2026-10-06T10:00:00Z"))

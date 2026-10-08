@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,8 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -27,7 +29,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ private const val DEFAULT_MAX_YEAR = 2100
  * Month and year are independent scrollable controls so jumping across long date
  * ranges does not require stepping through months or entering a separate year mode.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PetuDatePickerDialog(
     initialDate: LocalDate,
@@ -119,17 +121,19 @@ fun PetuDatePickerDialog(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
                 )
 
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box {
-                        TextButton(onClick = { monthExpanded = true }) {
+                    Box(Modifier.align(Alignment.CenterVertically)) {
+                        PetuActionButton(onClick = { monthExpanded = true }) {
                             Text(
                                 displayedMonth.month.getDisplayName(TextStyle.FULL, Locale.getDefault()),
                                 color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                             Icon(
                                 Icons.Filled.ArrowDropDown,
@@ -151,11 +155,12 @@ fun PetuDatePickerDialog(
                         )
                     }
 
-                    Box {
-                        TextButton(onClick = { yearExpanded = true }) {
+                    Box(Modifier.align(Alignment.CenterVertically)) {
+                        PetuActionButton(onClick = { yearExpanded = true }) {
                             Text(
                                 displayedMonth.year.toString(),
                                 color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                             Icon(
                                 Icons.Filled.ArrowDropDown,
@@ -175,27 +180,28 @@ fun PetuDatePickerDialog(
                         )
                     }
 
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-
-                    IconButton(
-                        onClick = { showMonth(displayedMonth.minusMonths(1)) },
-                        enabled = displayedMonth.isAfter(minimumMonth),
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowLeft,
-                            contentDescription = "Previous month",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    IconButton(
-                        onClick = { showMonth(displayedMonth.plusMonths(1)) },
-                        enabled = displayedMonth.isBefore(maximumMonth),
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowRight,
-                            contentDescription = "Next month",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
+                    // Keep navigation together; wrap it below selectors when space is tight.
+                    Row(Modifier.align(Alignment.CenterVertically)) {
+                        IconButton(
+                            onClick = { showMonth(displayedMonth.minusMonths(1)) },
+                            enabled = displayedMonth.isAfter(minimumMonth),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = "Previous month",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        IconButton(
+                            onClick = { showMonth(displayedMonth.plusMonths(1)) },
+                            enabled = displayedMonth.isBefore(maximumMonth),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Next month",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
 
@@ -208,14 +214,15 @@ fun PetuDatePickerDialog(
                     onSelected = { selectedDate = it },
                 )
 
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    TextButton(onClick = { onDateSelected(selectedDate) }) { Text("OK") }
+                    PetuActionButton(onClick = onDismiss) { Text("Cancel") }
+                    PetuActionButton(onClick = { onDateSelected(selectedDate) }, style = PetuActionStyle.Primary) { Text("OK") }
                 }
             }
         }

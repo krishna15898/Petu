@@ -237,12 +237,13 @@ focus and dismisses the keyboard before dismissing the editor. Analysis status m
 follow persisted results without overwriting unsaved edits or showing conflicting
 progress/failure/review banners.
 
-ChatGPT account inference is a separate provider from OpenAI API-key billing
-(ADR-011). Honor granted scopes/models and plan limits; never substitute API-key
-billing or promise Free-plan entitlement. OAuth credentials and account consent
-stay device-bound and are excluded from backups. The provider dropdown groups
-API-key/account access under ChatGPT alongside Gemini and Claude; authentication
-choices remain explicit inside ChatGPT settings, never implicit billing fallback.
+The owner removed ChatGPT account sign-in from product UI (2026-10-07, ADR-011).
+Show ChatGPT for OpenAI API-key access, alongside Gemini, Claude and Local.
+Do not offer account login/consent controls or automatically replace a persisted
+account selection with API billing. Existing selections/pinned jobs and encrypted
+legacy credentials remain separate; changing providers requires an explicit choice.
+Deleting a selected local model also retains its selection until the user downloads
+it again or chooses another model. Never promise Free-plan inference entitlement.
 
 Keep normal product UI focused on what a feature does, what the user needs to do,
 and the visible consequence. Avoid exposing implementation details such as install
@@ -262,6 +263,39 @@ actions and `PetuOutlinedPillButton` for secondary actions instead of hand-styli
 screen-local pills. Even the outlined variant carries a light theme-tinted background
 (rather than a bare white button), so primary/secondary actions feel like one system.
 Destructive/back/navigation controls keep their semantic or neutral treatment.
+
+Reuse same-purpose controls across mini-apps and the shell; follow the component
+matrix in `docs/super-app/03-shared-infra.md` §3. Use `PetuSelectField`/`PetuSelectMenu`
+with field-width popups, `PetuEditableRow` for inline value editing and
+`PetuActionButton` for slot-based actions. Never present Save/Cancel/Retry/Download
+as bare clickable text: use a visible themed button or a labelled icon button with
+at least a 48dp hit area. Ordinary selectable/navigation rows and calendar cells
+remain rows/cells. The root shell owns and consumes system/bottom-bar insets;
+embedded Scaffolds use zero content insets and editable pages apply residual IME
+padding once. Dialog/sheet windows own their insets. Check large fonts, theme accents,
+RTL, keyboard geometry and accessibility on a phone for visual changes. Button
+padding/icons participate in width measurement: wrap grouped controls rather than
+clipping date-picker selectors/navigation to fit a narrow or large-font header.
+
+Local capabilities describe the exact downloaded artifact and implemented runtime,
+not the model family alone. Gemma 4 E2B supports text and image through LiteRT-LM's
+native CPU vision path; other current local entries are text-only. Disable Nutrition
+camera/gallery actions for a text-only selection, retaining text/voice/saved meals.
+Validate capability again when queuing/executing; do not discard images or switch
+providers on failure. Native phone inference remains a device acceptance check.
+Vision requests may contain only images with instructions in the system prompt
+(Nutrition's actual worker payload). Test that caller shape when adding capabilities;
+do not invent a mandatory text part at the provider boundary.
+Notifications use the shared alpha-only Petu small icon from `:core:common`, not
+Android's generic sync/download/error icons. Normal backup import requires an
+8-character minimum password before enabling replacement.
+
+Every matching spend rule sends the base task instructions, exact saved editable
+prompt and matching message format to AI, even when fixed directives are present.
+Keep generated editable prompts brief (format introduction, Category/Direction and
+relevant correction lines); never duplicate schema/unit boilerplate into them.
+Compact only exact old app-generated boilerplate in an editor draft. Preserve custom
+prose, original saved revisions and applied-spend snapshots until an explicit save.
 
 All mini-app date selection uses the shared `PetuDatePickerDialog`. Keep its main
 calendar surface white, title/accent interactions theme-colored, and month/year as

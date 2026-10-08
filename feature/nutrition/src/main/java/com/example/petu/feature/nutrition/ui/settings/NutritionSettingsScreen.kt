@@ -1,5 +1,7 @@
 package com.example.petu.feature.nutrition.ui.settings
 
+import androidx.compose.foundation.layout.WindowInsets
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +32,9 @@ fun NutritionSettingsScreen(
     onNavigateToTargets: () -> Unit,
     onNavigateToSavedMeals: () -> Unit,
 ) {
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()

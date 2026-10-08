@@ -142,7 +142,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
 
     private fun foregroundInfo(mealId: Long, title: String): ForegroundInfo {
         val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+            .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
             .setContentTitle("Analyzing meal")
             .setContentText(title)
             .setContentIntent(mealContentIntent(mealId))
@@ -163,7 +163,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         val carbs = meal.nutrients.firstOrNull { it.name.equals("Carbohydrates", true) }?.amount?.roundToInt() ?: 0
         val fat = meal.nutrients.firstOrNull { it.name.equals("Fat", true) }?.amount?.roundToInt() ?: 0
         val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
             .setContentTitle("Meal analyzed: " + meal.foodName)
             .setContentText(calories.toString() + " kcal · " + protein + "g protein · " + carbs + "g carbs · " + fat + "g fat")
             .setContentIntent(mealContentIntent(meal.id))
@@ -179,7 +179,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
     private fun notifyFailure(title: String, mealId: Long) {
         if (!canNotify()) return
         val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
             .setContentTitle("Meal analysis needs attention")
             .setContentText(title + " couldn't be analyzed. Tap to review and retry.")
             .setContentIntent(mealContentIntent(mealId))

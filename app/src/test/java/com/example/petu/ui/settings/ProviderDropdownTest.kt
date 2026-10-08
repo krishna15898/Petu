@@ -5,9 +5,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProviderDropdownTest {
-    @Test fun accountAndApiKeyHaveOneChatGptEntry() {
+    @Test fun accountSignInIsExcludedWithoutSynthesizingAnApiBillingChoice() {
         val choices = providerDropdownChoices(listOf(ProviderId.GEMINI, ProviderId.OPENAI, ProviderId.CHATGPT, ProviderId.ANTHROPIC, ProviderId.LOCAL))
         assertEquals(listOf(ProviderId.GEMINI, ProviderId.OPENAI, ProviderId.ANTHROPIC, ProviderId.LOCAL), choices)
+        assertTrue(providerDropdownChoices(listOf(ProviderId.CHATGPT)).isEmpty())
         assertEquals("ChatGPT", providerDisplayName(ProviderId.OPENAI))
         assertEquals("ChatGPT", providerDisplayName(ProviderId.CHATGPT))
         assertEquals("Gemini", providerDisplayName(ProviderId.GEMINI))

@@ -3,6 +3,8 @@ package com.example.petu.core.designsystem.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +19,47 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
+enum class PetuActionStyle { Primary, Secondary, Destructive }
+
+/** Visible button affordance for actions; text content is never a bare clickable label. */
+@Composable
+fun PetuActionButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    style: PetuActionStyle = PetuActionStyle.Secondary,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val destructive = style == PetuActionStyle.Destructive
+    val foreground = if (destructive) colors.error else colors.primary
+    val background = if (destructive) colors.errorContainer else colors.primaryContainer
+    if (style == PetuActionStyle.Primary) {
+        TextButton(
+            onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled,
+            shape = RoundedCornerShape(100),
+            colors = ButtonDefaults.textButtonColors(
+                containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+                disabledContainerColor = colors.primaryContainer.copy(alpha = 0.45f),
+                disabledContentColor = colors.onPrimaryContainer.copy(alpha = 0.45f),
+            ),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp), content = content,
+        )
+    } else {
+        OutlinedButton(
+            onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled,
+            shape = RoundedCornerShape(100),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = background.copy(alpha = 0.28f), contentColor = foreground,
+                disabledContainerColor = background.copy(alpha = 0.16f),
+                disabledContentColor = foreground.copy(alpha = 0.45f),
+            ),
+            border = BorderStroke(1.dp, foreground.copy(alpha = if (enabled) 1f else 0.35f)),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp), content = content,
+        )
+    }
+}
+
 /** The fully-rounded primary CTA used across mini-apps. */
 @Composable
 fun PetuPillButton(
@@ -25,20 +68,7 @@ fun PetuPillButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val colors = MaterialTheme.colorScheme
-    TextButton(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        shape = RoundedCornerShape(100),
-        colors = ButtonDefaults.textButtonColors(
-            containerColor = colors.primaryContainer,
-            contentColor = colors.onPrimaryContainer,
-            disabledContainerColor = colors.primaryContainer.copy(alpha = 0.45f),
-            disabledContentColor = colors.onPrimaryContainer.copy(alpha = 0.45f),
-        ),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
-    ) {
+    PetuActionButton(onClick, modifier, enabled, PetuActionStyle.Primary) {
         Text(text, style = MaterialTheme.typography.labelLarge)
     }
 }
@@ -52,24 +82,7 @@ fun PetuOutlinedPillButton(
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
 ) {
-    val colors = MaterialTheme.colorScheme
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        shape = RoundedCornerShape(100),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = colors.primaryContainer.copy(alpha = 0.28f),
-            contentColor = colors.primary,
-            disabledContainerColor = colors.primaryContainer.copy(alpha = 0.16f),
-            disabledContentColor = colors.primary.copy(alpha = 0.45f),
-        ),
-        border = BorderStroke(
-            1.dp,
-            if (enabled) colors.primary else colors.primary.copy(alpha = 0.35f),
-        ),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
-    ) {
+    PetuActionButton(onClick, modifier, enabled, PetuActionStyle.Secondary) {
         leadingIcon?.let {
             Icon(it, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))

@@ -1,5 +1,8 @@
 package com.example.petu.feature.finance.ui.settings
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,15 +85,14 @@ fun FinanceAccountsScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                PetuActionButton(
                     enabled = name.isNotBlank(),
                     onClick = {
                         viewModel.rename(account, name)
                         editing = null
-                    },
-                ) { Text("Save") }
+                    }, style = PetuActionStyle.Primary) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+            dismissButton = { PetuActionButton(onClick = { editing = null }) { Text("Cancel") } },
         )
     }
 

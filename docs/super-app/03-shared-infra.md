@@ -66,14 +66,13 @@ codebase's original pick, but Google's docs now mark it maintenance-only with
 LiteRT-LM as the recommended successor, and the swap happened before any
 `tasks-genai` code shipped.
 
-**No Gemma model of any size** (checked down to the 270M variant) is usable here —
-every `litert-community` Gemma repo reports `gated: "auto"` via the HF API, which
-means no anonymous `downloadUrl` works for a public CI-built APK's baked-in
-download (same reasoning ADR-004 already recorded for the original Gemma 3
-1B/Gemma 2 2B picks, now confirmed to extend to every Gemma size). The catalog
-holds every *ungated* small model checked so far instead - `ModelSelectionScreen`
-lists all of them under "Local models (offline)", no per-model UI code needed to
-add another (`ModelManager`/`ModelDownloadWorker` are already keyed by model id):
+Earlier Gemma 2/3 bundles were gated. The current catalog includes the ungated
+**native Gemma 4 E2B** bundle with text/image support; this does not apply to its
+separate text-only web bundle. Other local entries support text only. AI Models
+shows capability alongside state/size; a light theme-tinted row fills horizontally
+with download progress and exposes Download/Cancel/Retry/Delete icon actions.
+Ready rows are selectable; deletion retains a selected local model without billing
+fallback. Catalog/download handling remains keyed by model id:
 
 | Catalog entry | Model | Size | Role |
 |---|---|---|---|
@@ -82,7 +81,10 @@ add another (`ModelManager`/`ModelDownloadWorker` are already keyed by model id)
 | `local-qwen3.5-0.8b` | Qwen3.5 0.8B text INT8 | ~963 MB | Newer hybrid architecture; text-only |
 | `local-qwen2.5-1.5b` | Qwen2.5 1.5B Instruct (q8) | ~1.5 GB | Original P8 default |
 | `local-lfm2.5-1.2b-thinking` | LFM2.5 1.2B Thinking (int4) | ~700 MB | Reasoning-tuned middle ground |
-| `local-smollm3-3b` | SmolLM3 3B (q4) | ~1.9 GB | Highest-quality local option |
+| `local-smollm3-3b` | SmolLM3 3B (q4) | ~1.9 GB | Larger text option |
+| `local-gemma4-e2b` | Gemma 4 E2B (native) | ~2589 MB | Text and image; CPU vision encoder/adapter |
+| `local-phi4-mini` | Phi-4 Mini | ~3911 MB | Text only; high RAM |
+| `local-smollm2-360m` | SmolLM2 360M | ~374 MB | Compact text option |
 
 Adding another local model: confirm it's ungated (`gated: false` from
 `https://huggingface.co/api/models/<repo>`) *and* actually ships a `.litertlm`
@@ -109,6 +111,13 @@ bundle SHA under the same filename. `ModelCatalogTest` enforces immutable revisi
   per loaded model (reload cost is real at this file size); inference runs on a
   dedicated single-thread dispatcher, per ADR-004's stated risk mitigation.
 
+For Gemma, initialize `EngineConfig` with CPU text and CPU vision backends;
+keep that capability in cached engine identity. Map ordered `LlmPart` inputs to
+`Content.Text`/`Content.ImageBytes` and send `Contents.of(parts)`, keeping the JPEG
+bytes alive until synchronous generation completes. Text-only models reject images.
+Pinned 0.17.1 APIs and native CPU encoder/adapter support were verified (ADR-004);
+actual nutrition-photo accuracy/memory/latency still require phone acceptance.
+
 Local structured output: the LiteRT-LM Kotlin API has no native JSON-mode/
 response-schema request field the way Gemini/OpenAI's HTTP APIs do, so
 `LocalLlmProvider` asks for JSON via the system instruction (schema-in-prompt)
@@ -117,9 +126,10 @@ without a second repair inference. The owner requires fail-fast errors with expl
 user retry. Enumerated-label decoding remains deferred until a real task needs it.
 
 The AI provider dropdown shows Gemini, ChatGPT, Claude and the local option.
-ChatGPT API-key/account access is selected inside that provider group; the actual
-provider/model, grants and billing remain distinct. HTTP and streaming account
-quota errors share the same plan/usage guidance.
+ChatGPT now offers API-key use only in the UI (owner decision 2026-10-07).
+Account sign-in/consent controls are removed; a persisted account-model selection
+shows guidance to choose another model explicitly, without automatic API billing.
+Legacy provider/pinned-job security boundaries remain intact (ADR-011).
 
 ### Layer 3 — Tasks and the structured execution API
 
@@ -269,6 +279,36 @@ top bar, list item card (from `LogScreen`'s private `MealCard`), empty state,
 loading overlay, confirmation dialog (backup import, deletions), section header,
 date/time pickers. `PetuTheme` stops taking a `ThemeViewModel`
 (a `:app` concern) and takes plain `Theme` state.
+
+### Reusable control guide (owner update 2026-10-07)
+
+Use one implementation for the same purpose across the shell, Nutrition, Spends
+and Period. Extend an existing primitive before adding a feature-local variation.
+
+| Purpose | Shared implementation / rule |
+|---|---|
+| Primary, secondary, destructive actions | `PetuPillButton`, `PetuOutlinedPillButton`, or slot-based `PetuActionButton` with semantic style; visible themed surface/border and minimum 48dp height |
+| Selection fields, filters and inline selectors | `PetuSelectField` or `PetuSelectMenu` + `PetuSelectOption`; read-only anchor, field-width popup, shared typography/white surface/selected tint |
+| Inline amount/title/nutrient editing | `PetuEditableRow`; whole row focuses the value, 56dp field hit area, select-all on initial focus, normal cursor editing after that |
+| Date picking | `PetuDatePickerDialog`; feature-specific state/date restrictions stay in the caller; header groups wrap on narrow/large-font layouts |
+| Enabled state | Theme-default `Switch` in a center-aligned row, label weighted to fill remaining width |
+| Compact independent actions | `IconButton` with an explicit content description and 48dp target; use Download, Cancel, Retry and Delete icons for local models |
+
+Save/Cancel/Retry/View all are actions with visible button styling, including in
+confirmation dialogs. Do not make a `Text` clickable to mimic a button. Normal
+navigation/selection rows, chips and calendar cells retain their existing roles.
+Semantic nutrient colors and destructive error colors remain intentional exceptions
+to the active accent. Material surface-container colors are coordinated with Petu's
+white/cream surfaces so sheets/menus/dialogs do not retain a stock unrelated tint.
+
+Root shell padding is consumed before the navigation child. Embedded Scaffolds
+use zero content insets; editable page content applies residual `imePadding()` once,
+before scrolling. Modal dialogs/sheets own their window insets. Do not add extra
+navigation-bar or IME spacers to compensate for a double-inset bug. Check popup
+width, field selection, keyboard gap, enabled/action alignment, theme accents,
+large text and RTL on a physical device; compilation does not prove geometry.
+Group date-picker navigation buttons together in a wrapping header so selector
+padding, icons and long localized month names cannot clip the next-month control.
 
 **The blessed ViewModel pattern** — today `BaseViewModel`/`UiState` are dead code and
 each VM improvises. The standard, in `:core:ui`:

@@ -25,7 +25,7 @@ for the process lifetime — reload cost is real at this file size). Catalog inc
 option, plus Qwen3.5 0.8B and larger alternatives. Qwen2.5 1.5B remains one of several ungated
 `litert-community` models verified to work with the pinned toolchain (see the
 "local model catalog expanded" update below for the rest of the catalog) — Gemma
-isn't among them at any size, see that update for why.
+4 E2B now joins them as the native text/image option (2026-10-07 update below).
 
 ## Alternatives considered
 
@@ -266,3 +266,37 @@ Artifact metadata and runtime support were verified; complete downloads, phone
 inference, memory use and speed comparisons remain untested. The larger models
 must not be described as faster without measurements. Qwen3 0.6B Direct remains the
 existing direct-answer option; SmolLM2 offers a smaller parameter-count alternative.
+
+## Update (2026-10-07): native Gemma vision and capability controls
+
+The existing immutable Gemma 4 E2B native bundle is multimodal. Its separate web
+bundle is text-only; model-family branding alone does not establish a downloaded
+artifact's capabilities. Mark only this native catalog entry text-and-image. Other
+current local entries stay text-only. AI Models shows this explicitly; Nutrition
+disables camera/gallery for a text-only selection while retaining text/voice paths.
+
+Pinned LiteRT-LM 0.17.1 exposes `Content.ImageBytes(ByteArray)` and
+`Contents.of(List<Content>)`. Initialize CPU text plus CPU vision backends for
+Gemma; preserve ordered text/image parts and original JPEG bytes. Image-only requests
+are valid: Nutrition puts the instructions in `system` and sends only an image part.
+Cache identity
+includes vision configuration, clear old engine identity before replacement, and
+serialize complete generations/conversation cleanup. No image stripping, provider
+fallback or automatic retries. Regression tests exercise the ordered conversion
+seam without loading the Android/native runtime in the JDK 17 test process (the
+vendor AAR uses Java 21 bytecode); Android compilation checks actual API binding.
+
+Evidence:
+
+- [Pinned native Gemma model card](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/blob/b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1/README.md)
+- [Pinned Kotlin multimodal API](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/docs/api/kotlin/getting_started.md#5-multi-modality)
+- [Native vision encoder/adapter CPU implementation](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/runtime/executor/vision_litert_compiled_model_executor.cc)
+- [Upstream CPU vision tests](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/runtime/executor/vision_litert_compiled_model_executor_test.cc)
+
+These verify API/artifact capability, not phone nutrition quality or memory/latency.
+Physical-device photo inference remains required acceptance; do not run this native
+path on the known SIGILL-prone emulator or infer speed from parameter counts.
+Local model rows now use a full theme-tinted progress background and accessible
+Download/Cancel/Retry/Delete icons. Deleting the selected model retains the model
+selection, so a later request fails locally until the user downloads or explicitly
+changes it; deletion must not enable online/API billing.
