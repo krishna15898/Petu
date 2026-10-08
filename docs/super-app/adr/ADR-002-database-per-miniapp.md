@@ -1,6 +1,6 @@
 # ADR-002: One Room Database per Mini-App
 
-**Status:** Accepted (2026-07-05, confirmed by owner)
+**Status:** Accepted (confirmed by owner)
 
 ## Context
 

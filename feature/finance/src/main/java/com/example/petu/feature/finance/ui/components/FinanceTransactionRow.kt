@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -28,7 +29,6 @@ import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 
 /** Shared by recent and all transactions so dates and spacing stay consistent. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -41,6 +41,7 @@ internal fun FinanceTransactionRow(
     isSelectionMode: Boolean = false,
     selected: Boolean = false,
 ) {
+    val locale = LocalConfiguration.current.locales[0]
     val date = txn.occurredAt.atZone(ZoneId.systemDefault()).toLocalDate()
     val signedAmount = (if (txn.direction == Direction.CREDIT) "+" else "-") + formatMinorAsRupees(txn.amountMinor)
     val split = txn.splitInfoOrNull()
@@ -83,14 +84,14 @@ internal fun FinanceTransactionRow(
                     .width(32.dp)
                     .padding(top = 2.dp)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
+                        contentDescription = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    date.format(DateTimeFormatter.ofPattern("MMM", Locale.getDefault())),
+                    date.format(DateTimeFormatter.ofPattern("MMM", locale)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

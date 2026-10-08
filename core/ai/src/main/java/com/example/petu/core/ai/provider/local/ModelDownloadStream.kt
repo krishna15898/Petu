@@ -1,6 +1,7 @@
 package com.example.petu.core.ai.provider.local
 
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.readAvailable
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers

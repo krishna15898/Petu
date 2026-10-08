@@ -61,7 +61,7 @@ Providers (all thin Ktor adapters over one shared `HttpClient` from `:core:netwo
 ### Layer 2 — Local inference (`LocalLlmProvider` + `ModelManager`)
 
 Runtime: **LiteRT-LM Android 0.17.1** (`com.google.ai.edge.litertlm:litertlm-android`) —
-ADR-004, updated through 2026-09-21. MediaPipe LLM Inference (`tasks-genai`) was the
+ADR-004. MediaPipe LLM Inference (`tasks-genai`) was the
 codebase's original pick, but Google's docs now mark it maintenance-only with
 LiteRT-LM as the recommended successor, and the swap happened before any
 `tasks-genai` code shipped.
@@ -126,7 +126,7 @@ without a second repair inference. The owner requires fail-fast errors with expl
 user retry. Enumerated-label decoding remains deferred until a real task needs it.
 
 The AI provider dropdown shows Gemini, ChatGPT, Claude and the local option.
-ChatGPT now offers API-key use only in the UI (owner decision 2026-10-07).
+ChatGPT now offers API-key use only in the UI (owner decision).
 Account sign-in/consent controls are removed; a persisted account-model selection
 shows guidance to choose another model explicitly, without automatic API billing.
 Legacy provider/pinned-job security boundaries remain intact (ADR-011).
@@ -280,7 +280,7 @@ loading overlay, confirmation dialog (backup import, deletions), section header,
 date/time pickers. `PetuTheme` stops taking a `ThemeViewModel`
 (a `:app` concern) and takes plain `Theme` state.
 
-### Reusable control guide (owner update 2026-10-07)
+### Reusable control guide
 
 Use one implementation for the same purpose across the shell, Nutrition, Spends
 and Period. Extend an existing primitive before adding a feature-local variation.
@@ -391,13 +391,12 @@ access) get a guided settings-redirect flow.
 | Shell | Nothing (no analytics; API calls only to user-configured providers) |
 
 
-## 2026-09-20 audit update
+## Current infrastructure invariants
 
 - `LlmTask` now declares required capabilities. Image-bearing tasks require vision,
   and a text-only selected model fails with `UnsupportedCapability` rather than
   silently routing elsewhere.
-- Local structured JSON fails after its first invalid output (owner change,
-  2026-10-07); the former bounded repair inference has been removed.
+- Local structured JSON fails after its first invalid output; the former bounded repair inference has been removed.
   The unused speculative `outputLabels` field/enum-label branch was removed; add a
   new strategy only when a real task needs it.
 - Local model downloads are resumable through `.part` files + HTTP Range, check
@@ -406,9 +405,7 @@ access) get a guided settings-redirect flow.
   the local file length and requests use identity encoding. If a resumed file still
   fails SHA-256, or a server returns an invalid resume range, Petu deletes the invalid
   partial and reports failure. Only a user Retry starts a fresh transfer.
-- **2026-09-21 owner change (historical):** Finance transaction AI became a hard
-  local-only boundary.
-- **2026-10-06 owner change (supersedes 2026-09-21):** Finance now follows the same
-  selected-model contract as every other `DEFAULT` task. Online selection sends the
-  relevant request text to that provider; local selection stays on-device. There is
-  still no cross-provider retry/fallback.
+- Finance follows the same selected-model contract as every other `DEFAULT` task.
+  Online selection sends relevant request text to that provider; local selection
+  stays on-device. No cross-provider retry/fallback exists. ADR-003 records the
+  superseded local-only decision and current rationale.

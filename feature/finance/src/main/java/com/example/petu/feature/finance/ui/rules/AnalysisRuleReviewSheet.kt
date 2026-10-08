@@ -18,14 +18,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,10 +52,21 @@ fun AnalysisRuleReviewSheet(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val draft = state.draft ?: return
+    val currentSaving by rememberUpdatedState(state.isSaving)
+    var handleDismissRequest by remember(draft.id) { mutableStateOf<(() -> Unit)?>(null) }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !currentSaving },
+    )
     ModalBottomSheet(
-        onDismissRequest = { if (!state.isSaving) onDismiss() },
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = {
+            // A completed swipe has already hidden the sheet. Clear its draft
+            // rather than treating the gesture as Back while typing.
+            if (sheetState.currentValue == SheetValue.Hidden) onDismiss()
+            else handleDismissRequest?.invoke()
+        },
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+        sheetState = sheetState,
     ) {
         val focusManager = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
@@ -74,10 +88,19 @@ fun AnalysisRuleReviewSheet(
             if (it.hasFocus) focusedField = name
             else if (focusedField == name) focusedField = null
         }
-        BackHandler {
-            if (focusedField != null || keyboardVisible) stopTyping()
-            else if (!state.isSaving) onDismiss()
+        val currentFocusedField by rememberUpdatedState(focusedField)
+        val currentKeyboardVisible by rememberUpdatedState(keyboardVisible)
+        val currentOnDismiss by rememberUpdatedState(onDismiss)
+        // The sheet dialog owns platform Back. Route it through the editor's
+        // typing handler as well as the activity callback.
+        DisposableEffect(focusManager, keyboard, draft.id) {
+            handleDismissRequest = {
+                if (currentFocusedField != null || currentKeyboardVisible) stopTyping()
+                else if (!currentSaving) currentOnDismiss()
+            }
+            onDispose { handleDismissRequest = null }
         }
+        BackHandler { handleDismissRequest?.invoke() }
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

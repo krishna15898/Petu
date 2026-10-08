@@ -1,0 +1,244 @@
+# Development guide
+
+## Purpose
+
+Current coding and product invariants. Read only chapters relevant to the change.
+Workflow belongs in [SDLC](SDLC.md); verification in [TESTING](../../TESTING.md).
+
+## Module conventions
+
+- New Gradle modules apply the `petu.*` convention plugins from `build-logic/`
+  (`petu.android.library`, `petu.android.feature`, `petu.compose`, `petu.hilt`,
+  `petu.room`) — don't hand-write plugin/dependency boilerplate that a convention
+  plugin already provides.
+- **Never hardcode a dependency coordinate or version.** Everything goes through
+  `gradle/libs.versions.toml`.
+- Dependency direction is one-way: `:feature:*` → `:core:*`, never the reverse;
+  `:feature:*` never depends on another `:feature:*`. The root
+  `verifyModuleBoundaries` task enforces this in CI; do not weaken it to make a
+  dependency convenient.
+- Cross-module return types use `AppResult`/`AppError` (`:core:common`). Plain
+  `kotlin.Result` is fine *inside* a single module.
+- New screens/features use `PetuViewModel<State, Effect>` (`:core:ui`), not a bespoke
+  ViewModel base. Compose screens collect long-lived state with
+  `collectAsStateWithLifecycle()`.
+- Package names such as `domain` and `data` are organizational inside one feature,
+  not a promise of a multi-layer Clean Architecture boundary. Do not create DTO/entity
+  mapping layers just to satisfy folder names; enforce the boundaries that matter at
+  Gradle-module and external-I/O seams.
+- Routes are type-safe `@Serializable` classes/objects (`ui/navigation/NavRoutes.kt`),
+  not string constants.
+
+
+## Owner decisions and AI routing
+
+Owner decisions for provider keys and model routing:
+
+- **AI provider secrets in owner-produced builds:** keep the current baked-key
+  behavior plus per-device overrides unless the owner explicitly revisits it.
+- **Selected AI model (owner decision):** all Petu AI tasks, including
+  `finance.categorize` and `finance.extract_title`, honor the app-wide selected model.
+  Selecting an online model permits the relevant transaction text to be sent to that
+  provider; selecting a downloaded local model keeps inference on-device. There is no
+  cross-provider fallback. Normal tasks ignore legacy per-task overrides. Durable
+  jobs pin the selection when queued; explicit Retry captures the current model and
+  a fresh generation. The Finance capture consent copy must disclose this clearly.
+
+Other audit follow-ups that genuinely need external evidence or an owner decision
+belong in the Notion project rather than being guessed (notably the final package-id
+rename and physical-device acceptance).
+
+
+## Error handling
+
+Fail fast on app errors. Never automatically retry failed network, AI, download,
+backup, ingestion or sharing operations, including JSON-repair inference. Preserve
+saved inputs and useful errors; only an explicit user Retry starts another attempt.
+New work and resuming genuinely interrupted work may run automatically, but startup,
+connectivity changes, periodic workers and import must not revive failed work.
+Check/renew expired credentials before a later explicit attempt; never replay the
+failed API request. Fail-fast workers must persist and surface failures with a
+usable user retry path. Streaming and HTTP errors must give the same quota/auth
+guidance, and one failed item must not block unrelated new work. Device-local failure
+gates must survive process restart and clear only on explicit Retry; document deliberate
+backup exclusions for network-specific state. Retain the last retry handle until a remote change succeeds; a failed synced-item deletion must not discard its local record.
+
+
+## Product behavior
+
+### Analysis Rules
+
+Spends remembers corrections only after explicit user review. Its generated analysis
+prompts must be visible and editable in **Analysis Rules**; never regenerate over a
+saved user edit. Persist rules and their version history in Finance's database and
+backup payload. Rule changes apply to future captures; existing spends retain the
+exact applied prompt versions and manual corrections. The rule editor exposes the
+message format and full prompt, defaults to all four analysis fields, and omits
+scope/sender/source/field/priority/example/test controls. Back while typing clears
+focus and dismisses the keyboard before dismissing the editor. A completed swipe
+hide must close the draft so the editor can reopen; it is a dismissal, not Back.
+Analysis status must
+follow persisted results without overwriting unsaved edits or showing conflicting
+progress/failure/review banners.
+
+### Provider selection
+
+The owner removed ChatGPT account sign-in from product UI (ADR-011).
+Show ChatGPT for OpenAI API-key access, alongside Gemini, Claude and Local.
+Do not offer account login/consent controls or automatically replace a persisted
+account selection with API billing. Existing selections/pinned jobs and encrypted
+legacy credentials remain separate; changing providers requires an explicit choice.
+Deleting a selected local model also retains its selection until the user downloads
+it again or chooses another model. Never promise Free-plan inference entitlement.
+
+### Product copy and Spends range
+
+Keep normal product UI focused on what a feature does, what the user needs to do,
+and the visible consequence. Avoid exposing implementation details such as install
+IDs, cryptographic keys/fingerprints, storage formats, queue mechanics, parser
+internals, or similar jargon unless the user needs that detail for a concrete
+decision or troubleshooting step. Technical detail belongs in engineering docs and
+logs, not routine screen copy.
+
+Spends home is intentionally **monthly-only in the visible UI for now**. Weekly
+aggregation may remain dormant in the range logic, but do not re-add a Week/Month
+control until the deferred roadmap follow-up is picked up.
+
+## Shared controls and layout
+
+Reserve space for interactive rows around overlay controls. Scaffold padding clears
+its bottom bar, not a floating action button; use a reserved action area when an
+overlay can cover Retry/Delete. Verify the final scroll extent on a narrow viewport.
+
+Primary clickable controls inside Petu mini-apps (filled/outlined pill CTAs,
+date/action pills, and floating action buttons) use the current theme accent rather
+than hardcoded dark/neutral styling. Use the shared `PetuPillButton` for primary
+actions and `PetuOutlinedPillButton` for secondary actions instead of hand-styling
+screen-local pills. Even the outlined variant carries a light theme-tinted background
+(rather than a bare white button), so primary/secondary actions feel like one system.
+Destructive/back/navigation controls keep their semantic or neutral treatment.
+
+Reuse same-purpose controls across mini-apps and the shell; follow the component
+matrix in `docs/super-app/03-shared-infra.md` §3. Use `PetuSelectField`/`PetuSelectMenu`
+with field-width popups, `PetuEditableRow` for inline value editing and
+`PetuActionButton` for slot-based actions. Never present Save/Cancel/Retry/Download
+as bare clickable text: use a visible themed button or a labelled icon button with
+at least a 48dp hit area. Ordinary selectable/navigation rows and calendar cells
+remain rows/cells. The root shell owns and consumes system/bottom-bar insets;
+embedded Scaffolds use zero content insets and editable pages apply residual IME
+padding once. Dialog/sheet windows own their insets. Check large fonts, theme accents,
+RTL, keyboard geometry and accessibility on a phone for visual changes. Button
+padding/icons participate in width measurement: wrap grouped controls rather than
+clipping date-picker selectors/navigation to fit a narrow or large-font header.
+
+For emulator interaction, scrolling and screenshot evidence, follow
+[functional testing](FUNCTIONAL-TESTING.md).
+
+## Local-model capabilities
+
+Local capabilities describe the exact downloaded artifact and implemented runtime,
+not the model family alone. Gemma 4 E2B supports text and image through LiteRT-LM's
+native CPU vision path; other current local entries are text-only. Disable Nutrition
+camera/gallery actions for a text-only selection, retaining text/voice/saved meals.
+Validate capability again when queuing/executing; do not discard images or switch
+providers on failure. Native phone inference remains a device acceptance check.
+Vision requests may contain only images with instructions in the system prompt
+(Nutrition's actual worker payload). Test that caller shape when adding capabilities;
+do not invent a mandatory text part at the provider boundary.
+## Notifications and backup entry
+
+Notifications use the shared alpha-only Petu small icon from `:core:common`, not
+Android's generic sync/download/error icons. Normal backup import requires an
+8-character minimum password before enabling replacement.
+
+## Analysis prompt composition
+
+Every matching spend rule sends the base task instructions, exact saved editable
+prompt and matching message format to AI, even when fixed directives are present.
+Keep generated editable prompts brief (format introduction, Category/Direction and
+relevant correction lines); never duplicate schema/unit boilerplate into them.
+Compact only exact old app-generated boilerplate in an editor draft. Preserve custom
+prose, original saved revisions and applied-spend snapshots until an explicit save.
+
+## Dates and permissionless entry
+
+All mini-app date selection uses the shared `PetuDatePickerDialog`. Keep its main
+calendar surface white, title/accent interactions theme-colored, and month/year as
+separate directly-scrollable selectors; do not fork mini-app-specific calendar
+dialogs for normal date picking.
+
+Treat hardware/media permissions as capability-specific, not as gates for the whole
+screen. When a feature has a meaningful permissionless path (text entry, system file
+or gallery picker, saved data), keep that path usable and ask for the permission only
+when the user chooses the capability that needs it.
+
+Nutrition voice entry reuses Android's system speech-recognition activity and feeds
+the transcript through the existing text nutrition-analysis task. Do not create a
+parallel voice nutrition pipeline or add a Petu-owned `RECORD_AUDIO` permission
+unless the owner explicitly decides to replace the system recognizer. Because the OS
+speech provider may be cloud-backed, never label this path offline by default.
+
+## Durable AI execution
+
+Slow **AI analysis is durable background work**, not screen-owned work.
+Nutrition analysis and Finance title/category enrichment persist a
+pending row first, pin the exact selected model id plus an opaque job-generation id,
+then run through foreground WorkManager. Every worker must re-read the row and match
+that job id before applying a result; backup restore/retry creates a fresh generation
+when needed so stale WorkManager executions cannot overwrite restored or newer data.
+The unique WorkManager name includes the generation id for the same reason. Keep
+local inference serialized inside `LocalLlmProvider` so separate feature workers do
+not drive one LiteRT-LM engine concurrently.
+
+Nutrition photos use the same durable queue with a vision-capable selected model;
+local text-only models reject images. Favourite-meal logging bypasses AI. Finance
+queues either the selected online model or a downloaded selected local model.
+Pinned worker execution must still enforce task routing policies. Completion
+notifications are contextual/best-effort: request
+`POST_NOTIFICATIONS` when a user enables/queues the background feature, but the
+durable job must still finish if notification permission is denied. Meal notification
+taps read the current saved state: incomplete/failed meals open today's Daily
+Nutrition; completed meals open nutrient details. Confirm before deleting a meal
+whose analysis is queued/running/failed, then cancel its generation.
+
+
+## Backup coverage is part of every persistence change
+
+Any PR that adds or changes **durable user state** (Room entity/column/table,
+DataStore preference, app-private user file, queue/outbox/receipt, or similar) must
+update backup/export+import in the same PR. Do not leave this as a later cleanup.
+
+For each durable change:
+- update the owning `BackupContributor` payload/version/import defaults as needed;
+- make automatic backup request a debounced `AutoBackupScheduler.requestBackup()`
+  after the successful durable mutation (normally at the repository/persistence
+  boundary so every caller is covered);
+- add/extend a round-trip or restore regression test for the new state;
+- document any deliberate exclusion. Device-bound secrets/credentials, backup
+  password/folder permissions, downloaded local-model binaries, and caches are not
+  backup payload data.
+- after a successful import, automatic backup must represent the restored state too.
+
+A feature is not complete merely because its Room migration is correct: its new
+state must survive export -> app-data wipe/reinstall -> import.
+
+
+## Shipped mini-app scope
+
+Ship only Nutrition, Spends and Period. Todo, Notes and Net Worth/Investments were
+removed completely, superseding the former keep-hidden-modules policy. Do not
+restore their build edges, source, routes, listeners, workers or backup contributors
+based on historical docs. Upgrade cleanup deletes only the known retired stores/sidecars
+and consent files, preserves retained data and requests backup after deletion. Old identifiers may remain solely for upgrade cleanup and
+old-backup compatibility tests; imports ignore unregistered domains. Verify all
+remaining modules, rather than disabling any retained tests for CI savings.
+
+
+## Runtime dependency compatibility
+
+For native/runtime-heavy libraries such as LiteRT-LM, do not treat compile-green as
+sufficient when bumping versions. Inspect the artifact's declared runtime
+dependencies in the same PR and align any explicitly pinned Kotlin/coroutines/native
+runtime versions. Keep a small regression test for any ABI that has previously
+failed on-device; a `NoSuchMethodError`/linkage crash is a dependency-graph bug,
+not a network/model-download failure.

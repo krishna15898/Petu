@@ -12,7 +12,9 @@ import org.gradle.api.Project
 internal fun Project.configureAndroidCommon(
     commonExtension: CommonExtension,
 ) {
-    commonExtension.compileSdk = libs.intVersion("compileSdk")
+    val compileSdkVersion = libs.findVersion("compileSdk").get().requiredVersion.split('.')
+    commonExtension.compileSdk = compileSdkVersion[0].toInt()
+    commonExtension.compileSdkMinor = compileSdkVersion.getOrNull(1)?.toInt()
     commonExtension.defaultConfig.minSdk = libs.intVersion("minSdk")
     commonExtension.compileOptions.sourceCompatibility = JavaVersion.VERSION_11
     commonExtension.compileOptions.targetCompatibility = JavaVersion.VERSION_11

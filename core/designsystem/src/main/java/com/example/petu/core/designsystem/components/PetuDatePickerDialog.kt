@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -47,7 +48,6 @@ import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
 import java.time.format.TextStyle
-import java.util.Locale
 
 private const val DEFAULT_MIN_YEAR = 1900
 private const val DEFAULT_MAX_YEAR = 2100
@@ -70,6 +70,7 @@ fun PetuDatePickerDialog(
     yearRange: IntRange = DEFAULT_MIN_YEAR..DEFAULT_MAX_YEAR,
     highlightedDates: Set<LocalDate> = emptySet(),
 ) {
+    val locale = LocalConfiguration.current.locales[0]
     require(minDate == null || maxDate == null || !minDate.isAfter(maxDate))
 
     val effectiveStartYear = maxOf(yearRange.first, minDate?.year ?: yearRange.first)
@@ -131,7 +132,7 @@ fun PetuDatePickerDialog(
                     Box(Modifier.align(Alignment.CenterVertically)) {
                         PetuActionButton(onClick = { monthExpanded = true }) {
                             Text(
-                                displayedMonth.month.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+                                displayedMonth.month.getDisplayName(TextStyle.FULL, locale),
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
@@ -239,6 +240,7 @@ private fun MonthDropdown(
     onDismiss: () -> Unit,
     onSelected: (Month) -> Unit,
 ) {
+    val locale = LocalConfiguration.current.locales[0]
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -252,7 +254,7 @@ private fun MonthDropdown(
             DropdownMenuItem(
                 text = {
                     Text(
-                        month.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+                        month.getDisplayName(TextStyle.FULL, locale),
                         fontWeight = if (month == selectedMonth) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 },
@@ -310,7 +312,7 @@ private fun CalendarMonth(
     highlightedDates: Set<LocalDate>,
     onSelected: (LocalDate) -> Unit,
 ) {
-    val weekdayLabels = remember(Locale.getDefault()) {
+    val weekdayLabels = remember {
         listOf("S", "M", "T", "W", "T", "F", "S")
     }
     val firstDay = month.atDay(1)

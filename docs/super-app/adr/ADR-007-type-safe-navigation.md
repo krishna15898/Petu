@@ -1,6 +1,6 @@
 # ADR-007: Type-Safe Navigation with Per-Feature Nested Graphs
 
-**Status:** Accepted (2026-07-05)
+**Status:** Accepted
 
 ## Context
 

@@ -24,7 +24,7 @@ inline fun <reified T : RoomDatabase> Context.buildPetuDatabase(
     .build()
 ```
 
-Two debt items fixed along the way (hardening phase, `05-roadmap.md`):
+Persistence invariants:
 
 - **Drop `fallbackToDestructiveMigration()`** — real `Migration`s from nutrition DB
   v5 onward. New DBs start at v1 with migrations from day one.
@@ -168,7 +168,7 @@ Engine behavior:
   device-scoped secrets; re-auth after restore).
 
 
-## 2026-09-21 complete-state audit
+## Complete-state coverage
 
 Backup is a **cross-cutting persistence contract**, not a feature that is finished
 once a contributor exists. Any newly persisted user state must be added to export
@@ -209,7 +209,7 @@ The standing implementation rule is in root `AGENTS.md`: new Room/DataStore/file
 state, its backup payload/import path, an auto-backup trigger, and a restore test ship
 together.
 
-## 2026-09-20 migration + backup hardening
+## Migration and backup invariants
 
 PR #99 reconstructed Nutrition's historical database transitions from repository
 history and now supplies explicit v1→2→3→4→5 migrations. Robolectric opens each
@@ -244,7 +244,7 @@ and scratch file. This intentionally removes inaccessible retired records; retai
 stores and user-selected archives remain intact. A successful deletion requests a
 debounced automatic backup of the remaining apps.
 
-### Import password affordance (2026-10-07)
+### Import password affordance
 
 The normal Import and replace dialog requires at least eight password characters
 before enabling its confirmation button, matching encrypted exports. Core parsing

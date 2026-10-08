@@ -57,9 +57,11 @@ if [[ "$license_status" -ne 0 ]]; then
 fi
 
 echo "Installing Petu Android SDK packages..."
+compile_sdk="$(sed -n 's/^compileSdk = "\([0-9][0-9.]*\)"/\1/p' gradle/libs.versions.toml)"
+[[ "$compile_sdk" =~ ^[0-9]+(\.[0-9]+)?$ ]]
 "$SDKMANAGER" \
   "platform-tools" \
-  "platforms;android-36" \
+  "platforms;android-$compile_sdk" \
   "build-tools;36.0.0"
 
 cat > local.properties <<EOF
