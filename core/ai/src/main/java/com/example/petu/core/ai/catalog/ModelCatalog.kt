@@ -73,7 +73,7 @@ object ModelCatalog {
             id = "local-gemma4-e2b",
             provider = ProviderId.LOCAL,
             displayName = "Gemma 4 E2B · Google",
-            supportsVision = false,
+            supportsVision = true,
             local = LocalModelSpec(
                 downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/" +
                     "b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1/" +

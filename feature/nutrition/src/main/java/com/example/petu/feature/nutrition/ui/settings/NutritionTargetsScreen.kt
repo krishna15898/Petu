@@ -5,27 +5,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
+import com.example.petu.core.designsystem.components.PetuEditableRow
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
-import com.example.petu.core.designsystem.theme.PetuInk
-import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.nutrition.domain.model.Nutrients
 
 @Composable
@@ -57,7 +51,7 @@ fun NutritionTargetsScreen(
     ) { padding ->
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxSize().imePadding()
                 .padding(padding)
                 .padding(horizontal = 18.dp)
                 .padding(top = 4.dp, bottom = 8.dp),
@@ -111,45 +105,7 @@ fun NutritionTargetsScreen(
 }
 
 @Composable
-private fun TargetInputRow(
-    nutrientName: String,
-    value: String,
-    unit: String,
-    onValueChange: (String) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 55.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = nutrientName,
-            style = MaterialTheme.typography.bodyLarge,
-            color = PetuInk,
-            modifier = Modifier.weight(1f).padding(end = 8.dp),
-        )
-        BasicTextField(
-            value = value,
-            onValueChange = { raw ->
-                if (raw.length <= 18 && raw.all { it.isDigit() || it == '.' }) onValueChange(raw)
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.End,
-            ),
-            modifier = Modifier
-                .width(92.dp)
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-        )
-        Text(
-            text = unit,
-            style = MaterialTheme.typography.bodyMedium,
-            color = PetuInkMuted,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(start = 8.dp).widthIn(min = 44.dp, max = 52.dp),
-        )
-    }
+private fun TargetInputRow(nutrientName: String, value: String, unit: String, onValueChange: (String) -> Unit) {
+    PetuEditableRow(label = "$nutrientName ($unit)", value = value, keyboardType = KeyboardType.Decimal,
+        onValueChange = { raw -> if (raw.length <= 18 && raw.all { it.isDigit() || it == '.' }) onValueChange(raw) })
 }

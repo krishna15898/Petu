@@ -1,9 +1,11 @@
 package com.example.petu.feature.finance.domain.rules
 
 import com.example.petu.core.ai.task.LlmService
+import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.common.AppResult
 import com.example.petu.feature.finance.data.model.AnalysisRule
 import com.example.petu.feature.finance.domain.ai.FinanceTasks
+import com.example.petu.feature.finance.domain.ai.FinancePrompts
 import com.example.petu.feature.finance.domain.parsing.TemplateParser
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
@@ -11,6 +13,7 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
@@ -26,7 +29,7 @@ class RuleAnalysisServiceTest {
         val rule = AnalysisRule(id = "rule", name = "Swiggy", matchText = "example",
             fields = "category", prompt = "Choose a category for each new message.", exampleMessage = "Paid INR 680 to SWIGGY.")
         val llm = mock<LlmService>()
-        whenever(llm.executeWithModelId(eq("model"), eq(FinanceTasks.analyzeRule), eq(rule.prompt), any()))
+        whenever(llm.executeWithModelId(eq("model"), eq(FinanceTasks.analyzeRule), eq(FinancePrompts.analyzeRuleSystem(rule.prompt)), any()))
             .thenReturn(AppResult.Success(response))
         val raw = rule.exampleRawMessage()
         val result = RuleAnalysisService(llm).analyze(rule, raw, TemplateParser.parse(raw), "model")
@@ -38,7 +41,7 @@ class RuleAnalysisServiceTest {
             fields = "title,amount", prompt = "Title: Office lunch\nAmount field: 2\nCustom instructions remain visible.",
             exampleMessage = "Balance INR 9000. Paid INR 680 to SWIGGY.")
         val llm = mock<LlmService>()
-        whenever(llm.executeWithModelId(eq("chosen-model"), eq(FinanceTasks.analyzeRule), eq(rule.prompt), any()))
+        whenever(llm.executeWithModelId(eq("chosen-model"), eq(FinanceTasks.analyzeRule), any(), any()))
             .thenReturn(AppResult.Success(RuleAnalysisResult("Unexpected title", "OTHER", 900_000, "CREDIT")))
         val raw = rule.exampleRawMessage()
         val result = RuleAnalysisService(llm).analyze(rule, raw, TemplateParser.parse(raw), "chosen-model")
@@ -47,7 +50,14 @@ class RuleAnalysisServiceTest {
         assertEquals(68_000L, value.amountMinor)
         assertNull(value.category)
         assertNull(value.direction)
-        verify(llm).executeWithModelId(eq("chosen-model"), eq(FinanceTasks.analyzeRule), eq(rule.prompt), any())
+        val system = argumentCaptor<String>()
+        val parts = argumentCaptor<List<LlmPart>>()
+        verify(llm).executeWithModelId(eq("chosen-model"), eq(FinanceTasks.analyzeRule), system.capture(), parts.capture())
+        assertTrue(system.firstValue.contains("150.50")) // Base amount-unit instruction accompanies the editable prompt.
+        assertTrue(system.firstValue.endsWith(rule.prompt))
+        val request = (parts.firstValue.single() as LlmPart.Text).text
+        assertTrue(request.contains("Matching message format:\n${rule.matchText}"))
+        assertTrue(request.contains("Original message:\n${raw.body}"))
         Unit
     }
 
@@ -55,7 +65,7 @@ class RuleAnalysisServiceTest {
         val rule = AnalysisRule(id = "rule", name = "Swiggy", matchText = "example",
             fields = "title,category", prompt = "Extract a title and category.", exampleMessage = "Paid INR 680 to SWIGGY.")
         val llm = mock<LlmService>()
-        whenever(llm.executeWithModelId(eq("model"), eq(FinanceTasks.analyzeRule), eq(rule.prompt), any()))
+        whenever(llm.executeWithModelId(eq("model"), eq(FinanceTasks.analyzeRule), eq(FinancePrompts.analyzeRuleSystem(rule.prompt)), any()))
             .thenReturn(AppResult.Success(RuleAnalysisResult(title = "Swiggy")))
         val raw = rule.exampleRawMessage()
         assertTrue(RuleAnalysisService(llm).analyze(rule, raw, TemplateParser.parse(raw), "model") is AppResult.Failure)

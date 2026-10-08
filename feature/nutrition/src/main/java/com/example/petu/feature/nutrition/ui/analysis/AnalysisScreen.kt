@@ -1,5 +1,8 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -15,7 +18,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
@@ -50,6 +52,7 @@ import com.example.petu.core.designsystem.components.PetuDatePickerDialog
 import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
+import com.example.petu.core.designsystem.components.PetuEditableRow
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
@@ -135,23 +138,23 @@ fun AnalysisScreen(
                 modifier = Modifier.fillMaxWidth().focusRequester(requester))
             LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus(); keyboard?.show() }
         }, confirmButton = {
-            TextButton(enabled = prompt.isNotBlank() && parsed != null && !busy, onClick = {
+            PetuActionButton(enabled = prompt.isNotBlank() && parsed != null && !busy, onClick = {
                 parsed?.let { viewModel.editWithAi(prompt.trim(), it) }; showAi = false; keyboard?.hide()
-            }) { Text("Apply") }
-        }, dismissButton = { TextButton(onClick = { showAi = false; keyboard?.hide() }) { Text("Cancel") } })
+            }, style = PetuActionStyle.Primary) { Text("Apply") }
+        }, dismissButton = { PetuActionButton(onClick = { showAi = false; keyboard?.hide() }) { Text("Cancel") } })
     }
     if (showFavourite) {
         var name by rememberSaveable { mutableStateOf(draft?.name.orEmpty()) }
         AlertDialog(onDismissRequest = { showFavourite = false }, title = { Text("Favourite meal") },
             text = { OutlinedTextField(name, { name = it }, label = { Text("Meal name") }, singleLine = true) },
-            confirmButton = { TextButton(enabled = name.isNotBlank() && parsed != null, onClick = {
+            confirmButton = { PetuActionButton(enabled = name.isNotBlank() && parsed != null, onClick = {
                 parsed?.let { viewModel.saveMealAsPreset(name.trim(), it) }; showFavourite = false
-            }) { Text("Save favourite") } }, dismissButton = { TextButton(onClick = { showFavourite = false }) { Text("Cancel") } })
+            }, style = PetuActionStyle.Primary) { Text("Save favourite") } }, dismissButton = { PetuActionButton(onClick = { showFavourite = false }) { Text("Cancel") } })
     }
     if (showDelete) AlertDialog(onDismissRequest = { showDelete = false }, title = { Text("Delete meal?") },
         text = { Text("This removes the meal from your log.") },
-        confirmButton = { TextButton(onClick = { showDelete = false; viewModel.deleteMeal() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { showDelete = false }) { Text("Cancel") } })
+        confirmButton = { PetuActionButton(onClick = { showDelete = false; viewModel.deleteMeal() }, style = PetuActionStyle.Destructive) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { PetuActionButton(onClick = { showDelete = false }) { Text("Cancel") } })
     if (showDate) {
         val initial = (state.selectedDate ?: state.timestamp)?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() } ?: LocalDate.now()
         PetuDatePickerDialog(initialDate = initial, onDismiss = { showDate = false }, onDateSelected = {
@@ -190,11 +193,11 @@ fun AnalysisScreen(
                         .background(if (editing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.background,
                             RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp).semantics { contentDescription = "Meal name" })
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { prompt = ""; showAi = true }, enabled = !editing && parsed != null && !busy) {
+                    PetuActionButton(onClick = { prompt = ""; showAi = true }, enabled = !editing && parsed != null && !busy) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp)); Text("Edit with AI")
                     }
-                    TextButton(enabled = !busy && (!editing || parsed != null), onClick = {
+                    PetuActionButton(enabled = !busy && (!editing || parsed != null), onClick = {
                         editing = !editing
                         if (!editing) { focus.clearFocus(); keyboard?.hide() }
                     }) {
@@ -367,25 +370,9 @@ private fun AnalysisErrorState(
 private fun NutrientValueRow(name: String, value: String, unit: String, editing: Boolean, onValueChange: (String) -> Unit,
     onFocusChanged: (Boolean) -> Unit = {}) {
     val displayUnit = Nutrients.defaultUnits[name] ?: unit.trim()
-    Row(Modifier.fillMaxWidth().heightIn(min = 55.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
-        BasicTextField(value, { if (it.length <= 18) onValueChange(it) }, readOnly = !editing, singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.width(92.dp).background(
-                if (editing && parseNutrientAmount(value) == null) MaterialTheme.colorScheme.errorContainer
-                else if (editing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface,
-                RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 8.dp)
-                .onFocusChanged { onFocusChanged(it.isFocused) }.semantics { contentDescription = "$name amount in $displayUnit" })
-        Text(
-            displayUnit,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(start = 8.dp).widthIn(min = 44.dp, max = 52.dp),
-        )
-    }
+    PetuEditableRow(label = "$name ($displayUnit)", value = value, editable = editing,
+        isError = editing && parseNutrientAmount(value) == null, keyboardType = KeyboardType.Decimal,
+        onValueChange = { if (it.length <= 18) onValueChange(it) }, onFocusChanged = onFocusChanged)
 }
 @Composable
 fun NutrientRow(nutrient: NutrientDetail) = NutrientValueRow(nutrient.name, formatNutrientAmount(nutrient.amount), nutrient.unit, false, {})
