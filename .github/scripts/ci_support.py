@@ -24,7 +24,7 @@ WORKFLOW = ".github/workflows/android-ci.yml"
 APK_NAME = "petu-release-unsigned.apk"
 MANIFEST_NAME = "manifest.json"
 SCHEMA = 1
-ROOT_DOCS = {"AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md"}
+ROOT_DOCS = {"AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md", "TESTING.md"}
 INPUT_NAMES = ("FITBIT_CLIENT_ID", "GEMINI_API_KEY", "OPENAI_API_KEY")
 ROUTES = (
     "com.example.petu.ui.navigation.HomeRoute",

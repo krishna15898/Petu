@@ -353,3 +353,18 @@ check before response-body decoding; create/update/delete Fitbit 401 paths expir
 the token without replaying the failed operation. Precisely deleting retired Room
 stores must include orphan WAL/SHM/journal sidecars and retired DataStore scratch
 files, while leaving retained stores and backup archives intact.
+
+### 2026-10-07: measure test execution separately from compilation
+
+Merged PR #126's final unit job 112892402891 took 9m34s: setup 37s, Robolectric
+restore 2s, Gradle invocation 8m41s and cleanup/cache writes about 9s. Android test
+markers begin only near the final two minutes, overlapping compilation. Its 394
+Gradle tasks executed 305 and restored 89 from cache. Module parallelism was already
+enabled with two workers on the private-repo standard runner. This is not a
+10-minute pure test suite and Actions shards would duplicate compilation. A bounded
+two-fork Android-test setting uses the same runner/worker budget; TestKit remains
+serial. XML counts/suite-duration summaries add evidence without another test run.
+Local preflight plus all 335 tests pass with strict configuration caching in 1m17s
+(compiled outputs already up to date; tests exercised with two forks and build-cache
+restoration disabled). This is not comparable to hosted compilation. The first
+hosted measurement remains pending; no numerical speedup is promised.
