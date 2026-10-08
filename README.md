@@ -2,8 +2,7 @@
 
 Petu is a local-first Android app that combines a few personal tools in one native
 Kotlin/Jetpack Compose application. Its mini-apps are Nutrition, Spends, and Period
-tracking. Todo, Notes, and Net Worth were removed from the application and build on
-2026-10-07 to reduce CI work; older backups can still restore retained domains.
+tracking. Todo, Notes, and Net Worth were removed from the application and build to reduce CI work; older backups can still restore retained domains.
 
 ## Architecture
 
@@ -16,7 +15,7 @@ Start with:
 
 - `AGENTS.md` for repository working rules.
 - `docs/super-app/00-overview.md` for the architecture.
-- `docs/super-app/PROGRESS.md` for current state.
+- [Notion project](https://app.notion.com/p/3f3c522b1f6881aeb585d5f404fbe6c9) for plans and delivery status.
 - `docs/super-app/adr/` for durable architectural decisions.
 
 ## Build and verification

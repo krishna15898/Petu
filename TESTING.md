@@ -4,6 +4,9 @@ Keep one regression per distinct behavior at the lowest layer that can prove it.
 Reuse an existing case before adding another. Cover success, invalid input and
 failure/recovery boundaries; do not duplicate the same assertions across layers.
 Run only affected checks locally; readiness CI runs the complete suite once.
+Use controllable schedulers/executors for asynchronous framework tests; a short
+wall-clock deadline should not decide correctness on a cold runner. Fix timing
+flakiness rather than adding test retries.
 
 ## Commands
 
@@ -38,6 +41,29 @@ These are coverage areas, not additional suites to run alongside `ciUnitTest`.
 Use fake clocks, network/storage responses and synthetic credentials. No live LLM,
 Fitbit requests or paid tokens in unit tests. New durable state needs one owning
 round-trip/migration case; a second identical backup test adds no coverage.
+
+## Local emulator prerequisite
+
+Before pushing app changes, build/install the current debug APK in a local Android
+emulator and exercise the affected flow with synthetic data. Check navigation,
+input/keyboard and the saved result when affected. Documentation/tooling-only
+changes without app impact are exempt. Record an unavailable emulator or external
+integration as blocked rather than claiming the check passed.
+
+Scroll the complete page/sheet and inner scroll regions before judging visibility.
+Content below the initial viewport is not inherently missing/clipped. Include the
+relevant scrolled state and compare screenshots at matching scroll positions.
+
+UI PR descriptions must embed comparable before/after screenshots: same data,
+device/window, theme and font scale; name the emulator/API and tested flow. Include
+menus/dialogs, keyboard and narrow/large-font states when affected. Use small images
+with synthetic records, attached to the PR or Notion evidence page. Never commit
+screenshots or project progress to Git. Native Robolectric/Roborazzi fixtures are optional fast
+feedback before the required emulator run. Both stay local; no extra Actions job.
+Follow the reusable [functional-testing guide](docs/super-app/FUNCTIONAL-TESTING.md)
+for setup, whole-app smoke selection and result reporting.
+See [cloud UI testing](docs/super-app/CLOUD-UI-TESTING.md) for the verified method
+and the distinction between fixtures and a running Android app.
 
 ## Phone checks — only for affected behavior
 

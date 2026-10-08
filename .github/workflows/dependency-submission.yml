@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout dependency inputs
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up JDK and Android SDK
         uses: ./.github/actions/setup-android

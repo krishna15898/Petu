@@ -1,83 +1,17 @@
-# Feature Spec — Finance (`:feature:finance`)
+# Feature Spec — Spends (`:feature:finance`)
 
-Spend analysis from transaction messages plus savings/investment tracking. The most
-infrastructure-heavy mini-app: it introduces the notification-listener ingestion
-path, the deterministic-then-LLM parsing pipeline, and is the primary customer of
-the local LLM (decisions #3 and #4).
+## Current scope
 
-> **Implementation status** (see `PROGRESS.md`'s P9 entry for the full picture):
-> ingestion (§1, notification listener only - see ADR-009), the parsing pipeline
-> through the template parser (§2, minus `LlmExtractor`), the consent flow, and the
-> screens in §5 are merged to `main` (#66). **Categorization (§3) is now fully
-> wired** (`finance.categorize`, PR #67). **As of the 2026-10-06 owner change,
-> both Finance AI tasks follow the app-wide selected model**:
-> `finance.categorize` and `finance.extract_title` use `RoutingPolicy.DEFAULT`.
-> An online selection sends the relevant transaction text to that provider; a
-> downloaded local selection stays on-device and can use durable background work.
-> There is no cross-provider fallback. See ADR-003's 2026-10-06 update.
-> **`finance.extract_title`
-> is now also wired in** - a narrower task than the `LlmExtractor` originally
-> envisioned here: it extracts only a human-readable title (e.g. "Salary",
-> "Uber", "Odyssey Movie Ticket") from the raw message, called once per ingested
-> transaction (not cached the way `finance.categorize` is, since a title is
-> message-specific). Amount/direction/merchant-candidate/account tail are still
-> extracted exclusively by the deterministic template parser - `LlmExtractor`'s
-> originally-envisioned full-field extraction (amount/direction/merchant/account
-> tail all via one LLM call) remains unbuilt. **`SmsInboxSource`/`READ_SMS`/the
-> `petuFull` flavor described in earlier revisions of this doc were removed
-> (ADR-009)** - Petu is Play-only, permanently, not a
-> Play-default-with-sideload-alternative. Nine implementation details diverge
-> from what's written below: the §2 template bank is compiled-in Kotlin, not a
-> DB-backed `MessageTemplate` table; `ReviewItem` (§4) is folded into
-> `RawMessageRecord.status` rather than a separate table; the §5 Sources/
-> Review-queue screens are reached via Finance home's top-bar icons; Finance's
-> `settingsEntries` links from the shell Settings page to the separate Spends
-> settings hub with capture access, captured notifications, accounts and sharing;
-> `finance.categorize` uses JSON-schema mode, not the enum-label mode described in
-> §3 (`LlmService` has no enum-label decoding path yet); the mini-app displays
-> as **"Spends"** while every code identifier (module, package, classes, DB name,
-> backup domain, MiniApp id) stays `finance` - a deliberate display-only rename,
-> see `PROGRESS.md`; **§2's template parser now degrades gracefully instead of
-> all-or-nothing** - only an amount is mandatory, everything else (direction,
-> merchant) falls back to a generic guess and the resulting `Txn` is flagged
-> `needsReview` rather than the message going to the review queue with no
-> transaction at all; **`Txn` carries a `sourceApp` field** (the capturing app's
-> real label, e.g. "SMS"/"Google Pay") not described in §1/§5 below; **accounts are
-> now exclusively auto-created** from a parsed `accountTail` (opportunistically
-> seeding/updating balance from a parsed balance figure) - there's no "user-created"
-> path or dedicated Accounts screen any more, diverging from §4's `Account` comment
-> and §5's Accounts row below (a read-only accounts list lives on Finance home
-> instead; the transaction editor still lets a manual entry *pick* an existing
-> account, just not create one); and **the transaction row/editor treat this field
-> as a general "title," not strictly a merchant name** - `merchant`/"Merchant" is
-> still the underlying field/DB column name (no rename, to avoid a schema change
-> for a display-only shift) but the editor now labels it "Title". **Net Worth and
-> its Investments module were removed completely on 2026-10-07**; the old
-> Instrument/ValuationSnapshot and Investments-screen sketches are retired.
-> **The review queue described in §2/§5 is gone entirely** (owner request) -
-> `RawMessage`/`ParsedTxn`/`IngestPipeline` still route through the same relevance
-> → dedupe → template-parse pipeline, but a message the template parser can't
-> extract even an amount from now creates a `needsReview` stub `Txn` directly
-> (amount 0, a defaulted direction) instead of a dead-end `RawMessageRecord` with
-> no visible result - the transaction editor is the only review surface now, for
-> both this case and a partially-parsed one. `Txn` also carries
-> `sourceMessageBody` (the captured text, kept on the transaction itself so
-> clearing the raw-message audit trail never removes a transaction's own
-> reference to what created it) and `Account` carries `balanceSetAt` for
-> capture-derived balance bookkeeping. Balances are intentionally not shown or
-> editable in the Accounts UI; tapping an auto-detected account/card only lets the
-> user give it a friendly name (for example, "Account •9317" → "SBI Card") while
-> retaining its parsed tail for future matching. There is still no dedicated
-> account-creation UI. **A Week/Month toggle is
-> back on Spends home** (removed once earlier this session for wrapping onto two
-> lines) with prev/next navigation into past periods, redesigned - arrows +
-> label on their own row, the granularity chips on a separate row - specifically
-> to avoid the original wrap bug.
+Spends owns transactions, capture, accounts, categories, reusable analysis rules and
+shared expenses. Code/domain identifiers remain `finance`; the user-facing name is
+Spends. Net Worth and Investments are retired. Notification access is the only
+message ingestion path; no SMS-history permission or alternative sideload flavor.
+The editor is the review surface for partial deterministic results and failed AI.
+Selected-model AI enrichment is durable and fails fast without provider fallback.
+Rules and user data participate in backup. Project status and future proposals live
+in Notion; current behavior follows below.
 
-> **On-device filtering refinement (2026-09-18):** notification ingestion is intentionally high-precision. Bare financial product words such as “credit”, “transfer”, “balance transfer”, or EMI marketing do not count as transactions by themselves. A strong completed-event verb (debited/credited/spent/paid/etc.) or a weak financial verb paired with a concrete currency amount is required before parsing/AI runs.
-
-
-## 2026-09-20 hardening update (PR #99)
+## Capture and state invariants
 
 The durable #97 split model remains, but transport/pairing is hardened:
 
@@ -100,7 +34,7 @@ Duplicate notification deliveries never automatically repeat a failed ingest. Fu
 amount/direction/time, but when no account tail is known it now also requires a
 matching normalized merchant.
 
-## Durable AI enrichment (updated 2026-10-06)
+## Durable AI enrichment
 
 The global selected model is pinned for each job. ChatGPT now uses API-key access
 in settings; account sign-in controls are removed (ADR-011). Legacy/restored account
@@ -424,7 +358,7 @@ Pipeline per transaction:
 )
 @Entity data class ReviewItem(...)                    // pending queue
 
-// Net Worth/Investments and its separate database were removed on 2026-10-07.
+// Net Worth/Investments and its separate database were removed.
 ```
 
 ## 5. Screens
@@ -487,7 +421,7 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
   prompt snapshots are included; disposable preview jobs/results are excluded.
 - AI routing: categorization/title extraction are `DEFAULT` tasks and honor the
   selected model. There is no automatic provider switch on failure; deterministic
-  handling remains the fallback (ADR-003's 2026-10-06 update).
+  handling remains the fallback (ADR-003's update).
 
 ## 7. Testing focus
 

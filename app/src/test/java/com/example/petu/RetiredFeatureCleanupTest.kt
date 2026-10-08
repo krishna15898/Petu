@@ -14,11 +14,12 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import androidx.work.testing.SynchronousExecutor
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.example.petu.core.miniapp.MiniAppRegistry
 import com.example.petu.core.backup.AutoBackupScheduler
 import java.io.File
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.Executors
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,9 +39,10 @@ class RetiredFeatureCleanupTest {
 
     @Test fun upgradeCancelsRetiredWorkAndAlarmWhileRetainedWorkAndChannelsRemain() {
         val context = RuntimeEnvironment.getApplication()
-        val executor = Executors.newFixedThreadPool(2)
+        val executor = SynchronousExecutor()
         try {
-            WorkManager.initialize(context, Configuration.Builder()
+            // Real WorkManager/database behavior, with deterministic test scheduling.
+            WorkManagerTestInitHelper.initializeTestWorkManager(context, Configuration.Builder()
                 .setExecutor(executor).setTaskExecutor(executor).build())
             val workManager = WorkManager.getInstance(context)
             val names = listOf("todo.reminder-sync", "todo_reminder_fire", "investments.fd-accrual", "nutrition.analysis.keep")
@@ -100,6 +102,6 @@ class RetiredFeatureCleanupTest {
             }
             initializer.initialize()
             verify(backups, times(1)).requestBackup()
-        } finally { executor.shutdownNow() }
+        } finally { WorkManagerTestInitHelper.closeWorkDatabase() }
     }
 }

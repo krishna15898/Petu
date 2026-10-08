@@ -4,8 +4,8 @@ Petu evolves from a single-purpose nutrition tracker into a modular **super app*
 Android application hosting independent mini-apps (Nutrition, Spends, Period Tracker) behind a shared shell, with an extension contract that makes adding a
 new mini-app a one-module job.
 
-This document set is the output of the architecture planning session. It is the
-blueprint for the refactor on branch `claude/super-app-refactor-arch-gp34ek`.
+This is the current architecture reference. Start at [root AGENTS.md](../../AGENTS.md)
+for task-specific reading; read this document for module/contract changes.
 
 ## Document index
 
@@ -16,19 +16,19 @@ blueprint for the refactor on branch `claude/super-app-refactor-arch-gp34ek`.
 | `02-data-and-backup.md` | Per-app databases, DataStore strategy, backup v2 |
 | `03-shared-infra.md` | The AI module (`:core:ai`), integrations, design system, MVI, result type, cross-cutting infra |
 | `04-feature-specs/` | Per-mini-app functional specs (finance is the deepest) |
-| `05-roadmap.md` | Strangler-fig phase plan; app ships at the end of every phase |
+| [Notion project](https://app.notion.com/p/3f3c522b1f6881aeb585d5f404fbe6c9) | Plans, delivery status and next work |
 | `adr/` | One ADR per major decision |
 
-## Locked decisions (confirmed with the owner, 2026-07-05)
+## Locked owner decisions
 
 | # | Decision | Choice |
 |---|---|---|
-| 1 | Platform | **Native Kotlin/Compose.** The React Native study under `docs/migration/` is archived as reference only. |
+| 1 | Platform | **Native Kotlin/Compose.** Retired migration studies are historical references in Git. |
 | 2 | Databases | **One Room database per mini-app** (`petu_database` stays as nutrition's DB to preserve existing data). |
-| 3 | Finance + AI | **Honor the selected app-wide model.** Finance categorization/title extraction run exactly once against whichever model the user selected; there is no finance-only privacy gate or cross-provider fallback (ADR-003's 2026-07-26 update). |
+| 3 | Finance + AI | **Honor the selected app-wide model.** Finance categorization/title extraction run exactly once against whichever model the user selected; there is no finance-only privacy gate or cross-provider fallback (ADR-003's update). |
 | 4 | Distribution | **Play Store, one build.** Transaction ingestion runs entirely on `NotificationListenerService` (Play-compliant); the sideload-only `READ_SMS`/`SmsInboxSource` flavor was tried (ADR-005) and removed (ADR-009) - two APKs plus Google Play Protect blocking the sideloaded one on-device cost more than the historical-backfill capability delivered. |
-| 5 | Shell UX | **Registry-driven dashboard.** Home renders registered mini-apps. Nutrition, Spends and Period are the complete shipped set; the former hidden apps were removed by owner decision on 2026-10-07. |
-| 6 | App identity | **Full rename still pending.** Namespace is `com.example.petu` and applicationId is `com.srikrishna.petu`; the final `com.petu.*` id/package tree must be confirmed by the owner before the one-time reinstall/migration PR. |
+| 5 | Shell UX | **Registry-driven dashboard.** Home renders registered mini-apps. Nutrition, Spends and Period are the complete shipped set; the former hidden apps were removed by owner decision. |
+| 6 | App identity | **Current identity.** Namespace is `com.example.petu` and applicationId is `com.srikrishna.petu`; changing identity requires explicit owner choice and an upgrade/data plan. |
 | 7 | Fitbit | **Shared integration module** (`:core:integrations:fitbit`), abstracted like the AI module so a future fitness mini-app can reuse it. |
 
 An additional requirement cuts across everything: **all AI usage goes through one
@@ -134,13 +134,12 @@ edits. Nav graph, settings entries, backup participation, and background workers
 flow from the contract (`01-mini-app-contract.md`) - confirmed generic by reading
 `AppNavHost.kt`/`BackupContributorRegistry.kt`/`MiniAppInitializer.kt` directly.
 
-**2026-09-20 audit correction:** PR #99 removed the hard-wired shell
-composition described in the older correction below. `AppNavHost` and
+The registry replaces hard-wired shell composition. `AppNavHost` and
 `DashboardScreen` now iterate `MiniAppRegistry`; shell visibility lives in
 `MiniAppManifest.visibleInShell`, and feature foreground work uses
 `MiniApp.onAppForegroundChanged`. Adding a visible mini-app no longer requires a
 named Home callback/card parameter or shell import.
-## Retired mini-apps — 2026-10-07
+## Retired mini-apps
 
 The owner removed Todo, Notes and Net Worth completely from shipped code, Gradle
 registration, navigation, DI, workers/listeners, schemas, backup contributors and
