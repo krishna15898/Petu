@@ -78,6 +78,13 @@ Every AI agent making a code or product change in this repo follows the same loo
 
 This loop is part of the definition of done for agent-authored changes.
 
+`TESTING.md` is the concise test matrix: cover distinct behavior/failure boundaries
+once at the lowest useful layer, reuse existing regressions, and keep lint/link
+checks local. Preserve all retained-module coverage; extra Actions shards require
+measured benefit in both elapsed time and runner-minutes. Keep
+`docs/threat-model.md` aligned with actual trust boundaries and accepted owner
+exceptions; security-review feedback conflicting with them needs an owner choice.
+
 ## Keeping this file current
 
 When the user gives a standing instruction during a session — a preference about

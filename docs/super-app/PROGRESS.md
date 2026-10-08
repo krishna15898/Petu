@@ -1,6 +1,16 @@
 # Super-App Progress Tracker
 
-**2026-10-07 shared controls, rule prompts and model capability UI (branch `fix/shared-form-controls`):**
+**2026-10-07 minimal test/security docs and bounded parallel unit tests:**
+`TESTING.md` defines one concise regression matrix and change-dependent phone checks;
+`docs/threat-model.md` gives security review current boundaries/accepted limits.
+The 9m34s unit-job baseline is mainly configuration/compilation, not ten minutes of
+suite execution. Android tests now opt into two forks on the existing two-worker
+runner; TestKit stays serial, with no extra Actions jobs or dropped tests. XML
+summaries report counts/suite durations without rerunning anything. Local preflight
+and all 335 Android/build-logic tests pass with the two-fork setting and strict
+configuration caching (1m17s, compiled outputs already up to date); 27 CI-helper
+**tests and actionlint pass. Latest-head hosted verification/timing remain pending.
+ shared controls, rule prompts and model capability UI (branch `fix/shared-form-controls`):**
 Owner follow-up unifies field-width selection menus, visible themed actions and
 inline editable rows across the shell/Nutrition/Spends/Period. Spend amount/title
 select their full value on initial focus and use full-height hit areas. Root shell
@@ -42,7 +52,7 @@ nearby failure gates now survive process restart (device-local, Retry-only reset
 Fitbit create-log 401 expires the token without replay, and upgrade cleanup deletes
 known retired stores/sidecars and consent files while preserving retained data and
 requesting backup. All 335 unit tests and final local preflight pass (27s combined), as does local
-lint for the three newly changed modules (43s). Final hosted verification is pending. All earlier rule,
+lint for the three newly changed modules (43s). Final hosted run 37650539219 passed on 2c025b27; PR #126 is merged. All earlier rule,
 analysis-state, provider and Nutrition UI/notification changes remain included.
 The old managed submission still needs its owner-only UI switch: explicit approval
 was granted, but the Actions disable API returned 422 and did not change it.

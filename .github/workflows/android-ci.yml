@@ -231,7 +231,12 @@ jobs:
 
       - name: Run all module unit tests
         if: steps.plan.outputs.build_required == 'true'
-        run: ./gradlew ciUnitTest --stacktrace --console=plain
+        # Two test JVMs share the existing two-worker budget; no extra CI shards.
+        run: ./gradlew ciUnitTest -Ppetu.unitTestForks=2 --stacktrace --console=plain
+
+      - name: Summarize unit-test counts and suite time
+        if: always() && steps.plan.outputs.build_required == 'true'
+        run: python3 .github/scripts/summarize_tests.py
 
       - name: Upload failed unit-test reports
         if: failure() && steps.plan.outputs.build_required == 'true'
