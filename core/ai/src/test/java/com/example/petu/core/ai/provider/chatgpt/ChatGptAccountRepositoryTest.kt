@@ -266,8 +266,9 @@ class ChatGptAccountRepositoryTest {
             val request = LlmRequest(requireNotNull(ModelCatalog.find("chatgpt/gpt-6-sol")), null, listOf(LlmPart.Text("apple")))
             for (format in listOf("\n", "\r\n", "\r")) {
                 newline = format
-                val result = provider.generate(request) as AppResult.Success
-                assertEquals("₹🍎", result.value.text)
+                val result = provider.generate(request)
+                assertTrue("Streaming failed for ${format.toByteArray().toList()}: $result", result is AppResult.Success)
+                assertEquals("₹🍎", (result as AppResult.Success).value.text)
             }
             terminal = "data: [DONE]\n\n"
             assertTrue(provider.generate(request) is AppResult.Failure)

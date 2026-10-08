@@ -1,5 +1,7 @@
 package com.example.petu.feature.finance.ui.rules
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +20,6 @@ import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -109,26 +111,26 @@ fun AnalysisRuleReviewSheet(
                 }
                 PetuOutlinedPillButton(text = "Edit format", enabled = !state.isSaving, onClick = { editingFormat = true })
             }
-            Text("When a message matches this format, this prompt tells AI how to classify it and fill in its title, category, amount and transaction type.",
+            Text("When a message matches this format, AI uses these instructions with its standard analysis instructions.",
                 style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(
                 value = draft.prompt, onValueChange = { value -> viewModel.change { it.copy(prompt = value.take(16_000)) } },
-                label = { Text("AI prompt") }, minLines = 7, modifier = fieldModifier("prompt"), enabled = !state.isSaving,
+                label = { Text("AI prompt") }, minLines = 3, modifier = fieldModifier("prompt"), enabled = !state.isSaving,
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Enabled", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Enabled", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Switch(checked = draft.enabled, enabled = !state.isSaving,
                     onCheckedChange = { value -> viewModel.change { it.copy(enabled = value) } })
             }
             state.versions.filter { it.revision != draft.revision }.forEach { version ->
-                TextButton(onClick = { viewModel.restore(version) }, enabled = !state.isSaving) { Text("Review version ${version.revision}") }
+                PetuActionButton(onClick = { viewModel.restore(version) }, enabled = !state.isSaving) { Text("Review version ${version.revision}") }
             }
-            PetuPillButton(text = if (state.isSaving) "Saving…" else "Save rule", enabled = !state.isSaving, onClick = {
+            PetuPillButton(text = if (state.isSaving) "Saving…" else "Save rule", modifier = Modifier.fillMaxWidth(), enabled = !state.isSaving, onClick = {
                 stopTyping()
                 viewModel.change { it.copy(matchText = AnalysisRules.fingerprint(it.matchText)) }
                 viewModel.save()
             })
-            TextButton(onClick = onDismiss, enabled = !state.isSaving) { Text("Cancel") }
+            PetuOutlinedPillButton(text = "Cancel", modifier = Modifier.fillMaxWidth(), onClick = onDismiss, enabled = !state.isSaving)
         }
     }
 }

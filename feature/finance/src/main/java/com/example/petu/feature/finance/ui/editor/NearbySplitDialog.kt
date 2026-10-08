@@ -1,5 +1,8 @@
 package com.example.petu.feature.finance.ui.editor
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -198,7 +201,7 @@ fun NearbySplitDialog(
                     )
                 }
 
-                TextButton(onClick = onManagePeople) { Text("Manage saved people") }
+                PetuActionButton(onClick = onManagePeople) { Text("Manage saved people") }
 
                 when {
                     mode == SplitMode.PERCENT && ordered.isNotEmpty() -> {
@@ -229,7 +232,7 @@ fun NearbySplitDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            PetuActionButton(
                 enabled = valid,
                 onClick = {
                     onConfirm(
@@ -237,10 +240,9 @@ fun NearbySplitDialog(
                         if (mode == SplitMode.PERCENT) listOf(selfPercent) + peerPercents else null,
                         if (mode == SplitMode.AMOUNT) customAmounts else null,
                     )
-                },
-            ) { Text("Save split") }
+                }, style = PetuActionStyle.Primary) { Text("Save split") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { PetuActionButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -441,17 +443,16 @@ fun EditSplitDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            PetuActionButton(
                 enabled = valid && changed,
                 onClick = {
                     onConfirm(
                         if (mode == SplitMode.PERCENT) parsedPercents else null,
                         if (mode == SplitMode.AMOUNT) parsedAmounts else null,
                     )
-                },
-            ) { Text("Save split") }
+                }, style = PetuActionStyle.Primary) { Text("Save split") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { PetuActionButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

@@ -1,7 +1,9 @@
 package com.example.petu.ui.navigation
 
+
 import android.content.Intent
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -131,7 +133,7 @@ fun AppNavHost(
             )
         },
     ) { shellPadding ->
-        NavHost(navController = navController, startDestination = HomeRoute, modifier = Modifier.padding(shellPadding)) {
+        NavHost(navController = navController, startDestination = HomeRoute, modifier = Modifier.padding(shellPadding).consumeWindowInsets(shellPadding)) {
             registry.apps.forEach { app -> with(app) { registerNavGraph(navController) } }
 
             composable<HomeRoute> {

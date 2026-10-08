@@ -1,5 +1,8 @@
 package com.example.petu.feature.finance.ui.rules
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +15,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,7 +62,7 @@ fun FinanceAnalysisRulesScreen(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = viewModel::closeApplied) { Text("Close") } },
+        confirmButton = { PetuActionButton(onClick = viewModel::closeApplied) { Text("Close") } },
     )
     LaunchedEffect(initialRuleId, state.rules) {
         if (appliedTxnId == null && previewId == null && !openedInitial && initialRuleId != null) state.rules.firstOrNull { it.id == initialRuleId }?.let {
@@ -75,8 +77,8 @@ fun FinanceAnalysisRulesScreen(
             onDismissRequest = { deleting = null },
             title = { Text("Delete this rule?") },
             text = { Text("Future messages will stop using ${rule.name}. Existing spends keep their saved values.") },
-            confirmButton = { TextButton(onClick = { viewModel.delete(rule); deleting = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            confirmButton = { PetuActionButton(onClick = { viewModel.delete(rule); deleting = null }, style = PetuActionStyle.Destructive) { Text("Delete") } },
+            dismissButton = { PetuActionButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
     Column(
@@ -98,7 +100,7 @@ fun FinanceAnalysisRulesScreen(
                 Text(AnalysisRules.forEditor(rule).matchText, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PetuOutlinedPillButton(text = "Review & edit", onClick = { viewModel.open(rule) })
-                    TextButton(onClick = { deleting = rule }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    PetuActionButton(onClick = { deleting = rule }, style = PetuActionStyle.Destructive) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 }
             }
         }

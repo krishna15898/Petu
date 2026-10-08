@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.task.LlmRouter
+import com.example.petu.core.ai.settings.AiSettings
+import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -36,6 +39,7 @@ sealed interface TextInputNavigationEvent {
 @HiltViewModel
 class TextInputViewModel @Inject constructor(
     private val router: LlmRouter,
+    private val aiSettings: AiSettings,
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor,
     private val analysisScheduler: NutritionLocalAnalysisScheduler,
@@ -44,6 +48,9 @@ class TextInputViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(TextInputUiState())
     val uiState = _uiState.asStateFlow()
+    val photoAnalysisSupported = aiSettings.defaultModelId.map { id ->
+        (ModelCatalog.find(id) ?: ModelCatalog.default).supportsVision
+    }
 
     private val _navigationEvent = Channel<TextInputNavigationEvent>()
     val navigationEvent = _navigationEvent.receiveAsFlow()
@@ -87,7 +94,7 @@ class TextInputViewModel @Inject constructor(
             try {
                 val model = router.resolve(NutritionTasks.analyzeImage)
                 require(model.supportsVision) {
-                    "The selected model does not support photos. Choose a vision-capable online model, or describe the meal by text or voice."
+                    "The selected model supports text only. Choose a text-and-image model, or describe the meal by text or voice."
                 }
                 val bitmap = withContext(Dispatchers.IO) {
                     val source = ImageDecoder.createSource(context.contentResolver, uri)

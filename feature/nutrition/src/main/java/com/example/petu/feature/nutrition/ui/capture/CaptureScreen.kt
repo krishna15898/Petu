@@ -1,5 +1,7 @@
 package com.example.petu.feature.nutrition.ui.capture
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -71,6 +73,7 @@ fun CaptureScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val cameraPermissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
     val textUiState by textViewModel.uiState.collectAsStateWithLifecycle()
+    val photoSupported by textViewModel.photoAnalysisSupported.collectAsStateWithLifecycle(initialValue = false)
     var description by rememberSaveable { mutableStateOf("") }
     var voiceError by rememberSaveable { mutableStateOf<String?>(null) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -113,16 +116,16 @@ fun CaptureScreen(
     var camera by remember { mutableStateOf<Camera?>(null) }
     var torchEnabled by remember { mutableStateOf(false) }
 
-    LaunchedEffect(cameraPermissionState.status) {
+    LaunchedEffect(cameraPermissionState.status, photoSupported) {
         if (cameraPermissionState.status.isGranted) {
             val cameraProvider = context.getCameraProvider()
             cameraProvider.unbindAll()
-            camera = cameraProvider.bindToLifecycle(
+            camera = if (photoSupported) cameraProvider.bindToLifecycle(
                 lifecycleOwner,
                 CameraSelector.DEFAULT_BACK_CAMERA,
                 preview,
                 imageCapture,
-            )
+            ) else null
             torchEnabled = camera?.cameraInfo?.torchState?.value == androidx.camera.core.TorchState.ON
         }
     }
@@ -181,7 +184,7 @@ fun CaptureScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (cameraPermissionState.status.isGranted) {
+            if (cameraPermissionState.status.isGranted && photoSupported) {
                 CameraPreview(
                     preview = preview,
                     modifier = Modifier.fillMaxSize(),
@@ -207,6 +210,7 @@ fun CaptureScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ShutterButton(
+                        enabled = photoSupported && !textUiState.isLoading,
                         onClick = { takePhoto(context, imageCapture, textViewModel::performImageAnalysis) },
                     )
 
@@ -221,6 +225,7 @@ fun CaptureScreen(
                     ) {
                         CaptureActionButton(
                             onClick = { galleryLauncher.launch("image/*") },
+                            enabled = photoSupported && !textUiState.isLoading,
                             icon = {
                                 Icon(
                                     Icons.Outlined.PhotoLibrary,
@@ -278,6 +283,7 @@ fun CaptureScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .imePadding()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp)
                         .padding(top = 84.dp, bottom = 24.dp),
@@ -286,7 +292,8 @@ fun CaptureScreen(
                     Text("Add a meal", style = MaterialTheme.typography.headlineMedium)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Describe it by text or voice, take a photo, or choose one from your gallery.",
+                        if (photoSupported) "Describe it by text or voice, take a photo, or choose one from your gallery."
+                        else "The selected model supports text only. Describe your meal by text or voice, or select a text-and-image model for photos.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = PetuInkMuted,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -335,17 +342,19 @@ fun CaptureScreen(
                     Spacer(Modifier.height(10.dp))
                     PetuOutlinedPillButton(
                         text = "Take a photo",
+                        enabled = photoSupported && !textUiState.isLoading,
                         onClick = { cameraPermissionState.launchPermissionRequest() },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(10.dp))
                     PetuOutlinedPillButton(
                         text = "Upload from gallery",
+                        enabled = photoSupported && !textUiState.isLoading,
                         onClick = { galleryLauncher.launch("image/*") },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(10.dp))
-                    TextButton(onClick = onNavigateToSavedMeals) {
+                    PetuActionButton(onClick = onNavigateToSavedMeals) {
                         Text("Choose a saved meal")
                     }
                 }
@@ -410,9 +419,11 @@ private fun CameraOverlayButton(
 private fun CaptureActionButton(
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
+    enabled: Boolean = true,
 ) {
     IconButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier
             .size(64.dp)
             .background(Color.Black.copy(alpha = 0.5f), CircleShape),
@@ -432,12 +443,12 @@ private suspend fun Context.getCameraProvider(): ProcessCameraProvider =
     }
 
 @Composable
-private fun ShutterButton(onClick: () -> Unit) {
+private fun ShutterButton(onClick: () -> Unit, enabled: Boolean = true) {
     Box(
         modifier = Modifier
             .size(80.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .border(4.dp, Color.White, CircleShape),
         contentAlignment = Alignment.Center,
     ) {

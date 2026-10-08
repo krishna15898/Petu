@@ -45,14 +45,12 @@ scaffolds, `BaseViewModel`/`UiState` stubs, `ResultWrapper`.
 
 ## AI rewiring
 
-ChatGPT account models use the same global AI selection and pinned meal-analysis
-queue as other providers (ADR-011). Users explicitly permit account-powered
-background analysis when connecting. Account/auth/plan-limit failures leave the
-meal available for review and explicit Retry, without changing provider or billing;
-all errors fail immediately and retain saved input/error for user Retry. Import
+AI models use the global selection and pinned meal-analysis queue. ChatGPT in
+settings uses API keys; account sign-in was removed from UI (ADR-011). Existing or
+restored account selections require an explicit change, never automatic API billing.
+All errors fail immediately and retain saved input/error for user Retry. Import
 preserves failed state while assigning fresh generations; only pending/interrupted
-jobs resume automatically. Photo input requires a model
-with confirmed image support. Restored ChatGPT selections require device sign-in.
+jobs resume automatically. Photo input requires a model with implemented image support.
 Fitbit errors keep local meal changes and show sync guidance; expiry is checked
 before a later user attempt, without replaying a failed API request. A failed Fitbit deletion keeps the meal and its Fitbit log ID
 for another explicit Delete; reconnect is required if the saved link lacks credentials.
@@ -134,10 +132,13 @@ system-speech transcripts, camera photos, and gallery photos all persist a pendi
 - backup carries pending status/input/model/job metadata and restore requeues it.
   Model binaries themselves are never backed up.
 
-Photo capture still requires a vision-capable model. Today's local LiteRT catalog is
-text-only, so Petu rejects a photo before queuing when a local model is selected and
-asks the user to choose a vision-capable online model or use text/voice. Favourite
-meals are already structured data and bypass AI entirely.
+Photo capture requires a vision-capable model. Native Gemma 4 E2B supports text
+and image; other local entries are text-only. Capture observes the current selection,
+unbinds the camera and disables camera/gallery actions for text-only models, while
+retaining text, voice and favourite meals. Queue/service/worker guards also reject
+unsupported photos without discarding them or changing providers. Native Gemma
+photo accuracy, memory and latency still require physical-device acceptance.
+Favourite meals are structured data and bypass AI entirely.
 
 ## 2026-09-22 capture + local-AI quality rules
 

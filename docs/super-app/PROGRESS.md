@@ -9,7 +9,33 @@ runner; TestKit stays serial, with no extra Actions jobs or dropped tests. XML
 summaries report counts/suite durations without rerunning anything. Local preflight
 and all 335 Android/build-logic tests pass with the two-fork setting and strict
 configuration caching (1m17s, compiled outputs already up to date); 27 CI-helper
-tests and actionlint pass. Latest-head hosted verification/timing remain pending.
+**tests and actionlint pass. Latest-head hosted verification/timing remain pending.
+ shared controls, rule prompts and model capability UI (branch `fix/shared-form-controls`):**
+Owner follow-up unifies field-width selection menus, visible themed actions and
+inline editable rows across the shell/Nutrition/Spends/Period. Spend amount/title
+select their full value on initial focus and use full-height hit areas. Root shell
+insets are consumed before child screens; embedded Scaffolds do not duplicate them.
+Rule Enabled/Save/Cancel alignment is fixed; concise editable rules are combined
+with stable base instructions and exact matching format on every analysis. Only
+exact old app boilerplate is compacted in editor drafts; saved revisions/custom
+prose/backup schema remain intact.
+Local rows show a full tinted download-progress background and icon actions with
+capability labels. Native Gemma 4 E2B now sends ordered text/JPEG content through
+LiteRT-LM 0.17.1 CPU vision; other local models disable camera/gallery with text/voice
+still usable. Account sign-in is removed per owner choice; API-key access remains,
+without implicit replacement of stored account/local selections. Import replacement
+requires eight password characters and all production notifications use Petu's
+alpha-only small icon. Component/inset/capability rules are saved in AGENTS, the
+Petu skill and shared/feature ADR docs. Review caught a text-part requirement that
+rejected Nutrition's actual image-only photo payload; the adapter now accepts it,
+with positive/negative capability regression coverage and a durable caller-shape
+testing rule. Review also widened the calendar-header audit: selector/navigation
+groups now wrap on narrow screens/large fonts instead of clipping trailing controls,
+with weighted selector text and RTL-aware arrows. All 339 retained Android/build-logic tests pass (zero failures/errors/
+skips), as do full local lint and source compilation. The review fix passes
+preflight plus all 58 AI tests and AI lint; the calendar follow-up passes preflight
+and design-system lint. Final hosted verification is pending. Phone geometry,
+status icon rendering and native Gemma photo quality/memory/latency remain unverified.
 
 **2026-10-07 retired mini-apps and Actions budget (PR #126):**
 The owner removed Todo, Notes and Net Worth/Investments from all shipped code and
