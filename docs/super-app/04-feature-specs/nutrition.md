@@ -1,49 +1,26 @@
 # Feature Spec — Nutrition (`:feature:nutrition`)
 
-A **move-and-rewire**, not a redesign: user-visible behavior is unchanged. The work
-is relocating today's code into the module structure, swapping the seams
-(`AnalyzerFactory` → `LlmService`, `kotlin.Result` → `AppResult`, string routes →
-type-safe routes), and paying down known debt in the moved code.
+Nutrition owns meals, saved meals, daily totals/targets and capture/edit flows.
+Shared AI and Fitbit adapters live in core; feature prompts and data stay here.
 
-## Move map
-
-| Today (`app/src/main/java/com/example/petu/`) | Destination |
-|---|---|
-| `core/model/NutritionData.kt`, `NutrientDetail.kt`, `NutrientList.kt` | `:feature:nutrition` `domain/model` |
-| `domain/repository/{MealLogger, NutritionTargetRepository, ImagePersistor, ImageProcessor, ImageCaptureProvider}.kt` | `:feature:nutrition` `domain` |
-| `domain/repository/NutritionAnalyzer.kt`, `domain/factory/AnalyzerFactory.kt`, `domain/model/AnalysisEngine.kt` | **deleted** — replaced by `:core:ai` tasks (`LlmTask`, `ModelCatalog`) |
-| `data/local/db/*` (AppDatabase, DAOs, converter), `data/local/model/{LoggedMeal, SavedMeal, NutritionTarget}.kt` | `:feature:nutrition` `data/db` (DB file name stays `petu_database`) |
-| `data/repository_impl/{RoomMealLoggerImpl, RoomNutritionTargetRepositoryImpl, InternalStorageImagePersistorImpl, DefaultImageProcessorImpl, CameraXImageCaptureProviderImpl}.kt` | `:feature:nutrition` `data` |
-| `data/repository_impl/{GeminiAnalyzerImpl, OpenAiAnalyzerImpl, LocalLlmAnalyzerImpl}.kt`, `data/remote/dto/*`, `openai_dto/*` | ported into `:core:ai` providers; `ParsedNutritionResponse` stays in nutrition (it's the task output type) |
-| `ui/{analysis, capture, log, saved_meals}` + `ui/settings/{NutritionTargets*, TargetSetting*}` | `:feature:nutrition` `ui/*` |
-| `ui/fitbit/*`, `data/repository_impl/FitbitAuthRepositoryImpl.kt`, `domain/service/FitbitLogService.kt`, fitbit DTOs | `:core:integrations:fitbit` |
-| `domain/service/AutoBackupService.kt`, `ui/settings/ExportImport*` | `:core:backup` (rewritten as engine + nutrition contributor) |
-| `ui/theme/*`, `ui/common/*` | `:core:designsystem` / `:core:ui` (stubs deleted) |
-| `ui/home/HomeScreen.kt`, `ui/navigation/*`, `ui/settings/SettingsScreen.kt`, `ModelSelectionScreen` | replaced by shell dashboard / registry nav / settings hub / Settings > AI |
-
-Deleted outright (dead code): `LogScreen.kt` (unregistered; `DailyAnalysisScreen` is
-the real log), `LogListItem.kt` stub, `CaptureViewModel` stub,
-`ProcessAndAnalyzeImageUseCase` placeholder, `ServiceModule`/`AppModule` commented
-scaffolds, `BaseViewModel`/`UiState` stubs, `ResultWrapper`.
-
-## MiniApp implementation
+## Mini-app integration
 
 - `manifest`: id `nutrition`, entry route `NutritionHomeRoute` (the capture/log hub —
-  today's HomeScreen content minus the shell chrome).
-- `dashboardCard`: today's calories vs. target + "Log a meal" action (data from
+  the meal-input hub).
+- `dashboardCard`: daily calories vs. target + "Log a meal" action (data from
   `LoggedMealDao.getMealsForDay` + targets).
 - `settingsEntries`: "Nutrition settings" links from the shell Settings page to
   `NutritionSettingsScreen`. Daily Nutrition Targets, Favourite meals, and Connect
   to Fitbit live on that separate page, also reached via the gear icon on
   `DailyAnalysisScreen`.
-- `backupContributor`: domain `nutrition` v1 — meals, **saved meals** (new), targets,
-  profile prefs (new), plus meal images via `BackupWriteContext.putFile` (new).
+- `backupContributor`: domain `nutrition` v1 — meals, **saved meals**, targets,
+  profile prefs, plus meal images via `BackupWriteContext.putFile`.
 - Nav graph: `capture → analysis ⇄ dailyLog`, `savedMeals`, `textInput`, targets
   screens — converted to `@Serializable` routes; the URL-encoded-JSON argument
   passing (`savedMealJson`, `textResult`) becomes typed route args / shared
   ViewModel state.
 
-## AI rewiring
+## AI and Fitbit behavior
 
 AI models use the global selection and pinned meal-analysis queue. ChatGPT in
 settings uses API keys; account sign-in was removed from UI (ADR-011). Existing or
@@ -56,30 +33,20 @@ before a later user attempt, without replaying a failed API request. A failed Fi
 for another explicit Delete; reconnect is required if the saved link lacks credentials.
 
 Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
-`NutritionPrompts`. Behavior fixes while rewiring:
+`NutritionPrompts`. Typed task invariants:
 
 - **`compute_targets` returns its own typed schema** instead of smuggling a JSON
   string through `ParsedNutritionResponse.foodName`.
 - Nutrient standardization against `Nutrients.allNutrients` stays, as a pure
   function in the nutrition domain layer.
 - Online providers switch to native structured output (schema-enforced JSON) —
-  strictly fewer parse failures than today's fence-stripping.
+  schema-constrained JSON where supported.
 
-## Debt fixed in the move
+## Layout and daily totals
 
-- `SavedMealsViewModel.logMeal` goes through `FitbitLogService` (persisting the
-  returned `fitbitLogId`) and stops injecting `LoggedMealDao` directly.
-- `SavedMeal.id: Int` aligned to `Long` (schema migration) for consistency.
-- All ViewModels rebased onto `PetuViewModel<S, E>`.
-
-## Acceptance
-
-Existing user flows work byte-for-byte on upgraded installs: capture→analyze→save,
-text input, edit-with-AI, favourite meals (stored as `SavedMeal`), daily log, targets (manual + AI), Fitbit
-logging, theme, backup (v1 files import; new exports are v2 zips).
-
-
-## 2026-09-19 nutrition polish
+- Add meal occupies a reserved Scaffold bottom action area. The list must clear
+  that area so Retry/Delete controls cannot sit behind the button; do not count
+  shell/system insets twice.
 
 - Nutrient detail/read and manual-edit modes use the same row geometry and number
   formatting; editing only adds a subtle inline highlight.
@@ -92,7 +59,7 @@ logging, theme, backup (v1 files import; new exports are v2 zips).
   never reserves an empty 72dp thumbnail slot.
 
 
-## 2026-09-22 voice meal entry
+## Voice meal entry
 
 - Capture exposes voice as another first-class meal input alongside camera, gallery,
   saved meals, and typed text.
@@ -105,7 +72,7 @@ logging, theme, backup (v1 files import; new exports are v2 zips).
   its configured service/cloud. Do not describe voice meal entry as offline unless
   Petu later owns an on-device speech recognizer and can guarantee that property.
 
-## 2026-10-02 durable background meal analysis
+## Durable meal analysis
 
 AI meal capture no longer blocks on the selected provider. Typed descriptions,
 system-speech transcripts, camera photos, and gallery photos all persist a pending
@@ -140,7 +107,7 @@ unsupported photos without discarding them or changing providers. Native Gemma
 photo accuracy, memory and latency still require physical-device acceptance.
 Favourite meals are structured data and bypass AI entirely.
 
-## 2026-09-22 capture + local-AI quality rules
+## Capture and local-AI quality
 
 - Camera permission is optional for meal logging. If it is absent, Capture still
   offers an inline text description field plus large **Take a photo** and

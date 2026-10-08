@@ -1,6 +1,6 @@
 # ADR-001: Gradle Multi-Module Layout with a Hilt-Multibinding Mini-App Contract
 
-**Status:** Accepted (2026-07-05)
+**Status:** Accepted
 
 ## Context
 

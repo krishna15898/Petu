@@ -1,0 +1,66 @@
+# Android interaction in cloud environments
+
+## Required acceptance
+
+Run the final APK locally before app pushes using [functional testing](FUNCTIONAL-TESTING.md).
+Production-screen fixtures provide earlier visual feedback, but do not replace
+Android keyboard, navigation, persistence or service checks. Keep captures outside
+Git and upload actual matched images directly into the PR description, not Notion.
+
+## Environment setup
+
+Read the environment's cloud runtime skill. Check SDK/images, ADB devices, Docker
+and `/dev/kvm`. Prefer accelerated headless emulation. Software CPU/graphics can
+provide UI feedback without KVM, but is slow and has runtime limitations. Verify
+installation, current activity, screenshots and logcat after timeouts rather than
+repeatedly installing. Use the session network policy and CA trust for setup.
+An offline guest verifies local UI/data behavior, not integrations.
+
+In containers, clear stale Docker host/context/TLS selectors before using the
+intended endpoint. Gradle may replace an APK output directory after bind mounting;
+copy the current APK into the container or refresh the mount. Verify its checksum.
+
+## Create a disposable AVD
+
+Use an installed compatible image, or install one at the app's minimum API:
+
+```bash
+sdkmanager 'emulator' 'platform-tools' 'system-images;android-29;default;x86_64'
+avdmanager create avd --name petu-ui --package 'system-images;android-29;default;x86_64'
+emulator -avd petu-ui -no-window -no-audio -no-boot-anim -no-snapshot
+```
+
+Keep SDK/AVD/cache directories writable and isolated. Read the emulator's help for
+software graphics flags supported by its version. When KVM is absent, the verified
+fallback adds `-accel off -gpu swiftshader -feature -Vulkan` and sets
+`ANDROID_I_WANT_MY_TCG=yes`; software translation is slow/unsupported and does not
+establish physical-device performance. In constrained hosts, run this in an isolated
+Docker container with the SDK and scratch directories mounted and bounded resources.
+Wait for `sys.boot_completed=1`, then install and launch once. Stop the AVD when idle.
+
+## Observe, act, verify
+
+ADB can install, launch, tap, type, swipe, dump hierarchies and capture PNGs. A
+browser/Appium is optional. Locate controls from the hierarchy, act once, wait for
+visible state, then inspect screenshots and saved values. The functional guide
+owns reusable commands and the smoke matrix. Never use production data in fixtures.
+
+## Optional production-screen fixtures
+
+Robolectric native graphics and Roborazzi render real Compose content on Linux.
+Inject synthetic flows/state, use the production theme and a plain Application,
+and prevent jobs/network calls. Inspect images as well as assertions: click tests
+do not prove spacing. Keep fixtures opt-in/local, outside routine hosted units.
+Hilt-dependent screens need injectable seams; do not recreate them in HTML.
+AGP 9 external Kotlin tests belong in `sourceSets.test.kotlin`; read-only homes
+need writable Robolectric/Maven caches.
+
+## Limits
+
+Native inference remains a physical-device check because Petu guards emulator
+SIGILL failures. Live AI, downloads and Fitbit require allowed hosts and authorized
+credentials. Mark unavailable checks blocked, not passed. Measurements and demo
+captures belong directly in PR descriptions; durable acceptance status belongs in Notion. Stop idle emulators.
+
+References: [Android emulator CLI](https://developer.android.com/studio/run/emulator-commandline),
+[Roborazzi](https://github.com/takahirom/roborazzi#how-to-use).

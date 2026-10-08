@@ -1,11 +1,10 @@
 # ADR-005: Notification-Listener-First Transaction Ingestion
 
-**Status:** Superseded by [ADR-009](ADR-009-play-only-distribution.md) (2026-07-25) —
+**Status:** Superseded by [ADR-009](ADR-009-play-only-distribution.md)  —
 the `petuFull` sideload flavor and `SmsInboxSource` described below were removed
 entirely; Petu is Play-only now. Kept as historical record of why the
 notification-listener design was chosen as the *primary* path in the first place -
-that reasoning still holds. Original status: Accepted (2026-07-05, follows owner's
-Play-Store-eventually decision).
+that reasoning still holds. The notification-first rationale remains accepted.
 
 ## Context
 

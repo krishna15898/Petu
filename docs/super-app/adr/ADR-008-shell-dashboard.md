@@ -1,6 +1,6 @@
 # ADR-008: Shell UX — Dashboard Home with App Grid
 
-**Status:** Accepted (2026-07-05, confirmed by owner)
+**Status:** Accepted (confirmed by owner)
 
 ## Context
 

@@ -1,8 +1,8 @@
 # CI and release workflow rules
 
-This is the current workflow policy as of 2026-10-07. It supersedes the older
-`PETU_RUNNER=codespace` switch described in the root playbook and historical
-LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tradeoffs.
+This owns workflow implementation rules. Start at root `AGENTS.md`; use
+`docs/super-app/SDLC.md` for the development loop.
+Historical measurements live in the [Notion project](https://example.invalid/private-workspace).
 
 - Standard GitHub-hosted Linux x64 (`ubuntu-24.04`) is the active Actions runner.
   The old Actions variable is intentionally ignored; changing it must not silently
@@ -20,17 +20,21 @@ LEARNINGS entries. See `docs/super-app/CI-AUDIT-2026-10.md` for the audit and tr
   included-build TestKit stay at one fork. The XML summary is reporting only, not
   another test run. `TESTING.md` is documentation-only for build planning; Markdown
   inside shipped assets remains a build input. Measure before adding Actions shards.
-- Todo, Notes and Net Worth/Investments were removed by explicit owner decision
-  on 2026-10-07. Verify all remaining 15 Android modules; do not restore old build
+- Todo, Notes and Net Worth/Investments were removed by explicit owner decision.
+  Verify all remaining 15 Android modules; do not restore old build
   edges/route checks from historical docs or drop tests from retained modules.
 - Start agent-authored work as draft/local, finish the planned changes and resolve
-  main conflicts, run local preflight/useful tests, then push a single batch and mark
-  ready. Return to draft before more development; batch compatible review fixes.
+  main conflicts, run local preflight/useful tests, then push a single batch and always
+  mark ready for Codex review. Batch compatible review fixes before adding `ci:run`
+  to start verification. Return to draft before more planned development.
   Do not create paid runs for status polling or every local edit.
-- PR runs are cancellable and drafts wait until ready for review. Conversion back
-  to draft triggers the same concurrency group and cancels older PR verification
-  without starting Android jobs. A documentation-only
-  PR still completes the required check cheaply; unknown impact means full checking.
+- PR runs are cancellable. Only a `labeled` event adding `ci:run` to a ready PR
+  starts Android jobs, after Codex review fixes are complete. Readiness, synchronization
+  and draft conversion cancel older runs without Android jobs. Unrelated labels
+  neither allocate Android jobs nor cancel active verification.
+  Keeping `ci:run` on a PR does not enable CI on every push; remove/re-add it for
+  explicit final verification. Skipped jobs never establish latest-head success.
+  A documentation-only PR still completes the required check cheaply; unknown impact means full checking.
   Do not use a global `**/*.md` ignore: Markdown may be a packaged application asset.
 - `push: main` alone owns post-merge promotion and direct-push verification. Do not
   restore a second `pull_request: closed` build or an automatic duplicate tag build.

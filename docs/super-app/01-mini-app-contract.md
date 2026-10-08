@@ -88,7 +88,7 @@ The shell simply lays out the non-null cards in manifest order.
 Feature-specific Settings destinations use `settingsEntries`; the shell renders
 them as grouped "Open … settings" rows and navigates to the supplied route.
 Nutrition, Spends and Period controls live on their own settings pages. The owner
-reverted the inline main-page controls on 2026-10-06; `SettingsEntry` contains
+reverted inline main-page controls; `SettingsEntry` contains
 navigation metadata only. Global profile/theme/AI/backup screens remain shell/core
 owned.
 

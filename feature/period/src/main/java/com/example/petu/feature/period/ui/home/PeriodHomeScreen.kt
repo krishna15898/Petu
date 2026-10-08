@@ -5,6 +5,8 @@ import com.example.petu.core.designsystem.components.PetuActionButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sick
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +41,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PeriodHomeScreen(
     onNavigateBack: () -> Unit,
@@ -116,9 +118,6 @@ fun PeriodHomeScreen(
             title = "Period",
             onNavigateBack = onNavigateBack,
             actions = {
-                IconButton(onClick = { onNavigateToSymptomLog(today, false) }) {
-                    Icon(Icons.Filled.Sick, contentDescription = "Symptom log")
-                }
                 IconButton(onClick = onNavigateToHistory) {
                     Icon(Icons.Filled.History, contentDescription = "Cycle history")
                 }
@@ -129,6 +128,20 @@ fun PeriodHomeScreen(
         )
 
         CycleSummary(stats = uiState.stats)
+
+        // Keep logging reachable before the calendar grows for large text or six-week months.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 2,
+        ) {
+            PetuPillButton(text = "Log period", onClick = { periodEditorEpochDay = today.toEpochDay() })
+            PetuOutlinedPillButton(
+                text = "Log symptom",
+                onClick = { onNavigateToSymptomLog(today, true) },
+            )
+        }
 
         MonthCalendar(
             month = uiState.month,
@@ -144,7 +157,6 @@ fun PeriodHomeScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        PetuPillButton(text = "Log period", onClick = { periodEditorEpochDay = today.toEpochDay() })
     }
 }
 

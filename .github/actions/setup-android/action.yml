@@ -1,5 +1,5 @@
 name: Set up Android build
-description: JDK 17, Android 36 and one external Gradle cache provider
+description: JDK 17, catalog Android SDK and one external Gradle cache provider
 inputs:
   restore-gradle:
     description: Skip Gradle setup when only signing a promoted APK
@@ -27,7 +27,7 @@ runs:
   using: composite
   steps:
     - name: Set up JDK 17
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@v6
       with:
         distribution: temurin
         java-version: '17'
@@ -83,7 +83,8 @@ runs:
         chmod +x gradlew
         mkdir -p "$HOME/.gradle"
         printf '%s\n' 'org.gradle.workers.max=2' 'kotlin.daemon.jvmargs=-Xmx1024m' > "$HOME/.gradle/gradle.properties"
-        if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+        compile_sdk="$(python3 -c 'import tomllib; print(tomllib.load(open("gradle/libs.versions.toml", "rb"))["versions"]["compileSdk"])')"
+        if [[ ! -f "$ANDROID_HOME/platforms/android-$compile_sdk/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+          sdkmanager "platforms;android-$compile_sdk" 'build-tools;36.0.0' >/dev/null
         fi
-        test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+        test -f "$ANDROID_HOME/platforms/android-$compile_sdk/android.jar"

@@ -3,7 +3,9 @@ name: Android CI
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    # Ready starts Codex review; only ci:run labeling starts expensive verification.
+    # Other events cancel obsolete runs without allocating Android runners.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled]
   push:
     branches: [main]
   # Verify main / refresh its shared cache without creating a release.
@@ -17,7 +19,7 @@ permissions:
 concurrency:
   # Returning a PR to draft cancels its older run without allocating build jobs.
   group: android-hosted-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'ci:run') }}
 
 defaults:
   run:
@@ -30,7 +32,7 @@ jobs:
   # Unit tests and APK/R8 compilation have independent runners. The aggregate
   # check below retains the branch-protection name and requires both to pass.
   build-apks:
-    if: github.event_name != 'push' && github.event.pull_request.draft != true
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ci:run' && github.event.pull_request.draft != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     permissions:
@@ -38,7 +40,7 @@ jobs:
       actions: write # Cancel only superseded same-repository PR runs below.
     steps:
       - name: Checkout tested merge result
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Test CI and release helpers
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
@@ -185,12 +187,12 @@ jobs:
           key: ${{ steps.android.outputs.configuration-cache-primary-key }}
 
   unit-tests:
-    if: github.event_name != 'push' && github.event.pull_request.draft != true
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ci:run' && github.event.pull_request.draft != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Checkout tested merge result
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Plan verification
         id: plan
@@ -278,7 +280,7 @@ jobs:
           key: ${{ steps.android.outputs.configuration-cache-primary-key }}
 
   verify-pr:
-    if: always() && github.event_name != 'push' && github.event.pull_request.draft != true
+    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ci:run' && github.event.pull_request.draft != true))
     needs: [unit-tests, build-apks]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -303,7 +305,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Checkout final main commit
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Test CI and release helpers
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v

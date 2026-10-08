@@ -1,6 +1,6 @@
 # ADR-006: Backup v2 — Zip Envelope with Per-App Contributors
 
-**Status:** Accepted (2026-07-05)
+**Status:** Accepted
 
 ## Context
 
@@ -41,7 +41,7 @@ downgrade. Auto-backup is a debounced WorkManager job any contributor can reques
 - Fitbit tokens deliberately excluded (device-scoped secrets; re-auth on restore).
 
 
-## Update (2026-09-20): hostile-input hardening
+## hostile-input hardening
 
 PR #99 treats an imported backup as untrusted external input rather than assuming it
 came from Petu. The engine now:

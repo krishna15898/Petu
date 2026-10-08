@@ -1,9 +1,9 @@
 # ADR-011: ChatGPT account provider
 
-Status: account implementation retained; product sign-in UI removed by owner
-(2026-10-07). The original design below is historical.
+Status: account implementation retained; product sign-in UI removed by owner.
+The original design below is historical.
 
-## Owner update (2026-10-07)
+## Owner update
 
 Remove ChatGPT account sign-in, consent and account controls from AI Models; keep
 ChatGPT via API key. The supplied screenshots show both a plan permission failure
@@ -16,7 +16,9 @@ them automatically with OpenAI API billing or add a synthesized API choice solel
 from an account entry. Legacy credentials stay device-bound/excluded from backups.
 Retained core protocol logic is for existing/pinned state, not a visible login offer.
 
-Petu offers **ChatGPT (my account)** alongside **OpenAI (API key)**. ChatGPT
+## Historical sign-in design
+
+The original implementation offered **ChatGPT (my account)** alongside **OpenAI (API key)**. ChatGPT
 sign-in is a real, newly documented feature; do not conflate it with older
 Codex-only account authentication or assume a ChatGPT subscription is an API key.
 The account path uses the user's granted plan allowance; API-key billing remains

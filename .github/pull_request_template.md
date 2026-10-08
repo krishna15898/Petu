@@ -30,11 +30,31 @@ override line below.
 
 - [ ] Latest-head unit tests, module/source guards and required APK/R8 builds are green in CI.
 - [ ] Affected checks from `TESTING.md` passed; lint/link checks stay local.
+- [ ] Current debug APK was installed and affected flows exercised in a local Android emulator (or app-unaffected changes are marked N/A).
+- [ ] UI changes include actual, comparable before/after screenshots below using synthetic data.
 - [ ] Room schema/migration changes include regression coverage.
-- [ ] Relevant living docs/ADR/PROGRESS entries are updated in this PR.
+- [ ] Relevant contracts/instructions and Notion project chapters are updated.
 - [ ] No secrets, private notification text, backups, or personal test data were committed.
 - [ ] `docs/threat-model.md` is updated if security boundaries changed.
 
 ## Device checks
 
 <!-- List only checks CI cannot perform; write "None" when not needed. -->
+
+## UI screenshots
+
+<!--
+Required for UI changes; write "Not applicable — no UI changes" otherwise.
+Embed actual before/after captures at stable URLs; use the same synthetic records,
+emulator/device and API, window size, font scale and theme. Include changed menus,
+dialogs or keyboard states when relevant. Scroll before diagnosing hidden content;
+match comparison scroll positions and include relevant scrolled states.
+Upload screenshots directly using GitHub's PR editor and embed the uploaded images
+here. Never commit screenshots or upload routine PR pictures to Notion. Do not
+substitute an external gallery link. If the agent cannot upload directly, report
+that limitation. Do not use signed expiring URLs. No real personal records or generated mockups. Add one short sentence naming the visible fix and the flow exercised.
+
+| Before | After |
+| --- | --- |
+| <img src="BEFORE_URL" width="300" alt="Before: describe the issue"> | <img src="AFTER_URL" width="300" alt="After: describe the correction"> |
+-->
