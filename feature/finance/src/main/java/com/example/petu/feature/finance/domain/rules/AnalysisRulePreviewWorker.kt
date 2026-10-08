@@ -94,7 +94,7 @@ class AnalysisRulePreviewWorker @AssistedInject constructor(
             setForeground(ForegroundInfo(
                 notificationId,
                 NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
-                    .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+                    .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
                     .setContentTitle("Testing analysis rule")
                     .setContentText(rule.name)
                     .setContentIntent(PetuDeepLinks.notificationPendingIntent(

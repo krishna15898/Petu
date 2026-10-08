@@ -1,5 +1,7 @@
 package com.example.petu.feature.period.ui.home
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -80,7 +81,7 @@ fun PeriodHomeScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedDateEpochDay = null }) { Text("Cancel") }
+                PetuActionButton(onClick = { selectedDateEpochDay = null }) { Text("Cancel") }
             },
         )
     }

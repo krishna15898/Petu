@@ -1,5 +1,8 @@
 package com.example.petu.ui.settings
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -155,7 +158,7 @@ fun BackupRestoreScreen(
             title = { Text("Export encrypted backup") },
             text = { Text("Use the password already saved for automatic backups, or protect this export with a different password.") },
             confirmButton = {
-                Button(
+                PetuActionButton(
                     onClick = {
                         showExportPasswordChoice = false
                         scope.launch {
@@ -174,16 +177,14 @@ fun BackupRestoreScreen(
                                 passwordRequest = PasswordRequest.EXPORT_NEW
                             }
                         }
-                    },
-                ) { Text("Use saved password") }
+                    }, style = PetuActionStyle.Primary) { Text("Use saved password") }
             },
             dismissButton = {
-                TextButton(
+                PetuActionButton(
                     onClick = {
                         showExportPasswordChoice = false
                         passwordRequest = PasswordRequest.EXPORT_NEW
-                    },
-                ) { Text("Use new password") }
+                    },) { Text("Use new password") }
             },
         )
     }
@@ -191,9 +192,10 @@ fun BackupRestoreScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
                 .padding(padding).padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 16.dp),
         ) {
             PetuTopBar(title = "Backup & Restore", onNavigateBack = onNavigateBack)
@@ -286,13 +288,13 @@ fun BackupRestoreScreen(
         }
 
         if (showImportConfirmDialog) {
-            val passwordValid = importPassword.isBlank() || importPassword.length >= BackupCrypto.MIN_PASSWORD_LENGTH
+            val passwordValid = importPassword.length >= BackupCrypto.MIN_PASSWORD_LENGTH
             AlertDialog(
                 onDismissRequest = { showImportConfirmDialog = false },
                 title = { Text("Import backup?") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("This replaces current Petu data. Enter the backup password if this backup has one.")
+                        Text("This replaces current Petu data. Enter the backup password.")
                         OutlinedTextField(
                             value = importPassword,
                             onValueChange = { importPassword = it.take(256) },
@@ -302,7 +304,7 @@ fun BackupRestoreScreen(
                             supportingText = {
                                 Text(
                                     "Use at least " + BackupCrypto.MIN_PASSWORD_LENGTH +
-                                        " characters, or leave blank for an older unencrypted backup.",
+                                        " characters.",
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -310,7 +312,7 @@ fun BackupRestoreScreen(
                     }
                 },
                 confirmButton = {
-                    Button(
+                    PetuActionButton(
                         enabled = passwordValid,
                         onClick = {
                             pendingImportPassword = importPassword
@@ -322,10 +324,9 @@ fun BackupRestoreScreen(
                                     type = "*/*"
                                 },
                             )
-                        },
-                    ) { Text("Import and replace") }
+                        }, style = PetuActionStyle.Primary) { Text("Import and replace") }
                 },
-                dismissButton = { TextButton(onClick = { showImportConfirmDialog = false }) { Text("Cancel") } },
+                dismissButton = { PetuActionButton(onClick = { showImportConfirmDialog = false }) { Text("Cancel") } },
             )
         }
     }
@@ -356,9 +357,9 @@ private fun PasswordEntryDialog(
             )
         },
         confirmButton = {
-            Button(enabled = valid, onClick = { onConfirm(password) }) { Text(confirmLabel) }
+            PetuActionButton(enabled = valid, onClick = { onConfirm(password) }, style = PetuActionStyle.Primary) { Text(confirmLabel) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { PetuActionButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -380,7 +381,7 @@ private fun ConfirmationDialog(title: String, text: String, onConfirm: () -> Uni
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { Button(onClick = onConfirm) { Text("Confirm") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { PetuActionButton(onClick = onConfirm, style = PetuActionStyle.Primary) { Text("Confirm") } },
+        dismissButton = { PetuActionButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

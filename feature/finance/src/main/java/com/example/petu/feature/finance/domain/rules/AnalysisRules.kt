@@ -32,12 +32,27 @@ data class MessageAmount(val amountMinor: Long, val currency: String)
 object AnalysisRules {
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     val availableFields = listOf("title", "category", "amount", "direction")
+    const val promptIntroduction = "When the message matches this format:"
+    private const val oldGeneratedIntroduction =
+        "Analyze matching transaction messages. Return title, category, amountMinor and direction as JSON. " +
+            "Amounts are integer minor units of the message currency. Read changing amounts, dates, OTPs and references " +
+            "from each new message; never reuse the example's numeric values. " +
+            "The field lines below take precedence over other instructions."
+    private const val oldBlankIntroduction =
+        "Analyze matching transaction messages. Return title, category, amountMinor and direction as JSON.\n" +
+            "Read values from each new message. Never reuse example amounts, dates, OTPs or references.\n" +
+            "Classify the transaction using the instructions below."
+    /** Remove only exact app-generated boilerplate; custom prose and history remain untouched. */
+    private fun editablePrompt(prompt: String): String =
+        listOf(oldGeneratedIntroduction, oldBlankIntroduction).firstOrNull { prompt.startsWith(it) }
+            ?.let { "$promptIntroduction\n${prompt.removePrefix(it).trimStart()}" } ?: prompt
     /** Editor defaults. Historical snapshots stay unchanged until an explicit save. */
     fun forEditor(rule: AnalysisRule): AnalysisRule = rule.copy(
         scope = AnalysisRule.FORMAT,
         matchText = if (rule.scope == AnalysisRule.MERCHANT) fingerprint(rule.exampleMessage) else rule.matchText,
         sourceId = null, sender = null, priority = 0,
         fields = availableFields.joinToString(","),
+        prompt = editablePrompt(rule.prompt),
     )
     private val monetaryValue = Regex(
         """(rs\.?|inr|₹|sgd|usd|\$|eur|€|gbp|£|aed|thb|฿)\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)""",
@@ -315,16 +330,11 @@ object AnalysisRules {
         }
         val directives = buildList {
             if ("title" in learnable) add("Title: $title")
-            if ("category" in learnable) add("Category: ${corrected.customCategory ?: corrected.category.name}")
+            if ("category" in learnable || reusable == null) add("Category: ${corrected.customCategory ?: corrected.category.label}")
             if ("amount" in learnable) add("Amount field: $amountField")
             if ("direction" in learnable || reusable == null) add("Direction: ${corrected.direction.name}")
         }
-        var prompt = reusable?.prompt ?: (
-            "Analyze matching transaction messages. Return title, category, amountMinor and direction as JSON. " +
-                "Amounts are integer minor units of the message currency. Read changing amounts, dates, OTPs and references " +
-                "from each new message; never reuse the example's numeric values. " +
-                "The field lines below take precedence over other instructions.\n\n"
-            )
+        var prompt = reusable?.prompt ?: promptIntroduction
         directives.forEach { line ->
             val key = line.substringBefore(":")
             val previous = prompt.lineSequence().firstOrNull { it.trim().startsWith("$key:", true) }

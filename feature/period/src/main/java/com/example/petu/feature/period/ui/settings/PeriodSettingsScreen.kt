@@ -1,5 +1,7 @@
 package com.example.petu.feature.period.ui.settings
 
+import androidx.compose.foundation.layout.imePadding
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +39,7 @@ fun PeriodSettingsScreen(onNavigateBack: () -> Unit) {
     ) { padding ->
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxSize().imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(horizontal = 18.dp)

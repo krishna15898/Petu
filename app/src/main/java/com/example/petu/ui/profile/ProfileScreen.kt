@@ -1,5 +1,8 @@
 package com.example.petu.ui.profile
 
+import com.example.petu.core.designsystem.components.PetuActionButton
+import com.example.petu.core.designsystem.components.PetuActionStyle
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -32,10 +35,10 @@ fun ProfileScreen(onNavigateBack: () -> Unit, viewModel: ProfileViewModel = hilt
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             PetuAvatar(state.nameDraft, state.photoDraft, size = 96.dp)
             Row {
-                TextButton(onClick = { picker.launch("image/*") }, enabled = !state.busy) {
+                PetuActionButton(onClick = { picker.launch("image/*") }, enabled = !state.busy) {
                     Text(if (state.photoDraft == null) "Add photo" else "Change photo")
                 }
-                if (state.photoDraft != null) TextButton(onClick = viewModel::removePhoto, enabled = !state.busy) { Text("Remove") }
+                if (state.photoDraft != null) PetuActionButton(onClick = viewModel::removePhoto, enabled = !state.busy, style = PetuActionStyle.Destructive) { Text("Remove") }
             }
             Text(
                 "Shown to people you share expenses with.",

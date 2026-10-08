@@ -70,9 +70,7 @@ class AnalysisRulesViewModel @Inject constructor(
 
     fun create() = open(AnalysisRule(
         id = UUID.randomUUID().toString(), name = "", matchText = "", fields = AnalysisRules.availableFields.joinToString(","),
-        prompt = "Analyze matching transaction messages. Return title, category, amountMinor and direction as JSON.\n" +
-            "Read values from each new message. Never reuse example amounts, dates, OTPs or references.\n" +
-            "Classify the transaction using the instructions below.\n\n",
+        prompt = "${AnalysisRules.promptIntroduction}\nCategory: Other\nDirection: DEBIT",
         exampleMessage = "",
     ))
 
