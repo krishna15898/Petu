@@ -103,7 +103,10 @@ fun PeriodHistoryScreen(
                         val end = entry.endDate
                         PetuListRow(
                             title = formatCycleRange(entry.startDate, end),
-                            subtitle = end?.let { "${ChronoUnit.DAYS.between(entry.startDate, it) + 1} days" },
+                            subtitle = end?.let {
+                                val days = ChronoUnit.DAYS.between(entry.startDate, it) + 1
+                                "$days day${if (days == 1L) "" else "s"}"
+                            },
                             onClick = {
                                 viewModel.onCycleEditorOpened()
                                 editingEntryId = entry.id
