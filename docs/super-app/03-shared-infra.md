@@ -400,6 +400,13 @@ locale-aware formatting; INR by default for finance).
 `:app`; features contribute `WorkerRegistration`s via the contract. Users: finance
 capture coordination, auto-backup and local-model downloads.
 
+Application initialization runs once in a process-owned supervised IO scope,
+without making Activity startup wait. It preserves the order: retire old jobs and
+stores, register channels, enqueue retained workers, then initialize nearby sharing.
+Deleting retired state requests automatic backup only after successful deletion.
+A startup failure emits a privacy-safe diagnostic and one buffered restart message;
+it does not automatically reattempt initialization.
+
 **Notifications** — channels registered from the contract
 (`ChannelSpec(id = "nutrition.analysis", ...)`); a small `Notifier` helper in `:core:ui`
 wraps `NotificationManagerCompat` + the Android 13 `POST_NOTIFICATIONS` runtime
