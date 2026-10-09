@@ -72,10 +72,19 @@ class FinanceHistoryMonthRestorationTest {
         assertEquals(TransactionAccountFilter.Assigned(7), model.state.value.accountFilter)
         assertEquals(YearMonth.of(2026, 12), model.state.value.selectedMonth)
 
+        model.onSelectionStarted(1)
         val recreated = transactions(recreate(saved))
         assertEquals(YearMonth.of(2026, 12), recreated.state.value.selectedMonth)
+        assertEquals("coffee", recreated.state.value.searchQuery)
+        assertEquals("Office lunches", recreated.state.value.categoryFilter)
+        assertEquals(TransactionAccountFilter.Assigned(7), recreated.state.value.accountFilter)
+        assertEquals(listOf(1L), recreated.state.value.visibleTxns.map { it.id })
+        assertTrue(recreated.state.value.selectedIds.isEmpty())
         recreated.onNextMonth()
         assertEquals(YearMonth.of(2027, 1), recreated.state.value.selectedMonth)
+        assertEquals("coffee", recreated.state.value.searchQuery)
+        assertEquals("Office lunches", recreated.state.value.categoryFilter)
+        assertEquals(TransactionAccountFilter.Assigned(7), recreated.state.value.accountFilter)
     }
 
     @Test fun entryMonthSeedsHistoryAndLaterRestorationKeepsTheBrowsedMonth() {
@@ -99,6 +108,8 @@ class FinanceHistoryMonthRestorationTest {
         assertEquals(expectedMonth, model.state.value.selectedMonth)
         assertEquals(expectedMonth.toString(), saved.get<String>(FINANCE_HISTORY_MONTH_KEY))
         assertNull(model.state.value.categoryFilter)
+        assertEquals("", model.state.value.searchQuery)
+        assertEquals(TransactionAccountFilter.All, model.state.value.accountFilter)
     }
 
     @Test fun customEntryCategoryRemainsVerbatimAndFreshEntriesUseTheirOwnFilter() {
@@ -119,24 +130,60 @@ class FinanceHistoryMonthRestorationTest {
         assertEquals(YearMonth.of(2026, 9), first.state.value.selectedMonth)
     }
 
+    @Test fun clearedCategoryStaysClearedAfterRecreationInsteadOfReapplyingTheRouteSeed() {
+        val saved = SavedStateHandle(mapOf("category" to "GROCERIES", "month" to "2026-09"))
+        val model = transactions(saved)
+        assertEquals("Groceries", model.state.value.categoryFilter)
+        model.onCategoryFilterSelected(null)
+
+        val restoredState = recreate(saved)
+        val recreated = transactions(restoredState)
+        assertEquals("GROCERIES", restoredState.get<String>("category"))
+        assertNull(recreated.state.value.categoryFilter)
+        recreated.onPreviousMonth()
+        assertNull(transactions(recreate(restoredState)).state.value.categoryFilter)
+    }
+
+    @Test fun accountChoicesRetainTheirKindAndExactIdAfterRecreation() {
+        val saved = SavedStateHandle(mapOf("month" to "2026-09"))
+        val model = transactions(saved)
+        val choices = listOf(
+            TransactionAccountFilter.Assigned(7),
+            TransactionAccountFilter.Unassigned,
+            TransactionAccountFilter.Assigned(-1),
+            TransactionAccountFilter.All,
+            TransactionAccountFilter.Assigned(0),
+            TransactionAccountFilter.Assigned(Long.MAX_VALUE),
+        )
+        choices.forEach { choice ->
+            model.onAccountFilterSelected(choice)
+            val recreated = transactions(recreate(saved))
+            assertEquals(choice, recreated.state.value.accountFilter)
+        }
+    }
+
     @Test fun capturedPagingPreservesSearchAndRestoresAbsoluteMonth() {
         val saved = SavedStateHandle(mapOf(FINANCE_HISTORY_MONTH_KEY to "2027-01"))
         val model = captured(saved)
-        model.onSearchQueryChanged("bank")
+        model.onSearchQueryChanged(" Bank ")
         model.onPreviousMonth()
         assertEquals(YearMonth.of(2026, 12), model.state.value.selectedMonth)
-        assertEquals("bank", model.state.value.searchQuery)
+        assertEquals(" Bank ", model.state.value.searchQuery)
         captures.value = listOf(RawMessageRecord(
             id = 1, sourceId = "sms", sender = "Bank", body = "Refresh", contentHash = "refresh",
             postedAt = Instant.parse("2026-12-01T10:00:00Z"),
         ))
         idle()
         assertEquals(listOf(1L), model.state.value.messages.map { it.id })
+        assertEquals(listOf(1L), model.state.value.visibleMessages.map { it.id })
 
         val recreated = captured(recreate(saved))
         assertEquals(YearMonth.of(2026, 12), recreated.state.value.selectedMonth)
+        assertEquals(" Bank ", recreated.state.value.searchQuery)
+        assertEquals(listOf(1L), recreated.state.value.visibleMessages.map { it.id })
         recreated.onNextMonth()
         assertEquals(YearMonth.of(2027, 1), recreated.state.value.selectedMonth)
+        assertEquals(" Bank ", recreated.state.value.searchQuery)
     }
 
     private fun transactions(saved: SavedStateHandle): FinanceTransactionsViewModel {

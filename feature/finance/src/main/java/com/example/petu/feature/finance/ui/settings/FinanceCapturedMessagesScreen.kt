@@ -50,6 +50,7 @@ import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.ai.task.InvalidModelSelectionException
 import com.example.petu.feature.finance.ui.FINANCE_HISTORY_MONTH_KEY
+import com.example.petu.feature.finance.ui.FINANCE_HISTORY_SEARCH_KEY
 import com.example.petu.feature.finance.ui.formatFinanceHistoryMonth
 import com.example.petu.feature.finance.ui.isInFinanceHistoryMonth
 import com.example.petu.feature.finance.ui.restoreFinanceHistoryMonth
@@ -87,7 +88,10 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
     private val backupGate: BackupStateGate,
     private val savedState: SavedStateHandle,
 ) : PetuViewModel<FinanceCapturedMessagesUiState, Nothing>(
-    FinanceCapturedMessagesUiState(selectedMonth = restoreFinanceHistoryMonth(savedState)),
+    FinanceCapturedMessagesUiState(
+        selectedMonth = restoreFinanceHistoryMonth(savedState),
+        searchQuery = savedState.get<String>(FINANCE_HISTORY_SEARCH_KEY).orEmpty(),
+    ),
 ) {
 
     init {
@@ -98,7 +102,10 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
         }
     }
 
-    fun onSearchQueryChanged(value: String) = setState { copy(searchQuery = value) }
+    fun onSearchQueryChanged(value: String) {
+        savedState[FINANCE_HISTORY_SEARCH_KEY] = value
+        setState { copy(searchQuery = value) }
+    }
 
     fun onPreviousMonth() = selectMonth(state.value.selectedMonth.minusMonths(1))
     fun onNextMonth() = selectMonth(state.value.selectedMonth.plusMonths(1))

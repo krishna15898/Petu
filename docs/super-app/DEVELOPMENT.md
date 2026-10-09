@@ -148,8 +148,9 @@ do not invent a mandatory text part at the provider boundary.
 ## Notifications and backup entry
 
 Notifications use the shared alpha-only Petu small icon from `:core:common`, not
-Android's generic sync/download/error icons. Normal backup import requires an
-8-character minimum password before enabling replacement.
+Android's generic sync/download/error icons. Import chooses the file first; its
+8-character password gate applies only to encrypted files. Every import still
+requires replacement confirmation.
 
 ## Analysis prompt composition
 
