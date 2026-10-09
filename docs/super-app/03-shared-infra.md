@@ -284,8 +284,10 @@ Moves in: `FitbitAuthRepository(+Impl)`, `FitbitAuthActivity/ViewModel`, the
 
 - **PKCE** on the authorization-code flow (today: none, and the client secret ships
   in the APK — with PKCE the secret can be dropped for this public-client flow);
-- token refresh moves off the raw `CoroutineScope(Dispatchers.IO)` in
-  `MainActivity.onCreate` into a lifecycle-aware startup task;
+- Activity startup resolves Fitbit authentication through a provider in a
+  lifecycle-owned IO task, then performs the existing token refresh. Opening its
+  encrypted preferences must not block Activity injection or contend with
+  background encryption initialization on the main thread;
 - `SavedMealsViewModel`'s direct `fitbitAuthRepository.logFood(...)` call (which
   loses the returned `fitbitLogId`) is rerouted through `FitbitLogService`.
 
