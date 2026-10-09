@@ -21,6 +21,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
@@ -36,6 +37,7 @@ data class PeriodSelection(val period: SpendPeriod = SpendPeriod.MONTH, val offs
 }
 
 data class FinanceHomeUiState(
+    val selectedMonth: YearMonth = YearMonth.now(),
     val periodSelection: PeriodSelection = PeriodSelection(),
     val periodLabel: String = "This month",
     val periodSpendMinor: Long = 0,
@@ -74,6 +76,7 @@ class FinanceHomeViewModel @Inject constructor(
             ) { allTxns, periodTotals, people, outbox ->
                 val (start, end) = rangeFor(periodTotals.selection)
                 FinanceHomeUiState(
+                    selectedMonth = YearMonth.from(start.atZone(zone)),
                     periodSelection = periodTotals.selection,
                     periodLabel = labelFor(periodTotals.selection),
                     periodSpendMinor = periodTotals.totals.sumOf { it.total },

@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,30 +42,81 @@ class FinanceHistoryMonthRestorationTest {
     @After fun close() = store.clear()
 
     @Test fun transactionPagingPreservesFiltersClearsSelectionAndRestoresAbsoluteMonth() {
-        val saved = SavedStateHandle(mapOf(FINANCE_HISTORY_MONTH_KEY to "2027-01"))
+        val saved = SavedStateHandle(mapOf(
+            FINANCE_HISTORY_MONTH_KEY to "2027-01",
+            "month" to "2026-09",
+            "category" to "GROCERIES",
+        ))
         val model = transactions(saved)
+        assertEquals(YearMonth.of(2027, 1), model.state.value.selectedMonth)
+        assertEquals("Groceries", model.state.value.categoryFilter)
         model.onSearchQueryChanged("coffee")
-        model.onCategoryFilterSelected("Food")
+        model.onCategoryFilterSelected("Office lunches")
         model.onAccountFilterSelected(TransactionAccountFilter.Assigned(7))
         model.onSelectionStarted(99)
         model.onPreviousMonth()
         assertEquals(YearMonth.of(2026, 12), model.state.value.selectedMonth)
         assertEquals("coffee", model.state.value.searchQuery)
-        assertEquals("Food", model.state.value.categoryFilter)
+        assertEquals("Office lunches", model.state.value.categoryFilter)
         assertEquals(TransactionAccountFilter.Assigned(7), model.state.value.accountFilter)
         assertTrue(model.state.value.selectedIds.isEmpty())
         txns.value = listOf(Txn(
-            id = 1, amountMinor = 100, direction = Direction.DEBIT, merchant = "Refresh",
-            category = Category.OTHER, occurredAt = Instant.parse("2026-12-01T10:00:00Z"),
+            id = 1, accountId = 7, amountMinor = 100, direction = Direction.DEBIT, merchant = "Coffee refresh",
+            category = Category.OTHER, customCategory = "Office lunches", occurredAt = Instant.parse("2026-12-01T10:00:00Z"),
         ))
         idle()
         assertEquals(listOf(1L), model.state.value.allTxns.map { it.id })
+        assertEquals(listOf(1L), model.state.value.visibleTxns.map { it.id })
+        assertEquals("Office lunches", model.state.value.categoryFilter)
+        assertEquals("coffee", model.state.value.searchQuery)
+        assertEquals(TransactionAccountFilter.Assigned(7), model.state.value.accountFilter)
         assertEquals(YearMonth.of(2026, 12), model.state.value.selectedMonth)
 
         val recreated = transactions(recreate(saved))
         assertEquals(YearMonth.of(2026, 12), recreated.state.value.selectedMonth)
         recreated.onNextMonth()
         assertEquals(YearMonth.of(2027, 1), recreated.state.value.selectedMonth)
+    }
+
+    @Test fun entryMonthSeedsHistoryAndLaterRestorationKeepsTheBrowsedMonth() {
+        val saved = SavedStateHandle(mapOf("month" to "2026-09"))
+        val model = transactions(saved)
+        assertEquals(YearMonth.of(2026, 9), model.state.value.selectedMonth)
+        assertEquals("2026-09", saved.get<String>(FINANCE_HISTORY_MONTH_KEY))
+
+        model.onPreviousMonth()
+        val recreated = transactions(recreate(saved))
+        assertEquals("2026-09", saved.get<String>("month"))
+        assertEquals(YearMonth.of(2026, 8), recreated.state.value.selectedMonth)
+        assertEquals("2026-08", saved.get<String>(FINANCE_HISTORY_MONTH_KEY))
+    }
+
+    @Test fun legacyEntryWithoutMonthOrCategoryUsesTheCurrentMonthAndNoFilter() {
+        val expectedMonth = YearMonth.now()
+        val saved = SavedStateHandle()
+        val model = transactions(saved)
+
+        assertEquals(expectedMonth, model.state.value.selectedMonth)
+        assertEquals(expectedMonth.toString(), saved.get<String>(FINANCE_HISTORY_MONTH_KEY))
+        assertNull(model.state.value.categoryFilter)
+    }
+
+    @Test fun customEntryCategoryRemainsVerbatimAndFreshEntriesUseTheirOwnFilter() {
+        val first = transactions(SavedStateHandle(mapOf(
+            "month" to "2026-09",
+            "category" to "Office lunches",
+        )))
+        assertEquals("Office lunches", first.state.value.categoryFilter)
+        first.onCategoryFilterSelected("Personal spending")
+
+        val second = transactions(SavedStateHandle(mapOf(
+            "month" to "2026-08",
+            "category" to "FOOD_DELIVERY",
+        )))
+        assertEquals("Food delivery", second.state.value.categoryFilter)
+        assertEquals(YearMonth.of(2026, 8), second.state.value.selectedMonth)
+        assertEquals("Personal spending", first.state.value.categoryFilter)
+        assertEquals(YearMonth.of(2026, 9), first.state.value.selectedMonth)
     }
 
     @Test fun capturedPagingPreservesSearchAndRestoresAbsoluteMonth() {

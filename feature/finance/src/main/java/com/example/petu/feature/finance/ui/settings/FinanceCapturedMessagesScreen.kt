@@ -184,8 +184,8 @@ fun FinanceCapturedMessagesScreen(
             )
 
             Text(
-                "Everything Petu received from enabled bank/UPI/SMS notification sources is listed here, including notifications the transaction detector ignored. " +
-                    "Android does not give Petu access to old SMS inbox history, so this list starts with notifications delivered while access was enabled.",
+                "Captured bank, UPI and SMS notifications, including ignored messages. " +
+                    "History starts when access is enabled; older SMS inbox messages aren’t available.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

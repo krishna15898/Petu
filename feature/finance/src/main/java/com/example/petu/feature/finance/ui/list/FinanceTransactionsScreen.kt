@@ -7,12 +7,13 @@ import com.example.petu.core.designsystem.components.PetuActionStyle
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuListDivider
@@ -51,7 +53,6 @@ import com.example.petu.feature.finance.ui.formatFinanceHistoryMonth
 fun FinanceTransactionsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToEditor: (Long) -> Unit,
-    initialCategory: String? = null,
     viewModel: FinanceTransactionsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
@@ -59,6 +60,7 @@ fun FinanceTransactionsScreen(
     val scrollState = rememberScrollState()
     var displayedMonth by remember { mutableStateOf(uiState.selectedMonth) }
     val locale = LocalConfiguration.current.locales[0]
+    val filterMinWidth = 180.dp * LocalDensity.current.fontScale
 
     LaunchedEffect(uiState.selectedMonth) {
         if (displayedMonth != uiState.selectedMonth) {
@@ -66,10 +68,6 @@ fun FinanceTransactionsScreen(
             showDeleteConfirm = false
             scrollState.scrollTo(0)
         }
-    }
-
-    LaunchedEffect(initialCategory) {
-        viewModel.onCategoryFilterSelected(initialCategory)
     }
 
     if (showDeleteConfirm) {
@@ -133,9 +131,10 @@ fun FinanceTransactionsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     TransactionFilterDropdown(
                         label = "Category",
@@ -143,7 +142,7 @@ fun FinanceTransactionsScreen(
                         options = listOf<Pair<String?, String>>(null to "All categories") +
                             uiState.availableCategoryLabels.map { it to it },
                         onSelected = viewModel::onCategoryFilterSelected,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.widthIn(min = filterMinWidth).weight(1f),
                     )
                     val accountOptions = listOf<Pair<TransactionAccountFilter, String>>(
                         TransactionAccountFilter.All to "All accounts",
@@ -154,7 +153,7 @@ fun FinanceTransactionsScreen(
                         selectedLabel = accountOptions.firstOrNull { it.first == uiState.accountFilter }?.second ?: "Account",
                         options = accountOptions,
                         onSelected = viewModel::onAccountFilterSelected,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.widthIn(min = filterMinWidth).weight(1f),
                     )
                 }
             }

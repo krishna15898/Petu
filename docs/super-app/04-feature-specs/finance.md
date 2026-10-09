@@ -394,9 +394,12 @@ Current Spends home intentionally exposes **monthly aggregation only**. The sele
 month can be changed with arrows or a horizontal swipe. Category rows are drill-down
 controls into the transaction list with that category preselected, and the Recent
 transactions card is scoped to the selected month rather than leaking newer/older
-rows from another month.
+rows from another month. Both category drill-down and **View all** open history at
+the month currently displayed on Home.
 
-Transactions and Captured notifications each start at the current month and retain
+History entered without a month starts at the current month. A Home drill-down seeds
+Transactions with its absolute month; an already restored history month takes
+precedence over that entry seed. Transactions and Captured notifications retain
 their absolute selected month in navigation saved state through rotation and process
 recreation. Their month headers share the calendar month control and accessible
 arrows. A physical swipe left opens the previous, older month; right opens the next,
@@ -418,8 +421,10 @@ category and signed amount sit beneath it, and review/analysis status and split
 details have separate lines with space between them. Category, account and search
 filters intersect without resetting one another. Account choices use saved names
 and tails, include archived accounts for historical spends, and offer **No account**
-for unassigned spends. Filters are screen state only; they never alter transactions
-or create backup preferences.
+for unassigned spends. Category route arguments initialize a new history entry once;
+returning from an editor keeps any filter the user subsequently chose. Filter fields
+wrap into separate rows when the viewport or text size cannot fit both. Filters are
+screen state only; they never alter transactions or create backup preferences.
 
 The existing weekly range capability is dormant until roadmap P14; do not show a
 Week/Month selector before that follow-up. Pending shared-expense delivery belongs on
