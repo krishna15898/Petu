@@ -45,6 +45,15 @@ browser/Appium is optional. Locate controls from the hierarchy, act once, wait f
 visible state, then inspect screenshots and saved values. The functional guide
 owns reusable commands and the smoke matrix. Never use production data in fixtures.
 
+Trace the production storage factory before injecting a fault. Preferences DataStore
+uses OkioStorage, which deletes an existing `.tmp` before writing; restricting that
+scratch file does not deny the write. On an isolated synthetic fixture, permission
+faults need the app owner, directory inode and original mode recorded, with bounded
+restoration on completion, timeout and host disconnect. Verify that the write
+actually failed and compare records/settings after cleanup before an explicit
+retry. Compare logical rows and schema definitions for SQLite trigger faults:
+CREATE/DROP can change database counters and WAL bytes without changing user data.
+
 ## Optional production-screen fixtures
 
 Robolectric native graphics and Roborazzi render real Compose content on Linux.
