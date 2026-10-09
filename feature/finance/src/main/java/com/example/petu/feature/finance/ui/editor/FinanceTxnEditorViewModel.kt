@@ -41,7 +41,7 @@ data class FinanceTxnEditorUiState(
     val accountId: Long? = null, val accounts: List<Account> = emptyList(), val occurredAt: Instant = Instant.now(),
     val recentCategoryLabels: List<String> = emptyList(), val customCategoryLabels: List<String> = emptyList(),
     val originalOccurredAtEpochMs: Long? = Instant.now().toEpochMilli(), val note: String = "",
-    val isLoaded: Boolean = false, val isSaving: Boolean = false, val needsReview: Boolean = false, val categoryEdited: Boolean = false,
+    val isLoaded: Boolean = false, val isDeleted: Boolean = false, val isSaving: Boolean = false, val needsReview: Boolean = false, val categoryEdited: Boolean = false,
     val source: TxnSource = TxnSource.MANUAL, val sourceApp: String? = null, val categorySource: CategorySource = CategorySource.USER,
     val rawMessageHash: String? = null, val sourceMessageBody: String? = null, val currency: String = "INR",
     val sourceCurrency: String? = null, val sourceAmountMinor: Long? = null,
@@ -65,6 +65,7 @@ data class FinanceTxnEditorUiState(
     }.getOrNull()
     val canSave get() =
         isLoaded &&
+            !isDeleted &&
             !isSaving &&
             ruleProposal == null &&
             (isIncomingShared || (merchant.isNotBlank() && parsedAmountMinor != null))
@@ -154,8 +155,12 @@ class FinanceTxnEditorViewModel @Inject constructor(
             try {
                 val allAccounts = repository.getAllAccounts().first()
                 // Recover a manual split committed before a process death/navigation acknowledgement.
-                val existing = if (txnId != null) checkNotNull(repository.getTxnById(txnId)) { "This transaction was deleted." }
-                    else sharing.findSplit(operationId)
+                val existing = if (txnId != null) repository.getTxnById(txnId) else sharing.findSplit(operationId)
+                if (txnId != null && existing == null) {
+                    setState { copy(txnId = txnId, isLoaded = true, isDeleted = true,
+                        error = "This transaction was deleted from this device.") }
+                    return@launch
+                }
                 // Keep the existing assignment visible without offering unrelated
                 // archived accounts when adding or editing a spend.
                 val accounts = allAccounts.filter { !it.isArchived || it.id == existing?.accountId }
@@ -407,7 +412,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
 
     fun onDeleteClicked() {
         val id = state.value.txnId ?: return
-        if (state.value.isSaving) return
+        if (state.value.isSaving || state.value.isDeleted) return
         val generation = captureGeneration() ?: return
         setState { copy(isSaving = true) }
         launchCommand(generation) {

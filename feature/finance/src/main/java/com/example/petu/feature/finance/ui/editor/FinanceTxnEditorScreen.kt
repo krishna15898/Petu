@@ -226,10 +226,14 @@ fun FinanceTxnEditorScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         PetuTopBar(
-            title = if (state.isEditingExisting) "Edit transaction" else "New transaction",
+            title = when {
+                state.isDeleted -> "Deleted transaction"
+                state.isEditingExisting -> "Edit transaction"
+                else -> "New transaction"
+            },
             onNavigateBack = onNavigateBack,
             actions = {
-                if (state.isEditingExisting) {
+                if (state.isEditingExisting && !state.isDeleted) {
                     IconButton(onClick = { showDeleteDialog = true }, enabled = !state.isSaving) {
                         Icon(
                             Icons.Filled.Delete,
@@ -242,6 +246,7 @@ fun FinanceTxnEditorScreen(
         )
 
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (state.isDeleted) return@Column
 
         state.reviewMessage?.takeIf { !state.isShared }?.let { reviewMessage ->
             PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {

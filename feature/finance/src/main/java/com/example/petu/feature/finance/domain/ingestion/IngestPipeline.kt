@@ -111,7 +111,11 @@ class IngestPipeline @Inject constructor(
      */
     suspend fun trackCaptured(recordId: Long): IngestOutcome = processingMutex.withLock {
         val record = repository.getRawMessageById(recordId) ?: return@withLock IngestOutcome.Duplicate
-        record.resultingTxnId?.let { return@withLock IngestOutcome.MatchedExisting(it) }
+        record.resultingTxnId?.let { linkedId ->
+            if (repository.getTxnById(linkedId) != null) return@withLock IngestOutcome.MatchedExisting(linkedId)
+            // A deleted capture retains its old link to suppress automatic replays.
+            // Only this explicit action may replace it with a fresh transaction.
+        }
 
         val message = RawMessage(
             sourceId = record.sourceId,

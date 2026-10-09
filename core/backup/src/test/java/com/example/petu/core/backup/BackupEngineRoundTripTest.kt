@@ -11,7 +11,9 @@ import com.example.petu.core.common.AppResult
 import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.BackupReadContext
 import com.example.petu.core.miniapp.BackupWriteContext
+import com.example.petu.core.miniapp.LegacyV1BackupImporter
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -239,6 +241,46 @@ class BackupEngineRoundTripTest {
 
         assertTrue(result is AppResult.Failure)
         assertEquals(null, contributor.importedNote)
+    }
+
+    @Test
+    fun `bare legacy import restores every recognized slice and continues past true and false importers`() = runBlocking {
+        val visited = mutableListOf<String>()
+        class LegacySlice(
+            override val domain: String,
+            private val legacyKey: String,
+            var value: JsonElement = JsonPrimitive("before"),
+        ) : BackupContributor, LegacyV1BackupImporter {
+            override val version = 1
+            override suspend fun export(ctx: BackupWriteContext): JsonElement = value
+            override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
+                value = payload
+            }
+            override suspend fun tryImportLegacyV1(root: JsonObject, ctx: BackupReadContext): Boolean {
+                visited += domain
+                value = root[legacyKey] ?: return false
+                return true
+            }
+        }
+        val nutrition = LegacySlice("nutrition", "meals")
+        val shell = LegacySlice("shell", "userModelSelection")
+        val before = LegacySlice("before", "notPresent")
+        val middle = LegacySlice("middle", "notPresent")
+        val after = LegacySlice("after", "notPresent")
+        val ordinary = StatefulContributor("finance", "unchanged")
+        val root = Json.parseToJsonElement(
+            """{"backupVersion":1,"exportDate":"2026-10-09T00:00:00Z","meals":[{"id":1}],"targets":[],"userModelSelection":"retired/legacy-import-owner-choice"}""",
+        ) as JsonObject
+
+        val result = engine.import(ByteArrayInputStream(root.toString().toByteArray()),
+            listOf(before, nutrition, middle, shell, after, ordinary))
+
+        assertTrue(result is AppResult.Success)
+        assertEquals(listOf("before", "nutrition", "middle", "shell", "after"), visited)
+        assertEquals(root.getValue("meals"), nutrition.value)
+        assertEquals("retired/legacy-import-owner-choice", shell.value.jsonPrimitive.content)
+        listOf(before, middle, after).forEach { assertEquals(JsonPrimitive("before"), it.value) }
+        assertEquals("unchanged", ordinary.current)
     }
 
     @Test

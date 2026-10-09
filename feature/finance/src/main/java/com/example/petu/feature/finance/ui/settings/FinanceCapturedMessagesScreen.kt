@@ -225,7 +225,8 @@ fun FinanceCapturedMessagesScreen(
                         record = record,
                         processing = record.id in state.processingIds,
                         onTrack = { viewModel.onTrack(record.id) },
-                        onOpenTransaction = record.resultingTxnId?.let { txnId -> { onOpenTransaction(txnId) } },
+                        onOpenTransaction = record.resultingTxnId?.takeIf { record.status != RawMessageStatus.DELETED }
+                            ?.let { txnId -> { onOpenTransaction(txnId) } },
                     )
                 }
             }
@@ -243,6 +244,7 @@ private fun CapturedNotificationCard(
     val timestamp = CAPTURE_TIME_FORMAT.format(record.postedAt.atZone(ZoneId.systemDefault()))
     val source = record.sourceLabel?.takeIf { it.isNotBlank() } ?: record.sender
     val statusText = when {
+        record.status == RawMessageStatus.DELETED -> "Deleted"
         record.resultingTxnId != null -> "Tracked"
         processing || record.status == RawMessageStatus.PROCESSING -> "Processing"
         record.status == RawMessageStatus.FAILED_RETRYABLE -> "Processing failed"
@@ -263,7 +265,7 @@ private fun CapturedNotificationCard(
                 Text(
                     statusText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (record.resultingTxnId != null) MaterialTheme.colorScheme.primary
+                    color = if (record.resultingTxnId != null && record.status != RawMessageStatus.DELETED) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -276,7 +278,11 @@ private fun CapturedNotificationCard(
                 PetuActionButton(
                     onClick = onTrack,
                     enabled = !processing,) {
-                    Text(if (processing) "Tracking…" else "Track as transaction")
+                    Text(when {
+                        processing -> "Tracking…"
+                        record.status == RawMessageStatus.DELETED -> "Track again"
+                        else -> "Track as transaction"
+                    })
                 }
             }
         }

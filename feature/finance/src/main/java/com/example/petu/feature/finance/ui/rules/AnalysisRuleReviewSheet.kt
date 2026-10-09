@@ -102,52 +102,57 @@ fun AnalysisRuleReviewSheet(
         }
         BackHandler { handleDismissRequest?.invoke() }
         Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(18.dp),
+            Modifier.fillMaxWidth().imePadding().padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(if (draft.revision > 0) "Edit analysis rule" else "Remember this correction",
-                style = MaterialTheme.typography.titleLarge)
-            Text("Applies to future matching messages. Existing spends keep their saved values.",
-                style = MaterialTheme.typography.bodySmall)
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            OutlinedTextField(
-                value = draft.name, onValueChange = { value -> viewModel.change { it.copy(name = value.take(120)) } },
-                label = { Text("Rule name") }, modifier = fieldModifier("name"), singleLine = true,
-                enabled = !state.isSaving,
-            )
-            Text("Message format", style = MaterialTheme.typography.labelLarge)
-            if (editingFormat) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(if (draft.revision > 0) "Edit analysis rule" else "Remember this correction",
+                    style = MaterialTheme.typography.titleLarge)
+                Text("Applies to future matching messages. Existing spends keep their saved values.",
+                    style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
-                    value = draft.matchText,
-                    onValueChange = { value -> viewModel.change { it.copy(matchText = value.take(8_000)) } },
-                    modifier = fieldModifier("format"), minLines = 3, enabled = !state.isSaving,
-                    supportingText = { Text("Use {number}, {date}, {reference} or {merchant} for values that change between messages.") },
+                    value = draft.name, onValueChange = { value -> viewModel.change { it.copy(name = value.take(120)) } },
+                    label = { Text("Rule name") }, modifier = fieldModifier("name"), singleLine = true,
+                    enabled = !state.isSaving,
                 )
-                PetuOutlinedPillButton(text = "Done editing format", enabled = !state.isSaving, onClick = {
-                    viewModel.change { it.copy(matchText = AnalysisRules.fingerprint(it.matchText)) }
-                    stopTyping()
-                    editingFormat = false
-                })
-            } else {
-                PetuOutlineCard(Modifier.fillMaxWidth()) {
-                    Text(draft.matchText, style = MaterialTheme.typography.bodyMedium)
+                Text("Message format", style = MaterialTheme.typography.labelLarge)
+                if (editingFormat) {
+                    OutlinedTextField(
+                        value = draft.matchText,
+                        onValueChange = { value -> viewModel.change { it.copy(matchText = value.take(8_000)) } },
+                        modifier = fieldModifier("format"), minLines = 3, enabled = !state.isSaving,
+                        supportingText = { Text("Use {number}, {date}, {reference} or {merchant} for values that change between messages.") },
+                    )
+                    PetuOutlinedPillButton(text = "Done editing format", enabled = !state.isSaving, onClick = {
+                        viewModel.change { it.copy(matchText = AnalysisRules.fingerprint(it.matchText)) }
+                        stopTyping()
+                        editingFormat = false
+                    })
+                } else {
+                    PetuOutlineCard(Modifier.fillMaxWidth()) {
+                        Text(draft.matchText, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    PetuOutlinedPillButton(text = "Edit format", enabled = !state.isSaving, onClick = { editingFormat = true })
                 }
-                PetuOutlinedPillButton(text = "Edit format", enabled = !state.isSaving, onClick = { editingFormat = true })
+                Text("When a message matches this format, AI uses these instructions with its standard analysis instructions.",
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = draft.prompt, onValueChange = { value -> viewModel.change { it.copy(prompt = value.take(16_000)) } },
+                    label = { Text("AI prompt") }, minLines = 3, modifier = fieldModifier("prompt"), enabled = !state.isSaving,
+                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Enabled", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = draft.enabled, enabled = !state.isSaving,
+                        onCheckedChange = { value -> viewModel.change { it.copy(enabled = value) } })
+                }
+                state.versions.filter { it.revision != draft.revision }.forEach { version ->
+                    PetuActionButton(onClick = { viewModel.restore(version) }, enabled = !state.isSaving) { Text("Review version ${version.revision}") }
+                }
             }
-            Text("When a message matches this format, AI uses these instructions with its standard analysis instructions.",
-                style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(
-                value = draft.prompt, onValueChange = { value -> viewModel.change { it.copy(prompt = value.take(16_000)) } },
-                label = { Text("AI prompt") }, minLines = 3, modifier = fieldModifier("prompt"), enabled = !state.isSaving,
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Enabled", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Switch(checked = draft.enabled, enabled = !state.isSaving,
-                    onCheckedChange = { value -> viewModel.change { it.copy(enabled = value) } })
-            }
-            state.versions.filter { it.revision != draft.revision }.forEach { version ->
-                PetuActionButton(onClick = { viewModel.restore(version) }, enabled = !state.isSaving) { Text("Review version ${version.revision}") }
-            }
+            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             PetuPillButton(text = if (state.isSaving) "Saving…" else "Save rule", modifier = Modifier.fillMaxWidth(), enabled = !state.isSaving, onClick = {
                 stopTyping()
                 viewModel.change { it.copy(matchText = AnalysisRules.fingerprint(it.matchText)) }

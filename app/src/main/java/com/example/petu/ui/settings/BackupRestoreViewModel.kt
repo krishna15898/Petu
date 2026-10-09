@@ -44,6 +44,8 @@ data class AutoBackupUiState(
     val lastError: String? = null,
 )
 
+data class BackupImportConfirmation(val encrypted: Boolean)
+
 @HiltViewModel
 class BackupRestoreViewModel @Inject constructor(
     private val backupEngine: BackupEngine,
@@ -59,11 +61,16 @@ class BackupRestoreViewModel @Inject constructor(
     private val _uiState = MutableStateFlow<BackupRestoreUiState>(BackupRestoreUiState.Idle)
     val uiState = _uiState.asStateFlow()
 
-    // Keep secrets only in the retained ViewModel. Activity rotation must not
-    // drop a picker password, and process recreation must ask for it again.
+    // URI, command tickets and secrets stay only in this retained ViewModel.
     private data class DocumentOperation(val password: String, val generation: Long)
+    private data class ImportOperation(val uri: Uri, val generation: Long, val encrypted: Boolean)
+    private class ImportProbe
     private var pendingExport: DocumentOperation? = null
-    private var pendingImport: DocumentOperation? = null
+    private var pendingImportGeneration: Long? = null
+    private var pendingImport: ImportOperation? = null
+    private var pendingImportProbe: ImportProbe? = null
+    private val _importConfirmation = MutableStateFlow<BackupImportConfirmation?>(null)
+    val importConfirmation = _importConfirmation.asStateFlow()
     private val _passwordDraft = MutableStateFlow("")
     val passwordDraft = _passwordDraft.asStateFlow()
 
@@ -76,10 +83,16 @@ class BackupRestoreViewModel @Inject constructor(
         return true
     }
 
-    fun prepareImport(password: String): Boolean {
-        pendingImport = prepareDocumentOperation(password) ?: return false
-        clearPasswordDraft()
-        return true
+    fun prepareImport(): Boolean = try {
+        if (_uiState.value is BackupRestoreUiState.InProgress || hasPendingImport()) false else {
+            val generation = backupStateGate.captureCommandGeneration()
+            cancelImport()
+            pendingImportGeneration = generation
+            true
+        }
+    } catch (blocked: BackupStateException) {
+        fail(friendlyThrowable(blocked))
+        false
     }
 
     fun onExportDocumentSelected(uri: Uri?) {
@@ -91,11 +104,72 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     fun onImportDocumentSelected(uri: Uri?) {
-        val operation = pendingImport
+        val generation = pendingImportGeneration
+        pendingImportGeneration = null
+        if (uri == null) return cancelImport()
+        if (generation == null) {
+            if (!hasPendingImport()) fail("Import was interrupted. Start Import again and choose the file.")
+            return
+        }
+        val probe = ImportProbe().also { pendingImportProbe = it }
+        _uiState.value = BackupRestoreUiState.InProgress
+        viewModelScope.launch {
+            try {
+                val encrypted = withContext(Dispatchers.IO) {
+                    backupStateGate.withStableState(generation) { }
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: throw IllegalArgumentException("Couldn't read the selected backup file. Choose it again.")
+                    val detected = input.use(backupCrypto::isEncryptedBackup)
+                    backupStateGate.withStableState(generation) { detected }
+                }
+                if (pendingImportProbe !== probe) return@launch
+                pendingImportProbe = null
+                pendingImport = ImportOperation(uri, generation, encrypted)
+                _importConfirmation.value = BackupImportConfirmation(encrypted)
+                _uiState.value = BackupRestoreUiState.Idle
+            } catch (cancelled: CancellationException) {
+                if (pendingImportProbe === probe) cancelImport()
+                throw cancelled
+            } catch (error: Exception) {
+                if (pendingImportProbe !== probe) return@launch
+                cancelImport()
+                fail(if (error is BackupStateException) friendlyThrowable(error)
+                    else "Couldn't read the selected backup file. Choose it again.")
+            }
+        }
+    }
+
+    fun hasPendingImport(): Boolean = pendingImportGeneration != null || pendingImport != null || pendingImportProbe != null
+
+    /** A saved nonsecret screen flag must not revive a lost process-local ticket. */
+    fun onImportFlowRestored(): Boolean {
+        if (hasPendingImport() || _uiState.value is BackupRestoreUiState.InProgress) return true
+        fail("Import was interrupted. Start Import again and choose the file.")
+        return false
+    }
+
+    fun cancelImport() {
+        if (pendingImportProbe != null) _uiState.value = BackupRestoreUiState.Idle
+        pendingImportProbe = null
+        pendingImportGeneration = null
         pendingImport = null
-        if (uri == null) return
-        if (operation == null) return fail("Import was interrupted. Start Import again and enter its password.")
-        importData(uri, operation.password, operation.generation)
+        _importConfirmation.value = null
+        clearPasswordDraft()
+    }
+
+    fun confirmImport(): Boolean {
+        val operation = pendingImport ?: return false
+        if (_uiState.value is BackupRestoreUiState.InProgress) return false
+        val password = if (operation.encrypted) passwordDraft.value else null
+        if (password != null) {
+            try { BackupCrypto.validatePassphrase(password) } catch (error: IllegalArgumentException) {
+                fail(friendlyThrowable(error))
+                return false
+            }
+        }
+        cancelImport()
+        importData(operation.uri, password, operation.generation)
+        return true
     }
 
     private fun prepareDocumentOperation(password: String): DocumentOperation? = try {
@@ -168,7 +242,7 @@ class BackupRestoreViewModel @Inject constructor(
         }
     }
 
-    private fun importData(uri: Uri, passphrase: String, generation: Long) {
+    private fun importData(uri: Uri, passphrase: String?, generation: Long) {
         if (_uiState.value is BackupRestoreUiState.InProgress) return
         _uiState.value = BackupRestoreUiState.InProgress
         viewModelScope.launch {
@@ -177,7 +251,7 @@ class BackupRestoreViewModel @Inject constructor(
                     val rawInput = context.contentResolver.openInputStream(uri)
                         ?: return@withContext AppResult.Failure(AppError.Parsing("Could not read from the selected file."))
                     rawInput.use { raw ->
-                        backupCrypto.decryptingOrPlain(raw, passphrase.ifBlank { null }).use { decoded ->
+                        backupCrypto.decryptingOrPlain(raw, passphrase).use { decoded ->
                             backupEngine.import(decoded, contributorRegistry.all, expectedGeneration = generation)
                         }
                     }

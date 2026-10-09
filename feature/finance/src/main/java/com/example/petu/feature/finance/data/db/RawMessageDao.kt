@@ -9,18 +9,26 @@ import com.example.petu.feature.finance.data.model.RawMessageRecord
 import com.example.petu.feature.finance.data.model.RawMessageStatus
 import kotlinx.coroutines.flow.Flow
 
+// Preserve the old link as a replay tombstone while presenting deletions from older
+// app versions and restored backups accurately. Observing this join also invalidates
+// the audit list when a transaction is deleted.
+private const val CAPTURED_MESSAGES =
+    "SELECT r.id, r.sourceId, r.sender, r.sourceLabel, r.body, r.postedAt, r.contentHash, r.resultingTxnId, " +
+        "CASE WHEN r.resultingTxnId IS NOT NULL AND t.id IS NULL THEN 'DELETED' ELSE r.status END AS status " +
+        "FROM raw_message_records r LEFT JOIN txns t ON t.id = r.resultingTxnId "
+
 @Dao
 interface RawMessageDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(record: RawMessageRecord): Long
 
-    @Query("SELECT * FROM raw_message_records WHERE contentHash = :contentHash LIMIT 1")
+    @Query(CAPTURED_MESSAGES + "WHERE r.contentHash = :contentHash LIMIT 1")
     suspend fun getByHash(contentHash: String): RawMessageRecord?
 
-    @Query("SELECT * FROM raw_message_records WHERE id = :id LIMIT 1")
+    @Query(CAPTURED_MESSAGES + "WHERE r.id = :id LIMIT 1")
     suspend fun getById(id: Long): RawMessageRecord?
 
-    @Query("SELECT * FROM raw_message_records ORDER BY postedAt DESC, id DESC")
+    @Query(CAPTURED_MESSAGES + "ORDER BY r.postedAt DESC, r.id DESC")
     fun observeAll(): Flow<List<RawMessageRecord>>
 
     @Query("UPDATE raw_message_records SET status = :status, resultingTxnId = :resultingTxnId WHERE id = :id")
@@ -29,6 +37,8 @@ interface RawMessageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(records: List<RawMessageRecord>)
 
+    // Backups retain the exact stored lifecycle and old link. DELETED is a
+    // presentation derived from the ledger and does not rewrite source history.
     @Query("SELECT * FROM raw_message_records")
     suspend fun getAllSnapshot(): List<RawMessageRecord>
 

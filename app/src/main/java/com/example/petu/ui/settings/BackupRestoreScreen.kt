@@ -45,16 +45,21 @@ fun BackupRestoreScreen(
     val autoBackupState by viewModel.autoBackupState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val passwordDraft by viewModel.passwordDraft.collectAsStateWithLifecycle()
+    val importConfirmation by viewModel.importConfirmation.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     var passwordRequest by rememberSaveable { mutableStateOf<PasswordRequest?>(null) }
     var showAutoBackupDialog by rememberSaveable { mutableStateOf(false) }
     var showOverrideDialog by rememberSaveable { mutableStateOf(false) }
-    var showImportConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var importFlowActive by rememberSaveable { mutableStateOf(false) }
     var showExportPasswordChoice by rememberSaveable { mutableStateOf(false) }
 
     val busy = uiState is BackupRestoreUiState.InProgress
+
+    LaunchedEffect(Unit) {
+        if (importFlowActive && !viewModel.onImportFlowRestored()) importFlowActive = false
+    }
 
     val folderPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(viewModel::onFolderSelected)
@@ -68,11 +73,13 @@ fun BackupRestoreScreen(
                 // visible duration; waiting for it used to leave "Processing…" stuck
                 // on screen after import/export had already completed.
                 viewModel.resetState()
+                importFlowActive = viewModel.hasPendingImport()
                 if (state.dataReplaced) onDataReplaced(state.message)
                 else scope.launch { snackbarHostState.showSnackbar(state.message) }
             }
             is BackupRestoreUiState.Error -> {
                 viewModel.resetState()
+                importFlowActive = viewModel.hasPendingImport()
                 scope.launch { snackbarHostState.showSnackbar(state.message, withDismissAction = true) }
             }
             else -> Unit
@@ -84,7 +91,9 @@ fun BackupRestoreScreen(
     }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        viewModel.onImportDocumentSelected(result.data?.data.takeIf { result.resultCode == Activity.RESULT_OK })
+        val uri = result.data?.data.takeIf { result.resultCode == Activity.RESULT_OK }
+        if (uri == null) importFlowActive = false
+        viewModel.onImportDocumentSelected(uri)
     }
 
     if (showAutoBackupDialog) {
@@ -279,23 +288,31 @@ fun BackupRestoreScreen(
                 PetuOutlinedPillButton(
                     text = "Import data",
                     onClick = {
-                        viewModel.clearPasswordDraft()
-                        showImportConfirmDialog = true
+                        if (viewModel.prepareImport()) {
+                            importFlowActive = true
+                            importLauncher.launch(
+                                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                    addCategory(Intent.CATEGORY_OPENABLE)
+                                    type = "*/*"
+                                },
+                            )
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
 
-        if (showImportConfirmDialog) {
-            val passwordValid = passwordDraft.length >= BackupCrypto.MIN_PASSWORD_LENGTH
+        importConfirmation?.let { confirmation ->
+            val passwordValid = !confirmation.encrypted || passwordDraft.length >= BackupCrypto.MIN_PASSWORD_LENGTH
             AlertDialog(
-                onDismissRequest = { showImportConfirmDialog = false; viewModel.clearPasswordDraft() },
+                onDismissRequest = { viewModel.cancelImport(); importFlowActive = false },
                 title = { Text("Import backup?") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("This replaces current Petu data. Enter the backup password.")
-                        OutlinedTextField(
+                        Text(if (confirmation.encrypted) "This replaces current Petu data. Enter the backup password."
+                            else "This replaces current Petu data.")
+                        if (confirmation.encrypted) OutlinedTextField(
                             value = passwordDraft,
                             onValueChange = viewModel::onPasswordChanged,
                             label = { Text("Backup password") },
@@ -313,19 +330,12 @@ fun BackupRestoreScreen(
                 },
                 confirmButton = {
                     PetuActionButton(
-                        enabled = passwordValid,
+                        enabled = passwordValid && !busy,
                         onClick = {
-                            if (!viewModel.prepareImport(passwordDraft)) return@PetuActionButton
-                            showImportConfirmDialog = false
-                            importLauncher.launch(
-                                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                    addCategory(Intent.CATEGORY_OPENABLE)
-                                    type = "*/*"
-                                },
-                            )
+                            if (viewModel.confirmImport()) importFlowActive = false
                         }, style = PetuActionStyle.Primary) { Text("Import and replace") }
                 },
-                dismissButton = { PetuActionButton(onClick = { showImportConfirmDialog = false; viewModel.clearPasswordDraft() }) { Text("Cancel") } },
+                dismissButton = { PetuActionButton(onClick = { viewModel.cancelImport(); importFlowActive = false }) { Text("Cancel") } },
             )
         }
     }
