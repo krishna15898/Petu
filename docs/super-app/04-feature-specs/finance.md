@@ -254,16 +254,13 @@ Transactions also retain an immutable original capture/creation timestamp separa
 from the user-editable transaction date. The editor shows both the current Date and
 the Original timestamp.
 
-Networking is DNS-SD/TCP on Wi-Fi; foreground app sessions
-send new, never-failed shares immediately, with a periodic WorkManager discovery
-window while backgrounded. Failed deliveries retain their payload and error until
-explicit Retry. Periodic work, reconnects, new shares and saved-person edits never
-clear another delivery's failure. Failed discovery/probes also require Retry, which
-is available on People even without an outgoing share. Session/probe failures
-persist across process restarts in device-local preferences; only Retry clears
-these gates. New peers remain eligible. These local network-service identities and
-pause/error state are deliberately excluded from portable backups. Android may defer background work, so same-Wi-Fi delivery
-is eventual rather than real-time when both apps are closed.
+Spends registers its `split` adapter with the common
+[nearby transport](../03-shared-infra.md#shared-people-and-nearby-transport).
+Finance retains its atomic ledger/outbox/receipt operations and unchanged v3 wire
+compatibility. Failed split deliveries retain their exact payload and error until
+explicit Retry; new shares and saved-person edits do not clear that failure.
+Android may defer background discovery, so delivery is eventual when both apps
+are closed. People & sharing is common to all mini-apps.
 
 ## 2. Parsing pipeline (deterministic first, LLM fallback)
 
@@ -329,7 +326,7 @@ Pipeline per transaction:
 `Transaction.categorySource ∈ {RULE, LLM, USER}` is kept for transparency and for a
 "re-categorize LLM-tagged items with a better model" bulk action later.
 
-## 4. Data model (`finance.db`)
+## 4. Data model (`finance_database`)
 
 ```kotlin
 @Entity data class Account(              // detected from accountTail or user-created
@@ -405,13 +402,13 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 
 ## 6. MiniApp wiring
 
-- `workers`: `finance.shared-expense-sync` is a bounded periodic fallback for
-  queued same-Wi-Fi deliveries; notification capture itself remains push-driven.
+- Nearby discovery and bounded periodic work belong to `:core:sharing`;
+  notification capture remains push-driven.
 - `settingsEntries`: contributes an **Open Spends settings** row in the shell
   Settings page. It opens the feature-owned hub for notification capture,
   captured-message review, Analysis Rules, Accounts and People & sharing.
-- `onAppForegroundChanged`: owns nearby discovery/foreground-service coordination;
-  `:app` does not inject Finance network services.
+- Finance supplies a `NearbyDomainAdapter` for splits; the shell supplies
+  foreground state to the common runtime without injecting Finance services.
 - Runtime notification-listener access is requested/explained by Finance's own
   Sources UI. The unused speculative `MiniApp.requiredPermissions` contract was
   removed in PR #99.

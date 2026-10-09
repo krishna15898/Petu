@@ -3,6 +3,8 @@ package com.example.petu.feature.finance.domain.service
 import android.content.Context
 import androidx.room.Room
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.sharing.data.model.NearbyProfile
+import com.example.petu.core.sharing.domain.PeopleRepository
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.miniapp.BackupReadContext
@@ -64,10 +66,11 @@ class FinanceSharingBackupTest {
             db.categoryRuleDao(),
             scheduler,
         )
+        val people = PeopleRepository(db.peopleDao(), profiles, scheduler)
         return Fixture(
             db,
-            SharingRepository(db, profiles, scheduler),
-            FinanceBackupContributor(repo, consent, db, profiles, mock()),
+            SharingRepository(db, profiles, scheduler, people),
+            FinanceBackupContributor(repo, consent, db, profiles, mock(), people),
         )
     }
 
@@ -131,12 +134,15 @@ class FinanceSharingBackupTest {
         val exported = from.backup.export(writeContext)
         from.db.txnDao().deleteAll()
         from.db.sharingDao().clearOutbox()
+        from.db.peopleDao().deleteAllPeople()
         from.backup.import(exported, from.backup.version, readContext)
         assertEquals(16_960L, from.db.txnDao().getAllSnapshot().single().amountMinor)
         val delivery = from.db.sharingDao().outboxSnapshot().single()
         assertEquals(transfer.transferId, delivery.transferId)
         assertEquals("PENDING", delivery.status)
-        assertEquals("My private nickname", from.db.sharingDao().person(receiver)!!.nickname)
+        assertEquals("My private nickname", from.db.peopleDao().person(receiver)!!.nickname)
+        assertEquals(testPublicKey(2), from.db.peopleDao().person(receiver)!!.publicKey)
+        assertTrue(from.db.peopleDao().person(receiver)!!.isSaved)
     }
 
     @Test fun `backup preserves pending local AI enrichment state`() = runBlocking {
@@ -295,7 +301,7 @@ class FinanceSharingBackupTest {
         assertTrue(runCatching { from.backup.import(Json.encodeToJsonElement(changed), from.backup.version, readContext) }.isFailure)
         assertEquals("Dinner", from.db.txnDao().getAllSnapshot().single().merchant)
         assertEquals(1, from.db.sharingDao().outboxSnapshot().size)
-        assertNotNull(from.db.sharingDao().person(receiver))
+        assertNotNull(from.db.peopleDao().person(receiver))
     }
 
     @Test fun `backup restores custom category use order and untracked captures`() = runBlocking {

@@ -48,6 +48,8 @@ import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.period.data.model.SymptomLog
 import com.example.petu.feature.period.data.model.SymptomTag
+import com.example.petu.feature.period.ui.history.formatCycleHistoryDate
+import com.example.petu.feature.period.ui.history.formatFullPeriodDate
 import java.time.LocalDate
 
 @Composable
@@ -94,8 +96,6 @@ fun SymptomLogScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PetuTopBar(title = "Symptom log", onNavigateBack = onNavigateBack)
-            PetuPillButton(text = "Log symptom", onClick = { viewModel.onOpenEditor() })
-
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel(text = "History")
                 SymptomHistoryList(
@@ -126,7 +126,7 @@ private fun SymptomLogDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                PetuPillButton(text = state.date.toString(), onClick = onDateClick, enabled = !state.isSaving)
+                PetuPillButton(text = formatFullPeriodDate(state.date), onClick = onDateClick, enabled = !state.isSaving)
                 SectionLabel(text = "Symptoms")
                 SymptomMultiSelectDropdown(
                     selected = state.selectedTags,
@@ -175,7 +175,7 @@ private fun SymptomHistoryList(
 ) {
     if (history.isEmpty()) {
         Text(
-            text = "No symptoms logged yet.",
+            text = "No symptoms logged yet. Tap a date on the Period calendar to add symptoms.",
             style = MaterialTheme.typography.bodyMedium,
             color = PetuInkMuted,
         )
@@ -188,7 +188,7 @@ private fun SymptomHistoryList(
         days.forEachIndexed { index, (date, logs) ->
             val note = logs.firstOrNull { !it.note.isNullOrBlank() }?.note
             PetuListRow(
-                title = date.toString(),
+                title = formatCycleHistoryDate(date),
                 subtitle = logs.map { it.tag }.distinct().joinToString(", ") { it.displayLabel() } + (note?.let { " · $it" } ?: ""),
                 onClick = { onDayClick(date) },
                 trailing = {

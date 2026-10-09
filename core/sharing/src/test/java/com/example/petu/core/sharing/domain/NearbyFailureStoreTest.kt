@@ -1,4 +1,4 @@
-package com.example.petu.feature.finance.domain.split
+package com.example.petu.core.sharing.domain
 
 import android.content.Context
 import org.junit.Assert.*
@@ -24,8 +24,8 @@ class NearbyFailureStoreTest {
         NearbyFailureStore(context).markSessionFailed()
         val restored = NearbyFailureStore(context)
         val profiles = mock<ProfileStore>()
-        val sharing = mock<SharingRepository>()
-        val network = FinanceSplitNetwork(context, profiles, sharing, mock(), mock(), restored)
+        val sharing = mock<PeopleRepository>()
+        val network = NearbySharingNetwork(context, profiles, sharing, emptySet(), mock(), mock(), restored)
         network.acquire("periodic-worker")
         network.wakePending()
         network.release("periodic-worker")

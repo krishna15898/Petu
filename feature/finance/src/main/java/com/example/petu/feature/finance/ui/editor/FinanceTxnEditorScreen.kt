@@ -68,7 +68,7 @@ import com.example.petu.core.ui.mvi.CollectEffects
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
-import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.core.sharing.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.data.model.label
 import com.example.petu.feature.finance.data.model.normalizeCustomCategoryLabel
@@ -695,15 +695,16 @@ private fun AccountDropdownField(
     accounts: List<Account>, selectedId: Long?, enabled: Boolean, onSelected: (Long?) -> Unit,
 ) {
     PetuSelectMenu(enabled = enabled, anchor = { modifier, _ ->
-        EditorPickerRow("Account", accounts.firstOrNull { it.id == selectedId }?.name ?: "No account",
+        EditorPickerRow("Account", accounts.firstOrNull { it.id == selectedId }?.editorLabel() ?: "No account",
             enabled = enabled, modifier = modifier, onClick = null)
     }) { close ->
         PetuSelectOption("No account", selected = selectedId == null, onClick = { onSelected(null); close() })
         accounts.forEach { account ->
-            PetuSelectOption(account.name, selected = account.id == selectedId, onClick = { onSelected(account.id); close() })
+            PetuSelectOption(account.editorLabel(), selected = account.id == selectedId, onClick = { onSelected(account.id); close() })
         }
     }
 }
+private fun Account.editorLabel(): String = name + if (isArchived) " (archived)" else ""
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryDropdownField(

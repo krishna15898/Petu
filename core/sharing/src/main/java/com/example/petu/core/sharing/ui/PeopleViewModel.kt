@@ -1,4 +1,4 @@
-package com.example.petu.feature.finance.ui.sharing
+package com.example.petu.core.sharing.ui
 
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.AutoBackupScheduler
@@ -6,9 +6,9 @@ import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
-import com.example.petu.feature.finance.data.model.SavedPerson
-import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
-import com.example.petu.feature.finance.domain.split.SharingRepository
+import com.example.petu.core.sharing.data.model.SavedPerson
+import com.example.petu.core.sharing.domain.NearbySharingNetwork
+import com.example.petu.core.sharing.domain.PeopleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
@@ -27,8 +27,8 @@ data class PeopleUiState(
 @HiltViewModel
 class PeopleViewModel @Inject constructor(
     private val profiles: ProfileStore,
-    private val sharing: SharingRepository,
-    private val network: FinanceSplitNetwork,
+    private val sharing: PeopleRepository,
+    private val network: NearbySharingNetwork,
     private val autoBackupScheduler: AutoBackupScheduler,
     private val feedback: ActionFeedback,
 ) : PetuViewModel<PeopleUiState, Nothing>(PeopleUiState()) {

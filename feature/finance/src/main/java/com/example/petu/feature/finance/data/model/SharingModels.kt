@@ -6,21 +6,6 @@ import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
 
 @Serializable
-@Entity(tableName = "saved_people")
-data class SavedPerson(
-    @PrimaryKey val deviceId: String,
-    val profileName: String,
-    val nickname: String = "",
-    val photoBase64: String? = null,
-    val isSaved: Boolean = false,
-    val lastSeenAt: Long = 0,
-    /** Pinned install public key. Null only for people saved by pre-v3 sharing builds. */
-    val publicKey: String? = null,
-) {
-    val displayName: String get() = nickname.ifBlank { profileName }
-}
-
-@Serializable
 @Entity(tableName = "split_outbox", indices = [Index("recipientDeviceId"), Index("groupId")])
 data class PendingSplit(
     @PrimaryKey val transferId: String,

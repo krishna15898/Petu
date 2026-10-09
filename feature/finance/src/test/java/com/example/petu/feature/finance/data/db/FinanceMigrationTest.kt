@@ -71,7 +71,7 @@ class FinanceMigrationTest {
                 assertEquals(33_920L, txn.originalAmountMinor)
                 assertNull(room.sharingDao().receipt("existing-receipt")!!.payloadDigest)
             }
-            assertNull(room.sharingDao().peopleSnapshot().firstOrNull()?.publicKey)
+            assertNull(room.peopleDao().peopleSnapshot().firstOrNull()?.publicKey)
             assertNull(txn.aiAnalysisStatus)
             assertNull(txn.aiModelId)
             assertNull(txn.aiJobId)

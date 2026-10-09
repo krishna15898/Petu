@@ -43,6 +43,10 @@ graph TD
     APP[":app (shell)"] --> FN[":feature:nutrition"]
     APP --> FF[":feature:finance"]
     APP --> FP[":feature:period"]
+    APP --> SH[":core:sharing"]
+    FF --> SH
+    FP --> SH
+    SH --> SEC
 
     FN --> MA[":core:miniapp"]
     FF --> MA
@@ -101,6 +105,7 @@ graph TD
 | `:core:integrations:fitbit` | Fitbit OAuth (with PKCE fix), token storage via `:core:security`, food-log API client. First instance of the shared-integration pattern. |
 | `:core:miniapp` | The `MiniApp` contract interfaces + `MiniAppRegistry`. Interfaces only; zero feature knowledge. |
 | `:core:backup` | Backup engine: versioned zip envelope, `BackupContributor` contract, legacy v1 import, SAF plumbing, auto-backup scheduling. |
+| `:core:sharing` | Common People entity/DAO/repository/UI, pinned-device nearby transport and shell lifecycle. Feature adapters own their payloads, consent, outboxes and replay receipts. |
 | `:feature:nutrition` | Everything the app does today, moved (see `04-feature-specs/nutrition.md`). |
 | `:feature:finance` / `:feature:period` | Spends and Period, with independent data, routes, workers and backups (see their specs). |
 

@@ -6,6 +6,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
+import com.example.petu.core.sharing.data.model.SavedPerson
+import com.example.petu.core.sharing.domain.NearbySharingNetwork
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.model.*
@@ -111,7 +113,7 @@ private data class SharingSnapshot(val profile: LocalProfile, val people: List<S
 @HiltViewModel
 class FinanceTxnEditorViewModel @Inject constructor(
     private val repository: FinanceRepository, private val feedback: ActionFeedback,
-    private val network: FinanceSplitNetwork, private val sharing: SharingRepository,
+    private val network: NearbySharingNetwork, private val sharing: SharingRepository,
     private val profiles: ProfileStore, private val localAiScheduler: FinanceLocalAiScheduler,
     private val aiPolicy: LocalAiExecutionPolicy,
     private val analysisRules: AnalysisRuleRepository,
@@ -146,10 +148,13 @@ class FinanceTxnEditorViewModel @Inject constructor(
         loading = true
         viewModelScope.launch {
             try {
-                val accounts = repository.getActiveAccounts().first()
+                val allAccounts = repository.getAllAccounts().first()
                 // Recover a manual split committed before a process death/navigation acknowledgement.
                 val existing = if (txnId != null) checkNotNull(repository.getTxnById(txnId)) { "This transaction was deleted." }
                     else sharing.findSplit(operationId)
+                // Keep the existing assignment visible without offering unrelated
+                // archived accounts when adding or editing a spend.
+                val accounts = allAccounts.filter { !it.isArchived || it.id == existing?.accountId }
                 val raw = existing?.rawMessageHash?.let { repository.getRawMessageByHash(it) }
                 original = existing?.copy(
                     sourceId = existing.sourceId ?: raw?.sourceId,

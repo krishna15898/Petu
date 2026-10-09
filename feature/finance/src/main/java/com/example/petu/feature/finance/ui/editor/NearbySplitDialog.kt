@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.petu.core.designsystem.components.PetuAvatar
-import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.core.sharing.data.model.SavedPerson
 import com.example.petu.feature.finance.domain.split.SplitInfo
 import com.example.petu.feature.finance.domain.split.equalSplitAmounts
 import com.example.petu.feature.finance.domain.split.equalSplitPercentages

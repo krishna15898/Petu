@@ -5,12 +5,19 @@
 | Mini-app | DB file | Notes |
 |---|---|---|
 | Nutrition | `petu_database` | **Keeps the existing file name** so current installs keep their data through the refactor. Entities/DAOs move to `:feature:nutrition` unchanged (`LoggedMeal`, `SavedMeal`, `NutritionTarget`, `NutrientListConverter`). |
-| Finance | `finance.db` | New. |
+| Finance | `finance_database` | Ledger, split queues/receipts and the retained physical `saved_people` table. |
 | Period Tracker | `period.db` | Shipped — see `04-feature-specs/period-tracker.md`. |
 
 Rationale: independent schema versions and migrations per app (no lockstep global
 version bump), clean per-app backup contributors, stronger isolation for financial
 data, and no cross-app SQL joins are needed anywhere.
+
+People is common functionality owned by `:core:sharing`, including `SavedPerson`,
+`PeopleDao` and `PeopleRepository`. Its existing `saved_people` table remains in
+the Finance database to preserve installed rows, private nicknames and public-key
+pins without a second-store migration. The app binds the neutral DAO from the
+singleton Finance database; common code has no Finance dependency. Split ledger,
+outbox and receipt updates remain atomic within that same database.
 
 `:core:database` provides the shared infra, not schemas:
 
@@ -175,7 +182,14 @@ once a contributor exists. Any newly persisted user state must be added to expor
 and import in the same change, and successful mutations must request the debounced
 automatic backup so the configured backup file converges to current app state.
 
-Current coverage after the audit:
+Saved people retain one portable authority: the existing `finance.savedPeople`
+field at Finance backup version 9. The Finance contributor delegates that slice
+to the common People repository within its database transaction. There is no new
+sharing domain or duplicate Period copy, so old archives follow the same import
+path without relying on contributor order. Domain-specific Period sharing state
+belongs to Period's contributor; Finance split outbox/receipts remain Finance-owned.
+
+Current coverage:
 
 | Domain | Backed up |
 |---|---|

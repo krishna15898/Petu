@@ -20,6 +20,7 @@ import java.time.YearMonth
 import javax.inject.Inject
 
 data class PeriodHomeUiState(
+    val isLoaded: Boolean = false,
     val month: YearMonth = YearMonth.now(),
     val periodDatesInMonth: Set<LocalDate> = emptySet(),
     val predictedPeriodDatesInMonth: Set<LocalDate> = emptySet(),
@@ -101,6 +102,7 @@ class PeriodHomeViewModel @Inject constructor(
         val monthEnd = newMonth.atEndOfMonth()
 
         return copy(
+            isLoaded = true,
             month = newMonth,
             periodDatesInMonth = periodDatesForMonth(data.entries, monthStart, monthEnd, today),
             predictedPeriodDatesInMonth = predictedPeriodDatesForMonth(data.projections, monthStart, monthEnd),

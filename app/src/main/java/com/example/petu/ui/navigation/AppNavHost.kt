@@ -27,6 +27,8 @@ import com.example.petu.core.designsystem.components.PetuBottomNavBar
 import com.example.petu.core.designsystem.components.PetuNavTab
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.ProfileRoute
+import com.example.petu.core.sharing.ui.PeopleRoute
+import com.example.petu.core.sharing.ui.PeopleScreen
 import com.example.petu.ui.dashboard.DashboardScreen
 import com.example.petu.ui.profile.ProfileScreen
 import com.example.petu.ui.settings.AiProviderKeysScreen
@@ -148,6 +150,14 @@ fun AppNavHost(
             }
             composable<AppsRoute> { LaunchedEffect(Unit) { goHome() } }
             composable<ProfileRoute> { ProfileScreen(onNavigateBack = { navController.popBackStack() }) }
+            composable<PeopleRoute>(
+                deepLinks = listOf(navDeepLink<PeopleRoute>(basePath = "petu://settings/people")),
+            ) {
+                PeopleScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onEditProfile = { navController.navigate(ProfileRoute) },
+                )
+            }
             composable<BackupRestoreRoute> { BackupRestoreScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<ModelSelectionRoute>(
                 deepLinks = listOf(navDeepLink<ModelSelectionRoute>(basePath = "petu://settings/ai-models")),
@@ -159,6 +169,7 @@ fun AppNavHost(
                     onNavigateToModelSelection = { navController.navigate(ModelSelectionRoute) },
                     onNavigateToAiProviderKeys = { navController.navigate(AiProviderKeysRoute) },
                     onNavigateToBackupRestore = { navController.navigate(BackupRestoreRoute) },
+                    onNavigateToPeople = { navController.navigate(PeopleRoute) },
                     miniAppSettingsEntries = visibleApps.flatMap { it.settingsEntries },
                     onNavigateToEntry = { route -> navController.navigate(route) },
                     onNavigateToProfile = { navController.navigate(ProfileRoute) },

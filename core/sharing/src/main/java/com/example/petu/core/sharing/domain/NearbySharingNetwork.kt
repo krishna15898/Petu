@@ -1,4 +1,4 @@
-package com.example.petu.feature.finance.domain.split
+package com.example.petu.core.sharing.domain
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -11,6 +11,8 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import com.example.petu.core.datastore.profile.ProfileStore
+import com.example.petu.core.sharing.data.model.NearbyProfile
+import com.example.petu.core.sharing.data.model.toNearbyProfile
 import com.example.petu.core.security.DeviceIdentityCrypto
 import com.example.petu.core.security.SealedPayload
 import com.example.petu.core.ui.feedback.ActionFeedback
@@ -34,6 +36,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.InetAddress
@@ -56,7 +59,7 @@ data class NearbyPeer(
 )
 
 @Serializable
-private data class NearbyRequest(
+internal data class NearbyRequest(
     val protocolVersion: Int = 3,
     val type: String,
     val sender: NearbyProfile,
@@ -66,7 +69,7 @@ private data class NearbyRequest(
 )
 
 @Serializable
-private data class NearbyReply(
+internal data class NearbyReply(
     val protocolVersion: Int = 3,
     val ok: Boolean,
     val profile: NearbyProfile,
@@ -80,18 +83,22 @@ private data class Candidate(val serviceName: String, val address: InetAddress, 
 
 /**
  * Local, opt-in Wi-Fi sharing. Saved UUIDs are app identities, not verified accounts.
- * The ledger/outbox/receipts live in Room; losing a connection never changes a share.
+ * Domain data, outboxes and receipts stay with their owning mini-apps.
  * Use a trusted Wi-Fi network. This protocol does not claim Internet authentication.
  */
 @Singleton
-class FinanceSplitNetwork @Inject constructor(
+class NearbySharingNetwork @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val profiles: ProfileStore,
-    private val sharing: SharingRepository,
+    private val people: PeopleRepository,
+    adapters: Set<@JvmSuppressWildcards NearbyDomainAdapter>,
     private val crypto: DeviceIdentityCrypto,
     private val feedback: ActionFeedback,
     private val failures: NearbyFailureStore,
 ) {
+    private val domains = adapters.associateBy { it.type }.also {
+        require(it.size == adapters.size && it.keys.all { type -> type != "hello" && Regex("[a-z][a-z0-9_]{0,31}").matches(type) })
+    }
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -157,15 +164,21 @@ class FinanceSplitNetwork @Inject constructor(
     /** Wake never-attempted deliveries without clearing any failure. */
     fun wakePending() { wake.trySend(Unit) }
 
-    /** Called only by a user choosing Retry. */
-    fun syncNow() {
+    /** Feature Retry targets its own deliveries; common People Retry targets all. */
+    fun syncNow(domainType: String? = null) {
         scope.launch {
-            sharing.retryPending()
+            retryFailedDomains(domainType)
             failures.clearForExplicitRetry()
             retryGeneration.update { it + 1 }
-            synchronized(this@FinanceSplitNetwork) { owners.firstOrNull()?.let(::acquire) }
+            synchronized(this@NearbySharingNetwork) { owners.firstOrNull()?.let(::acquire) }
             wake.trySend(Unit)
         }
+    }
+
+    internal suspend fun retryFailedDomains(domainType: String?) {
+        val selected = domainType?.let { listOf(checkNotNull(domains[it]) { "Unknown sharing domain." }) }
+            ?: domains.values
+        selected.forEach { it.retryFailed() }
     }
 
     private fun wifiLinks(): Flow<WifiLink?> = callbackFlow {
@@ -215,8 +228,8 @@ class FinanceSplitNetwork @Inject constructor(
                 try {
                     socket.connect(InetSocketAddress(address, port), 4_000)
                     socket.soTimeout = 6_000
-                    writeFrame(socket, splitJson.encodeToString(NearbyRequest.serializer(), request))
-                    splitJson.decodeFromString(NearbyReply.serializer(), readFrame(socket)).also {
+                    writeFrame(socket, nearbyJson.encodeToString(NearbyRequest.serializer(), request))
+                    nearbyJson.decodeFromString(NearbyReply.serializer(), readFrame(socket)).also {
                         require(it.protocolVersion == 3)
                         it.profile.validate()
                     }
@@ -225,48 +238,35 @@ class FinanceSplitNetwork @Inject constructor(
         }
         suspend fun flush() = deliveryLock.withLock {
             for (peer in nearby.value.toList()) {
-                for (item in sharing.dueFor(peer.id)) {
-                    try {
-                        val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson).also { it.validate() }
-                        if (transfer.split.senderDeviceId != local.deviceId) { sharing.blockForeignDelivery(item); continue }
-
-                        val saved = sharing.savedPerson(peer.id)
-                        if (saved?.publicKey == null || saved.publicKey != peer.publicKey) {
-                            sharing.markFailed(item.transferId, waitingForApproval = true)
-                            continue
+                for (domain in domains.values) {
+                    for (item in domain.dueFor(peer.id)) {
+                        try {
+                            require(item.recipientDeviceId == peer.id)
+                            if (item.senderDeviceId != local.deviceId) { domain.blockForeignDelivery(item.transferId); continue }
+                            val saved = people.savedPerson(peer.id)
+                            if (saved?.publicKey == null || saved.publicKey != peer.publicKey) {
+                                domain.markFailed(item.transferId, waitingForApproval = true)
+                                continue
+                            }
+                            val aad = payloadAad(domain.type, local.deviceId, peer.id, item.transferId)
+                            val sealed = crypto.seal(peer.publicKey, item.payloadJson.toByteArray(Charsets.UTF_8), aad)
+                            val reply = exchange(InetAddress.getByName(peer.host), peer.port, NearbyRequest(
+                                type = domain.type, sender = local, transferId = item.transferId,
+                                nonceBase64 = sealed.nonceBase64, payloadBase64 = sealed.ciphertextBase64,
+                            ))
+                            require(reply.profile.deviceId == peer.id && reply.profile.publicKey == peer.publicKey &&
+                                reply.transferId == item.transferId && reply.digest == item.digest)
+                            if (reply.ok) {
+                                require(crypto.verifyProof(peer.publicKey,
+                                    ackValue(domain.type, item.transferId, item.digest), requireNotNull(reply.proof)))
+                                domain.markDelivered(item.transferId)
+                            } else domain.markFailed(item.transferId, reply.waitingForApproval)
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) {
+                            domain.markFailed(item.transferId, waitingForApproval = false)
+                            offline(peer.id)
+                            break // Failed item stays paused; other domains and new work remain independent.
                         }
-
-                        val aad = splitAad(local.deviceId, peer.id, item.transferId)
-                        val sealed = crypto.seal(peer.publicKey, item.payloadJson.toByteArray(Charsets.UTF_8), aad)
-                        val reply = exchange(
-                            InetAddress.getByName(peer.host),
-                            peer.port,
-                            NearbyRequest(
-                                type = "split",
-                                sender = local,
-                                transferId = item.transferId,
-                                nonceBase64 = sealed.nonceBase64,
-                                payloadBase64 = sealed.ciphertextBase64,
-                            ),
-                        )
-                        require(
-                            reply.profile.deviceId == peer.id &&
-                                reply.profile.publicKey == peer.publicKey &&
-                                reply.transferId == item.transferId &&
-                                reply.digest == transfer.digest(),
-                        )
-                        if (reply.ok) {
-                            val proof = requireNotNull(reply.proof)
-                            require(crypto.verifyProof(peer.publicKey, ackValue(item.transferId, transfer.digest()), proof))
-                            sharing.markDelivered(item.transferId)
-                        } else {
-                            sharing.markFailed(item.transferId, reply.waitingForApproval)
-                        }
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) {
-                        sharing.markFailed(item.transferId)
-                        offline(peer.id)
-                        break // Failed delivery remains paused until the user chooses Retry.
                     }
                 }
             }
@@ -328,7 +328,7 @@ class FinanceSplitNetwork @Inject constructor(
                         val reply = exchange(address, resolved.port, NearbyRequest(type = "hello", sender = local))
                         val profile = reply.profile
                         if (!reply.ok || profile.deviceId == local.deviceId || closed.get() || !services.containsKey(info.serviceName)) continue
-                        sharing.remember(profile)
+                        people.remember(profile)
                         serviceIds[info.serviceName] = profile.deviceId
                         lastSeen[profile.deviceId] = System.currentTimeMillis()
                         val peer = NearbyPeer(
@@ -357,7 +357,7 @@ class FinanceSplitNetwork @Inject constructor(
                     wake.trySend(Unit)
                 }
             }
-            launch { sharing.outbox.collect { wake.trySend(Unit) } }
+            domains.values.forEach { domain -> launch { domain.changes.collect { wake.trySend(Unit) } } }
             while (isActive) {
                 check(!failed.get()) { "NSD discovery failed" }
                 nearby.update { peers -> peers.filter { System.currentTimeMillis() - (lastSeen[it.id] ?: 0L) < 60_000L } }
@@ -379,50 +379,38 @@ class FinanceSplitNetwork @Inject constructor(
 
     private suspend fun handleIncoming(socket: Socket, local: NearbyProfile) {
         socket.soTimeout = 6_000
-        val request = splitJson.decodeFromString(NearbyRequest.serializer(), readFrame(socket))
+        val request = nearbyJson.decodeFromString(NearbyRequest.serializer(), readFrame(socket))
+        writeFrame(socket, nearbyJson.encodeToString(NearbyReply.serializer(), receiveRequest(request, local)))
+    }
+
+    internal suspend fun receiveRequest(request: NearbyRequest, local: NearbyProfile): NearbyReply {
         require(request.protocolVersion == 3 && request.sender.deviceId != local.deviceId)
         request.sender.validate()
-        sharing.remember(request.sender)
-        val reply = when (request.type) {
-            "hello" -> NearbyReply(ok = true, profile = local)
-            "split" -> {
+        people.remember(request.sender)
+        return if (request.type == "hello") NearbyReply(ok = true, profile = local) else {
+            val domain = domains[request.type]
+            if (domain == null) NearbyReply(ok = false, profile = local) else {
                 val transferId = checkNotNull(request.transferId)
-                val approved = sharing.savedPerson(request.sender.deviceId)
+                val approved = people.savedPerson(request.sender.deviceId)
                 if (approved?.publicKey == null || approved.publicKey != request.sender.publicKey) {
-                    NearbyReply(
-                        ok = false,
-                        profile = local,
-                        transferId = transferId,
-                        waitingForApproval = true,
-                    )
+                    NearbyReply(ok = false, profile = local, transferId = transferId, waitingForApproval = true)
                 } else {
-                    val aad = splitAad(request.sender.deviceId, local.deviceId, transferId)
-                    val plaintext = crypto.open(
-                        request.sender.publicKey,
-                        SealedPayload(
-                            nonceBase64 = checkNotNull(request.nonceBase64),
-                            ciphertextBase64 = checkNotNull(request.payloadBase64),
-                        ),
-                        aad,
-                    ).toString(Charsets.UTF_8)
-                    val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), plaintext).also { it.validate() }
-                    require(transfer.transferId == transferId)
-                    val result = sharing.receiveSplit(request.sender, transfer)
-                    if (result.created) feedback.show("Shared expense received from ${transfer.split.senderName}")
-                    val digest = transfer.digest()
+                    val plaintext = crypto.open(request.sender.publicKey, SealedPayload(
+                        nonceBase64 = checkNotNull(request.nonceBase64),
+                        ciphertextBase64 = checkNotNull(request.payloadBase64),
+                    ), payloadAad(domain.type, request.sender.deviceId, local.deviceId, transferId)).toString(Charsets.UTF_8)
+                    val result = domain.receive(request.sender, transferId, plaintext)
+                    require(result.transferId == transferId)
+                    result.userMessage?.takeIf { result.acknowledged }?.let(feedback::show)
                     NearbyReply(
-                        ok = result.accepted,
-                        profile = local,
-                        transferId = result.transferId,
-                        digest = digest,
-                        proof = if (result.accepted) crypto.proof(request.sender.publicKey, ackValue(result.transferId, digest)) else null,
-                        waitingForApproval = !result.accepted,
+                        ok = result.acknowledged, profile = local, transferId = result.transferId, digest = result.digest,
+                        proof = if (result.acknowledged) crypto.proof(request.sender.publicKey,
+                            ackValue(domain.type, result.transferId, result.digest)) else null,
+                        waitingForApproval = !result.acknowledged,
                     )
                 }
             }
-            else -> NearbyReply(ok = false, profile = local)
         }
-        writeFrame(socket, splitJson.encodeToString(NearbyReply.serializer(), reply))
     }
     @Suppress("DEPRECATION")
     private suspend fun resolve(info: NsdServiceInfo): NsdServiceInfo? = withTimeoutOrNull(5_000) {
@@ -452,10 +440,14 @@ class FinanceSplitNetwork @Inject constructor(
     }
 }
 
-private fun splitAad(senderDeviceId: String, recipientDeviceId: String, transferId: String): String =
-    "petu-split-v3|$senderDeviceId|$recipientDeviceId|$transferId"
+internal val nearbyJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-private fun ackValue(transferId: String, digest: String): String = "petu-ack-v3|$transferId|$digest"
+internal fun payloadAad(type: String, senderDeviceId: String, recipientDeviceId: String, transferId: String): String =
+    if (type == "split") "petu-split-v3|$senderDeviceId|$recipientDeviceId|$transferId"
+    else "petu-nearby-v3|$type|$senderDeviceId|$recipientDeviceId|$transferId"
+
+internal fun ackValue(type: String, transferId: String, digest: String): String =
+    if (type == "split") "petu-ack-v3|$transferId|$digest" else "petu-ack-v3|$type|$transferId|$digest"
 
 internal fun sameSubnet(address: ByteArray, network: ByteArray, prefixLength: Int): Boolean {
     if (address.size != network.size || prefixLength !in 0..address.size * 8) return false
