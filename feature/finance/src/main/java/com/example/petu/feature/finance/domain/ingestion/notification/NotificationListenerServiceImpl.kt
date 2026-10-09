@@ -18,6 +18,7 @@ import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.backup.BackupStateException
 import java.time.Instant
 import javax.inject.Inject
+import javax.inject.Provider
 
 /**
  * Play-compliant capture path (ADR-005): reads posted notifications from
@@ -29,7 +30,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class NotificationListenerServiceImpl : NotificationListenerService() {
 
-    @Inject lateinit var pipeline: IngestPipeline
+    @Inject lateinit var pipeline: Provider<IngestPipeline>
     @Inject lateinit var backupGate: BackupStateGate
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -69,7 +70,7 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
                 // also gives a log line to diagnose it by, instead of a silently swallowed
                 // uncaught-exception that looks from the outside like capture just stopped.
                 try {
-                    backupGate.withCommandGeneration(generation) { pipeline.process(message) }
+                    backupGate.withCommandGeneration(generation) { pipeline.get().process(message) }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (changed: BackupStateException) {
                     PetuDiagnostics.failure("finance.ingest", "notification_state_changed", changed)

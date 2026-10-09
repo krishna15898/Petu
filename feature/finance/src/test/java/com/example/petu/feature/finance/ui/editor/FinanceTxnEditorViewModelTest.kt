@@ -51,7 +51,7 @@ class FinanceTxnEditorViewModelTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     @After fun close() = store.clear()
 
-    private fun model(accounts: List<Account> = emptyList(), selectedTxn: Txn? = txn, gate: BackupStateGate = BackupStateGate(RuntimeEnvironment.getApplication())) = runBlocking {
+    private fun model(accounts: List<Account> = emptyList(), selectedTxn: Txn? = txn, gate: BackupStateGate = BackupStateGate(RuntimeEnvironment.getApplication()), requestedId: Long? = selectedTxn?.id) = runBlocking {
         val repository = mock<FinanceRepository>().also { lastRepository = it }
         val policy = mock<LocalAiExecutionPolicy>().also { lastPolicy = it }
         val profiles = mock<ProfileStore>()
@@ -67,7 +67,24 @@ class FinanceTxnEditorViewModelTest {
         whenever(network.nearbyPeers).thenReturn(MutableStateFlow(emptyList()))
         FinanceTxnEditorViewModel(repository, mock<ActionFeedback>(), network, sharing, profiles,
             mock<FinanceLocalAiScheduler>(), policy, mock<AnalysisRuleRepository>(), gate, SavedStateHandle())
-            .also { store.put("editor", it); it.load(selectedTxn?.id); idle() }
+            .also { store.put("editor", it); it.load(requestedId); idle() }
+    }
+
+    @Test fun missingRequestedTransactionIsTerminalDeletedAndCannotCreateOrDeleteAnotherRow() = runBlocking {
+        val viewModel = model(selectedTxn = null, requestedId = 999L)
+        val state = viewModel.state.value
+        assertTrue(state.isLoaded)
+        assertTrue(state.isDeleted)
+        assertEquals(999L, state.txnId)
+        assertEquals("This transaction was deleted from this device.", state.error)
+        assertFalse(state.canSave)
+        assertFalse(state.canSplit)
+        viewModel.onSave()
+        viewModel.onDeleteClicked()
+        idle()
+        verify(lastRepository, never()).upsertTxn(any())
+        verify(lastRepository, never()).deleteTxn(any())
+        Unit
     }
 
     @Test fun openEditorFollowsFailureAndSuccessWithoutNavigationOrReload() {
@@ -112,6 +129,7 @@ class FinanceTxnEditorViewModelTest {
         val active = Account(id = 2, name = "Everyday", type = AccountType.BANK)
         val viewModel = model(listOf(archived, active), null)
         assertTrue(viewModel.state.value.isLoaded)
+        assertFalse(viewModel.state.value.isDeleted)
         assertEquals(listOf(active), viewModel.state.value.accounts)
         assertEquals(active.id, viewModel.state.value.accountId)
     }

@@ -28,6 +28,9 @@ class BackupPasswordRequiredException : IllegalArgumentException(
 class BackupCrypto @Inject constructor() {
     private val random = SecureRandom()
 
+    /** Reads at most eight bytes; callers close this probe and reopen for import. */
+    fun isEncryptedBackup(source: InputStream): Boolean = source.readBackupPrefix(MAGIC.size).contentEquals(MAGIC)
+
     fun encryptingStream(destination: OutputStream, passphrase: String): OutputStream {
         validatePassphrase(passphrase)
         val salt = ByteArray(SALT_BYTES).also(random::nextBytes)

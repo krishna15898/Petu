@@ -193,6 +193,60 @@ class IngestPipelineTest {
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
 
+    @Test fun deletedCaptureSuppressesAutomaticReplayAndExplicitTrackPinsCurrentRuleToFreshRow() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val body = "Rs.4.12 debited from A/c XX8888 to QA DELETE TEST. Available balance Rs.817.99."
+        val input = sms(body)
+        val originalRule = AnalysisRule(id = "remembered", name = "Remembered title", revision = 1,
+            matchText = AnalysisRules.fingerprint(body), fields = "title",
+            prompt = "Title: Original saved title", exampleMessage = body)
+        val originalPipeline = pipeline(repo, localModelId = "selected-model", rules = listOf(originalRule))
+        val originalId = (originalPipeline.process(input) as IngestOutcome.Created).txnId
+        val originalTxn = repo.txns.single()
+        val originalAudit = repo.rawMessages.single()
+        repo.deleteTxn(originalId)
+        val currentRule = originalRule.copy(revision = 2, prompt = "Title: Current remembered title")
+        val currentPipeline = pipeline(repo, localModelId = "selected-model", rules = listOf(currentRule))
+
+        // Legacy AUTO_MATCHED dangling links and projected DELETED tombstones both
+        // keep automatic redeliveries from recreating an intentionally deleted row.
+        assertEquals(IngestOutcome.Duplicate, currentPipeline.process(input))
+        assertTrue(repo.txns.isEmpty())
+        repo.rawMessages[0] = originalAudit.copy(status = RawMessageStatus.DELETED)
+        assertEquals(IngestOutcome.Duplicate, currentPipeline.process(input))
+        assertTrue(repo.txns.isEmpty())
+
+        val freshId = (currentPipeline.trackCaptured(originalAudit.id) as IngestOutcome.Created).txnId
+        assertTrue(freshId != originalId)
+        val fresh = repo.txns.single()
+        assertEquals(412L, fresh.amountMinor)
+        assertEquals("Current remembered title", fresh.merchant)
+        assertEquals(body, fresh.sourceMessageBody)
+        assertEquals(originalAudit.contentHash, fresh.rawMessageHash)
+        assertEquals(currentRule, AnalysisRules.decode(fresh.analysisRuleJson))
+        assertEquals(originalRule, AnalysisRules.decode(originalTxn.analysisRuleJson))
+        assertEquals(body, originalTxn.sourceMessageBody)
+        assertEquals(originalAudit.copy(status = RawMessageStatus.AUTO_MATCHED, resultingTxnId = freshId),
+            repo.rawMessages.single())
+        assertEquals(IngestOutcome.MatchedExisting(freshId), currentPipeline.trackCaptured(originalAudit.id))
+        assertEquals(IngestOutcome.Duplicate, currentPipeline.process(input))
+        assertEquals(1, repo.txns.size)
+    }
+
+    @Test fun legacyDanglingCaptureCanBeExplicitlyTrackedWithoutFirstReceivingAnotherNotification() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val input = sms("INR 420 debited from A/c XX1234 to SWIGGY.")
+        val ingest = pipeline(repo)
+        val originalId = (ingest.process(input) as IngestOutcome.Created).txnId
+        val audit = repo.rawMessages.single()
+        repo.deleteTxn(originalId)
+        assertEquals(RawMessageStatus.AUTO_MATCHED, audit.status)
+        val newId = (ingest.trackCaptured(audit.id) as IngestOutcome.Created).txnId
+        assertTrue(newId != originalId)
+        assertEquals(newId, repo.rawMessages.single().resultingTxnId)
+        assertEquals(1, repo.txns.size)
+    }
+
     @Test fun cancellationDoesNotBecomeRetryableDomainFailure() = runBlocking {
         val repo = FakeFinanceRepository()
         val cancelled = CancellationException("Stopped")

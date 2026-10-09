@@ -172,15 +172,31 @@ Engine behavior:
 
 ### Document-picker lifecycle
 
-Manual export/import keeps the pending passphrase and captured command generation
-in the navigation entry's ViewModel memory across configuration changes. The
-selected or cancelled SAF result consumes and clears that ticket. The export
-destination is opened only after exclusive snapshot admission and the expected
-generation check, so refusing a stale ticket cannot truncate an existing backup. Password-dialog
-drafts use the same memory-only lifetime: no passphrase is written to SavedState,
-the archive or disk for this flow. If the process is recreated and a picker result
-arrives without its ticket, Petu refuses the operation and asks the owner to
-restart it and re-enter the password; it never substitutes an empty password.
+Import chooses a file before asking for a password. The command generation is
+captured before opening SAF; the selected URI is probed on IO after a brief check
+of that generation, reading at most the eight-byte encryption marker. A second
+generation check precedes confirmation. Provider open/read/close holds no managed
+data lease, so a slow or cancelled provider cannot block an independent restore.
+Every selected file
+requires replacement confirmation. Encrypted files also require a password of at
+least eight characters; historical plaintext ZIP/JSON files have no password field.
+The probe does not validate the complete archive; validation and replacement start
+only after explicit confirmation. Picker or confirmation cancellation imports nothing.
+Repeated import taps keep the active picker/probe/confirmation ticket. Cancellation
+invalidates a pending probe, so its delayed completion cannot reopen confirmation
+or replace a newer picker ticket.
+
+The navigation entry's ViewModel retains the pending import URI, encryption flag,
+command generation and password draft across configuration changes. Confirmation
+or cancellation clears that ticket. Export retains its passphrase and generation
+until the selected or cancelled SAF result consumes them. Its destination opens
+only after exclusive snapshot admission and the expected generation check, so a
+stale ticket cannot truncate an existing backup. No URI, password or command ticket
+is written to SavedState or disk for these flows. A nonsecret screen flag only
+records that import was underway: after process recreation without the ViewModel
+ticket, Petu refuses a returning picker result or lost confirmation and asks the
+owner to start again, choose the file and enter its password if encrypted. It never
+substitutes an empty password.
 
 ### Import stability and recovery
 

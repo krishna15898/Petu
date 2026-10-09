@@ -159,6 +159,13 @@ private fun SymptomLogDialog(
                     enabled = state.editorLoaded && !state.isSaving,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (state.editorLoaded && hasDistinctSymptomNotes(state.history.filter { it.date == state.date })) {
+                    Text(
+                        text = "This day has different saved notes. Changing this field applies one note to every selected symptom. Leaving it unchanged keeps their saved notes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PetuInkMuted,
+                    )
+                }
                 state.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -189,10 +196,9 @@ private fun SymptomHistoryList(
     PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
         val days = byDate.entries.toList()
         days.forEachIndexed { index, (date, logs) ->
-            val note = logs.firstOrNull { !it.note.isNullOrBlank() }?.note
             PetuListRow(
                 title = formatCycleHistoryDate(date),
-                subtitle = logs.map { it.tag }.distinct().joinToString(", ") { it.displayLabel() } + (note?.let { " · $it" } ?: ""),
+                subtitle = formatSymptomHistorySubtitle(logs),
                 onClick = { onDayClick(date) },
                 trailing = {
                     IconButton(onClick = { onDayDeleted(date) }, enabled = date !in deletingDates) {
@@ -244,6 +250,3 @@ private fun SymptomMultiSelectDropdown(
         }
     }
 }
-
-internal fun SymptomTag.displayLabel(): String =
-    name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }

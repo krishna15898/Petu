@@ -300,7 +300,10 @@ class BackupEngine @Inject constructor(
         }
         val legacyImporters = contributors.filterIsInstance<LegacyV1BackupImporter>()
         if (legacyImporters.isNotEmpty()) state.startMutation()
-        val imported = legacyImporters.any { it.tryImportLegacyV1(root, NoFilesBackupReadContext) }
+        var imported = false
+        for (importer in legacyImporters) {
+            if (importer.tryImportLegacyV1(root, NoFilesBackupReadContext)) imported = true
+        }
         return if (imported) {
             AppResult.Success(Unit)
         } else {

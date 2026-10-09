@@ -118,6 +118,8 @@ manual entries and shared ledger edits are one-off; an amount correction is
 learnable only when it uniquely identifies a currency amount in the source message.
 Category edits no longer silently update the merchant cache.
 
+The rule editor keeps validation feedback with its Save and Cancel actions; fields and version history scroll separately so an invalid Save explains the error without losing the draft.
+
 **Spends settings → Analysis Rules** supports creating, reviewing, editing,
 enabling/disabling and deleting rules, as well as reviewing a previous version
 before saving it as a new revision. The prompt explains how future matching
@@ -364,6 +366,15 @@ Spends settings > Capture & notifications > Captured notifications lists every b
 received from enabled bank/UPI/default-SMS notification sources, including messages
 rejected by the detector. It shows source, time, body and tracking status, with Track
 as transaction for unprocessed captures and Open transaction for tracked captures.
+Deleting a tracked transaction keeps its captured source body and old link as a
+replay tombstone. Backups retain the original stored audit status and link; the
+audit derives **Deleted** when the linked transaction is absent. It offers **Track again**, without an
+Open action; repeated automatic delivery does not recreate the transaction.
+Only explicit Track again runs the normal parser and current rule selection to
+create or match a transaction and replace the link. A new transaction pins the
+current matching rule versions; retracking does not rewrite existing applied
+snapshots or rule history. A stale notification or direct link to a missing
+transaction shows a terminal Deleted transaction view with Back.
 Explicit tracking bypasses relevance filtering while preserving parser/dedupe/local-AI
 behavior. Grouped MessagingStyle/InboxStyle bodies are captured separately. Android
 notification access provides no historical SMS inbox backfill.

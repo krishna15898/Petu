@@ -53,6 +53,10 @@ Current interaction rules from device feedback:
   An open symptom draft retains its date, selected tags and note after process
   recreation. Cancel, dismissal, date switching and successful Save clear that draft.
 - Older entries may contain distinct notes in multiple rows for the same day or tag.
+  History shows every distinct nonblank note, labelled by its symptoms when several
+  notes exist; a shared single note keeps the compact display. For a day with distinct
+  saved notes, the editor explains that changing its note field applies one note to
+  every selected symptom.
   An unchanged Save preserves every saved row and note. Changing only the selection
   retains every row for surviving tags, gives new tags the draft note and removes
   deselected tags. Editing the day note applies it to the complete saved selection.

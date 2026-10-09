@@ -164,6 +164,11 @@ the selected provider. Unselected account providers and their secure stores are
 not initialized by this path; construction failure is reported for that attempt,
 without retrying or choosing another provider.
 
+The notification listener likewise holds an ingestion-pipeline factory. It resolves
+that graph inside the existing IO coroutine and captured-generation lease, after
+notification filtering, so service creation does not construct Finance's database
+or AI dependencies on the main thread.
+
 ### Layer 4 — Routing (`LlmRouter`)
 
 Resolution is tried exactly once; there is no cross-provider retry. Routing policy
@@ -419,6 +424,16 @@ repository, Wi-Fi DNS-SD/TCP transport, notification service and bounded periodi
 discovery. The shell starts `NearbySharingRuntime` once and supplies Activity
 foreground state. Finance and Period register `NearbyDomainAdapter` implementations
 through Hilt set bindings; the common module has no feature dependencies.
+
+The runtime holds a `Provider<NearbySharingNetwork>` and materializes that singleton
+once on the supplied IO dispatcher during process initialization. Domain trust
+observers still start early, including while no sharing screen is open; Application
+and service initialization do not synchronously construct the domain database graph.
+After construction, a serialized foreground state controls the common session and
+visible-Activity profile observer. Leaving foreground while construction is pending
+must not start a late foreground session or service. Repeated initialization keeps
+one periodic schedule and one network instance; initialization failure surfaces
+feedback without automatically attempting another construction.
 
 Adapters supply exact payload JSON, stable transfer IDs, sender/recipient identity
 and digest; they own validation, consent, durable outboxes and replay receipts.
