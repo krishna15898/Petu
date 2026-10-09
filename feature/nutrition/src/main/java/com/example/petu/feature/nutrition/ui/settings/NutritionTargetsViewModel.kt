@@ -4,12 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.feature.nutrition.data.model.NutritionTarget
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
+import com.example.petu.feature.nutrition.ui.analysis.formatNutrientAmount
+import com.example.petu.feature.nutrition.ui.analysis.parseNutrientAmount
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -21,31 +22,41 @@ class NutritionTargetsViewModel @Inject constructor(
 
     private val _saveEvent = Channel<String>(Channel.BUFFERED)
     val saveEvent = _saveEvent.receiveAsFlow()
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
 
-    val targets: StateFlow<Map<String, String>> = repository.getAllTargets()
-        .map { targetsList ->
-            targetsList.associate { it.name to it.targetAmount.toString() }
+    private val _targets = MutableStateFlow<Map<String, String>?>(null)
+    val targets = _targets.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.getAllTargets().collect { targetsList ->
+                _targets.value = targetsList.associate { it.name to formatNutrientAmount(it.targetAmount) }
+            }
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyMap()
-        )
+    }
 
     fun saveAllTargets(targetsMap: Map<String, String>) {
+        if (_targets.value == null) {
+            _error.value = "Targets are still loading. Please wait a moment."
+            return
+        }
+        if (targetsMap.values.any { it.isNotBlank() && parseNutrientAmount(it) == null }) {
+            _error.value = "Enter a valid, non-negative number for each target."
+            return
+        }
+        _error.value = null
         viewModelScope.launch {
             val targetsToSave = targetsMap.mapNotNull { (name, value) ->
-                val amount = value.toDoubleOrNull()
+                val amount = parseNutrientAmount(value)
                 if (amount != null) {
                     NutritionTarget(name = name, targetAmount = amount)
                 } else {
                     null
                 }
             }
-            if (targetsToSave.isNotEmpty()) {
-                repository.saveTargets(targetsToSave)
-                _saveEvent.send("Nutrition targets saved")
-            }
+            repository.replaceAll(targetsToSave)
+            _saveEvent.send("Nutrition targets saved")
         }
     }
 }

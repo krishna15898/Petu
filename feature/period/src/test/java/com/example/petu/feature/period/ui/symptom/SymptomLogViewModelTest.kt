@@ -36,6 +36,7 @@ class SymptomLogViewModelTest {
     private val persisted = MutableStateFlow(existing)
     private val repository = mock<PeriodRepository>()
     private val store = ViewModelStore()
+    private lateinit var lastHandle: SavedStateHandle
 
     private fun model(openEditor: Boolean = true, restoredEditorOpen: Boolean? = null): SymptomLogViewModel {
         whenever(repository.getSymptomLogsForDate(date)).thenReturn(persisted)
@@ -44,6 +45,7 @@ class SymptomLogViewModelTest {
             mapOf("dateEpochDay" to date.toEpochDay(), "openEditor" to openEditor) +
                 (restoredEditorOpen?.let { mapOf("symptom.editorOpen" to it) } ?: emptyMap()),
         )
+        lastHandle = handle
         return SymptomLogViewModel(repository, handle, ActionFeedback()).also {
             store.put("symptom", it)
             shadowOf(Looper.getMainLooper()).idle()
@@ -147,6 +149,27 @@ class SymptomLogViewModelTest {
     @Test
     fun `dismissed calendar editor does not reopen after saved-state recreation`() {
         assertFalse(model(openEditor = true, restoredEditorOpen = false).state.value.editorOpen)
+    }
+
+    @Test
+    fun `process recreation retains unsaved tags and note while Cancel clears the restored draft`() {
+        val original = model()
+        original.onTagToggled(SymptomTag.HEADACHE)
+        original.onNoteChanged("Unsaved draft note")
+        val restoredHandle = SavedStateHandle(lastHandle.keys().associateWith { lastHandle.get<Any>(it) })
+        val restored = SymptomLogViewModel(repository, restoredHandle, ActionFeedback())
+        store.put("symptom", restored)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(restored.state.value.editorOpen)
+        assertEquals(setOf(SymptomTag.FATIGUE, SymptomTag.HEADACHE), restored.state.value.selectedTags)
+        assertEquals("Unsaved draft note", restored.state.value.note)
+        assertEquals(setOf(SymptomTag.FATIGUE), restored.state.value.savedTags)
+        restored.onEditorDismissed()
+        assertFalse(restoredHandle.contains("symptom.draftTags"))
+        restored.onOpenEditor(date)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Saved note", restored.state.value.note)
     }
 
     @Test

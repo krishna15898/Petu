@@ -14,6 +14,7 @@ import javax.inject.Inject
 data class PeriodDashboardSummary(
     val currentDayOfCycle: Int? = null,
     val nextPeriodInDays: Long? = null,
+    val futureLoggedPeriodStart: LocalDate? = null,
 )
 
 @HiltViewModel
@@ -30,6 +31,7 @@ class PeriodDashboardViewModel @Inject constructor(
                 _summary.value = PeriodDashboardSummary(
                     currentDayOfCycle = stats.currentDayOfCycle,
                     nextPeriodInDays = stats.nextPeriodEstimate?.let { ChronoUnit.DAYS.between(LocalDate.now(), it) },
+                    futureLoggedPeriodStart = stats.futureLoggedPeriodStart,
                 )
             }
         }

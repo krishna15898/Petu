@@ -15,6 +15,8 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.work.Data
 
 @HiltWorker
@@ -28,10 +30,12 @@ class AutoBackupWorker @AssistedInject constructor(
     private val preferences: AutoBackupPreferences,
 ) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result = try {
-        performBackup()
-    } catch (cancelled: CancellationException) { throw cancelled }
-    catch (_: Exception) { failure("Couldn't save the automatic backup. Check the selected folder and try again.") }
+    override suspend fun doWork(): Result = automaticBackupMutex.withLock {
+        try {
+            performBackup()
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { failure("Couldn't save the automatic backup. Check the selected folder and try again.") }
+    }
 
     private suspend fun failure(message: String): Result {
         preferences.setLastError(message)
@@ -40,6 +44,12 @@ class AutoBackupWorker @AssistedInject constructor(
 
     private suspend fun performBackup(): Result {
         if (!preferences.isEnabled.first()) return Result.success()
+        // Keep the delivery failure across startup and unrelated data changes.
+        // Retry carries its own permission for one attempt; retain the error until
+        // that attempt succeeds rather than clearing it while work is queued.
+        if (!inputData.getBoolean(KEY_EXPLICIT_RETRY, false) && preferences.lastError.first() != null) {
+            return Result.success()
+        }
         val folderUriString = preferences.folderUri.first() ?: return failure("Choose a backup folder in Backup & Restore.")
         val passphrase = passphraseStore.getPassphrase() ?: return failure("Set a backup password in Backup & Restore.")
 
@@ -94,5 +104,14 @@ class AutoBackupWorker @AssistedInject constructor(
         // timestamped backup in place instead of deleting a valid recovery point.
         file.renameTo(finalName)
         return Result.success()
+    }
+
+    companion object {
+        const val KEY_EXPLICIT_RETRY = "explicit_backup_retry"
+
+        // Ordinary debounced work and explicit retry have separate unique names.
+        // Check the gate only after the active export finishes so mutations queued
+        // during a successful retry still produce a current backup.
+        private val automaticBackupMutex = Mutex()
     }
 }

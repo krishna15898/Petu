@@ -9,6 +9,8 @@ import com.example.petu.feature.period.domain.model.OvulationWindow
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
+class DuplicateCycleStartException : IllegalArgumentException("A period is already logged for this start date.")
+
 interface PeriodRepository {
     fun getAllCycleEntries(): Flow<List<CycleEntry>>
     suspend fun getCycleEntryById(id: Long): CycleEntry?

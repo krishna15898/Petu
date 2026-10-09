@@ -9,9 +9,12 @@ import com.example.petu.feature.period.domain.model.CycleProjection
 import com.example.petu.feature.period.domain.model.CycleStats
 import com.example.petu.feature.period.domain.model.OvulationWindow
 import com.example.petu.feature.period.domain.repository.PeriodRepository
+import com.example.petu.feature.period.domain.repository.DuplicateCycleStartException
+import com.example.petu.feature.period.ui.history.CycleEditorEffect
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.time.YearMonth
 import javax.inject.Inject
@@ -27,6 +30,8 @@ data class PeriodHomeUiState(
     val openCycle: CycleEntry? = null,
     /** Retain complete entries so tapping a day can edit its existing period. */
     val entries: List<CycleEntry> = emptyList(),
+    val isSavingCycle: Boolean = false,
+    val cycleSaveError: String? = null,
 )
 
 /** Everything a month recompute needs, besides the target month itself - cached so
@@ -44,7 +49,7 @@ private data class LoadedData(
 class PeriodHomeViewModel @Inject constructor(
     private val repository: PeriodRepository,
     private val feedback: ActionFeedback,
-) : PetuViewModel<PeriodHomeUiState, Nothing>(PeriodHomeUiState()) {
+) : PetuViewModel<PeriodHomeUiState, CycleEditorEffect>(PeriodHomeUiState()) {
 
     private var loaded = LoadedData()
 
@@ -70,11 +75,25 @@ class PeriodHomeViewModel @Inject constructor(
 
     /** Registers a new period, or saves edits to an existing one selected from the calendar. */
     fun onLogPeriod(id: Long?, startDate: LocalDate, endDate: LocalDate?) {
+        if (state.value.isSavingCycle) return
+        setState { copy(isSavingCycle = true, cycleSaveError = null) }
         viewModelScope.launch {
-            repository.upsertCycleEntry(CycleEntry(id = id ?: 0, startDate = startDate, endDate = endDate))
-            feedback.show(if (id == null) "Period logged" else "Period updated")
+            try {
+                repository.upsertCycleEntry(CycleEntry(id = id ?: 0, startDate = startDate, endDate = endDate))
+                setState { copy(isSavingCycle = false) }
+                feedback.show(if (id == null) "Period logged" else "Period updated")
+                sendEffect(CycleEditorEffect.Saved)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: DuplicateCycleStartException) {
+                setState { copy(isSavingCycle = false, cycleSaveError = "A period is already logged for this start date. Choose another date.") }
+            } catch (_: Exception) {
+                setState { copy(isSavingCycle = false, cycleSaveError = "Couldn't save period. Please try again.") }
+            }
         }
     }
+
+    fun onCycleEditorOpened() = setState { copy(cycleSaveError = null) }
 
     private fun PeriodHomeUiState.recomputeForMonth(newMonth: YearMonth, data: LoadedData): PeriodHomeUiState {
         val today = LocalDate.now()
@@ -106,13 +125,8 @@ class PeriodHomeViewModel @Inject constructor(
     ): Set<LocalDate> = entries
         .flatMap { entry ->
             val end = entry.endDate ?: today
-            if (end.isBefore(entry.startDate)) {
-                emptyList()
-            } else {
-                generateSequence(entry.startDate) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }.toList()
-            }
+            datesInRangeForMonth(entry.startDate, end, monthStart, monthEnd)
         }
-        .filter { !it.isBefore(monthStart) && !it.isAfter(monthEnd) }
         .toSet()
 
     private fun predictedPeriodDatesForMonth(
@@ -121,9 +135,8 @@ class PeriodHomeViewModel @Inject constructor(
         monthEnd: LocalDate,
     ): Set<LocalDate> = projections
         .flatMap { projection ->
-            generateSequence(projection.periodStart) { it.plusDays(1) }.takeWhile { !it.isAfter(projection.periodEnd) }
+            datesInRangeForMonth(projection.periodStart, projection.periodEnd, monthStart, monthEnd)
         }
-        .filter { !it.isBefore(monthStart) && !it.isAfter(monthEnd) }
         .toSet()
 
     private fun ovulationDatesForMonth(
@@ -142,8 +155,7 @@ class PeriodHomeViewModel @Inject constructor(
         monthEnd: LocalDate,
     ): Set<LocalDate> = (projections.map { it.ovulationWindow } + retrospective)
         .flatMap { window ->
-            generateSequence(window.fertileWindowStart) { it.plusDays(1) }.takeWhile { !it.isAfter(window.fertileWindowEnd) }
+            datesInRangeForMonth(window.fertileWindowStart, window.fertileWindowEnd, monthStart, monthEnd)
         }
-        .filter { !it.isBefore(monthStart) && !it.isAfter(monthEnd) }
         .toSet()
 }

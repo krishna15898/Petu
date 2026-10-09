@@ -59,7 +59,7 @@ fun TargetSettingScreen(
                     onValueChange = viewModel::onWeightChange,
                     label = { Text("Weight (kg)") },
                     shape = RoundedCornerShape(16.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -68,7 +68,7 @@ fun TargetSettingScreen(
                     onValueChange = viewModel::onHeightChange,
                     label = { Text("Height (cm)") },
                     shape = RoundedCornerShape(16.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
 

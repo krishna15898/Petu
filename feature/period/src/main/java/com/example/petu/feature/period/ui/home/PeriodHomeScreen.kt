@@ -36,6 +36,9 @@ import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.period.domain.model.CycleCalculator
 import com.example.petu.feature.period.domain.model.CycleStats
 import com.example.petu.feature.period.ui.history.CycleEditDialog
+import com.example.petu.feature.period.ui.history.formatCycleHistoryDate
+import com.example.petu.feature.period.ui.period.periodEstimateLabel
+import com.example.petu.core.ui.mvi.CollectEffects
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -56,6 +59,8 @@ fun PeriodHomeScreen(
     var selectedDateEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var periodEditorEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
 
+    CollectEffects(viewModel) { periodEditorEpochDay = null }
+
     selectedDateEpochDay?.let { epochDay ->
         val date = LocalDate.ofEpochDay(epochDay)
         val existing = periodEntryForDate(uiState.entries, date, today)
@@ -68,10 +73,15 @@ fun PeriodHomeScreen(
                         text = if (existing == null) "Log period" else "Edit period",
                         onClick = {
                             selectedDateEpochDay = null
+                            viewModel.onCycleEditorOpened()
                             periodEditorEpochDay = epochDay
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        enabled = existing != null || !date.isAfter(today),
                     )
+                    if (date.isAfter(today)) {
+                        Text("Periods can be logged for today or earlier.", style = MaterialTheme.typography.bodySmall)
+                    }
                     PetuOutlinedPillButton(
                         text = "Log symptom",
                         onClick = {
@@ -95,10 +105,12 @@ fun PeriodHomeScreen(
             existing = existing,
             initialStartDate = date,
             defaultPeriodLengthDays = uiState.stats.averagePeriodLengthDays ?: CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS,
+            isSaving = uiState.isSavingCycle,
+            saveError = uiState.cycleSaveError,
+            onStartDateChanged = viewModel::onCycleEditorOpened,
             onDismiss = { periodEditorEpochDay = null },
             onSave = { startDate, endDate ->
                 viewModel.onLogPeriod(existing?.id, startDate, endDate)
-                periodEditorEpochDay = null
             },
         )
     }
@@ -136,7 +148,10 @@ fun PeriodHomeScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             maxItemsInEachRow = 2,
         ) {
-            PetuPillButton(text = "Log period", onClick = { periodEditorEpochDay = today.toEpochDay() })
+            PetuPillButton(text = "Log period", onClick = {
+                viewModel.onCycleEditorOpened()
+                periodEditorEpochDay = today.toEpochDay()
+            })
             PetuOutlinedPillButton(
                 text = "Log symptom",
                 onClick = { onNavigateToSymptomLog(today, true) },
@@ -165,7 +180,9 @@ private fun CycleSummary(stats: CycleStats, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         if (stats.currentDayOfCycle == null) {
             Text(
-                text = "No cycles logged yet. Log your period start to begin tracking.",
+                text = stats.futureLoggedPeriodStart?.let {
+                    "A period is logged for ${formatCycleHistoryDate(it)}. Edit its start date to continue tracking."
+                } ?: "No cycles logged yet. Log your period start to begin tracking.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = PetuInkMuted,
             )
@@ -201,9 +218,5 @@ private fun fertileWindowLabel(start: LocalDate, end: LocalDate): String =
 
 private fun nextPeriodLabel(estimate: LocalDate): String {
     val daysUntil = ChronoUnit.DAYS.between(LocalDate.now(), estimate)
-    return when {
-        daysUntil > 0 -> "Period expected in $daysUntil day${if (daysUntil == 1L) "" else "s"}"
-        daysUntil == 0L -> "Period expected today"
-        else -> "Period expected ${-daysUntil} day${if (daysUntil == -1L) "" else "s"} ago"
-    }
+    return periodEstimateLabel(daysUntil)
 }

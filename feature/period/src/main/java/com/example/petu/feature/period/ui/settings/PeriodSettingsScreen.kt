@@ -64,6 +64,7 @@ fun PeriodSettingsContent(viewModel: PeriodSettingsViewModel = hiltViewModel()) 
             onValueChange = viewModel::onCycleLengthTextChanged,
             onSave = viewModel::onSaveCycleLength,
             canSave = uiState.canSaveCycleLength,
+            error = uiState.cycleLengthError,
         )
         OverrideField(
             label = "Average period length (days)",
@@ -73,6 +74,7 @@ fun PeriodSettingsContent(viewModel: PeriodSettingsViewModel = hiltViewModel()) 
             onValueChange = viewModel::onPeriodLengthTextChanged,
             onSave = viewModel::onSavePeriodLength,
             canSave = uiState.canSavePeriodLength,
+            error = uiState.periodLengthError,
         )
     }
 }
@@ -85,6 +87,7 @@ private fun OverrideField(
     onValueChange: (String) -> Unit,
     onSave: () -> Unit,
     canSave: Boolean,
+    error: String?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionLabel(text = label)
@@ -98,10 +101,12 @@ private fun OverrideField(
                 onValueChange = { text -> onValueChange(text.filter { it.isDigit() }) },
                 placeholder = { Text("Days") },
                 singleLine = true,
+                isError = error != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f),
             )
             PetuPillButton(text = "Save", onClick = onSave, enabled = canSave)
         }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
 }

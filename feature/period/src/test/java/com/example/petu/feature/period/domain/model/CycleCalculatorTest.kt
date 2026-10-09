@@ -12,10 +12,51 @@ class CycleCalculatorTest {
     private val jan1 = LocalDate.of(2026, 1, 1)
 
     @Test
+    fun `existing future periods do not hide a cycle already started`() {
+        val today = jan1.plusDays(10)
+        val future = jan1.plusDays(40)
+        val entries = listOf(CycleEntry(startDate = jan1), CycleEntry(startDate = future))
+        val stats = CycleCalculator.computeStats(entries, today = today)
+        assertEquals(11, stats.currentDayOfCycle)
+        assertEquals(jan1.plusDays(28), stats.nextPeriodEstimate)
+        assertEquals(jan1.plusDays(28), CycleCalculator.projectFutureCycles(entries, today = today).first().periodStart)
+        assertTrue(CycleCalculator.retrospectiveOvulations(entries, today = today).isEmpty())
+
+        val onlyFuture = listOf(CycleEntry(startDate = future))
+        assertEquals(future, CycleCalculator.computeStats(onlyFuture, today = today).futureLoggedPeriodStart)
+        assertTrue(CycleCalculator.projectFutureCycles(onlyFuture, today = today).isEmpty())
+    }
+
+    @Test
+    fun `invalid legacy overrides and duplicate starts do not produce zero length estimates`() {
+        val entries = listOf(
+            CycleEntry(id = 1, startDate = jan1, endDate = jan1.minusDays(1)),
+            CycleEntry(id = 2, startDate = jan1, endDate = jan1.plusDays(4)),
+        )
+        val stats = CycleCalculator.computeStats(entries, today = jan1, cycleLengthOverrideDays = 0, periodLengthOverrideDays = 0)
+        val projection = CycleCalculator.projectFutureCycles(entries, cyclesAhead = 1, cycleLengthOverrideDays = 0, periodLengthOverrideDays = 0).single()
+
+        assertNull(stats.averageCycleLengthDays)
+        assertEquals(5, stats.averagePeriodLengthDays)
+        assertEquals(jan1.plusDays(28), projection.periodStart)
+        assertEquals(projection.periodStart.plusDays(4), projection.periodEnd)
+        assertEquals(projection.periodStart, stats.nextPeriodEstimate)
+    }
+
+    @Test
     fun `computeStats with no entries returns all defaults`() {
         val stats = CycleCalculator.computeStats(emptyList(), today = jan1)
 
         assertEquals(CycleStats(), stats)
+    }
+
+    @Test
+    fun `saved length overrides apply before the first period is logged`() {
+        val stats = CycleCalculator.computeStats(emptyList(), today = jan1, cycleLengthOverrideDays = 30, periodLengthOverrideDays = 7)
+        assertEquals(30, stats.averageCycleLengthDays)
+        assertEquals(7, stats.averagePeriodLengthDays)
+        assertNull(stats.currentDayOfCycle)
+        assertNull(stats.nextPeriodEstimate)
     }
 
     @Test

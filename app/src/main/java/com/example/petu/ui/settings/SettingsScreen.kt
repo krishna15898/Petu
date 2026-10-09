@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -15,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -112,15 +115,24 @@ private fun ThemeSelectionDialog(currentAccent: AccentColor, onAccentSelected: (
         title = { Text("Choose Accent Colour") },
         text = {
             Column(Modifier.fillMaxWidth()) {
-                Text("Petu is light-only - pick which colour shows up in buttons and highlights.",
+                Text("Choose a colour for buttons and highlights.",
                     style = MaterialTheme.typography.bodySmall, color = PetuInkMuted, modifier = Modifier.padding(bottom = 14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     AccentColor.entries.forEach { accent ->
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(
+                            modifier = Modifier.widthIn(min = 48.dp)
+                                .selectable(selected = accent == currentAccent, role = Role.RadioButton) { onAccentSelected(accent) }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             Box(Modifier.size(36.dp).clip(CircleShape).background(accent.primary, CircleShape)
                                 .border(if (accent == currentAccent) 3.dp else 1.dp,
-                                    if (accent == currentAccent) PetuInk else PetuInkMuted.copy(alpha = 0.3f), CircleShape)
-                                .clickable { onAccentSelected(accent) })
+                                    if (accent == currentAccent) PetuInk else PetuInkMuted.copy(alpha = 0.3f), CircleShape))
                             Text(accent.label, style = MaterialTheme.typography.labelSmall, color = PetuInkMuted)
                         }
                     }
