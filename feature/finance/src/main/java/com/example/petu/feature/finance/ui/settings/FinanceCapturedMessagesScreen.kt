@@ -3,7 +3,6 @@ package com.example.petu.feature.finance.ui.settings
 import androidx.compose.foundation.layout.imePadding
 
 import com.example.petu.core.designsystem.components.PetuActionButton
-import com.example.petu.core.designsystem.components.PetuActionStyle
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,30 +13,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.components.PetuMonthHeader
+import com.example.petu.core.designsystem.components.petuMonthSwipe
 import com.example.petu.feature.finance.data.model.RawMessageRecord
 import com.example.petu.feature.finance.data.model.RawMessageStatus
 import com.example.petu.feature.finance.domain.ingestion.IngestOutcome
@@ -49,20 +49,29 @@ import kotlinx.coroutines.CancellationException
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.ai.task.InvalidModelSelectionException
+import com.example.petu.feature.finance.ui.FINANCE_HISTORY_MONTH_KEY
+import com.example.petu.feature.finance.ui.formatFinanceHistoryMonth
+import com.example.petu.feature.finance.ui.isInFinanceHistoryMonth
+import com.example.petu.feature.finance.ui.restoreFinanceHistoryMonth
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 data class FinanceCapturedMessagesUiState(
+    val selectedMonth: YearMonth = YearMonth.now(),
     val messages: List<RawMessageRecord> = emptyList(),
     val searchQuery: String = "",
     val processingIds: Set<Long> = emptySet(),
 ) {
+    val monthMessages: List<RawMessageRecord>
+        get() = messages.filter { it.postedAt.isInFinanceHistoryMonth(selectedMonth) }
+
     val visibleMessages: List<RawMessageRecord>
         get() {
             val q = searchQuery.trim()
-            if (q.isBlank()) return messages
-            return messages.filter {
+            if (q.isBlank()) return monthMessages
+            return monthMessages.filter {
                 it.body.contains(q, ignoreCase = true) ||
                     it.sender.contains(q, ignoreCase = true) ||
                     it.sourceLabel.orEmpty().contains(q, ignoreCase = true)
@@ -76,7 +85,10 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
     private val pipeline: IngestPipeline,
     private val feedback: ActionFeedback,
     private val backupGate: BackupStateGate,
-) : PetuViewModel<FinanceCapturedMessagesUiState, Nothing>(FinanceCapturedMessagesUiState()) {
+    private val savedState: SavedStateHandle,
+) : PetuViewModel<FinanceCapturedMessagesUiState, Nothing>(
+    FinanceCapturedMessagesUiState(selectedMonth = restoreFinanceHistoryMonth(savedState)),
+) {
 
     init {
         viewModelScope.launch {
@@ -88,22 +100,19 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
 
     fun onSearchQueryChanged(value: String) = setState { copy(searchQuery = value) }
 
+    fun onPreviousMonth() = selectMonth(state.value.selectedMonth.minusMonths(1))
+    fun onNextMonth() = selectMonth(state.value.selectedMonth.plusMonths(1))
+
+    private fun selectMonth(month: YearMonth) {
+        savedState[FINANCE_HISTORY_MONTH_KEY] = month.toString()
+        setState { copy(selectedMonth = month) }
+    }
+
     private fun captureGeneration(): Long? = try {
         backupGate.captureCommandGeneration()
     } catch (error: BackupStateException) {
         feedback.show(error.message.orEmpty())
         null
-    }
-
-    fun clearHistory() {
-        val generation = captureGeneration() ?: return
-        viewModelScope.launch {
-            try {
-                backupGate.withStableState(generation) { repository.replaceAllRawMessages(emptyList()) }
-                feedback.show("Captured notification history cleared")
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
-        }
     }
 
     fun onTrack(recordId: Long) {
@@ -136,29 +145,15 @@ fun FinanceCapturedMessagesScreen(
     viewModel: FinanceCapturedMessagesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var showClearConfirm by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    var displayedMonth by remember { mutableStateOf(state.selectedMonth) }
+    val locale = LocalConfiguration.current.locales[0]
 
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text("Clear captured notifications?") },
-            text = {
-                val count = state.messages.size
-                Text(
-                    "This deletes $count captured notification record" +
-                        if (count == 1) ". Transactions already created from it are kept."
-                        else "s. Transactions already created from them are kept.",
-                )
-            },
-            confirmButton = {
-                PetuActionButton(
-                    onClick = {
-                        showClearConfirm = false
-                        viewModel.clearHistory()
-                    }, style = PetuActionStyle.Destructive) { Text("Clear", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { PetuActionButton(onClick = { showClearConfirm = false }) { Text("Cancel") } },
-        )
+    LaunchedEffect(state.selectedMonth) {
+        if (displayedMonth != state.selectedMonth) {
+            displayedMonth = state.selectedMonth
+            listState.scrollToItem(0)
+        }
     }
 
     Scaffold(
@@ -176,17 +171,16 @@ fun FinanceCapturedMessagesScreen(
             PetuTopBar(
                 title = "Captured notifications",
                 onNavigateBack = onNavigateBack,
-                actions = {
-                    if (state.messages.isNotEmpty()) {
-                        IconButton(onClick = { showClearConfirm = true }) {
-                            Icon(
-                                Icons.Filled.DeleteSweep,
-                                contentDescription = "Clear captured notification history",
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                },
+            )
+
+            PetuMonthHeader(
+                monthLabel = formatFinanceHistoryMonth(state.selectedMonth, locale),
+                onPrevious = viewModel::onPreviousMonth,
+                onNext = viewModel::onNextMonth,
+                modifier = Modifier.petuMonthSwipe(
+                    onPrevious = viewModel::onPreviousMonth,
+                    onNext = viewModel::onNextMonth,
+                ),
             )
 
             Text(
@@ -205,6 +199,7 @@ fun FinanceCapturedMessagesScreen(
             )
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -212,7 +207,7 @@ fun FinanceCapturedMessagesScreen(
                 if (state.visibleMessages.isEmpty()) {
                     item {
                         Text(
-                            if (state.searchQuery.isBlank()) "No notifications captured yet." else "No captured notifications match.",
+                            if (state.searchQuery.isBlank()) "No notifications captured this month." else "No captured notifications match.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 12.dp),

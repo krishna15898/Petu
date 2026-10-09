@@ -4,7 +4,6 @@ import com.example.petu.core.designsystem.components.PetuActionButton
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuListDivider
@@ -40,6 +38,7 @@ import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.components.petuMonthSwipe
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.finance.data.db.displayLabel
@@ -83,17 +82,10 @@ fun FinanceHomeScreen(
             PetuOutlineCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(uiState.periodSelection) {
-                        var dragDistance = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { dragDistance = 0f },
-                            onHorizontalDrag = { _, delta -> dragDistance += delta },
-                            onDragEnd = {
-                                if (dragDistance > 80f) viewModel.onPreviousPeriod()
-                                if (dragDistance < -80f) viewModel.onNextPeriod()
-                            },
-                        )
-                    },
+                    .petuMonthSwipe(
+                        onPrevious = viewModel::onPreviousPeriod,
+                        onNext = viewModel::onNextPeriod,
+                    ),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

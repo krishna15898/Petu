@@ -383,8 +383,8 @@ notification access provides no historical SMS inbox backfill.
 | Screen | Contents |
 |---|---|
 | Finance home (entry route) | Selected-month spend total + category breakdown, up to five recent transactions from that same month with day/month shown on each row, pending shared-expense sync |
-| Transactions | Reverse-chronological searchable list; Category dropdown on the left and Account dropdown on the right, usable independently or together; day/month shown at the left of every row |
-| Captured notifications | Full capture audit, manual Track as transaction, open tracked transaction, clear-history action with count/confirmation |
+| Transactions | One selected month of reverse-chronological history; searchable list with Category on the left and Account on the right, usable independently or together; day/month shown at the left of every row |
+| Captured notifications | One selected month of the retained capture audit; manual Track as transaction and open tracked transaction; no Clear history action |
 | Accounts | Detected bank/card accounts; rename from Spends settings |
 | Analysis Rules | Read-only format with Edit format, editable AI prompt, all-field defaults, enable/disable/delete, version review |
 | People & sharing | Profile, saved people and nearby pairing |
@@ -395,6 +395,23 @@ month can be changed with arrows or a horizontal swipe. Category rows are drill-
 controls into the transaction list with that category preselected, and the Recent
 transactions card is scoped to the selected month rather than leaking newer/older
 rows from another month.
+
+Transactions and Captured notifications each start at the current month and retain
+their absolute selected month in navigation saved state through rotation and process
+recreation. Their month headers share the calendar month control and accessible
+arrows. A physical swipe left opens the previous, older month; right opens the next,
+including in RTL. Spends home uses the same swipe direction while retaining its
+current-month navigation boundary. Each history page stops at that month's start
+rather than continuing into older months. Transactions use their occurrence time;
+captures use their posting time. Month boundaries follow the device time zone, with
+the first instant included and the following month's first instant excluded.
+Changing the page retains search and filter inputs, resets the page scroll position,
+and clears transaction selection so an off-page row cannot be deleted accidentally.
+Search, category and account filters apply only within the selected month; matching
+records from another month stay on that month's page.
+Captured records remain available for source review and explicit retracking; the UI
+does not offer to clear their history. Import still replaces the audit with the
+archive's audit records.
 
 Recent and all transactions share one row layout: the title has its own line, the
 category and signed amount sit beneath it, and review/analysis status and split

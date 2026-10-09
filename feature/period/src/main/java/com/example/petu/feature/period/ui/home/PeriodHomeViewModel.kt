@@ -1,5 +1,6 @@
 package com.example.petu.feature.period.ui.home
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.backup.BackupStateGate
@@ -54,8 +55,11 @@ private data class LoadedData(
 class PeriodHomeViewModel @Inject constructor(
     private val repository: PeriodRepository,
     private val feedback: ActionFeedback,
+    private val savedStateHandle: SavedStateHandle,
     private val stability: BackupStateGate? = null,
-) : PetuViewModel<PeriodHomeUiState, CycleEditorEffect>(PeriodHomeUiState()) {
+) : PetuViewModel<PeriodHomeUiState, CycleEditorEffect>(PeriodHomeUiState(
+    month = savedStateHandle.get<String>(BROWSED_MONTH_KEY)?.let(YearMonth::parse) ?: YearMonth.now(),
+)) {
 
     private var loaded = LoadedData()
 
@@ -76,8 +80,14 @@ class PeriodHomeViewModel @Inject constructor(
         }
     }
 
-    fun onPreviousMonth() = setState { recomputeForMonth(month.minusMonths(1), loaded) }
-    fun onNextMonth() = setState { recomputeForMonth(month.plusMonths(1), loaded) }
+    fun onPreviousMonth() = moveMonth(-1)
+    fun onNextMonth() = moveMonth(1)
+
+    private fun moveMonth(offset: Long) {
+        val next = state.value.month.plusMonths(offset)
+        savedStateHandle[BROWSED_MONTH_KEY] = next.toString()
+        setState { if (isLoaded) recomputeForMonth(next, loaded) else copy(month = next) }
+    }
 
     /** Registers a new period, or saves edits to an existing one selected from the calendar. */
     fun onLogPeriod(id: Long?, startDate: LocalDate, endDate: LocalDate?) {
@@ -170,4 +180,8 @@ class PeriodHomeViewModel @Inject constructor(
             datesInRangeForMonth(window.fertileWindowStart, window.fertileWindowEnd, monthStart, monthEnd)
         }
         .toSet()
+
+    private companion object {
+        const val BROWSED_MONTH_KEY = "period.browsedMonth"
+    }
 }
