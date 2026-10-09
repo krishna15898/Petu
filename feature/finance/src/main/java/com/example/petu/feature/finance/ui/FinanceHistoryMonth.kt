@@ -9,10 +9,11 @@ import java.util.Locale
 
 internal const val FINANCE_HISTORY_MONTH_KEY = "selected_history_month"
 
-internal fun restoreFinanceHistoryMonth(savedState: SavedStateHandle): YearMonth {
+internal fun restoreFinanceHistoryMonth(savedState: SavedStateHandle, initialMonth: String? = null): YearMonth {
     val saved = savedState.get<String>(FINANCE_HISTORY_MONTH_KEY)
     if (saved != null) return YearMonth.parse(saved)
-    return YearMonth.now().also { savedState[FINANCE_HISTORY_MONTH_KEY] = it.toString() }
+    return (initialMonth?.let(YearMonth::parse) ?: YearMonth.now())
+        .also { savedState[FINANCE_HISTORY_MONTH_KEY] = it.toString() }
 }
 
 /** Membership follows the same local dates shown on transaction and capture rows. */

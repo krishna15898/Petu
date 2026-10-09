@@ -45,11 +45,12 @@ import com.example.petu.feature.finance.data.db.displayLabel
 import com.example.petu.feature.finance.domain.split.SplitTransfer
 import com.example.petu.feature.finance.domain.split.splitJson
 import com.example.petu.feature.finance.ui.components.FinanceTransactionRow
+import java.time.YearMonth
 
 @Composable
 fun FinanceHomeScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToTransactions: (String?) -> Unit,
+    onNavigateToTransactions: (String?, YearMonth) -> Unit,
     onNavigateToEditor: () -> Unit,
     onNavigateToEditTxn: (Long) -> Unit,
     onNavigateToSources: () -> Unit,
@@ -120,7 +121,7 @@ fun FinanceHomeScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onNavigateToTransactions(entry.displayLabel) }
+                                    .clickable { onNavigateToTransactions(entry.displayLabel, uiState.selectedMonth) }
                                     .padding(vertical = 4.dp),
                             ) {
                                 Row(
@@ -159,7 +160,7 @@ fun FinanceHomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SectionLabel(text = "Recent transactions", modifier = Modifier.weight(1f))
-                    PetuActionButton(onClick = { onNavigateToTransactions(null) }) { Text("View all") }
+                    PetuActionButton(onClick = { onNavigateToTransactions(null, uiState.selectedMonth) }) { Text("View all") }
                 }
                 if (uiState.recentTxns.isEmpty()) {
                     Text(

@@ -75,7 +75,12 @@ class FinanceTransactionsViewModel @Inject constructor(
     private val backupGate: BackupStateGate,
     private val savedState: SavedStateHandle,
 ) : PetuViewModel<FinanceTransactionsUiState, Nothing>(
-    FinanceTransactionsUiState(selectedMonth = restoreFinanceHistoryMonth(savedState)),
+    FinanceTransactionsUiState(
+        selectedMonth = restoreFinanceHistoryMonth(savedState, savedState.get<String>("month")),
+        categoryFilter = savedState.get<String>("category")?.let { raw ->
+            Category.entries.firstOrNull { it.name == raw }?.label ?: raw
+        },
+    ),
 ) {
 
     init {
