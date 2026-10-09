@@ -53,7 +53,7 @@ class PeriodBackupContributor @Inject constructor(
         val decoded = json.decodeFromJsonElement<PeriodBackupPayload>(payload)
         repository.replaceAllCycleEntries(decoded.cycleEntries)
         repository.replaceAllSymptomLogs(decoded.symptomLogs)
-        repository.setAverageCycleLengthOverrideDays(decoded.averageCycleLengthOverrideDays)
-        repository.setAveragePeriodLengthOverrideDays(decoded.averagePeriodLengthOverrideDays)
+        repository.setAverageCycleLengthOverrideDays(decoded.averageCycleLengthOverrideDays?.takeIf { it > 0 })
+        repository.setAveragePeriodLengthOverrideDays(decoded.averagePeriodLengthOverrideDays?.takeIf { it > 0 })
     }
 }

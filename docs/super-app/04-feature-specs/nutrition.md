@@ -5,15 +5,14 @@ Shared AI and Fitbit adapters live in core; feature prompts and data stay here.
 
 ## Mini-app integration
 
-- `manifest`: id `nutrition`, entry route `NutritionHomeRoute` (the capture/log hub —
-  the meal-input hub).
+- `manifest`: id `nutrition`, entry route `DailyAnalysisRoute` (daily totals and meals).
 - `dashboardCard`: daily calories vs. target + "Log a meal" action (data from
   `LoggedMealDao.getMealsForDay` + targets).
 - `settingsEntries`: "Nutrition settings" links from the shell Settings page to
   `NutritionSettingsScreen`. Daily Nutrition Targets, Favourite meals, and Connect
   to Fitbit live on that separate page, also reached via the gear icon on
   `DailyAnalysisScreen`.
-- `backupContributor`: domain `nutrition` v1 — meals, **saved meals**, targets,
+- `backupContributor`: domain `nutrition` v2 — meals, **saved meals**, targets,
   profile prefs, plus meal images via `BackupWriteContext.putFile`.
 - Nav graph: `capture → analysis ⇄ dailyLog`, `savedMeals`, `textInput`, targets
   screens — converted to `@Serializable` routes; the URL-encoded-JSON argument
@@ -43,6 +42,16 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
   schema-constrained JSON where supported.
 
 ## Layout and daily totals
+
+- The dashboard and Daily Nutrition share default goals: 2000 kcal, 300 g carbs,
+  50 g protein and 70 g fat. Manual target saving validates the entire draft before
+  replacing custom goals; malformed numbers never produce a partial save. Leaving
+  a target blank removes its custom goal, so daily totals return to the app default.
+  Other nutrients remain unset until a custom goal is entered. Cleared targets stay
+  cleared through backup and restore. Unsaved target drafts survive activity/process
+  recreation; landscape and very large text use page scrolling so all fields remain
+  reachable.
+- Date shortcuts wrap as whole buttons on narrow screens and at larger font sizes.
 
 - Add meal occupies a reserved Scaffold bottom action area. The list must clear
   that area so Retry/Delete controls cannot sit behind the button; do not count

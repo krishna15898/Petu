@@ -46,10 +46,11 @@ interface TxnDao {
     suspend fun getById(id: Long): Txn?
 
     @Query(
-        "SELECT * FROM txns WHERE direction = :direction AND amountMinor = :amountMinor " +
+        "SELECT * FROM txns WHERE source != 'NEARBY_SPLIT' AND direction = :direction " +
+            "AND COALESCE(originalAmountMinor, amountMinor) = :amountMinor " +
             "AND occurredAt BETWEEN :start AND :end " +
             "AND ((:accountId IS NOT NULL AND accountId = :accountId) OR " +
-            "(:accountId IS NULL AND :merchantNormalized != '' AND " +
+            "(:accountId IS NULL AND :merchantNormalized != '' AND merchantNormalized != '' AND " +
             "(merchantNormalized = :merchantNormalized OR merchantNormalized LIKE '%' || :merchantNormalized || '%' " +
             "OR :merchantNormalized LIKE '%' || merchantNormalized || '%'))) " +
             "LIMIT 1",

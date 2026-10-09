@@ -1,15 +1,19 @@
 package com.example.petu.feature.nutrition.ui.settings
 
 import android.widget.Toast
-import androidx.compose.foundation.background
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -21,6 +25,9 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.feature.nutrition.domain.model.Nutrients
+import com.example.petu.feature.nutrition.ui.analysis.parseNutrientAmount
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 @Composable
 fun NutritionTargetsScreen(
@@ -29,13 +36,26 @@ fun NutritionTargetsScreen(
     viewModel: NutritionTargetsViewModel = hiltViewModel()
 ) {
     val savedTargets by viewModel.targets.collectAsStateWithLifecycle()
+    val saveError by viewModel.error.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var localTargets by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val configuration = LocalConfiguration.current
+    val pageScroll = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.fontScale >= 1.4f
+    val pageScrollState = rememberScrollState()
+    var draftJson by rememberSaveable { mutableStateOf("{}") }
+    var sourceJson by rememberSaveable { mutableStateOf<String?>(null) }
+    val localTargets = remember(draftJson) { Json.decodeFromString<Map<String, String>>(draftJson) }
+    val hasInvalidTarget = localTargets.values.any { it.isNotBlank() && parseNutrientAmount(it) == null }
 
     // This effect ensures that the local state of the form is populated
     // with the values from the database when the screen first loads.
     LaunchedEffect(savedTargets) {
-        localTargets = savedTargets
+        savedTargets?.let { targets ->
+            val savedJson = Json.encodeToString(targets)
+            if (savedJson != sourceJson) {
+                draftJson = savedJson
+                sourceJson = savedJson
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -52,6 +72,7 @@ fun NutritionTargetsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize().imePadding()
+                .then(if (pageScroll) Modifier.verticalScroll(pageScrollState) else Modifier)
                 .padding(padding)
                 .padding(horizontal = 18.dp)
                 .padding(top = 4.dp, bottom = 8.dp),
@@ -69,35 +90,56 @@ fun NutritionTargetsScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             SectionLabel(text = "Or set manually", modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+            Text(
+                text = "Leave a target blank to reset your custom goal.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            )
 
             PetuOutlineCard(
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().then(if (pageScroll) Modifier else Modifier.weight(1f)),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             ) {
-                LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    items(Nutrients.allNutrients) { nutrientName ->
-                        val unit = Nutrients.defaultUnits[nutrientName] ?: ""
-                        val currentValue = localTargets[nutrientName] ?: ""
+                val targetRow: @Composable (String) -> Unit = { nutrientName ->
+                    val unit = Nutrients.defaultUnits[nutrientName] ?: ""
+                    val currentValue = localTargets[nutrientName] ?: ""
 
-                        TargetInputRow(
-                            nutrientName = nutrientName,
-                            value = currentValue,
-                            unit = unit,
-                            onValueChange = { newValue ->
-                                // Update the local map with the new value from the text field
-                                localTargets = localTargets + (nutrientName to newValue)
-                            }
-                        )
-                        if (nutrientName != Nutrients.allNutrients.last()) PetuListDivider()
+                    TargetInputRow(
+                        nutrientName = nutrientName,
+                        value = currentValue,
+                        unit = unit,
+                        editable = savedTargets != null,
+                        onValueChange = { newValue ->
+                            draftJson = Json.encodeToString(localTargets + (nutrientName to newValue))
+                        },
+                    )
+                    if (nutrientName != Nutrients.allNutrients.last()) PetuListDivider()
+                }
+                if (pageScroll) {
+                    Nutrients.allNutrients.forEach { targetRow(it) }
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        items(Nutrients.allNutrients) { targetRow(it) }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            if (hasInvalidTarget || saveError != null) {
+                Text(
+                    text = saveError ?: "Enter a valid, non-negative number for each target.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+
             PetuPillButton(
                 text = "Save targets",
                 onClick = { viewModel.saveAllTargets(localTargets) },
+                enabled = savedTargets != null && !hasInvalidTarget,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -105,7 +147,9 @@ fun NutritionTargetsScreen(
 }
 
 @Composable
-private fun TargetInputRow(nutrientName: String, value: String, unit: String, onValueChange: (String) -> Unit) {
+private fun TargetInputRow(nutrientName: String, value: String, unit: String, editable: Boolean, onValueChange: (String) -> Unit) {
     PetuEditableRow(label = "$nutrientName ($unit)", value = value, keyboardType = KeyboardType.Decimal,
+        editable = editable,
+        isError = value.isNotBlank() && parseNutrientAmount(value) == null,
         onValueChange = { raw -> if (raw.length <= 18 && raw.all { it.isDigit() || it == '.' }) onValueChange(raw) })
 }

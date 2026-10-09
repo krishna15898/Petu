@@ -1,50 +1,172 @@
 package com.example.petu.core.backup
 
+import android.app.Application
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import androidx.work.Data
 import androidx.work.WorkerParameters
 import androidx.work.ListenableWorker.Result
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito
 import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [29], manifest = Config.NONE)
+@Config(sdk = [29], manifest = Config.NONE, application = Application::class)
 class AutoBackupWorkerTest {
+    private fun parameters(explicitRetry: Boolean = false): WorkerParameters = mock<WorkerParameters>().also {
+        whenever(it.inputData).thenReturn(Data.Builder()
+            .putBoolean(AutoBackupWorker.KEY_EXPLICIT_RETRY, explicitRetry).build())
+    }
+
+    private fun preferences(error: String? = null): AutoBackupPreferences = mock<AutoBackupPreferences>().also {
+        whenever(it.isEnabled).thenReturn(flowOf(true))
+        whenever(it.lastError).thenReturn(flowOf(error))
+    }
+
     @Test fun missingPasswordPersistsActionableFailureWithoutRetrying() = runBlocking {
-        val preferences = mock<AutoBackupPreferences>()
-        whenever(preferences.isEnabled).thenReturn(flowOf(true))
+        val preferences = preferences()
         whenever(preferences.folderUri).thenReturn(flowOf("content://backup/folder"))
         val engine = mock<BackupEngine>()
-        val worker = AutoBackupWorker(RuntimeEnvironment.getApplication(), mock<WorkerParameters>(), engine, mock(), mock(), mock(), preferences)
-        val result = worker.doWork()
-        assertTrue(result is Result.Failure)
+        val worker = AutoBackupWorker(RuntimeEnvironment.getApplication(), parameters(), engine, mock(), mock(), mock(), preferences)
+        assertTrue(worker.doWork() is Result.Failure)
         verify(preferences).setLastError("Set a backup password in Backup & Restore.")
         verifyNoInteractions(engine)
-        Unit
     }
-    @Test fun disabledBackupDoesNotErasePreviousFailure() = runBlocking {
-        val preferences = mock<AutoBackupPreferences>()
+
+    @Test fun persistedFailurePausesDataChangesAndRecreatedWorkersBeforeDelivery() = runBlocking {
+        val preferences = preferences("Choose a backup folder in Backup & Restore.")
+        val engine = mock<BackupEngine>()
+        val passphrase = mock<BackupPassphraseStore>()
+        repeat(2) {
+            val worker = AutoBackupWorker(RuntimeEnvironment.getApplication(), parameters(), engine, mock(), passphrase, mock(), preferences)
+            assertEquals(Result.success(), worker.doWork())
+        }
+        verify(preferences, never()).folderUri
+        verify(preferences, never()).setLastError(anyOrNull())
+        verifyNoInteractions(engine, passphrase)
+    }
+
+    @Test fun explicitRetryBypassesPauseOnceAndRetainsFailedDeliveryError() = runBlocking {
+        val preferences = preferences("Previous folder failure")
+        whenever(preferences.folderUri).thenReturn(flowOf("content://backup/folder"))
+        val engine = mock<BackupEngine>()
+        val worker = AutoBackupWorker(RuntimeEnvironment.getApplication(), parameters(explicitRetry = true), engine, mock(), mock(), mock(), preferences)
+        assertTrue(worker.doWork() is Result.Failure)
+        verify(preferences).setLastError("Set a backup password in Backup & Restore.")
+        verify(preferences, never()).setLastError(null)
+        verifyNoInteractions(engine)
+    }
+
+    @Test fun successfulRetryClearsPauseAndMakesLaterDataChangesEligible() = runBlocking {
+        val context: Application = RuntimeEnvironment.getApplication()
+        val error = MutableStateFlow<String?>("Previous delivery failure")
+        val preferences = preferences()
+        whenever(preferences.lastError).thenReturn(error)
+        whenever(preferences.folderUri).thenReturn(flowOf("content://backup/tree/folder"))
+        whenever(preferences.shouldOverride).thenReturn(flowOf(false))
+        whenever(preferences.setLastError(anyOrNull())).thenAnswer {
+            error.value = it.getArgument(0)
+            Unit
+        }
+        val passphrase = mock<BackupPassphraseStore>()
+        whenever(passphrase.getPassphrase()).thenReturn("synthetic8")
+        val registry = mock<BackupContributorRegistry>()
+        whenever(registry.all).thenReturn(emptyList())
+        val directory = mock<DocumentFile>()
+        val file = mock<DocumentFile>()
+        val fileUri = Uri.parse("content://backup/document/export")
+        whenever(directory.canWrite()).thenReturn(true)
+        whenever(directory.createFile(any(), any())).thenReturn(file)
+        whenever(file.uri).thenReturn(fileUri)
+        val bytes = ByteArrayOutputStream()
+        shadowOf(context.contentResolver).registerOutputStream(fileUri, bytes)
+
+        Mockito.mockStatic(DocumentFile::class.java).use { documents ->
+            documents.`when`<DocumentFile> {
+                DocumentFile.fromTreeUri(context, Uri.parse("content://backup/tree/folder"))
+            }.thenReturn(directory)
+            val engine = BackupEngine(context)
+            val crypto = BackupCrypto()
+            val retry = AutoBackupWorker(context, parameters(explicitRetry = true), engine, crypto, passphrase, registry, preferences)
+            assertEquals(Result.success(), retry.doWork())
+            assertNull(error.value)
+            assertTrue("A successful retry must write the archive", bytes.size() > 0)
+
+            val later = AutoBackupWorker(context, parameters(), engine, crypto, passphrase, registry, preferences)
+            assertEquals(Result.success(), later.doWork())
+            verify(directory, times(2)).createFile(any(), any())
+            verify(preferences, times(2)).setLastError(null)
+        }
+    }
+
+    @Test fun dataChangeWaitsForActiveRetryAndRemainsPausedWhenRetryFails() = runBlocking {
+        val retryEntered = CompletableDeferred<Unit>()
+        val releaseRetry = CompletableDeferred<Unit>()
+        val ordinaryEntered = CompletableDeferred<Unit>()
+        val retryPreferences = preferences("Previous failure")
+        whenever(retryPreferences.folderUri).thenReturn(flow {
+            retryEntered.complete(Unit)
+            releaseRetry.await()
+            emit("content://backup/folder")
+        })
+        val ordinaryPreferences = preferences("Previous failure")
+        whenever(ordinaryPreferences.isEnabled).thenReturn(flow {
+            ordinaryEntered.complete(Unit)
+            emit(true)
+        })
+        val engine = mock<BackupEngine>()
+        val retryWorker = AutoBackupWorker(RuntimeEnvironment.getApplication(), parameters(explicitRetry = true), engine, mock(), mock(), mock(), retryPreferences)
+        val ordinaryWorker = AutoBackupWorker(RuntimeEnvironment.getApplication(), parameters(), engine, mock(), mock(), mock(), ordinaryPreferences)
+        val retry = async(start = CoroutineStart.UNDISPATCHED) { retryWorker.doWork() }
+        retryEntered.await()
+        val ordinary = async(start = CoroutineStart.UNDISPATCHED) { ordinaryWorker.doWork() }
+        try {
+            assertFalse("Ordinary work must wait instead of reading the old gate during Retry", ordinaryEntered.isCompleted)
+        } finally {
+            releaseRetry.complete(Unit)
+        }
+        assertTrue(retry.await() is Result.Failure)
+        assertEquals(Result.success(), ordinary.await())
+        assertTrue(ordinaryEntered.isCompleted)
+        verify(ordinaryPreferences, never()).folderUri
+        verifyNoInteractions(engine)
+    }
+
+    @Test fun disabledBackupDoesNotErasePreviousFailureEvenForExplicitRetry() = runBlocking {
+        val preferences = preferences("Previous failure")
         whenever(preferences.isEnabled).thenReturn(flowOf(false))
-        val worker = AutoBackupWorker(RuntimeEnvironment.getApplication(), mock<WorkerParameters>(), mock(), mock(), mock(), mock(), preferences)
+        val worker = AutoBackupWorker(RuntimeEnvironment.getApplication(), parameters(explicitRetry = true), mock(), mock(), mock(), mock(), preferences)
         assertEquals(Result.success(), worker.doWork())
         verify(preferences, never()).setLastError(anyOrNull())
+        verify(preferences, never()).folderUri
         Unit
     }
-    @Test fun cancellationDoesNotBecomeARecordedFailure() = runBlocking {
-        val preferences = mock<AutoBackupPreferences>()
-        whenever(preferences.isEnabled).thenReturn(flowOf(true))
+
+    @Test fun retryCancellationDoesNotEraseOrReplacePreviousFailure() = runBlocking {
+        val preferences = preferences("Previous failure")
         whenever(preferences.folderUri).thenReturn(flowOf("content://backup/folder"))
         val passphrase = mock<BackupPassphraseStore>()
         whenever(passphrase.getPassphrase()).thenThrow(CancellationException())
-        val worker = AutoBackupWorker(RuntimeEnvironment.getApplication(), mock<WorkerParameters>(), mock(), mock(), passphrase, mock(), preferences)
+        val worker = AutoBackupWorker(RuntimeEnvironment.getApplication(), parameters(explicitRetry = true), mock(), mock(), passphrase, mock(), preferences)
         try { worker.doWork(); fail("Cancellation was swallowed") } catch (_: CancellationException) { }
         verify(preferences, never()).setLastError(anyOrNull())
-        Unit
+        // A cancelled retry must release the mutex and keep later work paused.
+        val later = AutoBackupWorker(RuntimeEnvironment.getApplication(), parameters(), mock(), mock(), mock(), mock(), preferences)
+        assertEquals(Result.success(), later.doWork())
     }
 }

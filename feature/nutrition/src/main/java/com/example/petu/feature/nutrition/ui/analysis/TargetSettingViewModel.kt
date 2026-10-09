@@ -104,6 +104,11 @@ class TargetSettingViewModel @Inject constructor(
     }
 
     fun calculateTargets() {
+        val validationError = _uiState.value.validationError()
+        if (validationError != null) {
+            _uiState.update { it.copy(error = validationError) }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             val state = _uiState.value
@@ -139,4 +144,20 @@ class TargetSettingViewModel @Inject constructor(
             }
         }
     }
+}
+
+internal fun TargetSettingUiState.validationError(): String? {
+    val weightValue = weight.trim().toDoubleOrNull()
+    if (weightValue == null || !weightValue.isFinite() || weightValue <= 0) {
+        return "Enter a weight in kilograms greater than zero."
+    }
+    val heightValue = height.trim().toDoubleOrNull()
+    if (heightValue == null || !heightValue.isFinite() || heightValue <= 0) {
+        return "Enter a height in centimetres greater than zero."
+    }
+    val ageValue = age.trim().toIntOrNull()
+    if (ageValue == null || ageValue <= 0) {
+        return "Enter a whole-number age greater than zero."
+    }
+    return null
 }

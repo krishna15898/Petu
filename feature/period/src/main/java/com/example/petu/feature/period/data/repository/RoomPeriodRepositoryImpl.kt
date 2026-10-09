@@ -26,8 +26,11 @@ class RoomPeriodRepositoryImpl @Inject constructor(
 
     override fun getAllCycleEntries(): Flow<List<CycleEntry>> = cycleEntryDao.getAll()
     override suspend fun getCycleEntryById(id: Long): CycleEntry? = cycleEntryDao.getById(id)
-    override suspend fun upsertCycleEntry(entry: CycleEntry): Long =
-        cycleEntryDao.upsert(entry).also { autoBackupScheduler.requestBackup() }
+    override suspend fun upsertCycleEntry(entry: CycleEntry): Long {
+        require(!entry.startDate.isAfter(LocalDate.now())) { "Period start must be today or earlier." }
+        require(entry.endDate == null || !entry.endDate.isBefore(entry.startDate)) { "Period end must not precede its start." }
+        return cycleEntryDao.upsertWithUniqueStart(entry).also { autoBackupScheduler.requestBackup() }
+    }
 
     override suspend fun deleteCycleEntry(id: Long) {
         cycleEntryDao.deleteById(id)
@@ -76,11 +79,13 @@ class RoomPeriodRepositoryImpl @Inject constructor(
     override val averagePeriodLengthOverrideDays: Flow<Int?> = preferences.averagePeriodLengthOverrideDays
 
     override suspend fun setAverageCycleLengthOverrideDays(days: Int?) {
+        require(days == null || days > 0) { "Cycle length must be positive." }
         preferences.setAverageCycleLengthOverrideDays(days)
         autoBackupScheduler.requestBackup()
     }
 
     override suspend fun setAveragePeriodLengthOverrideDays(days: Int?) {
+        require(days == null || days > 0) { "Period length must be positive." }
         preferences.setAveragePeriodLengthOverrideDays(days)
         autoBackupScheduler.requestBackup()
     }

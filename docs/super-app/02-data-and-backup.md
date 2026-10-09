@@ -224,9 +224,13 @@ automatic-backup copy is stored through `:core:security`/KeyVault. Historical
 plaintext ZIP/JSON backups remain importable for migration compatibility.
 
 Automatic-backup failures are stored on this device and shown in Backup & Restore
-with an explicit Retry backup action. The error clears after a successful export;
-disabling backups does not erase it. This folder/delivery-specific error is excluded
-from the typed backup contributors, alongside backup folder/password permissions.
+with an explicit Retry backup action. A failure pauses automatic delivery across
+restart and later data changes; only Retry backup authorizes another attempt.
+Disabling/re-enabling backups or changing the folder retains that pause and error.
+The error clears after a successful export. Queued data changes wait for an active
+retry so a successful retry can be followed by a current backup. This
+folder/delivery-specific error is excluded from the typed backup contributors,
+alongside backup folder/password permissions.
 
 Removed mini-app domains are not registered or included in new exports. A regression
 restores retained JSON/files from a backup carrying the three retired domains, even

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.designsystem.theme.PetuInkMuted
+import com.example.petu.feature.period.ui.history.formatCycleHistoryDate
 
 /** Period's shell-dashboard card slot - see MiniApp.dashboardCard. Owns its own ViewModel. */
 @Composable
@@ -45,16 +47,16 @@ fun PeriodDashboardCard(
         val dayOfCycle = summary.currentDayOfCycle
         if (dayOfCycle == null) {
             Text(
-                text = "No cycles logged yet",
+                text = summary.futureLoggedPeriodStart?.let { "Period logged for ${formatCycleHistoryDate(it)}" }
+                    ?: "No cycles logged yet",
                 style = MaterialTheme.typography.bodySmall,
                 color = PetuInkMuted,
                 modifier = Modifier.padding(top = 8.dp),
             )
         } else {
-            Row(
+            Column(
                 modifier = Modifier.padding(top = 12.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(text = "Day $dayOfCycle", style = MaterialTheme.typography.headlineMedium)
                 Text(text = "of your cycle", style = MaterialTheme.typography.labelSmall, color = PetuInkMuted)
@@ -66,7 +68,7 @@ fun PeriodDashboardCard(
                     color = AppTints.Period.container,
                 ) {
                     Text(
-                        text = if (days <= 0) "Period expected today" else "$days day${if (days == 1L) "" else "s"} till next period",
+                        text = periodEstimateLabel(days),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppTints.Period.onContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),

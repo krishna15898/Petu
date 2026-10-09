@@ -39,6 +39,7 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.period.data.model.CycleEntry
+import com.example.petu.core.ui.mvi.CollectEffects
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -53,18 +54,24 @@ fun PeriodHistoryScreen(
     var editingEntry by remember { mutableStateOf<CycleEntry?>(null) }
     var showNewEntryDialog by remember { mutableStateOf(false) }
 
+    CollectEffects(viewModel) {
+        showNewEntryDialog = false
+        editingEntry = null
+    }
+
     if (showNewEntryDialog || editingEntry != null) {
         CycleEditDialog(
             existing = editingEntry,
             defaultPeriodLengthDays = uiState.defaultPeriodLengthDays,
+            isSaving = uiState.isSavingCycle,
+            saveError = uiState.cycleSaveError,
+            onStartDateChanged = viewModel::onCycleEditorOpened,
             onDismiss = {
                 showNewEntryDialog = false
                 editingEntry = null
             },
             onSave = { startDate, endDate ->
                 viewModel.onSaveCycle(editingEntry?.id, startDate, endDate)
-                showNewEntryDialog = false
-                editingEntry = null
             },
         )
     }
@@ -84,7 +91,10 @@ fun PeriodHistoryScreen(
         ) {
             PetuTopBar(title = "Cycle history", onNavigateBack = onNavigateBack)
 
-            PetuPillButton(text = "Add past cycle", onClick = { showNewEntryDialog = true })
+            PetuPillButton(text = "Add past cycle", onClick = {
+                viewModel.onCycleEditorOpened()
+                showNewEntryDialog = true
+            })
 
             if (uiState.entries.isEmpty()) {
                 Text(
@@ -101,7 +111,10 @@ fun PeriodHistoryScreen(
                         PetuListRow(
                             title = formatCycleRange(entry.startDate, end),
                             subtitle = end?.let { "${ChronoUnit.DAYS.between(entry.startDate, it) + 1} days" },
-                            onClick = { editingEntry = entry },
+                            onClick = {
+                                viewModel.onCycleEditorOpened()
+                                editingEntry = entry
+                            },
                             trailing = {
                                 IconButton(onClick = { viewModel.onDelete(entry.id) }) {
                                     Icon(Icons.Filled.Delete, contentDescription = "Delete cycle", tint = MaterialTheme.colorScheme.error)
@@ -136,6 +149,9 @@ fun CycleEditDialog(
     onDismiss: () -> Unit,
     onSave: (startDate: LocalDate, endDate: LocalDate?) -> Unit,
     initialStartDate: LocalDate = LocalDate.now(),
+    isSaving: Boolean = false,
+    saveError: String? = null,
+    onStartDateChanged: () -> Unit = {},
 ) {
     var startDateEpochDay by rememberSaveable(existing?.id, initialStartDate.toEpochDay()) {
         mutableStateOf((existing?.startDate ?: initialStartDate).toEpochDay())
@@ -146,44 +162,49 @@ fun CycleEditDialog(
     val periodLengthDays = remember(existing, defaultPeriodLengthDays) {
         val existingEnd = existing?.endDate
         if (existing != null && existingEnd != null) {
-            (ChronoUnit.DAYS.between(existing.startDate, existingEnd) + 1).toInt()
+            val actualLength = ChronoUnit.DAYS.between(existing.startDate, existingEnd) + 1
+            actualLength.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt() ?: defaultPeriodLengthDays.coerceAtLeast(1)
         } else {
-            defaultPeriodLengthDays
+            defaultPeriodLengthDays.coerceAtLeast(1)
         }
     }
     val endDate = startDate.plusDays((periodLengthDays - 1).toLong())
+    val dateError = if (startDate.isAfter(LocalDate.now())) "Choose today or an earlier start date." else null
 
     if (showStartPicker) {
         PetuDatePickerDialog(
             initialDate = startDate,
+            maxDate = LocalDate.now(),
             onDismiss = { showStartPicker = false },
             onDateSelected = {
                 startDateEpochDay = it.toEpochDay()
                 showStartPicker = false
+                onStartDateChanged()
             },
         )
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
         title = { Text(if (existing == null) "Log period" else "Edit period") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Start date", style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
-                    PetuPillButton(text = formatFullPeriodDate(startDate), onClick = { showStartPicker = true })
+                    PetuPillButton(text = formatFullPeriodDate(startDate), onClick = { showStartPicker = true }, enabled = !isSaving)
                 }
                 Text(
                     text = "Expected to end ${formatFullPeriodDate(endDate)} ($periodLengthDays day${if (periodLengthDays == 1) "" else "s"})",
                     style = MaterialTheme.typography.bodySmall,
                     color = PetuInkMuted,
                 )
+                (dateError ?: saveError)?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
-            PetuActionButton(onClick = { onSave(startDate, endDate) }, style = PetuActionStyle.Primary) { Text("Save") }
+            PetuActionButton(onClick = { onSave(startDate, endDate) }, enabled = !isSaving && dateError == null, style = PetuActionStyle.Primary) { Text(if (isSaving) "Saving…" else "Save") }
         },
-        dismissButton = { PetuActionButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { PetuActionButton(onClick = onDismiss, enabled = !isSaving) { Text("Cancel") } },
     )
 }
 

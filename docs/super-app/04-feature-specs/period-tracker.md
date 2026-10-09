@@ -14,6 +14,19 @@ are stored per day; draft edits commit atomically only on Save. Cycle/period len
 settings support overrides. Estimates are descriptive, not a medical guarantee.
 Use the exported Room schema and domain model as the source of field definitions.
 
+Cycle and period-length overrides must be positive whole numbers. Invalid values
+from older stored data do not drive estimates or logging defaults. Calendar day
+expansion is limited to the visible month, including for long historical periods.
+New logs and edits reject a start date already used by another period, with a
+message in the open editor; the existing records and the selected date remain
+intact. Editing a record while retaining its own start date is valid. Older backup
+records remain restorable without deleting duplicate historical rows.
+New period start dates must be today or earlier, enforced by the shared picker
+and persistence. Existing future-dated rows survive restore and can be corrected
+in history. Summaries and estimates use periods that have already started; when
+only future rows exist, they describe the saved future date instead of claiming
+that no periods were logged.
+
 ## Screen interactions
 
 Current interaction rules from device feedback:
@@ -30,10 +43,14 @@ Current interaction rules from device feedback:
   history day edits that day's saved selection. The calendar's **Log symptom**
   action opens this same modal directly for the selected day. Successful saves
   close the editor, request automatic backup and retain the saved note in history.
+  An open symptom draft retains its date, selected tags and note after process
+  recreation. Cancel, dismissal, date switching and successful Save clear that draft.
 - The main Settings page links to the separate Period settings route, where the
   cycle/period-length fields are edited.
 - Period-history rows use human-readable dates: `d MMM` for the current year and
   `d MMM yyyy` for other years, not raw ISO `yyyy-MM-dd`.
+- Home and dashboard summaries distinguish a future, today's and overdue period
+  estimate. Settings saves preserve an unsaved edit in the other length field.
 - Primary actions use the shared theme-tinted `PetuPillButton`; secondary actions
   use the shared tinted outlined variant rather than bespoke white pills.
 

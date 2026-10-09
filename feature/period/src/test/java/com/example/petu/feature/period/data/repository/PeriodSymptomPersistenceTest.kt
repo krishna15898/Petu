@@ -9,7 +9,7 @@ import com.example.petu.feature.period.data.db.PeriodDatabase
 import com.example.petu.feature.period.data.model.SymptomLog
 import com.example.petu.feature.period.data.model.SymptomTag
 import com.example.petu.feature.period.domain.service.PeriodBackupContributor
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -27,6 +27,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.LocalDate
+import com.example.petu.feature.period.data.model.CycleEntry
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
@@ -35,9 +38,11 @@ class PeriodSymptomPersistenceTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val database = Room.inMemoryDatabaseBuilder(context, PeriodDatabase::class.java).allowMainThreadQueries().build()
     private val scheduler = mock<AutoBackupScheduler>()
+    private val cycleOverride = MutableStateFlow<Int?>(null)
+    private val periodOverride = MutableStateFlow<Int?>(null)
     private val preferences = mock<PeriodPreferences>().also {
-        whenever(it.averageCycleLengthOverrideDays).thenReturn(flowOf(null))
-        whenever(it.averagePeriodLengthOverrideDays).thenReturn(flowOf(null))
+        whenever(it.averageCycleLengthOverrideDays).thenReturn(cycleOverride)
+        whenever(it.averagePeriodLengthOverrideDays).thenReturn(periodOverride)
     }
     private val repository = RoomPeriodRepositoryImpl(database.cycleEntryDao(), database.symptomLogDao(), preferences, scheduler)
 
@@ -88,7 +93,11 @@ class PeriodSymptomPersistenceTest {
     }
 
     @Test
-    fun `committed multi-symptom notes survive backup export wipe and restore`() = runBlocking {
+    fun `committed cycles symptoms notes and valid overrides survive backup export wipe and restore`() = runBlocking {
+        cycleOverride.value = 30
+        periodOverride.value = 7
+        repository.upsertCycleEntry(CycleEntry(startDate = date.minusDays(28), endDate = date.minusDays(24)))
+        val committedCycles = repository.getAllCycleEntriesSnapshot()
         repository.saveSymptomLogsForDate(date, setOf(SymptomTag.HEADACHE, SymptomTag.FATIGUE), "Together in history")
         repository.saveSymptomLogsForDate(date.minusDays(1), setOf(SymptomTag.CRAMPS), null)
         val committed = repository.getAllSymptomLogsSnapshot().sortedBy { it.id }
@@ -97,12 +106,38 @@ class PeriodSymptomPersistenceTest {
             override suspend fun putFile(relativePath: String, source: File) = Unit
         })
 
+        assertEquals("30", exported.jsonObject.getValue("averageCycleLengthOverrideDays").jsonPrimitive.content)
+        assertEquals("7", exported.jsonObject.getValue("averagePeriodLengthOverrideDays").jsonPrimitive.content)
+
+        database.cycleEntryDao().deleteAll()
         database.symptomLogDao().deleteAll()
         backup.import(exported, backup.version, object : BackupReadContext {
             override suspend fun getFile(relativePath: String): File? = null
         })
 
         assertEquals(committed, repository.getAllSymptomLogsSnapshot().sortedBy { it.id })
+        assertEquals(committedCycles, repository.getAllCycleEntriesSnapshot())
+        verify(preferences).setAverageCycleLengthOverrideDays(30)
+        verify(preferences).setAveragePeriodLengthOverrideDays(7)
         assertEquals(1, backup.version)
+    }
+
+    @Test
+    fun `older invalid override values restore with computed defaults while retaining cycle rows`() = runBlocking {
+        cycleOverride.value = 0
+        periodOverride.value = -1
+        val cycle = CycleEntry(id = 5, startDate = date, endDate = date.plusDays(4))
+        database.cycleEntryDao().upsert(cycle)
+        val backup = PeriodBackupContributor(repository)
+        val exported = backup.export(object : BackupWriteContext {
+            override suspend fun putFile(relativePath: String, source: File) = Unit
+        })
+        database.cycleEntryDao().deleteAll()
+        backup.import(exported, backup.version, object : BackupReadContext {
+            override suspend fun getFile(relativePath: String): File? = null
+        })
+        assertEquals(listOf(cycle), repository.getAllCycleEntriesSnapshot())
+        verify(preferences).setAverageCycleLengthOverrideDays(null)
+        verify(preferences).setAveragePeriodLengthOverrideDays(null)
     }
 }

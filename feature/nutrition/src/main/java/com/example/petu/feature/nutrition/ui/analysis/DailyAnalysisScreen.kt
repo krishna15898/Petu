@@ -168,6 +168,7 @@ fun DailyAnalysisScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DateSelector(selectedDate: LocalDate, loggedDates: Set<LocalDate>, onDateSelected: (LocalDate) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
@@ -188,21 +189,20 @@ fun DateSelector(selectedDate: LocalDate, loggedDates: Set<LocalDate>, onDateSel
         )
     }
 
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         DateShortcutButton(
             text = "Today",
             selected = selectedDate == today,
             onClick = { onDateSelected(today) },
-            modifier = Modifier.weight(1f),
         )
         DateShortcutButton(
             text = "Yesterday",
             selected = selectedDate == yesterday,
             onClick = { onDateSelected(yesterday) },
-            modifier = Modifier.weight(1f),
         )
         val pastDateSelected = selectedDate.isBefore(yesterday)
         DateShortcutButton(
@@ -213,7 +213,6 @@ fun DateSelector(selectedDate: LocalDate, loggedDates: Set<LocalDate>, onDateSel
             },
             selected = pastDateSelected,
             onClick = { showDatePicker = true },
-            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -427,6 +426,14 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                                 modifier = Modifier.weight(1f),
                             )
                             PetuOutlinedPillButton(text = "Retry", onClick = onRetry, leadingIcon = Icons.Filled.Refresh)
+                        }
+                        meal.analysisError?.takeIf { it.isNotBlank() }?.let { message ->
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
                         }
                     }
                     else -> {

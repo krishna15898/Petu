@@ -68,7 +68,7 @@ class BackupRestoreViewModel @Inject constructor(
     suspend fun getStoredBackupPassword(): String? = passphraseStore.getPassphrase()
 
     fun retryAutomaticBackup() {
-        autoBackupScheduler.requestBackup()
+        autoBackupScheduler.retryBackup()
         _uiState.value = BackupRestoreUiState.Success("Automatic backup queued.")
     }
 
@@ -172,7 +172,10 @@ class BackupRestoreViewModel @Inject constructor(
     fun onFolderSelected(uri: Uri) {
         val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         context.contentResolver.takePersistableUriPermission(uri, takeFlags)
-        viewModelScope.launch { autoBackupPreferences.setFolderUri(uri.toString()) }
+        viewModelScope.launch {
+            autoBackupPreferences.setFolderUri(uri.toString())
+            autoBackupScheduler.requestBackup()
+        }
     }
 
     private fun fail(message: String) {

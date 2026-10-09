@@ -8,6 +8,7 @@ import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
+import com.example.petu.feature.nutrition.domain.model.Nutrients
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -19,10 +20,10 @@ import javax.inject.Inject
 
 // Data class to hold the calculated daily summary
 data class DailyTotals(
-    val calories: Pair<Float, Float> = 0f to 2000f, // Consumed to Target
-    val carbs: Pair<Float, Float> = 0f to 300f,
-    val protein: Pair<Float, Float> = 0f to 50f,
-    val fats: Pair<Float, Float> = 0f to 70f
+    val calories: Pair<Float, Float> = 0f to Nutrients.defaultDailyTargets.getValue("Calories").toFloat(),
+    val carbs: Pair<Float, Float> = 0f to Nutrients.defaultDailyTargets.getValue("Carbohydrates").toFloat(),
+    val protein: Pair<Float, Float> = 0f to Nutrients.defaultDailyTargets.getValue("Protein").toFloat(),
+    val fats: Pair<Float, Float> = 0f to Nutrients.defaultDailyTargets.getValue("Fat").toFloat(),
 )
 
 // Main UI state for the screen
@@ -76,10 +77,10 @@ class DailyAnalysisViewModel @Inject constructor(
                 }
 
                 val dailyTotals = DailyTotals(
-                    calories = totalCalories to (targetMap["calories"] ?: 2000f),
-                    carbs = totalCarbs to (targetMap["carbohydrates"] ?: 300f),
-                    protein = totalProtein to (targetMap["protein"] ?: 50f),
-                    fats = totalFats to (targetMap["fat"] ?: 70f)
+                    calories = totalCalories to (targetMap["calories"] ?: Nutrients.defaultDailyTargets.getValue("Calories").toFloat()),
+                    carbs = totalCarbs to (targetMap["carbohydrates"] ?: Nutrients.defaultDailyTargets.getValue("Carbohydrates").toFloat()),
+                    protein = totalProtein to (targetMap["protein"] ?: Nutrients.defaultDailyTargets.getValue("Protein").toFloat()),
+                    fats = totalFats to (targetMap["fat"] ?: Nutrients.defaultDailyTargets.getValue("Fat").toFloat()),
                 )
 
                 // The final UI state is created with all the calculated data.

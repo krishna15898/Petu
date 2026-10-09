@@ -8,6 +8,7 @@ import com.example.petu.feature.period.domain.repository.PeriodRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 data class PeriodSettingsUiState(
@@ -19,12 +20,23 @@ data class PeriodSettingsUiState(
     /** The raw computed average (no override applied) - shown as a hint next to each field. */
     val computedCycleLengthDays: Int? = null,
     val computedPeriodLengthDays: Int? = null,
+    val isSavingCycleLength: Boolean = false,
+    val isSavingPeriodLength: Boolean = false,
+    val cycleLengthSaveError: String? = null,
+    val periodLengthSaveError: String? = null,
 ) {
     val canSaveCycleLength: Boolean
-        get() = cycleLengthText.toIntOrNull() != null && cycleLengthText != cycleLengthSavedText
+        get() = !isSavingCycleLength && cycleLengthText.toIntOrNull()?.let { it > 0 } == true && cycleLengthText != cycleLengthSavedText
     val canSavePeriodLength: Boolean
-        get() = periodLengthText.toIntOrNull() != null && periodLengthText != periodLengthSavedText
+        get() = !isSavingPeriodLength && periodLengthText.toIntOrNull()?.let { it > 0 } == true && periodLengthText != periodLengthSavedText
+    val cycleLengthError: String?
+        get() = lengthInputError(cycleLengthText) ?: cycleLengthSaveError
+    val periodLengthError: String?
+        get() = lengthInputError(periodLengthText) ?: periodLengthSaveError
 }
+
+private fun lengthInputError(text: String): String? =
+    if (text.isNotEmpty() && text.toIntOrNull()?.let { it > 0 } != true) "Enter a positive number of days." else null
 
 @HiltViewModel
 class PeriodSettingsViewModel @Inject constructor(
@@ -47,9 +59,9 @@ class PeriodSettingsViewModel @Inject constructor(
                 val periodEffective = (periodOverride ?: raw.averagePeriodLengthDays)?.toString().orEmpty()
                 setState {
                     copy(
-                        cycleLengthText = cycleEffective,
+                        cycleLengthText = if (cycleLengthText == cycleLengthSavedText) cycleEffective else cycleLengthText,
                         cycleLengthSavedText = cycleEffective,
-                        periodLengthText = periodEffective,
+                        periodLengthText = if (periodLengthText == periodLengthSavedText) periodEffective else periodLengthText,
                         periodLengthSavedText = periodEffective,
                         computedCycleLengthDays = raw.averageCycleLengthDays,
                         computedPeriodLengthDays = raw.averagePeriodLengthDays,
@@ -59,22 +71,40 @@ class PeriodSettingsViewModel @Inject constructor(
         }
     }
 
-    fun onCycleLengthTextChanged(text: String) = setState { copy(cycleLengthText = text) }
-    fun onPeriodLengthTextChanged(text: String) = setState { copy(periodLengthText = text) }
+    fun onCycleLengthTextChanged(text: String) = setState { copy(cycleLengthText = text, cycleLengthSaveError = null) }
+    fun onPeriodLengthTextChanged(text: String) = setState { copy(periodLengthText = text, periodLengthSaveError = null) }
 
     fun onSaveCycleLength() {
+        if (!state.value.canSaveCycleLength) return
         val value = state.value.cycleLengthText.toIntOrNull() ?: return
+        setState { copy(isSavingCycleLength = true, cycleLengthSaveError = null) }
         viewModelScope.launch {
-            repository.setAverageCycleLengthOverrideDays(value)
-            feedback.show("Cycle length saved")
+            try {
+                repository.setAverageCycleLengthOverrideDays(value)
+                setState { copy(isSavingCycleLength = false) }
+                feedback.show("Cycle length saved")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                setState { copy(isSavingCycleLength = false, cycleLengthSaveError = "Couldn't save cycle length. Please try again.") }
+            }
         }
     }
 
     fun onSavePeriodLength() {
+        if (!state.value.canSavePeriodLength) return
         val value = state.value.periodLengthText.toIntOrNull() ?: return
+        setState { copy(isSavingPeriodLength = true, periodLengthSaveError = null) }
         viewModelScope.launch {
-            repository.setAveragePeriodLengthOverrideDays(value)
-            feedback.show("Period length saved")
+            try {
+                repository.setAveragePeriodLengthOverrideDays(value)
+                setState { copy(isSavingPeriodLength = false) }
+                feedback.show("Period length saved")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                setState { copy(isSavingPeriodLength = false, periodLengthSaveError = "Couldn't save period length. Please try again.") }
+            }
         }
     }
 }

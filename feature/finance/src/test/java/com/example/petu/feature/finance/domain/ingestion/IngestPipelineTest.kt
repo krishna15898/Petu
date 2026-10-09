@@ -87,7 +87,8 @@ private class FakeFinanceRepository : FinanceRepository {
             merchantNormalized.isNotBlank() && it.merchantNormalized.isNotBlank() &&
                 (it.merchantNormalized.contains(merchantNormalized) || merchantNormalized.contains(it.merchantNormalized))
         }
-        it.direction == direction && it.amountMinor == amountMinor && identityMatches &&
+        it.source != TxnSource.NEARBY_SPLIT && it.direction == direction &&
+            (it.originalAmountMinor ?: it.amountMinor) == amountMinor && identityMatches &&
             !it.occurredAt.isBefore(start) && !it.occurredAt.isAfter(end)
     }
 
