@@ -8,6 +8,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal const val FINANCE_HISTORY_MONTH_KEY = "selected_history_month"
+internal const val FINANCE_HISTORY_SEARCH_KEY = "history_search_query"
 
 internal fun restoreFinanceHistoryMonth(savedState: SavedStateHandle, initialMonth: String? = null): YearMonth {
     val saved = savedState.get<String>(FINANCE_HISTORY_MONTH_KEY)

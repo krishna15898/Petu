@@ -400,10 +400,12 @@ the month currently displayed on Home.
 History entered without a month starts at the current month. A Home drill-down seeds
 Transactions with its absolute month; an already restored history month takes
 precedence over that entry seed. Transactions and Captured notifications retain
-their absolute selected month in navigation saved state through rotation and process
-recreation. Their month headers share the calendar month control and accessible
-arrows. A physical swipe left opens the previous, older month; right opens the next,
-including in RTL. Spends home uses the same swipe direction while retaining its
+their absolute selected month and search input in navigation saved state through
+rotation and process recreation. Transactions also retain the chosen category and
+account filters, including an explicitly cleared category and **No account**.
+Transaction selection is not restored. Their month headers share the calendar month
+control and accessible arrows. A physical swipe left opens the previous, older
+month; right opens the next, including in RTL. Spends home uses the same swipe direction while retaining its
 current-month navigation boundary. Each history page stops at that month's start
 rather than continuing into older months. Transactions use their occurrence time;
 captures use their posting time. Month boundaries follow the device time zone, with

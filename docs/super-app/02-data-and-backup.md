@@ -356,8 +356,7 @@ debounced automatic backup of the remaining apps.
 
 ### Import password affordance
 
-The normal Import and replace dialog requires at least eight password characters
-before enabling its confirmation button, matching encrypted exports. Core parsing
-retains older unencrypted-archive compatibility, but the normal UI no longer treats
-an empty password as a valid encrypted-import attempt. Failed import preserves
-current data and shows the existing error; there is no automatic retry.
+Encrypted-file confirmation requires at least eight password characters before
+enabling replacement, matching encrypted exports. Historical plaintext ZIP/JSON
+confirmation has no password field. Failed import preserves current data and shows
+the existing error; there is no automatic retry.

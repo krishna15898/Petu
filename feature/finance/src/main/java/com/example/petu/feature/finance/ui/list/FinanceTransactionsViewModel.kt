@@ -19,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.backup.BackupStateException
 import com.example.petu.feature.finance.ui.FINANCE_HISTORY_MONTH_KEY
+import com.example.petu.feature.finance.ui.FINANCE_HISTORY_SEARCH_KEY
 import com.example.petu.feature.finance.ui.isInFinanceHistoryMonth
 import com.example.petu.feature.finance.ui.restoreFinanceHistoryMonth
 import java.time.YearMonth
@@ -29,6 +30,26 @@ sealed interface TransactionAccountFilter {
     data object Unassigned : TransactionAccountFilter
     data class Assigned(val accountId: Long) : TransactionAccountFilter
 }
+
+private const val CATEGORY_FILTER_KEY = "transaction_category_filter"
+private const val ACCOUNT_FILTER_KIND_KEY = "transaction_account_filter_kind"
+private const val ACCOUNT_FILTER_ID_KEY = "transaction_account_filter_id"
+
+private fun restoreCategoryFilter(savedState: SavedStateHandle): String? {
+    // A present null is a cleared filter; the route seed must not reapply it.
+    if (savedState.contains(CATEGORY_FILTER_KEY)) return savedState.get<String>(CATEGORY_FILTER_KEY)
+    return savedState.get<String>("category")?.let { raw ->
+        Category.entries.firstOrNull { it.name == raw }?.label ?: raw
+    }.also { savedState[CATEGORY_FILTER_KEY] = it }
+}
+
+private fun restoreAccountFilter(savedState: SavedStateHandle): TransactionAccountFilter =
+    when (savedState.get<String>(ACCOUNT_FILTER_KIND_KEY)) {
+        null, "ALL" -> TransactionAccountFilter.All
+        "UNASSIGNED" -> TransactionAccountFilter.Unassigned
+        "ASSIGNED" -> TransactionAccountFilter.Assigned(checkNotNull(savedState.get<Long>(ACCOUNT_FILTER_ID_KEY)))
+        else -> error("Unknown transaction account filter.")
+    }
 
 data class FinanceTransactionsUiState(
     val selectedMonth: YearMonth = YearMonth.now(),
@@ -77,9 +98,9 @@ class FinanceTransactionsViewModel @Inject constructor(
 ) : PetuViewModel<FinanceTransactionsUiState, Nothing>(
     FinanceTransactionsUiState(
         selectedMonth = restoreFinanceHistoryMonth(savedState, savedState.get<String>("month")),
-        categoryFilter = savedState.get<String>("category")?.let { raw ->
-            Category.entries.firstOrNull { it.name == raw }?.label ?: raw
-        },
+        searchQuery = savedState.get<String>(FINANCE_HISTORY_SEARCH_KEY).orEmpty(),
+        categoryFilter = restoreCategoryFilter(savedState),
+        accountFilter = restoreAccountFilter(savedState),
     ),
 ) {
 
@@ -93,9 +114,32 @@ class FinanceTransactionsViewModel @Inject constructor(
         }
     }
 
-    fun onSearchQueryChanged(query: String) = setState { copy(searchQuery = query) }
-    fun onCategoryFilterSelected(category: String?) = setState { copy(categoryFilter = category) }
-    fun onAccountFilterSelected(account: TransactionAccountFilter) = setState { copy(accountFilter = account) }
+    fun onSearchQueryChanged(query: String) {
+        savedState[FINANCE_HISTORY_SEARCH_KEY] = query
+        setState { copy(searchQuery = query) }
+    }
+    fun onCategoryFilterSelected(category: String?) {
+        savedState[CATEGORY_FILTER_KEY] = category
+        setState { copy(categoryFilter = category) }
+    }
+    fun onAccountFilterSelected(account: TransactionAccountFilter) {
+        val kind = when (account) {
+            TransactionAccountFilter.All -> {
+                savedState.remove<Long>(ACCOUNT_FILTER_ID_KEY)
+                "ALL"
+            }
+            TransactionAccountFilter.Unassigned -> {
+                savedState.remove<Long>(ACCOUNT_FILTER_ID_KEY)
+                "UNASSIGNED"
+            }
+            is TransactionAccountFilter.Assigned -> {
+                savedState[ACCOUNT_FILTER_ID_KEY] = account.accountId
+                "ASSIGNED"
+            }
+        }
+        savedState[ACCOUNT_FILTER_KIND_KEY] = kind
+        setState { copy(accountFilter = account) }
+    }
 
     fun onPreviousMonth() = selectMonth(state.value.selectedMonth.minusMonths(1))
     fun onNextMonth() = selectMonth(state.value.selectedMonth.plusMonths(1))
