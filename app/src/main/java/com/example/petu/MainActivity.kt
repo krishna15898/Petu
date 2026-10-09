@@ -24,12 +24,14 @@ import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.ui.navigation.AppNavHost
 import com.example.petu.ui.settings.ThemeViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import javax.inject.Provider
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    @Inject lateinit var fitbitAuthRepository: FitbitAuthRepository
+    @Inject lateinit var fitbitAuthRepository: Provider<FitbitAuthRepository>
     @Inject lateinit var apiKeyStore: ApiKeyStore
     @Inject lateinit var actionFeedback: ActionFeedback
     @Inject lateinit var miniAppRegistry: MiniAppRegistry
@@ -55,7 +57,7 @@ class MainActivity : ComponentActivity() {
         // The restored navigation state already owns that entry and its drafts.
         acceptDeepLink(intent, consume = savedInstanceState == null)
         enableEdgeToEdge()
-        lifecycleScope.launch { fitbitAuthRepository.refreshTokenOnAppStart() }
+        lifecycleScope.launch(Dispatchers.IO) { fitbitAuthRepository.get().refreshTokenOnAppStart() }
         lifecycleScope.launch {
             actionFeedback.messages.collect { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
         }
