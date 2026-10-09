@@ -24,9 +24,10 @@ import com.example.petu.core.sharing.ui.PeopleRoute
 import com.example.petu.feature.period.ui.settings.PeriodSettingsScreen
 import com.example.petu.feature.period.ui.symptom.SymptomLogScreen
 import javax.inject.Inject
+import javax.inject.Provider
 
 class PeriodMiniApp @Inject constructor(
-    private val periodBackupContributor: PeriodBackupContributor,
+    private val periodBackupContributor: Provider<PeriodBackupContributor>,
 ) : MiniApp {
 
     override val manifest = MiniAppManifest(
@@ -51,7 +52,8 @@ class PeriodMiniApp @Inject constructor(
         ),
     )
 
-    override val backupContributor: BackupContributor = periodBackupContributor
+    override val backupContributor: BackupContributor
+        get() = periodBackupContributor.get()
 
     // No permissions, no workers, no notification channels in v1 - per 04-feature-specs/period-tracker.md.
 

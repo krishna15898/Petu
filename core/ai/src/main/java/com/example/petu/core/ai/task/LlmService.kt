@@ -8,16 +8,18 @@ import com.example.petu.core.ai.provider.LlmRequest
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 @Singleton
 class LlmService @Inject constructor(
     private val router: LlmRouter,
-    private val providers: Map<ProviderId, @JvmSuppressWildcards LlmProvider>,
+    private val providers: Map<ProviderId, @JvmSuppressWildcards Provider<LlmProvider>>,
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json by lazy { Json { ignoreUnknownKeys = true } }
 
     suspend fun <T> execute(
         task: LlmTask<T>,
@@ -92,12 +94,20 @@ class LlmService @Inject constructor(
         system: String?,
         parts: List<LlmPart>,
     ): AppResult<T> {
-        val provider = providers[model.provider]
+        val providerFactory = providers[model.provider]
             ?: return AppResult.Failure(
                 AppError.Unexpected(IllegalStateException("No LlmProvider registered for ${model.provider}")),
             )
 
         val request = LlmRequest(model = model, system = system, parts = parts, jsonSchema = task.jsonSchema)
+        // Resolving a task must not initialize unrelated providers or their secure stores.
+        val provider = try {
+            providerFactory.get()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return AppResult.Failure(AppError.Unexpected(error))
+        }
         val response = provider.generate(request)
         if (response is AppResult.Failure) return response
 

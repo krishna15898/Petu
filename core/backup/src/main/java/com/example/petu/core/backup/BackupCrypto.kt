@@ -1,6 +1,5 @@
 package com.example.petu.core.backup
 
-import java.io.BufferedInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.PushbackInputStream
@@ -44,11 +43,10 @@ class BackupCrypto @Inject constructor() {
     }
 
     fun decryptingOrPlain(source: InputStream, passphrase: String?): InputStream {
-        val input = PushbackInputStream(BufferedInputStream(source), MAGIC.size)
-        val prefix = ByteArray(MAGIC.size)
-        val count = input.read(prefix)
-        if (count != MAGIC.size || !prefix.contentEquals(MAGIC)) {
-            if (count > 0) input.unread(prefix, 0, count)
+        val input = PushbackInputStream(source.bufferedForBackup(), MAGIC.size)
+        val prefix = input.readBackupPrefix(MAGIC.size)
+        if (!prefix.contentEquals(MAGIC)) {
+            if (prefix.isNotEmpty()) input.unread(prefix)
             return input
         }
 

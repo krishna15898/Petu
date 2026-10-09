@@ -37,9 +37,10 @@ import com.example.petu.feature.finance.ui.settings.FinanceCapturedMessagesScree
 import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
 import com.example.petu.feature.finance.ui.sharing.FinancePeopleScreen
 import javax.inject.Inject
+import javax.inject.Provider
 
 class FinanceMiniApp @Inject constructor(
-    financeBackupContributor: FinanceBackupContributor,
+    private val financeBackupContributor: Provider<FinanceBackupContributor>,
 ) : MiniApp {
     override val manifest = MiniAppManifest(
         id = "finance",
@@ -63,7 +64,8 @@ class FinanceMiniApp @Inject constructor(
         ),
     )
 
-    override val backupContributor: BackupContributor = financeBackupContributor
+    override val backupContributor: BackupContributor
+        get() = financeBackupContributor.get()
 
     override val notificationChannels = listOf(
         ChannelSpec(

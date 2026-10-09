@@ -114,6 +114,45 @@ class BackupEngineRoundTripTest {
     }
 
     @Test
+    fun `plain ZIP from short provider chunks restores JSON and files rather than taking legacy parsing`() = runBlocking {
+        val archive = ByteArrayOutputStream()
+        assertTrue(engine.export(archive, listOf(FakeContributor("finance", 3, "provider spend", "provider image")), 1) is AppResult.Success)
+        for (zeroBeforeChunk in listOf(false, true)) {
+            val restored = FakeContributor("finance", 3, "", "")
+            val result = engine.import(ChunkedBackupInputStream(archive.toByteArray(), zeroBeforeChunk), listOf(restored))
+            assertTrue("import failed: $result", result is AppResult.Success)
+            assertEquals("provider spend", restored.importedNote)
+            assertEquals("provider image", restored.importedFileContent)
+        }
+    }
+
+    @Test
+    fun `encrypted ZIP from short provider chunks decrypts and restores actual domain files`() = runBlocking {
+        val crypto = BackupCrypto()
+        val archive = ByteArrayOutputStream()
+        assertTrue(engine.export(
+            crypto.encryptingStream(archive, "synthetic8"),
+            listOf(FakeContributor("finance", 3, "encrypted spend", "encrypted image")), 1,
+        ) is AppResult.Success)
+        val restored = FakeContributor("finance", 3, "", "")
+        val result = crypto.decryptingOrPlain(ChunkedBackupInputStream(archive.toByteArray(), true), "synthetic8").use {
+            engine.import(it, listOf(restored))
+        }
+        assertTrue("import failed: $result", result is AppResult.Success)
+        assertEquals("encrypted spend", restored.importedNote)
+        assertEquals("encrypted image", restored.importedFileContent)
+    }
+
+    @Test
+    fun `incomplete ZIP probe at EOF refuses the input before a domain changes`() = runBlocking {
+        val restored = FakeContributor("finance", 3, "original", "original file")
+        val result = engine.import(ChunkedBackupInputStream(byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3), true), listOf(restored))
+        assertTrue(result is AppResult.Failure)
+        assertEquals(null, restored.importedNote)
+        assertEquals(null, restored.importedFileContent)
+    }
+
+    @Test
     fun `import skips domains that have no matching contributor`() = runBlocking {
         val archive = ByteArrayOutputStream()
         val olderDomains = listOf(

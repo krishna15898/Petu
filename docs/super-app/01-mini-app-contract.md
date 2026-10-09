@@ -98,7 +98,13 @@ People route/deep link forwards to that same common screen.
 
 The backup contract types live here rather than in `:core:backup` so
 `:core:miniapp` does not depend on the concrete backup engine. The engine discovers
-`backupContributor` values through the registry.
+`backupContributor` values through the registry. Mini-apps inject their concrete
+contributor through `Provider` and resolve it in the property's getter. Building
+the manifest, navigation and worker metadata therefore does not construct a
+backup-only repository/serialization graph. The backup registry resolves the
+contributor list when an export, import or explicit recovery starts. Runtime
+hooks and nearby adapters keep their independent lifecycle; deferring a backup
+contributor must not defer consent or trusted-key observation.
 
 `workers` and `notificationChannels` are initialized generically by
 `MiniAppInitializer`. Runtime permission UX is **not** represented by a speculative

@@ -40,9 +40,10 @@ import com.example.petu.feature.nutrition.ui.saved_meals.SavedMealsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionSettingsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionTargetsScreen
 import javax.inject.Inject
+import javax.inject.Provider
 
 class NutritionMiniApp @Inject constructor(
-    private val nutritionBackupContributor: NutritionBackupContributor,
+    private val nutritionBackupContributor: Provider<NutritionBackupContributor>,
 ) : MiniApp {
 
     override val manifest = MiniAppManifest(
@@ -67,7 +68,8 @@ class NutritionMiniApp @Inject constructor(
         ),
     )
 
-    override val backupContributor: BackupContributor = nutritionBackupContributor
+    override val backupContributor: BackupContributor
+        get() = nutritionBackupContributor.get()
     override val notificationChannels = listOf(
         ChannelSpec(
             NutritionLocalAnalysisScheduler.CHANNEL_ID,

@@ -201,6 +201,13 @@ taps read the current saved state: incomplete/failed meals open today's Daily
 Nutrition; completed meals open nutrient details. Confirm before deleting a meal
 whose analysis is queued/running/failed, then cancel its generation.
 
+Consume a notification deep link once on a fresh Activity launch, and consume every
+new link delivered through `onNewIntent`. On Activity restoration, strip the original
+link from the client Intent without replaying it: Android may restore that original
+Intent after process death, while Navigation already owns the restored route and
+unsaved draft. Verify cold and warm notification taps plus process recreation from
+a notification-opened editor; a clean launcher-only check does not cover this case.
+
 
 ## Backup coverage is part of every persistence change
 

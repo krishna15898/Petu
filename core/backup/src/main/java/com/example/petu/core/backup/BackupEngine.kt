@@ -14,7 +14,6 @@ import kotlinx.coroutines.ensureActive
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -129,7 +128,7 @@ class BackupEngine @Inject constructor(
                 if (failure is IllegalArgumentException) AppResult.Failure(AppError.Parsing(failure.message))
                 else AppResult.Failure(AppError.Unexpected(failure))
             } finally {
-                if (!state.mutationStarted || !stateGate.state.value.recoveryRequired) rollbackFile.delete()
+                if (!stateGate.state.value.recoveryRequired) rollbackFile.delete()
             }
         }
 
@@ -139,7 +138,7 @@ class BackupEngine @Inject constructor(
             if (!stateGate.state.value.recoveryRequired) return@withRestore AppResult.Success(Unit)
             val archive = stateGate.recoveryArchive()
             if (archive == null || !archive.isFile) return@withRestore AppResult.Failure(AppError.Unexpected(
-                BackupRecoveryRequiredException("The restore recovery archive is unavailable. Petu data remains paused."),
+                BackupRecoveryRequiredException("Petu couldn't find its saved recovery archive. Recovery can't continue; editing and sharing stay paused."),
             ))
             val failure = rollback(archive, contributors)
             if (failure != null) recoveryFailure(null, failure) else {
@@ -174,11 +173,10 @@ class BackupEngine @Inject constructor(
         contributors: List<BackupContributor>,
         state: ImportState,
     ): AppResult<Unit> {
-        val input = PushbackInputStream(BufferedInputStream(source), ZIP_MAGIC.size)
-        val prefix = ByteArray(ZIP_MAGIC.size)
-        val count = input.read(prefix)
-        if (count > 0) input.unread(prefix, 0, count)
-        return if (count == ZIP_MAGIC.size && prefix.contentEquals(ZIP_MAGIC)) {
+        val input = PushbackInputStream(source.bufferedForBackup(), ZIP_MAGIC.size)
+        val prefix = input.readBackupPrefix(ZIP_MAGIC.size)
+        if (prefix.isNotEmpty()) input.unread(prefix)
+        return if (prefix.contentEquals(ZIP_MAGIC)) {
             importV2(input, contributors, state)
         } else {
             importLegacyV1(readLimited(input, MAX_LEGACY_JSON_BYTES), contributors, state)

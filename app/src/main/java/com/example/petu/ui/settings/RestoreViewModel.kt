@@ -5,6 +5,10 @@ import com.example.petu.core.backup.BackupContributorRegistry
 import com.example.petu.core.backup.BackupEngine
 import com.example.petu.core.backup.BackupStability
 import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupRecoveryRequiredException
+import com.example.petu.core.common.AppError
+import java.io.IOException
+import java.util.zip.ZipException
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
@@ -47,19 +51,29 @@ class RestoreViewModel @Inject constructor(
         setState { copy(recovering = true, error = null) }
         viewModelScope.launch {
             try {
-                when (withContext(Dispatchers.IO) { engine.recoverInterruptedRestore(contributors.all) }) {
+                when (val result = withContext(Dispatchers.IO) { engine.recoverInterruptedRestore(contributors.all) }) {
                     is AppResult.Success -> onDataReplaced("Previous Petu data recovered.")
                     is AppResult.Failure -> setState {
-                        copy(error = "Couldn't recover your previous data. Please try again. Editing and sharing remain paused.")
+                        copy(error = recoveryError((result.error as? AppError.Unexpected)?.cause))
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                setState { copy(error = "Couldn't recover your previous data. Please try again.") }
+            } catch (error: Exception) {
+                setState { copy(error = recoveryError(error)) }
             } finally {
                 setState { copy(recovering = false) }
             }
         }
     }
+
+    private fun recoveryError(error: Throwable?): String {
+        val causes = generateSequence(error) { it.cause }.take(8).toList()
+        if (causes.none { it is ZipException } && causes.any { it is IOException }) {
+            return "Petu couldn't read its saved recovery archive. Editing and sharing stay paused. Try again when device storage is available."
+        }
+        if (error is BackupRecoveryRequiredException && !error.message.isNullOrBlank()) return error.message!!
+        return "Couldn't recover your previous data. Editing and sharing remain paused."
+    }
+
 }

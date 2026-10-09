@@ -32,7 +32,7 @@ that no periods were logged.
 
 Current interaction rules from device feedback:
 - The calendar is the sole creation entry point. Tapping a date opens its
-  **Log period** / **Edit period** and **Log symptom** actions. Home, cycle history
+  **Log period** / **Edit period** and **Log symptoms** / **Edit symptoms** actions. Home, cycle history
   and symptom history have no separate creation buttons; history rows remain
   editable and deletable. History and settings retain their header shortcuts.
 - A new period starts with the configured or history-based period length. The
@@ -43,15 +43,19 @@ Current interaction rules from device feedback:
   their date drafts survive rotation and process recreation.
 - Period detail screens live inside the shell scaffold, so they must not add a second
   system-bar top inset. Keep the title close to the normal Petu detail-screen top.
-- **Log symptom** opens a modal with date selection, a multi-select dropdown,
+- **Log symptoms** / **Edit symptoms** opens the **Symptoms** modal with date selection, a multi-select dropdown,
   removable selected-symptom chips and an optional note. Tags and note remain a
   draft until **Save** commits the entire day atomically; cancelling or dismissing
   leaves existing logs unchanged. Tapping a
-  history day edits that day's saved selection. The calendar's **Log symptom**
+  history day edits that day's saved selection. The calendar's symptom
   action opens this same modal directly for the selected day. Successful saves
   close the editor, request automatic backup and retain the saved note in history.
   An open symptom draft retains its date, selected tags and note after process
   recreation. Cancel, dismissal, date switching and successful Save clear that draft.
+- Older entries may contain distinct notes in multiple rows for the same day or tag.
+  An unchanged Save preserves every saved row and note. Changing only the selection
+  retains every row for surviving tags, gives new tags the draft note and removes
+  deselected tags. Editing the day note applies it to the complete saved selection.
 - The main Settings page links to the separate Period settings route, where the
   cycle/period-length fields are edited.
 - Period and symptom-history rows use human-readable dates: `d MMM` for the current year and

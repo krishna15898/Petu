@@ -37,12 +37,20 @@ interface SymptomLogDao {
     @Query("DELETE FROM symptom_logs WHERE date = :date")
     suspend fun deleteForDate(date: LocalDate)
 
-    /** Reuses surviving row IDs and collapses any older duplicate tags in one transaction. */
+    /** Keeps untouched legacy notes; an edited day note applies to the complete selection. */
     @Transaction
     suspend fun replaceForDate(date: LocalDate, tags: Set<SymptomTag>, note: String?) {
-        val existingByTag = getForDateSnapshot(date).groupBy { it.tag }
-        val replacement = SymptomTag.entries.filter { it in tags }.map { tag ->
-            SymptomLog(id = existingByTag[tag]?.first()?.id ?: 0, date = date, tag = tag, note = note)
+        val existing = getForDateSnapshot(date)
+        val renderedNote = existing.firstOrNull { !it.note.isNullOrBlank() }?.note?.trim()?.ifEmpty { null }
+        val noteUnchanged = note == renderedNote
+        // Merely opening and saving a restored day must not flatten distinct
+        // per-tag notes or discard old duplicate rows that hold other notes.
+        if (noteUnchanged && existing.map { it.tag }.toSet() == tags) return
+        val existingByTag = existing.groupBy { it.tag }
+        val replacement = SymptomTag.entries.filter { it in tags }.flatMap { tag ->
+            val surviving = existingByTag[tag].orEmpty()
+            if (noteUnchanged && surviving.isNotEmpty()) surviving
+            else listOf(SymptomLog(id = surviving.firstOrNull()?.id ?: 0, date = date, tag = tag, note = note))
         }
         deleteForDate(date)
         insertAll(replacement)

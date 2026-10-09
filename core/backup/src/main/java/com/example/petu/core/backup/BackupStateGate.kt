@@ -37,6 +37,7 @@ class BackupStateGate @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
     private val prefs = context.getSharedPreferences("backup_restore_state", Context.MODE_PRIVATE)
+    private var recoveryArchiveName = prefs.getString("archive", null)?.takeIf { it.matches(ARCHIVE_NAME) }
     private val admission = Mutex()
     private val exclusive = Mutex()
     private var exclusivePending = false
@@ -191,22 +192,34 @@ class BackupStateGate @Inject constructor(
     internal fun retainRecoveryArchive(file: File) {
         require(file.parentFile?.canonicalFile == recoveryDirectory.canonicalFile &&
             file.name.matches(ARCHIVE_NAME) && file.isFile)
-        check(prefs.edit().putBoolean("recovery_required", true).putString("archive", file.name)
-            .putString("message", RECOVERY_MESSAGE).commit()) { "Couldn't save restore recovery state." }
+        recoveryArchiveName = file.name
         mutableState.value = mutableState.value.copy(recoveryRequired = true, message = RECOVERY_MESSAGE)
+        try {
+            check(prefs.edit().putBoolean("recovery_required", true).putString("archive", file.name)
+                .putString("message", RECOVERY_MESSAGE).commit()) { "Couldn't save restore recovery state." }
+        } catch (failure: Exception) {
+            // No contributor has changed yet. A verified clear avoids unnecessary recovery.
+            try { completeRestore() } catch (cleanupFailure: Exception) { failure.addSuppressed(cleanupFailure) }
+            throw failure
+        }
     }
 
-    internal fun recoveryArchive(): File? = prefs.getString("archive", null)
-        ?.takeIf { it.matches(ARCHIVE_NAME) }
-        ?.let { File(recoveryDirectory, it) }
+    internal fun recoveryArchive(): File? = recoveryArchiveName?.let { File(recoveryDirectory, it) }
 
     internal fun completeRestore() {
-        check(prefs.edit().remove("recovery_required").remove("archive").remove("message").commit()) { "Couldn't finish restore recovery state." }
+        if (!prefs.edit().remove("recovery_required").remove("archive").remove("message").commit()) {
+            // A failed commit may still have changed SharedPreferences memory.
+            if (recoveryArchiveName != null) recoveryFailed(RECOVERY_MESSAGE)
+            error("Couldn't finish restore recovery state.")
+        }
+        recoveryArchiveName = null
         mutableState.value = mutableState.value.copy(recoveryRequired = false, message = null)
     }
 
     internal fun recoveryFailed(message: String) {
-        check(prefs.edit().putBoolean("recovery_required", true).putString("message", message).commit()) {
+        val editor = prefs.edit().putBoolean("recovery_required", true).putString("message", message)
+        recoveryArchiveName?.let { editor.putString("archive", it) }
+        check(editor.commit()) {
             "Couldn't save restore recovery failure."
         }
         mutableState.value = mutableState.value.copy(recoveryRequired = true, message = message)

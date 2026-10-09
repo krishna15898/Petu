@@ -75,6 +75,59 @@ class PeriodSymptomPersistenceTest {
     }
 
     @Test
+    fun `unchanged Save after older backup import preserves all legacy notes and row identities`() = runBlocking {
+        val legacy = listOf(
+            SymptomLog(id = 11, date = date, tag = SymptomTag.CRAMPS, note = "First old note"),
+            SymptomLog(id = 12, date = date, tag = SymptomTag.FATIGUE, note = "Different fatigue note"),
+            SymptomLog(id = 13, date = date, tag = SymptomTag.FATIGUE, note = "Another older fatigue note"),
+        )
+        database.symptomLogDao().insertAll(legacy)
+        val contributor = PeriodBackupContributor(repository)
+        val payload = contributor.export(object : BackupWriteContext {
+            override suspend fun putFile(relativePath: String, source: File) = Unit
+        })
+        database.symptomLogDao().deleteAll()
+        contributor.import(JsonObject(payload.jsonObject - "sharing"), 1, object : BackupReadContext {
+            override suspend fun getFile(relativePath: String): File? = null
+        })
+        repository.saveSymptomLogsForDate(date, setOf(SymptomTag.CRAMPS, SymptomTag.FATIGUE), "First old note")
+        assertEquals(legacy, database.symptomLogDao().getForDateSnapshot(date))
+    }
+
+    @Test
+    fun `selection only changes preserve every duplicate tag note while adding and removing other tags`() = runBlocking {
+        val earlier = SymptomLog(id = 4, date = date.minusDays(1), tag = SymptomTag.HEADACHE, note = "Earlier note")
+        database.symptomLogDao().insertAll(listOf(
+            SymptomLog(id = 1, date = date, tag = SymptomTag.CRAMPS, note = "First old note"),
+            SymptomLog(id = 2, date = date, tag = SymptomTag.FATIGUE, note = "Distinct fatigue note"),
+            SymptomLog(id = 3, date = date, tag = SymptomTag.BLOATING),
+            SymptomLog(id = 5, date = date, tag = SymptomTag.FATIGUE, note = "Another fatigue note"),
+            earlier,
+        ))
+        repository.saveSymptomLogsForDate(date, setOf(SymptomTag.FATIGUE, SymptomTag.BLOATING, SymptomTag.HEADACHE), "First old note")
+        val saved = database.symptomLogDao().getForDateSnapshot(date)
+        assertEquals(listOf(2L, 5L), saved.filter { it.tag == SymptomTag.FATIGUE }.map { it.id })
+        assertEquals(listOf("Distinct fatigue note", "Another fatigue note"), saved.filter { it.tag == SymptomTag.FATIGUE }.map { it.note })
+        assertTrue(saved.none { it.tag == SymptomTag.CRAMPS })
+        assertEquals(4, saved.size)
+        assertEquals(3L, saved.single { it.tag == SymptomTag.BLOATING }.id)
+        assertEquals(null, saved.single { it.tag == SymptomTag.BLOATING }.note)
+        assertEquals("First old note", saved.single { it.tag == SymptomTag.HEADACHE }.note)
+        assertEquals(listOf(earlier), database.symptomLogDao().getForDateSnapshot(earlier.date))
+    }
+
+    @Test
+    fun `editing the shared day note intentionally updates the entire surviving selection`() = runBlocking {
+        database.symptomLogDao().insertAll(listOf(
+            SymptomLog(id = 1, date = date, tag = SymptomTag.CRAMPS, note = "First old note"),
+            SymptomLog(id = 2, date = date, tag = SymptomTag.FATIGUE, note = "Distinct fatigue note"),
+        ))
+        repository.saveSymptomLogsForDate(date, setOf(SymptomTag.CRAMPS, SymptomTag.FATIGUE), "  Edited day note  ")
+        assertEquals(listOf(1L, 2L), database.symptomLogDao().getForDateSnapshot(date).map { it.id })
+        assertTrue(database.symptomLogDao().getForDateSnapshot(date).all { it.note == "Edited day note" })
+    }
+
+    @Test
     fun `failed replacement rolls back removed rows and does not request backup`() = runBlocking {
         val existing = SymptomLog(id = 1, date = date, tag = SymptomTag.FATIGUE, note = "Saved note")
         database.symptomLogDao().upsert(existing)

@@ -148,7 +148,7 @@ class LlmTask<T>(
 
 class LlmService @Inject constructor(
     private val router: LlmRouter,
-    private val providers: Map<ProviderId, @JvmSuppressWildcards LlmProvider>,
+    private val providers: Map<ProviderId, @JvmSuppressWildcards Provider<LlmProvider>>,
 ) {
     suspend fun <T> execute(
         task: LlmTask<T>,
@@ -157,6 +157,12 @@ class LlmService @Inject constructor(
     ): AppResult<T>
 }
 ```
+
+`LlmService` keeps provider factories rather than constructing every adapter when
+the service is injected. After model and capability validation, it resolves only
+the selected provider. Unselected account providers and their secure stores are
+not initialized by this path; construction failure is reported for that attempt,
+without retrying or choosing another provider.
 
 ### Layer 4 — Routing (`LlmRouter`)
 

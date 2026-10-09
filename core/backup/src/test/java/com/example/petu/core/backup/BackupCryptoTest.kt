@@ -31,6 +31,35 @@ class BackupCryptoTest {
     }
 
     @Test
+    fun `encrypted backup round trips through unavailable short chunks and occasional zero reads`() {
+        val payload = ByteArray(4096) { (it % 251).toByte() }
+        val output = ByteArrayOutputStream()
+        crypto.encryptingStream(output, "synthetic8").use { it.write(payload) }
+        for (zeroBeforeChunk in listOf(false, true)) {
+            val decoded = crypto.decryptingOrPlain(
+                ChunkedBackupInputStream(output.toByteArray(), zeroBeforeChunk), "synthetic8",
+            ).use { it.readBytes() }
+            assertArrayEquals(payload, decoded)
+        }
+    }
+
+    @Test
+    fun `short plaintext EOF retains every probed byte including an incomplete magic prefix`() {
+        for (payload in listOf(byteArrayOf(), "{}".toByteArray(), "PETUENC".toByteArray())) {
+            val decoded = crypto.decryptingOrPlain(ChunkedBackupInputStream(payload, true), null).use { it.readBytes() }
+            assertArrayEquals(payload, decoded)
+        }
+    }
+
+    @Test
+    fun `encrypted header truncated after its magic is rejected with short chunks`() {
+        val payload = "PETUENC1".toByteArray() + ByteArray(5)
+        val failure = runCatching { crypto.decryptingOrPlain(ChunkedBackupInputStream(payload), "synthetic8") }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(failure?.message.orEmpty().contains("header is truncated"))
+    }
+
+    @Test
     fun `encrypted input without a password is rejected`() {
         val output = ByteArrayOutputStream()
         crypto.encryptingStream(output, "correct horse").use { it.write("secret".toByteArray()) }
