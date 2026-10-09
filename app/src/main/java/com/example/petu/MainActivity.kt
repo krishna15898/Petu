@@ -51,7 +51,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        acceptDeepLink(intent)
+        // Android may restore the original notification Intent after process death.
+        // The restored navigation state already owns that entry and its drafts.
+        acceptDeepLink(intent, consume = savedInstanceState == null)
         enableEdgeToEdge()
         lifecycleScope.launch { fitbitAuthRepository.refreshTokenOnAppStart() }
         lifecycleScope.launch {
@@ -76,9 +78,9 @@ class MainActivity : ComponentActivity() {
         acceptDeepLink(intent)
     }
 
-    private fun acceptDeepLink(intent: Intent?) {
+    private fun acceptDeepLink(intent: Intent?, consume: Boolean = true) {
         if (intent?.action != Intent.ACTION_VIEW || intent.data?.scheme != PetuDeepLinks.SCHEME) return
-        pendingDeepLinkIntent = Intent(intent)
+        if (consume) pendingDeepLinkIntent = Intent(intent)
         // Prevent Navigation from also auto-consuming Activity.intent; AppNavHost owns
         // both cold-start and singleTop notification navigation in one place.
         setIntent(Intent(this, MainActivity::class.java))

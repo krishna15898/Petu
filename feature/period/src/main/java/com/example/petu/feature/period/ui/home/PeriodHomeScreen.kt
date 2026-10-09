@@ -80,7 +80,7 @@ fun PeriodHomeScreen(
                         Text("Periods can be logged for today or earlier.", style = MaterialTheme.typography.bodySmall)
                     }
                     PetuOutlinedPillButton(
-                        text = "Log symptom",
+                        text = if (date in uiState.loggedSymptomDates) "Edit symptoms" else "Log symptoms",
                         onClick = {
                             selectedDateEpochDay = null
                             onNavigateToSymptomLog(date, true)

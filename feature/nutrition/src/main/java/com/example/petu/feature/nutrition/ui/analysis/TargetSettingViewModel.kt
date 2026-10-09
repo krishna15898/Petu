@@ -19,6 +19,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -30,6 +31,8 @@ data class TargetSettingUiState(
     val gender: String = "Male",
     val activityLevel: String = "Sedentary",
     val goal: String = "Maintain weight",
+    val profileLoaded: Boolean = false,
+    val isProfileLoading: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null
 )
@@ -51,8 +54,17 @@ class TargetSettingViewModel @Inject constructor(
     val navigationEvent = _navigationEvent.receiveAsFlow()
 
     init {
+        loadProfile()
+    }
+
+    fun retryProfileLoad() = loadProfile()
+
+    private fun loadProfile() {
+        if (_uiState.value.profileLoaded || _uiState.value.isProfileLoading) return
+        _uiState.update { it.copy(isProfileLoading = true, error = null) }
         viewModelScope.launch {
-            userPreferencesRepository.userPreferences.first().let { prefs ->
+            try {
+                val prefs = userPreferencesRepository.userPreferences.first()
                 _uiState.update {
                     it.copy(
                         weight = prefs.weight,
@@ -60,9 +72,17 @@ class TargetSettingViewModel @Inject constructor(
                         age = prefs.age,
                         gender = prefs.gender,
                         activityLevel = prefs.activityLevel,
-                        goal = prefs.goal
+                        goal = prefs.goal,
+                        profileLoaded = true,
+                        isProfileLoading = false,
+                        error = null,
                     )
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(profileLoaded = false, isProfileLoading = false,
+                    error = "Couldn't load your saved profile. Your saved values were kept. Choose Retry.") }
             }
         }
     }
@@ -83,37 +103,26 @@ class TargetSettingViewModel @Inject constructor(
         }
     }
 
-    fun onWeightChange(value: String) {
-        _uiState.update { it.copy(weight = value) }
+    private fun changeProfile(update: (TargetSettingUiState) -> TargetSettingUiState) {
+        if (!_uiState.value.profileLoaded) return
+        _uiState.update(update)
         saveUserInfo()
     }
 
-    fun onHeightChange(value: String) {
-        _uiState.update { it.copy(height = value) }
-        saveUserInfo()
-    }
+    fun onWeightChange(value: String) = changeProfile { it.copy(weight = value) }
 
-    fun onAgeChange(value: String) {
-        _uiState.update { it.copy(age = value) }
-        saveUserInfo()
-    }
+    fun onHeightChange(value: String) = changeProfile { it.copy(height = value) }
 
-    fun onGenderChange(value: String) {
-        _uiState.update { it.copy(gender = value) }
-        saveUserInfo()
-    }
+    fun onAgeChange(value: String) = changeProfile { it.copy(age = value) }
 
-    fun onActivityLevelChange(value: String) {
-        _uiState.update { it.copy(activityLevel = value) }
-        saveUserInfo()
-    }
+    fun onGenderChange(value: String) = changeProfile { it.copy(gender = value) }
 
-    fun onGoalChange(value: String) {
-        _uiState.update { it.copy(goal = value) }
-        saveUserInfo()
-    }
+    fun onActivityLevelChange(value: String) = changeProfile { it.copy(activityLevel = value) }
+
+    fun onGoalChange(value: String) = changeProfile { it.copy(goal = value) }
 
     fun calculateTargets() {
+        if (!_uiState.value.profileLoaded) return
         val validationError = _uiState.value.validationError()
         if (validationError != null) {
             _uiState.update { it.copy(error = validationError) }

@@ -150,6 +150,10 @@ Engine behavior:
 - Manual export/import opens, encrypts/decrypts, stages, validates and copies backup
   streams on an IO dispatcher. The ViewModel may expose progress on the main thread,
   but backup ZIP/file work must never block Compose animation/recomposition.
+  Encryption and ZIP probes fill their prefixes until complete or EOF, preserve
+  all probed plaintext bytes, and tolerate short provider/pipe reads even when
+  `available()` reports zero. A zero-progress bulk read is normalized before
+  buffering so it cannot be mistaken for EOF.
 
 - **Export**: iterate `MiniAppRegistry` contributors + a built-in `shell` contributor;
   stream the zip through SAF exactly as today (`ACTION_CREATE_DOCUMENT`, and the
@@ -199,6 +203,13 @@ domain even when an earlier domain fails. Domain-scoped `BackupReadContext`
 forwards `isRollback = true` for rollback and interrupted-restore recovery, so
 contributors restore the staged pre-import state rather than merge new consent or
 tombstones. Ordinary user-selected imports keep `isRollback = false`.
+
+A failed preferences commit may already have changed its in-memory marker. The
+gate retains the validated archive reference until marker removal is confirmed.
+If initially recording the marker fails before any contributor changes, it tries
+to clear that uncertain marker: verified cleanup leaves the original data active;
+failed cleanup keeps the pre-import journal and recovery pause. Clearing failures
+never delete the archive needed by a later explicit recovery.
 
 The journal is removed only after successful import or complete rollback. An
 unfinished or failed rollback retains the journal and `recoveryRequired` across

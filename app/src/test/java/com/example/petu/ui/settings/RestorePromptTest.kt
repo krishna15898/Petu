@@ -7,6 +7,9 @@ import com.example.petu.core.backup.BackupContributorRegistry
 import com.example.petu.core.backup.BackupEngine
 import com.example.petu.core.backup.BackupStability
 import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupRecoveryRequiredException
+import java.io.IOException
+import java.util.zip.ZipException
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.ui.feedback.ActionFeedback
@@ -52,6 +55,49 @@ class RestorePromptTest {
             awaitRecovery(vm)
             assertEquals(RestoreEffect.DataReplaced, withTimeout(1_000) { vm.effects.first() })
             verify(engine, times(1)).recoverInterruptedRestore(any())
+        }
+    }
+
+    @Test fun missingRecoveryArchiveExplainsWhyRecoveryCannotContinue() = runBlocking {
+        val message = "Petu couldn't find its saved recovery archive. Recovery can't continue; editing and sharing stay paused."
+        val engine = mock<BackupEngine>()
+        whenever(engine.recoverInterruptedRestore(any())).thenReturn(AppResult.Failure(
+            AppError.Unexpected(BackupRecoveryRequiredException(message)),
+        ))
+        fixture(engine) { vm ->
+            vm.recoverPreviousData()
+            awaitRecovery(vm)
+            assertEquals(message, vm.state.value.error)
+            assertTrue(vm.state.value.stability.recoveryRequired)
+        }
+    }
+
+    @Test fun temporaryStorageFailureRetainsPauseAndShowsExplicitTryAgainGuidance() = runBlocking {
+        val engine = mock<BackupEngine>()
+        whenever(engine.recoverInterruptedRestore(any())).thenReturn(AppResult.Failure(
+            AppError.Unexpected(BackupRecoveryRequiredException("Recovery failed", IOException("Synthetic read failure"))),
+        ))
+        fixture(engine) { vm ->
+            vm.recoverPreviousData()
+            awaitRecovery(vm)
+            assertTrue(vm.state.value.error.orEmpty().contains("Try again when device storage is available"))
+            assertTrue(vm.state.value.error.orEmpty().contains("Editing and sharing stay paused"))
+            assertTrue(vm.state.value.stability.recoveryRequired)
+            verify(engine, times(1)).recoverInterruptedRestore(any())
+        }
+    }
+
+    @Test fun corruptArchiveDoesNotSuggestThatWaitingForStorageWillRepairIt() = runBlocking {
+        val message = "Restore failed and recovery could not finish. Petu data remains paused until recovery succeeds."
+        val engine = mock<BackupEngine>()
+        whenever(engine.recoverInterruptedRestore(any())).thenReturn(AppResult.Failure(
+            AppError.Unexpected(BackupRecoveryRequiredException(message, ZipException("Synthetic corrupt ZIP"))),
+        ))
+        fixture(engine) { vm ->
+            vm.recoverPreviousData()
+            awaitRecovery(vm)
+            assertEquals(message, vm.state.value.error)
+            assertTrue(vm.state.value.stability.recoveryRequired)
         }
     }
 

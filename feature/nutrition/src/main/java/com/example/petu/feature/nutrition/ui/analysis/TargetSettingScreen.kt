@@ -18,6 +18,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuSelectField
 import com.example.petu.core.designsystem.components.PetuSelectOption
 import com.example.petu.core.designsystem.components.PetuPillButton
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import kotlinx.coroutines.flow.collectLatest
 
@@ -55,9 +56,17 @@ fun TargetSettingScreen(
             ) {
                 PetuTopBar(title = "Set Targets with AI", onNavigateBack = onNavigateBack)
 
+                if (uiState.isProfileLoading) {
+                    Text("Loading your saved profile…", style = MaterialTheme.typography.bodyMedium)
+                } else if (!uiState.profileLoaded) {
+                    uiState.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    PetuOutlinedPillButton(text = "Retry", onClick = viewModel::retryProfileLoad)
+                }
+
                 OutlinedTextField(
                     value = uiState.weight,
                     onValueChange = viewModel::onWeightChange,
+                    enabled = uiState.profileLoaded,
                     label = { Text("Weight (kg)") },
                     shape = RoundedCornerShape(16.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -67,6 +76,7 @@ fun TargetSettingScreen(
                 OutlinedTextField(
                     value = uiState.height,
                     onValueChange = viewModel::onHeightChange,
+                    enabled = uiState.profileLoaded,
                     label = { Text("Height (cm)") },
                     shape = RoundedCornerShape(16.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -76,6 +86,7 @@ fun TargetSettingScreen(
                 OutlinedTextField(
                     value = uiState.age,
                     onValueChange = viewModel::onAgeChange,
+                    enabled = uiState.profileLoaded,
                     label = { Text("Age (years)") },
                     shape = RoundedCornerShape(16.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -86,6 +97,7 @@ fun TargetSettingScreen(
                     label = "Gender",
                     options = listOf("Male", "Female"),
                     selectedOption = uiState.gender,
+                    enabled = uiState.profileLoaded,
                     onOptionSelected = viewModel::onGenderChange
                 )
 
@@ -93,6 +105,7 @@ fun TargetSettingScreen(
                     label = "Activity Level",
                     options = listOf("Sedentary", "Lightly active", "Moderately active", "Very active", "Extra active"),
                     selectedOption = uiState.activityLevel,
+                    enabled = uiState.profileLoaded,
                     onOptionSelected = viewModel::onActivityLevelChange
                 )
 
@@ -100,6 +113,7 @@ fun TargetSettingScreen(
                     label = "Goal",
                     options = listOf("Lose weight", "Maintain weight", "Gain weight"),
                     selectedOption = uiState.goal,
+                    enabled = uiState.profileLoaded,
                     onOptionSelected = viewModel::onGoalChange
                 )
 
@@ -108,11 +122,11 @@ fun TargetSettingScreen(
                 PetuPillButton(
                     text = "Calculate & save targets",
                     onClick = viewModel::calculateTargets,
-                    enabled = !uiState.isLoading,
+                    enabled = uiState.profileLoaded && !uiState.isLoading,
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                uiState.error?.let {
+                uiState.error?.takeIf { uiState.profileLoaded }?.let {
                     Text(text = it, color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -126,8 +140,9 @@ fun TargetSettingScreen(
 @Composable
 private fun ExposedDropdownMenu(
     label: String, options: List<String>, selectedOption: String, onOptionSelected: (String) -> Unit,
+    enabled: Boolean = true,
 ) {
-    PetuSelectField(label, selectedOption, Modifier.fillMaxWidth()) { close ->
+    PetuSelectField(label, selectedOption, Modifier.fillMaxWidth(), enabled = enabled) { close ->
         options.forEach { option ->
             PetuSelectOption(option, selected = option == selectedOption, onClick = { onOptionSelected(option); close() })
         }

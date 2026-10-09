@@ -4,6 +4,7 @@ import com.example.petu.core.designsystem.components.PetuActionButton
 import com.example.petu.core.designsystem.components.PetuActionStyle
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -51,6 +52,8 @@ fun SavedMealsScreen(
     var showDeleteConfirmationDialog by remember { mutableStateOf(false) }
     var showBulkDeleteDialog by remember { mutableStateOf(false) }
     var selectedMeal by remember { mutableStateOf<SavedMeal?>(null) }
+
+    BackHandler(enabled = uiState.isSelectionMode) { viewModel.onSelectionCleared() }
 
     CollectEffects(viewModel) { effect ->
         when (effect) {

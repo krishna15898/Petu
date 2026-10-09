@@ -30,6 +30,7 @@ data class PeriodHomeUiState(
     val ovulationDatesInMonth: Set<LocalDate> = emptySet(),
     val fertileWindowDatesInMonth: Set<LocalDate> = emptySet(),
     val symptomDatesInMonth: Set<LocalDate> = emptySet(),
+    val loggedSymptomDates: Set<LocalDate> = emptySet(),
     val stats: CycleStats = CycleStats(),
     val openCycle: CycleEntry? = null,
     /** Retain complete entries so tapping a day can edit its existing period. */
@@ -108,6 +109,7 @@ class PeriodHomeViewModel @Inject constructor(
         val today = LocalDate.now()
         val monthStart = newMonth.atDay(1)
         val monthEnd = newMonth.atEndOfMonth()
+        val symptomDates = data.symptomLogs.map { it.date }.toSet()
 
         return copy(
             isLoaded = true,
@@ -116,8 +118,8 @@ class PeriodHomeViewModel @Inject constructor(
             predictedPeriodDatesInMonth = predictedPeriodDatesForMonth(data.projections, monthStart, monthEnd),
             ovulationDatesInMonth = ovulationDatesForMonth(data.projections, data.retrospective, monthStart, monthEnd),
             fertileWindowDatesInMonth = fertileWindowDatesForMonth(data.projections, data.retrospective, monthStart, monthEnd),
-            symptomDatesInMonth = data.symptomLogs
-                .map { it.date }
+            loggedSymptomDates = symptomDates,
+            symptomDatesInMonth = symptomDates
                 .filter { !it.isBefore(monthStart) && !it.isAfter(monthEnd) }
                 .toSet(),
             stats = data.stats,

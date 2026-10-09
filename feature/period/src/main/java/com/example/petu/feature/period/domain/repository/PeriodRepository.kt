@@ -23,7 +23,7 @@ interface PeriodRepository {
     suspend fun upsertSymptomLog(log: SymptomLog): Long
     suspend fun deleteSymptomLog(id: Long)
 
-    /** Commits the complete symptom selection and shared note for one day atomically. */
+    /** Commits a day's complete selection and note edits atomically, retaining untouched legacy per-tag notes. */
     suspend fun saveSymptomLogsForDate(date: LocalDate, tags: Set<SymptomTag>, note: String?)
 
     /**

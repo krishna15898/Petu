@@ -46,7 +46,7 @@ fun ProfileScreen(onNavigateBack: () -> Unit, viewModel: ProfileViewModel = hilt
                 if (state.photoDraft != null) PetuActionButton(onClick = viewModel::removePhoto, enabled = !state.busy, style = PetuActionStyle.Destructive) { Text("Remove") }
             }
             Text(
-                "Shown to people you share expenses with.",
+                "Shown to people you share with.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

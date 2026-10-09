@@ -21,18 +21,26 @@ import org.junit.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
+import javax.inject.Provider
 
 @Serializable
 private data class TestPayload(val value: String)
 
-private class QueueProvider(
-    override val id: ProviderId,
+private class QueueProviderFactory(
+    private val id: ProviderId,
     private val replies: ArrayDeque<AppResult<LlmResponse>>,
-) : LlmProvider {
+) : Provider<LlmProvider> {
+    var creations = 0
     var calls = 0
-    override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> {
-        calls++
-        return replies.removeFirst()
+    override fun get(): LlmProvider {
+        creations++
+        return object : LlmProvider {
+            override val id = this@QueueProviderFactory.id
+            override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> {
+                calls++
+                return replies.removeFirst()
+            }
+        }
     }
 }
 
@@ -55,24 +63,26 @@ class LlmServiceTest {
         whenever(settings.defaultModelId).thenReturn(flowOf("retired-provider-model"))
         whenever(settings.taskOverride(any())).thenReturn(flowOf("gemini-3.8-flash"))
         val router = LlmRouter(settings, mock<ModelManager>())
-        val providers = ProviderId.entries.associateWith { QueueProvider(it, ArrayDeque()) }
+        val providers = ProviderId.entries.associateWith { QueueProviderFactory(it, ArrayDeque()) }
         val service = LlmService(router, providers)
 
         val result = service.execute(task(), parts = listOf(LlmPart.Text("retained private input")))
 
         assertEquals(AppError.Llm.InvalidModelSelection, (result as AppResult.Failure).error)
         assertTrue(providers.values.all { it.calls == 0 })
+        assertTrue(providers.values.all { it.creations == 0 })
     }
 
     @Test
     fun `unknown pinned selection fails without calling any provider`() = runBlocking {
-        val providers = ProviderId.entries.associateWith { QueueProvider(it, ArrayDeque()) }
+        val providers = ProviderId.entries.associateWith { QueueProviderFactory(it, ArrayDeque()) }
         val service = LlmService(mock<LlmRouter>(), providers)
 
         val result = service.executeWithModelId("retired-provider-model", task(), parts = listOf(LlmPart.Text("private input")))
 
         assertEquals(AppError.Llm.InvalidModelSelection, (result as AppResult.Failure).error)
         assertTrue(providers.values.all { it.calls == 0 })
+        assertTrue(providers.values.all { it.creations == 0 })
     }
 
     @Test
@@ -81,7 +91,7 @@ class LlmServiceTest {
         val selected = ModelInfo("local-test", ProviderId.LOCAL, "Local text model", supportsVision = false)
         val task = task(LlmCapability.VISION)
         whenever(router.resolve(task)).thenReturn(selected)
-        val provider = QueueProvider(ProviderId.LOCAL, ArrayDeque())
+        val provider = QueueProviderFactory(ProviderId.LOCAL, ArrayDeque())
         val service = LlmService(router, mapOf(ProviderId.LOCAL to provider))
 
         val result = service.execute(task, parts = listOf(LlmPart.Image(byteArrayOf(1, 2, 3))))
@@ -89,13 +99,14 @@ class LlmServiceTest {
         assertTrue(result is AppResult.Failure)
         assertTrue((result as AppResult.Failure).error is AppError.Llm.UnsupportedCapability)
         assertEquals(0, provider.calls)
+        assertEquals(0, provider.creations)
     }
 
     @Test
     fun `pinned model cannot bypass a LOCAL_ONLY task`() = runBlocking {
         val router = mock<LlmRouter>()
         val task = task(routing = RoutingPolicy.LOCAL_ONLY)
-        val provider = QueueProvider(
+        val provider = QueueProviderFactory(
             ProviderId.GEMINI,
             ArrayDeque(listOf(AppResult.Success(LlmResponse("""{"value":"should-not-run"}""", null)))),
         )
@@ -109,6 +120,7 @@ class LlmServiceTest {
 
         assertTrue(result is AppResult.Failure)
         assertEquals(0, provider.calls)
+        assertEquals(0, provider.creations)
     }
 
     @Test
@@ -117,7 +129,7 @@ class LlmServiceTest {
         val selected = ModelInfo("local-test", ProviderId.LOCAL, "Local model", supportsVision = false)
         val task = task()
         whenever(router.resolve(task)).thenReturn(selected)
-        val provider = QueueProvider(
+        val provider = QueueProviderFactory(
             ProviderId.LOCAL,
             ArrayDeque(
                 listOf(
@@ -132,5 +144,58 @@ class LlmServiceTest {
 
         assertTrue(result is AppResult.Failure && result.error is AppError.Llm.UnparseableOutput)
         assertEquals(1, provider.calls)
+        assertEquals(1, provider.creations)
+    }
+
+    @Test
+    fun `valid selected model initializes only its provider after routing`() = runBlocking {
+        val router = mock<LlmRouter>()
+        val task = task()
+        whenever(router.resolve(task)).thenReturn(ModelInfo("gemini-test", ProviderId.GEMINI, "Selected model", false))
+        val providers = ProviderId.entries.associateWith {
+            QueueProviderFactory(it, ArrayDeque(listOf(AppResult.Success(LlmResponse("""{"value":"selected"}""", null)))))
+        }
+        val service = LlmService(router, providers)
+        assertTrue(providers.values.all { it.creations == 0 })
+
+        val result = service.execute(task, parts = listOf(LlmPart.Text("explicit input")))
+
+        assertEquals(AppResult.Success(TestPayload("selected")), result)
+        assertEquals(1, providers.getValue(ProviderId.GEMINI).creations)
+        assertEquals(1, providers.getValue(ProviderId.GEMINI).calls)
+        assertTrue(providers.filterKeys { it != ProviderId.GEMINI }.values.all { it.creations == 0 && it.calls == 0 })
+    }
+
+    @Test
+    fun `pinned model initializes only its provider without resolving current selection`() = runBlocking {
+        val router = mock<LlmRouter>()
+        val providers = ProviderId.entries.associateWith {
+            QueueProviderFactory(it, ArrayDeque(listOf(AppResult.Success(LlmResponse("""{"value":"pinned"}""", null)))))
+        }
+        val service = LlmService(router, providers)
+
+        val result = service.executeWithModelId("gemini-2.5-flash", task(), parts = listOf(LlmPart.Text("pinned input")))
+
+        assertEquals(AppResult.Success(TestPayload("pinned")), result)
+        assertEquals(1, providers.getValue(ProviderId.GEMINI).creations)
+        assertEquals(1, providers.getValue(ProviderId.GEMINI).calls)
+        assertTrue(providers.filterKeys { it != ProviderId.GEMINI }.values.all { it.creations == 0 && it.calls == 0 })
+        org.mockito.kotlin.verifyNoInteractions(router)
+    }
+
+    @Test
+    fun `selected provider initialization failure is surfaced without initializing a replacement`() = runBlocking {
+        val error = IllegalStateException("Selected provider initialization failed")
+        var selectedCreations = 0
+        var replacementCreations = 0
+        val selected = Provider<LlmProvider> { selectedCreations++; throw error }
+        val replacement = Provider<LlmProvider> { replacementCreations++; throw IllegalStateException("Replacement must not initialize") }
+        val service = LlmService(mock<LlmRouter>(), mapOf(ProviderId.GEMINI to selected, ProviderId.OPENAI to replacement))
+
+        val result = service.executeWithModelId("gemini-2.5-flash", task(), parts = listOf(LlmPart.Text("retained input")))
+
+        assertEquals(AppResult.Failure(AppError.Unexpected(error)), result)
+        assertEquals(1, selectedCreations)
+        assertEquals(0, replacementCreations)
     }
 }

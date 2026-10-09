@@ -56,6 +56,8 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
   recreation; landscape and very large text use page scrolling so all fields remain
   reachable.
 - Date shortcuts wrap as whole buttons on narrow screens and at larger font sizes.
+- In favourite-meal selection mode, both system Back and the top-bar Back clear
+  selection while keeping the favourite list open; another Back leaves the screen.
 
 - Add meal occupies a reserved Scaffold bottom action area. The list must clear
   that area so Retry/Delete controls cannot sit behind the button; do not count
@@ -139,6 +141,14 @@ Favourite meals are structured data and bypass AI entirely.
   placeholder-like round values.
 - The meal detail footer keeps **Change date** and **Save/Update meal** as equal,
   adjacent centered pill actions.
+
+AI target profile controls wait for the first persisted preference read before
+allowing edits or calculation. A failed initial read keeps the saved profile
+unchanged, shows useful guidance, and requires an explicit Retry; the app never
+retries that failed read automatically.
+
+Unsent typed meal descriptions survive activity and process recreation in both
+the inline capture form and the separate text-input screen.
 
 Manual targets keep unsaved edits when returning from AI target setting. Each returned AI goal replaces that nutrient's draft; unsaved drafts for other nutrients remain, including validation errors. Reloading a logged meal after process recreation retains its unsaved manual nutrient draft. A new successful explicit AI edit replaces the draft once; loading or failed AI requests do not.
 

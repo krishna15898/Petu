@@ -122,7 +122,7 @@ private fun SymptomLogDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Log symptom") },
+        title = { Text("Symptoms") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
