@@ -4,6 +4,7 @@ import com.example.petu.core.backup.BackupStateGate
 import android.graphics.Bitmap
 import com.example.petu.core.common.PetuDiagnostics
 import androidx.core.net.toUri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.provider.LlmPart
@@ -40,9 +41,10 @@ class AnalysisViewModel @Inject constructor(
     private val imagePersistor: ImagePersistor,
     private val fitbitLogService: FitbitLogService,
     private val backupStateGate: BackupStateGate,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AnalysisUiState())
+    private val _uiState = MutableStateFlow(AnalysisUiState(selectedDate = savedStateHandle[SELECTED_DATE]))
     val uiState = _uiState.asStateFlow()
 
     private val _navigationEvent = Channel<Unit>()
@@ -63,10 +65,20 @@ class AnalysisViewModel @Inject constructor(
             calendar.timeInMillis = it
         }
         calendar.set(year, month, day)
+        savedStateHandle[SELECTED_DATE] = calendar.timeInMillis
         _uiState.update { it.copy(selectedDate = calendar.timeInMillis) }
     }
 
+    private fun selectDateDraftScope(scope: String) {
+        if (savedStateHandle.get<String>(DATE_DRAFT_SCOPE) != scope) {
+            savedStateHandle[DATE_DRAFT_SCOPE] = scope
+            savedStateHandle[SELECTED_DATE] = null
+            _uiState.update { it.copy(selectedDate = null) }
+        }
+    }
+
     fun loadLoggedMealById(mealId: Long) {
+        selectDateDraftScope("logged:$mealId")
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
             _uiState.update { it.copy(isLoading = false, error = message) }
         }) {
@@ -99,6 +111,7 @@ class AnalysisViewModel @Inject constructor(
     }
 
     fun loadSavedMealById(savedMealId: Int) {
+        selectDateDraftScope("saved:$savedMealId")
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
             _uiState.update { it.copy(isLoading = false, error = message) }
         }) {
@@ -286,5 +299,10 @@ class AnalysisViewModel @Inject constructor(
             mealLogger.insertSavedMeal(savedMeal)
             _feedbackEvent.send("Favourite meal saved")
         }
+    }
+
+    private companion object {
+        const val SELECTED_DATE = "nutrition_selected_date"
+        const val DATE_DRAFT_SCOPE = "nutrition_date_draft_scope"
     }
 }

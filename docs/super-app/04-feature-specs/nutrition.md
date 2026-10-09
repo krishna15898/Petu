@@ -150,6 +150,6 @@ retries that failed read automatically.
 Unsent typed meal descriptions survive activity and process recreation in both
 the inline capture form and the separate text-input screen.
 
-Manual targets keep unsaved edits when returning from AI target setting. Each returned AI goal replaces that nutrient's draft; unsaved drafts for other nutrients remain, including validation errors. Reloading a logged meal after process recreation retains its unsaved manual nutrient draft. A new successful explicit AI edit replaces the draft once; loading or failed AI requests do not.
+Manual targets keep unsaved edits when returning from AI target setting. Each returned AI goal replaces that nutrient's draft; unsaved drafts for other nutrients remain, including validation errors. Reloading a logged meal after process recreation retains its unsaved manual nutrient draft and picked date. The date draft belongs to that meal-detail entry; opening another meal or favourite does not inherit it. Picking a date preserves the logged meal's time of day and changes no saved record until explicit **Update meal**. A new successful explicit AI edit replaces the draft once; loading or failed AI requests do not.
 
 Nutrition mutations participate in the shared backup state gate. Commands capture the restore generation at the UI event, and durable commits reject stale commands after import or incomplete recovery. Provider and Fitbit calls run outside short stable state leases; failed or stale commits keep local drafts and show actionable feedback.

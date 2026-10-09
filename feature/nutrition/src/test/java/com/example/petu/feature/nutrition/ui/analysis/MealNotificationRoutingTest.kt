@@ -2,6 +2,7 @@ package com.example.petu.feature.nutrition.ui.analysis
 
 import com.example.petu.core.backup.BackupStateGate
 import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
@@ -32,7 +33,7 @@ class MealNotificationRoutingTest {
     private fun model(saved: LoggedMeal?) = runBlocking {
         val meals = mock<MealLogger>()
         whenever(meals.getMealById(7)).thenReturn(saved)
-        AnalysisViewModel(mock(), meals, mock(), mock(), BackupStateGate(RuntimeEnvironment.getApplication())).also {
+        AnalysisViewModel(mock(), meals, mock(), mock(), BackupStateGate(RuntimeEnvironment.getApplication()), SavedStateHandle()).also {
             store.put("analysis", it)
             it.loadLoggedMealById(7)
             shadowOf(Looper.getMainLooper()).idle()
