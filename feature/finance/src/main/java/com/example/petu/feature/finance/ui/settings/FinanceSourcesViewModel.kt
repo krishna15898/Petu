@@ -64,13 +64,4 @@ class FinanceSourcesViewModel @Inject constructor(
         if (enabled && !state.value.consentGiven) onConsentGiven()
     }
 
-    /** Clears only the audit trail; saved transactions are kept. */
-    fun onClearCapturedMessages() {
-        val generation = captureGeneration() ?: return
-        viewModelScope.launch {
-            try { backupGate.withStableState(generation) { repository.replaceAllRawMessages(emptyList()) } }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
-        }
-    }
 }

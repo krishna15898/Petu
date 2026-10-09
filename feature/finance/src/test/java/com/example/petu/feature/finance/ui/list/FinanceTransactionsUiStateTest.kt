@@ -6,6 +6,7 @@ import com.example.petu.feature.finance.data.model.Txn
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
+import java.time.YearMonth
 
 class FinanceTransactionsUiStateTest {
     private val txns = listOf(
@@ -16,7 +17,7 @@ class FinanceTransactionsUiStateTest {
         txn(2, 8, Category.GROCERIES, "Weekly groceries"),
         txn(1, 7, Category.GROCERIES, "Vegetables"),
     )
-    private val state = FinanceTransactionsUiState(allTxns = txns)
+    private val state = FinanceTransactionsUiState(selectedMonth = YearMonth.of(2026, 10), allTxns = txns)
 
     @Test fun `all filters retain the original transaction order including unassigned spends`() {
         assertEquals(listOf(6L, 5L, 4L, 3L, 2L, 1L), state.visibleIds())

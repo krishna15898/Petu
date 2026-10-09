@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuListDivider
@@ -39,9 +40,12 @@ import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuSelectField
 import com.example.petu.core.designsystem.components.PetuSelectOption
 import com.example.petu.core.designsystem.components.PetuTopBar
+import com.example.petu.core.designsystem.components.PetuMonthHeader
+import com.example.petu.core.designsystem.components.petuMonthSwipe
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.ui.components.FinanceTransactionRow
+import com.example.petu.feature.finance.ui.formatFinanceHistoryMonth
 
 @Composable
 fun FinanceTransactionsScreen(
@@ -52,6 +56,17 @@ fun FinanceTransactionsScreen(
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+    var displayedMonth by remember { mutableStateOf(uiState.selectedMonth) }
+    val locale = LocalConfiguration.current.locales[0]
+
+    LaunchedEffect(uiState.selectedMonth) {
+        if (displayedMonth != uiState.selectedMonth) {
+            displayedMonth = uiState.selectedMonth
+            showDeleteConfirm = false
+            scrollState.scrollTo(0)
+        }
+    }
 
     LaunchedEffect(initialCategory) {
         viewModel.onCategoryFilterSelected(initialCategory)
@@ -81,7 +96,7 @@ fun FinanceTransactionsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize().imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(padding)
                 .padding(horizontal = 18.dp)
                 .padding(top = 4.dp, bottom = 16.dp),
@@ -97,6 +112,16 @@ fun FinanceTransactionsScreen(
                         }
                     }
                 },
+            )
+
+            PetuMonthHeader(
+                monthLabel = formatFinanceHistoryMonth(uiState.selectedMonth, locale),
+                onPrevious = viewModel::onPreviousMonth,
+                onNext = viewModel::onNextMonth,
+                modifier = Modifier.petuMonthSwipe(
+                    onPrevious = viewModel::onPreviousMonth,
+                    onNext = viewModel::onNextMonth,
+                ),
             )
 
             if (!uiState.isSelectionMode) {

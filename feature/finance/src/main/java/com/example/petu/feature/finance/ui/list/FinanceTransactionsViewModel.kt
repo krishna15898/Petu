@@ -1,5 +1,6 @@
 package com.example.petu.feature.finance.ui.list
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
@@ -17,6 +18,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.backup.BackupStateException
+import com.example.petu.feature.finance.ui.FINANCE_HISTORY_MONTH_KEY
+import com.example.petu.feature.finance.ui.isInFinanceHistoryMonth
+import com.example.petu.feature.finance.ui.restoreFinanceHistoryMonth
+import java.time.YearMonth
 import javax.inject.Inject
 
 sealed interface TransactionAccountFilter {
@@ -26,6 +31,7 @@ sealed interface TransactionAccountFilter {
 }
 
 data class FinanceTransactionsUiState(
+    val selectedMonth: YearMonth = YearMonth.now(),
     val allTxns: List<Txn> = emptyList(),
     val searchQuery: String = "",
     val categoryFilter: String? = null,
@@ -34,8 +40,11 @@ data class FinanceTransactionsUiState(
     val selectedIds: Set<Long> = emptySet(),
     val people: List<SavedPerson> = emptyList(),
 ) {
+    val monthTxns: List<Txn>
+        get() = allTxns.filter { it.occurredAt.isInFinanceHistoryMonth(selectedMonth) }
+
     val visibleTxns: List<Txn>
-        get() = allTxns
+        get() = monthTxns
             .filter { categoryFilter == null || it.categoryLabel.equals(categoryFilter, ignoreCase = true) }
             .filter { txn ->
                 when (val filter = accountFilter) {
@@ -64,7 +73,10 @@ class FinanceTransactionsViewModel @Inject constructor(
     private val feedback: ActionFeedback,
     private val sharing: SharingRepository,
     private val backupGate: BackupStateGate,
-) : PetuViewModel<FinanceTransactionsUiState, Nothing>(FinanceTransactionsUiState()) {
+    private val savedState: SavedStateHandle,
+) : PetuViewModel<FinanceTransactionsUiState, Nothing>(
+    FinanceTransactionsUiState(selectedMonth = restoreFinanceHistoryMonth(savedState)),
+) {
 
     init {
         viewModelScope.launch {
@@ -79,6 +91,14 @@ class FinanceTransactionsViewModel @Inject constructor(
     fun onSearchQueryChanged(query: String) = setState { copy(searchQuery = query) }
     fun onCategoryFilterSelected(category: String?) = setState { copy(categoryFilter = category) }
     fun onAccountFilterSelected(account: TransactionAccountFilter) = setState { copy(accountFilter = account) }
+
+    fun onPreviousMonth() = selectMonth(state.value.selectedMonth.minusMonths(1))
+    fun onNextMonth() = selectMonth(state.value.selectedMonth.plusMonths(1))
+
+    private fun selectMonth(month: YearMonth) {
+        savedState[FINANCE_HISTORY_MONTH_KEY] = month.toString()
+        setState { copy(selectedMonth = month, selectedIds = emptySet()) }
+    }
 
     fun onSelectionStarted(txnId: Long) = setState { copy(selectedIds = selectedIds + txnId) }
     fun onSelectionToggled(txnId: Long) = setState {
