@@ -1,6 +1,7 @@
 package com.example.petu.core.sharing.domain
 
 import android.content.Context
+import com.example.petu.core.backup.BackupStateGate
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -25,7 +26,7 @@ class NearbyFailureStoreTest {
         val restored = NearbyFailureStore(context)
         val profiles = mock<ProfileStore>()
         val sharing = mock<PeopleRepository>()
-        val network = NearbySharingNetwork(context, profiles, sharing, emptySet(), mock(), mock(), restored)
+        val network = NearbySharingNetwork(context, profiles, sharing, emptySet(), mock(), mock(), restored, BackupStateGate(context))
         network.acquire("periodic-worker")
         network.wakePending()
         network.release("periodic-worker")

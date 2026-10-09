@@ -14,6 +14,9 @@ import com.example.petu.feature.finance.domain.split.SharingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
 import javax.inject.Inject
 
 sealed interface TransactionAccountFilter {
@@ -60,6 +63,7 @@ class FinanceTransactionsViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val feedback: ActionFeedback,
     private val sharing: SharingRepository,
+    private val backupGate: BackupStateGate,
 ) : PetuViewModel<FinanceTransactionsUiState, Nothing>(FinanceTransactionsUiState()) {
 
     init {
@@ -84,10 +88,16 @@ class FinanceTransactionsViewModel @Inject constructor(
 
     fun onDeleteSelectedClicked() {
         val ids = state.value.selectedIds
+        if (ids.isEmpty()) return
+        val generation = try { backupGate.captureCommandGeneration() }
+        catch (error: BackupStateException) { feedback.show(error.message.orEmpty()); return }
         viewModelScope.launch {
-            ids.forEach { repository.deleteTxn(it) }
-            feedback.show("${ids.size} transaction${if (ids.size == 1) "" else "s"} deleted")
+            try {
+                backupGate.withStableState(generation) { ids.forEach { repository.deleteTxn(it) } }
+                feedback.show("${ids.size} transaction${if (ids.size == 1) "" else "s"} deleted")
+                setState { copy(selectedIds = emptySet()) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
         }
-        setState { copy(selectedIds = emptySet()) }
     }
 }

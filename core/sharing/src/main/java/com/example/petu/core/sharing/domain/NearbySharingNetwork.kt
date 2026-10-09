@@ -11,6 +11,8 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import com.example.petu.core.datastore.profile.ProfileStore
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.sharing.data.model.NearbyProfile
 import com.example.petu.core.sharing.data.model.toNearbyProfile
 import com.example.petu.core.security.DeviceIdentityCrypto
@@ -95,6 +97,7 @@ class NearbySharingNetwork @Inject constructor(
     private val crypto: DeviceIdentityCrypto,
     private val feedback: ActionFeedback,
     private val failures: NearbyFailureStore,
+    private val stateGate: BackupStateGate,
 ) {
     private val domains = adapters.associateBy { it.type }.also {
         require(it.size == adapters.size && it.keys.all { type -> type != "hello" && Regex("[a-z][a-z0-9_]{0,31}").matches(type) })
@@ -128,9 +131,10 @@ class NearbySharingNetwork @Inject constructor(
         engine = scope.launch {
             try {
                 profiles.ensureDeviceId()
-                combine(profiles.profile, wifiLinks(), retryGeneration) { profile, link, _ -> profile to link }.collectLatest { (profile, link) ->
+                combine(profiles.profile, wifiLinks(), retryGeneration, stateGate.state) { profile, link, _, stability -> Triple(profile, link, stability) }.collectLatest { (profile, link, stability) ->
                     nearby.value = emptyList()
                     when {
+                        !stability.isStable -> connectionStatus.value = stability.message ?: "Restore in progress · nearby sharing paused"
                         !profile.nearbyEnabled -> connectionStatus.value = "Nearby sharing is off"
                         failures.sessionFailed -> connectionStatus.value = "Nearby connection failed. Tap Retry to reconnect."
                         link == null -> connectionStatus.value = if (failures.failedServiceCount > 0)
@@ -166,19 +170,33 @@ class NearbySharingNetwork @Inject constructor(
 
     /** Feature Retry targets its own deliveries; common People Retry targets all. */
     fun syncNow(domainType: String? = null) {
+        val generation = try { stateGate.captureCommandGeneration() }
+        catch (blocked: BackupStateException) {
+            connectionStatus.value = blocked.message.orEmpty()
+            feedback.show(blocked.message.orEmpty())
+            return
+        }
         scope.launch {
-            retryFailedDomains(domainType)
-            failures.clearForExplicitRetry()
-            retryGeneration.update { it + 1 }
-            synchronized(this@NearbySharingNetwork) { owners.firstOrNull()?.let(::acquire) }
-            wake.trySend(Unit)
+            try {
+                stateGate.withStableState(expectedGeneration = generation) {
+                    retryFailedDomains(domainType)
+                    failures.clearForExplicitRetry()
+                    retryGeneration.update { it + 1 }
+                    synchronized(this@NearbySharingNetwork) { owners.firstOrNull()?.let(::acquire) }
+                    wake.trySend(Unit)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (blocked: BackupStateException) {
+                connectionStatus.value = blocked.message.orEmpty()
+                feedback.show(blocked.message.orEmpty())
+            }
         }
     }
 
     internal suspend fun retryFailedDomains(domainType: String?) {
         val selected = domainType?.let { listOf(checkNotNull(domains[it]) { "Unknown sharing domain." }) }
             ?: domains.values
-        selected.forEach { it.retryFailed() }
+        stateGate.withStableState { selected.forEach { it.retryFailed() } }
     }
 
     private fun wifiLinks(): Flow<WifiLink?> = callbackFlow {
@@ -239,34 +257,40 @@ class NearbySharingNetwork @Inject constructor(
         suspend fun flush() = deliveryLock.withLock {
             for (peer in nearby.value.toList()) {
                 for (domain in domains.values) {
-                    for (item in domain.dueFor(peer.id)) {
-                        try {
-                            require(item.recipientDeviceId == peer.id)
-                            if (item.senderDeviceId != local.deviceId) { domain.blockForeignDelivery(item.transferId); continue }
-                            val saved = people.savedPerson(peer.id)
-                            if (saved?.publicKey == null || saved.publicKey != peer.publicKey) {
-                                domain.markFailed(item.transferId, waitingForApproval = true)
-                                continue
+                    var sent = 0
+                    while (sent++ < 20) {
+                        val more = stateGate.withStableState {
+                            val profile = profiles.snapshot()
+                            if (!profile.nearbyEnabled) return@withStableState false
+                            val sender = profile.toNearbyProfile(local.publicKey)
+                            val item = domain.dueFor(peer.id).firstOrNull() ?: return@withStableState false
+                            try {
+                                require(item.recipientDeviceId == peer.id)
+                                if (item.senderDeviceId != sender.deviceId) {
+                                    domain.blockForeignDelivery(item.transferId)
+                                    return@withStableState true
+                                }
+                                val saved = people.savedPerson(peer.id)
+                                if (saved?.publicKey == null || saved.publicKey != peer.publicKey) {
+                                    domain.markFailed(item.transferId, waitingForApproval = true)
+                                    return@withStableState true
+                                }
+                                val aad = payloadAad(domain.type, sender.deviceId, peer.id, item.transferId)
+                                val sealed = crypto.seal(peer.publicKey, item.payloadJson.toByteArray(Charsets.UTF_8), aad)
+                                val reply = exchange(InetAddress.getByName(peer.host), peer.port, NearbyRequest(
+                                    type = domain.type, sender = sender, transferId = item.transferId,
+                                    nonceBase64 = sealed.nonceBase64, payloadBase64 = sealed.ciphertextBase64,
+                                ))
+                                applyReply(domain, item, peer, reply)
+                                true
+                            } catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) {
+                                domain.markFailed(item.transferId, waitingForApproval = false)
+                                offline(peer.id)
+                                false
                             }
-                            val aad = payloadAad(domain.type, local.deviceId, peer.id, item.transferId)
-                            val sealed = crypto.seal(peer.publicKey, item.payloadJson.toByteArray(Charsets.UTF_8), aad)
-                            val reply = exchange(InetAddress.getByName(peer.host), peer.port, NearbyRequest(
-                                type = domain.type, sender = local, transferId = item.transferId,
-                                nonceBase64 = sealed.nonceBase64, payloadBase64 = sealed.ciphertextBase64,
-                            ))
-                            require(reply.profile.deviceId == peer.id && reply.profile.publicKey == peer.publicKey &&
-                                reply.transferId == item.transferId && reply.digest == item.digest)
-                            if (reply.ok) {
-                                require(crypto.verifyProof(peer.publicKey,
-                                    ackValue(domain.type, item.transferId, item.digest), requireNotNull(reply.proof)))
-                                domain.markDelivered(item.transferId)
-                            } else domain.markFailed(item.transferId, reply.waitingForApproval)
-                        } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) {
-                            domain.markFailed(item.transferId, waitingForApproval = false)
-                            offline(peer.id)
-                            break // Failed item stays paused; other domains and new work remain independent.
                         }
+                        if (!more) break
                     }
                 }
             }
@@ -325,10 +349,16 @@ class NearbySharingNetwork @Inject constructor(
                         }
                         @Suppress("DEPRECATION") val address = resolved.host ?: continue
                         if (!allowed(address) || resolved.port !in 1..65535) continue
-                        val reply = exchange(address, resolved.port, NearbyRequest(type = "hello", sender = local))
-                        val profile = reply.profile
-                        if (!reply.ok || profile.deviceId == local.deviceId || closed.get() || !services.containsKey(info.serviceName)) continue
-                        people.remember(profile)
+                        val profile = stateGate.withStableState {
+                            val current = profiles.snapshot()
+                            if (!current.nearbyEnabled) return@withStableState null
+                            val sender = current.toNearbyProfile(local.publicKey)
+                            val reply = exchange(address, resolved.port, NearbyRequest(type = "hello", sender = sender))
+                            if (!reply.ok || reply.profile.deviceId == sender.deviceId || closed.get() ||
+                                !services.containsKey(info.serviceName)) return@withStableState null
+                            people.remember(reply.profile)
+                            reply.profile
+                        } ?: continue
                         serviceIds[info.serviceName] = profile.deviceId
                         lastSeen[profile.deviceId] = System.currentTimeMillis()
                         val peer = NearbyPeer(
@@ -377,33 +407,45 @@ class NearbySharingNetwork @Inject constructor(
         }
     }
 
+    internal suspend fun applyReply(domain: NearbyDomainAdapter, item: NearbyTransfer, peer: NearbyPeer, reply: NearbyReply) {
+        require(reply.profile.deviceId == peer.id && reply.profile.publicKey == peer.publicKey && reply.transferId == item.transferId)
+        if (reply.ok) {
+            require(reply.digest == item.digest && crypto.verifyProof(peer.publicKey,
+                ackValue(domain.type, item.transferId, item.digest), requireNotNull(reply.proof)))
+            domain.markDelivered(item.transferId)
+        } else domain.markFailed(item.transferId, reply.waitingForApproval)
+    }
+
     private suspend fun handleIncoming(socket: Socket, local: NearbyProfile) {
         socket.soTimeout = 6_000
         val request = nearbyJson.decodeFromString(NearbyRequest.serializer(), readFrame(socket))
         writeFrame(socket, nearbyJson.encodeToString(NearbyReply.serializer(), receiveRequest(request, local)))
     }
 
-    internal suspend fun receiveRequest(request: NearbyRequest, local: NearbyProfile): NearbyReply {
-        require(request.protocolVersion == 3 && request.sender.deviceId != local.deviceId)
+    internal suspend fun receiveRequest(request: NearbyRequest, local: NearbyProfile): NearbyReply = stateGate.withStableState {
+        val current = profiles.snapshot()
+        require(current.nearbyEnabled)
+        val stableLocal = current.toNearbyProfile(local.publicKey)
+        require(request.protocolVersion == 3 && request.sender.deviceId != stableLocal.deviceId)
         request.sender.validate()
         people.remember(request.sender)
-        return if (request.type == "hello") NearbyReply(ok = true, profile = local) else {
+        if (request.type == "hello") NearbyReply(ok = true, profile = stableLocal) else {
             val domain = domains[request.type]
-            if (domain == null) NearbyReply(ok = false, profile = local) else {
+            if (domain == null) NearbyReply(ok = false, profile = stableLocal) else {
                 val transferId = checkNotNull(request.transferId)
                 val approved = people.savedPerson(request.sender.deviceId)
                 if (approved?.publicKey == null || approved.publicKey != request.sender.publicKey) {
-                    NearbyReply(ok = false, profile = local, transferId = transferId, waitingForApproval = true)
+                    NearbyReply(ok = false, profile = stableLocal, transferId = transferId, waitingForApproval = true)
                 } else {
                     val plaintext = crypto.open(request.sender.publicKey, SealedPayload(
                         nonceBase64 = checkNotNull(request.nonceBase64),
                         ciphertextBase64 = checkNotNull(request.payloadBase64),
-                    ), payloadAad(domain.type, request.sender.deviceId, local.deviceId, transferId)).toString(Charsets.UTF_8)
+                    ), payloadAad(domain.type, request.sender.deviceId, stableLocal.deviceId, transferId)).toString(Charsets.UTF_8)
                     val result = domain.receive(request.sender, transferId, plaintext)
                     require(result.transferId == transferId)
                     result.userMessage?.takeIf { result.acknowledged }?.let(feedback::show)
                     NearbyReply(
-                        ok = result.acknowledged, profile = local, transferId = result.transferId, digest = result.digest,
+                        ok = result.acknowledged, profile = stableLocal, transferId = result.transferId, digest = result.digest,
                         proof = if (result.acknowledged) crypto.proof(request.sender.publicKey,
                             ackValue(domain.type, result.transferId, result.digest)) else null,
                         waitingForApproval = !result.acknowledged,

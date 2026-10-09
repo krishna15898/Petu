@@ -6,6 +6,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
+import com.example.petu.core.backup.BackupStateGate
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
@@ -15,6 +16,7 @@ import javax.inject.Singleton
 class FinanceLocalAiScheduler @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val repository: FinanceRepository,
+    private val backupGate: BackupStateGate,
 ) {
     fun newJobId(): String = UUID.randomUUID().toString()
 
@@ -34,7 +36,7 @@ class FinanceLocalAiScheduler @Inject constructor(
         )
     }
 
-    suspend fun resumeRestoredPending() {
+    suspend fun resumeRestoredPending() = backupGate.withStableState {
         repository.getPendingAiTxnsSnapshot()
             .filter { it.aiAnalysisStatus in setOf(STATUS_PENDING, STATUS_RUNNING) }
             .forEach { txn ->

@@ -1,5 +1,6 @@
 package com.example.petu.feature.nutrition.ui.saved_meals
 
+import com.example.petu.core.backup.BackupStateGate
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
@@ -7,6 +8,7 @@ import com.example.petu.feature.nutrition.data.model.SavedMeal
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.service.FitbitLogService
 import dagger.hilt.android.lifecycle.HiltViewModel
+import com.example.petu.feature.nutrition.ui.launchNutritionAction
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -19,12 +21,14 @@ data class SavedMealsUiState(
 
 sealed interface SavedMealsEffect {
     data object NavigateToLog : SavedMealsEffect
+    data class Feedback(val message: String) : SavedMealsEffect
 }
 
 @HiltViewModel
 class SavedMealsViewModel @Inject constructor(
     private val mealLogger: MealLogger,
     private val fitbitLogService: FitbitLogService,
+    private val backupStateGate: BackupStateGate,
 ) : PetuViewModel<SavedMealsUiState, SavedMealsEffect>(SavedMealsUiState()) {
 
     init {
@@ -34,7 +38,7 @@ class SavedMealsViewModel @Inject constructor(
     }
 
     fun logMeal(savedMeal: SavedMeal): String {
-        viewModelScope.launch {
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { sendEffect(SavedMealsEffect.Feedback(it)) }) {
             val loggedMeal = LoggedMeal(
                 foodName = savedMeal.name,
                 nutrients = savedMeal.nutrients,
@@ -43,14 +47,16 @@ class SavedMealsViewModel @Inject constructor(
             )
             val insertedId = mealLogger.logMeal(loggedMeal)
             fitbitLogService.logMealToFitbitIfConnected(loggedMeal.copy(id = insertedId))
+            sendEffect(SavedMealsEffect.Feedback("Logged ${savedMeal.name}"))
             sendEffect(SavedMealsEffect.NavigateToLog)
         }
         return savedMeal.name
     }
 
     fun deleteSavedMeal(savedMeal: SavedMeal) {
-        viewModelScope.launch {
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { sendEffect(SavedMealsEffect.Feedback(it)) }) {
             mealLogger.deleteSavedMeal(savedMeal)
+            sendEffect(SavedMealsEffect.Feedback("${savedMeal.name} deleted"))
         }
     }
 
@@ -63,9 +69,10 @@ class SavedMealsViewModel @Inject constructor(
     fun deleteSelectedMeals() {
         val current = state.value
         val toDelete = current.savedMeals.filter { it.id in current.selectedIds }
-        viewModelScope.launch {
-            toDelete.forEach { mealLogger.deleteSavedMeal(it) }
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { sendEffect(SavedMealsEffect.Feedback(it)) }) {
+            backupStateGate.withStableState { toDelete.forEach { mealLogger.deleteSavedMeal(it) } }
+            setState { copy(selectedIds = emptySet()) }
+            sendEffect(SavedMealsEffect.Feedback("${toDelete.size} favourite meal${if (toDelete.size == 1) "" else "s"} deleted"))
         }
-        setState { copy(selectedIds = emptySet()) }
     }
 }

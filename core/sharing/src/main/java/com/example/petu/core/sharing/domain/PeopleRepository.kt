@@ -1,6 +1,7 @@
 package com.example.petu.core.sharing.domain
 
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.sharing.data.db.PeopleDao
 import com.example.petu.core.sharing.data.model.NearbyProfile
@@ -13,19 +14,20 @@ class PeopleRepository @Inject constructor(
     private val dao: PeopleDao,
     private val profiles: ProfileStore,
     private val autoBackupScheduler: AutoBackupScheduler,
+    private val stateGate: BackupStateGate,
 ) {
     val people = dao.observePeople()
 
-    suspend fun remember(profile: NearbyProfile) {
+    suspend fun remember(profile: NearbyProfile) = stateGate.withStableState {
         profile.validate()
-        if (profile.deviceId == profiles.ensureDeviceId()) return
+        if (profile.deviceId == profiles.ensureDeviceId()) return@withStableState
         if (dao.remember(profile, System.currentTimeMillis())) autoBackupScheduler.requestBackup()
     }
 
     suspend fun person(deviceId: String): SavedPerson? = dao.person(deviceId)
     suspend fun savedPerson(deviceId: String): SavedPerson? = person(deviceId)?.takeIf { it.isSaved }
 
-    suspend fun savePerson(deviceId: String, nickname: String) {
+    suspend fun savePerson(deviceId: String, nickname: String) = stateGate.withStableState {
         val name = nickname.trim()
         require(name.length <= 40 && name.none(Char::isISOControl))
         check(deviceId != profiles.ensureDeviceId()) { "This is your own device." }
@@ -33,12 +35,12 @@ class PeopleRepository @Inject constructor(
         autoBackupScheduler.requestBackup()
     }
 
-    suspend fun forgetPerson(deviceId: String) {
+    suspend fun forgetPerson(deviceId: String) = stateGate.withStableState {
         dao.forgetPerson(deviceId)
         autoBackupScheduler.requestBackup()
     }
 
     /** The archive's legacy finance.savedPeople field remains its single authority. */
-    suspend fun backupSnapshot(): List<SavedPerson> = dao.peopleSnapshot().filter { it.isSaved }
-    suspend fun restorePeople(people: List<SavedPerson>) = dao.replacePeople(people)
+    suspend fun backupSnapshot(): List<SavedPerson> = stateGate.withStableState { dao.peopleSnapshot().filter { it.isSaved } }
+    suspend fun restorePeople(people: List<SavedPerson>) = stateGate.withStableState { dao.replacePeople(people) }
 }

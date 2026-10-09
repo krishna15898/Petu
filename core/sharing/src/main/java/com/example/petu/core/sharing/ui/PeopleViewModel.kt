@@ -2,6 +2,8 @@ package com.example.petu.core.sharing.ui
 
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.ui.feedback.ActionFeedback
@@ -31,6 +33,7 @@ class PeopleViewModel @Inject constructor(
     private val network: NearbySharingNetwork,
     private val autoBackupScheduler: AutoBackupScheduler,
     private val feedback: ActionFeedback,
+    private val stateGate: BackupStateGate,
 ) : PetuViewModel<PeopleUiState, Nothing>(PeopleUiState()) {
     init {
         viewModelScope.launch {
@@ -69,12 +72,16 @@ class PeopleViewModel @Inject constructor(
 
     private fun action(block: suspend () -> Unit) {
         if (state.value.busy) return
+        val generation = try { stateGate.captureCommandGeneration() }
+        catch (blocked: BackupStateException) { setState { copy(error = blocked.message) }; return }
         setState { copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
-                block()
+                stateGate.withStableState(expectedGeneration = generation) { block() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (blocked: BackupStateException) {
+                setState { copy(error = blocked.message) }
             } catch (_: Exception) {
                 setState { copy(error = "Couldn't save that change. Please try again.") }
             } finally {

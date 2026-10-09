@@ -4,6 +4,8 @@ import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.example.petu.core.ai.task.LocalAiExecutionPolicy
+import com.example.petu.core.backup.BackupStateGate
+import org.robolectric.RuntimeEnvironment
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.ui.feedback.ActionFeedback
@@ -25,6 +27,11 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.any
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import com.example.petu.core.ai.task.InvalidModelSelectionException
+import android.content.Context
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -39,11 +46,14 @@ class FinanceTxnEditorViewModelTest {
         needsReview = true, aiAnalysisStatus = "RUNNING", aiJobId = "job")
     private val txns = MutableStateFlow(listOf(txn))
     private val store = ViewModelStore()
+    private lateinit var lastRepository: FinanceRepository
+    private lateinit var lastPolicy: LocalAiExecutionPolicy
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     @After fun close() = store.clear()
 
-    private fun model(accounts: List<Account> = emptyList(), selectedTxn: Txn? = txn) = runBlocking {
-        val repository = mock<FinanceRepository>()
+    private fun model(accounts: List<Account> = emptyList(), selectedTxn: Txn? = txn, gate: BackupStateGate = BackupStateGate(RuntimeEnvironment.getApplication())) = runBlocking {
+        val repository = mock<FinanceRepository>().also { lastRepository = it }
+        val policy = mock<LocalAiExecutionPolicy>().also { lastPolicy = it }
         val profiles = mock<ProfileStore>()
         val sharing = mock<SharingRepository>()
         val network = mock<NearbySharingNetwork>()
@@ -56,7 +66,7 @@ class FinanceTxnEditorViewModelTest {
         whenever(sharing.outbox).thenReturn(flowOf(emptyList()))
         whenever(network.nearbyPeers).thenReturn(MutableStateFlow(emptyList()))
         FinanceTxnEditorViewModel(repository, mock<ActionFeedback>(), network, sharing, profiles,
-            mock<FinanceLocalAiScheduler>(), mock<LocalAiExecutionPolicy>(), mock<AnalysisRuleRepository>(), SavedStateHandle())
+            mock<FinanceLocalAiScheduler>(), policy, mock<AnalysisRuleRepository>(), gate, SavedStateHandle())
             .also { store.put("editor", it); it.load(selectedTxn?.id); idle() }
     }
 
@@ -113,4 +123,37 @@ class FinanceTxnEditorViewModelTest {
         assertTrue(viewModel.state.value.accounts.isEmpty())
         assertNull(viewModel.state.value.accountId)
     }
+    @Test fun retryWithUnknownModelRetainsSavedFieldsAndShowsActionableError() = runBlocking {
+        val captured = txn.copy(sourceMessageBody = "Rs.150.00 debited to SWIGGY.", aiAnalysisStatus = "FAILED")
+        txns.value = listOf(captured)
+        val viewModel = model(selectedTxn = captured)
+        val error = InvalidModelSelectionException()
+        whenever(lastPolicy.readyModelId(any())).thenThrow(error)
+        viewModel.onRetryLocalAnalysis()
+        idle()
+        assertEquals(error.message, viewModel.state.value.error)
+        assertEquals(captured.merchant, viewModel.state.value.merchant)
+        assertEquals("150", viewModel.state.value.amountText)
+        assertEquals("FAILED", viewModel.state.value.aiAnalysisStatus)
+        assertFalse(viewModel.state.value.isSaving)
+        verify(lastRepository, never()).upsertTxn(any())
+        Unit
+    }
+
+    @Test fun recoveryRequiredKeepsEditorDraftAndDoesNotStartSave() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("backup_restore_state", Context.MODE_PRIVATE).edit()
+            .putBoolean("recovery_required", true).commit()
+        val viewModel = model(gate = BackupStateGate(context))
+        viewModel.onMerchantChanged("Typed draft")
+        viewModel.onSave()
+        idle()
+        assertEquals("Typed draft", viewModel.state.value.merchant)
+        assertTrue(viewModel.state.value.error.orEmpty().contains("recovery"))
+        assertFalse(viewModel.state.value.isSaving)
+        verify(lastRepository, never()).upsertTxn(any())
+        context.getSharedPreferences("backup_restore_state", Context.MODE_PRIVATE).edit().clear().commit()
+        Unit
+    }
+
 }

@@ -1,5 +1,6 @@
 package com.example.petu.feature.nutrition.ui.settings
 
+import com.example.petu.core.backup.BackupStateGate
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
 import com.example.petu.core.miniapp.BackupReadContext
@@ -32,7 +33,7 @@ class NutritionTargetsTest {
     private val store = ViewModelStore()
     private val initial = listOf(NutritionTarget("Calories", 2400.0), NutritionTarget("Protein", 50.0))
     private val targets = InMemoryTargets(initial)
-    private val model = NutritionTargetsViewModel(targets).also {
+    private val model = NutritionTargetsViewModel(targets, BackupStateGate(RuntimeEnvironment.getApplication())).also {
         store.put("targets", it)
         shadowOf(Looper.getMainLooper()).idle()
     }
@@ -82,7 +83,7 @@ class NutritionTargetsTest {
             override suspend fun saveTargets(targets: List<NutritionTarget>) = Unit
             override suspend fun replaceAll(targets: List<NutritionTarget>) { replaced = true }
         }
-        val loadingModel = NutritionTargetsViewModel(delayed).also { store.put("loading", it) }
+        val loadingModel = NutritionTargetsViewModel(delayed, BackupStateGate(RuntimeEnvironment.getApplication())).also { store.put("loading", it) }
         shadowOf(Looper.getMainLooper()).idle()
         assertNull(loadingModel.targets.value)
         loadingModel.saveAllTargets(emptyMap())
@@ -94,6 +95,31 @@ class NutritionTargetsTest {
         loadingModel.saveAllTargets(mapOf("Calories" to "2400", "Protein" to "50"))
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(delayed.replaced)
+    }
+
+    @Test fun returningFromAiSourceEmissionReplacesItsGoalsAndPreservesOtherUnsavedFields() = runBlocking {
+        val source = model.targets.value!!
+        val draft = source + mapOf("Calories" to "2500", "Protein" to "75", "Sugar" to "1..2")
+        // Targets remains in the navigation back stack while TargetSetting saves a partial result.
+        targets.saveTargets(listOf(NutritionTarget("Calories", 2100.0), NutritionTarget("Fat", 80.0)))
+        shadowOf(Looper.getMainLooper()).idle()
+        val merged = mergeNutritionTargetsDraft(draft, source, model.targets.value!!)
+        assertEquals("2100", merged["Calories"])
+        assertEquals("75", merged["Protein"])
+        assertEquals("1..2", merged["Sugar"])
+        assertEquals("80", merged["Fat"])
+        assertEquals(merged, mergeNutritionTargetsDraft(merged, model.targets.value!!, model.targets.value!!))
+        model.saveAllTargets(merged)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(model.error.value) // The unrelated invalid draft survives and still blocks Save.
+        assertEquals(2100.0, targets.rows.value.single { it.name == "Calories" }.targetAmount, 0.0)
+        assertEquals(50.0, targets.rows.value.single { it.name == "Protein" }.targetAmount, 0.0)
+    }
+
+    @Test fun returnedAiGoalReplacesItsDraftEvenWhenSavedAmountDidNotChange() {
+        val draft = mapOf("Calories" to "2500", "Protein" to "75", "Sugar" to "1..2")
+        val result = applyReturnedTargetsDraft(draft, mapOf("Calories" to "2400", "Fat" to "80"))
+        assertEquals(mapOf("Calories" to "2400", "Protein" to "75", "Sugar" to "1..2", "Fat" to "80"), result)
     }
 
     private class InMemoryTargets(initial: List<NutritionTarget>) : NutritionTargetRepository {

@@ -1,6 +1,9 @@
 package com.example.petu.feature.period.ui.symptom
 
 import androidx.lifecycle.SavedStateHandle
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.feature.period.ui.PeriodCommandToken
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.example.petu.core.ui.feedback.ActionFeedback
@@ -27,6 +30,8 @@ data class SymptomLogUiState(
     val isSaving: Boolean = false,
     val saveError: String? = null,
     val history: List<SymptomLog> = emptyList(),
+    val deletingDates: Set<LocalDate> = emptySet(),
+    val historyDeleteError: String? = null,
 ) {
     val canSave: Boolean
         get() = editorOpen && editorLoaded && !isSaving &&
@@ -38,6 +43,7 @@ class SymptomLogViewModel @Inject constructor(
     private val repository: PeriodRepository,
     private val savedStateHandle: SavedStateHandle,
     private val feedback: ActionFeedback,
+    private val stability: BackupStateGate? = null,
 ) : PetuViewModel<SymptomLogUiState, Nothing>(SymptomLogUiState()) {
 
     private var loadJob: Job? = null
@@ -113,11 +119,13 @@ class SymptomLogViewModel @Inject constructor(
     fun onSave() {
         val draft = state.value
         if (!draft.canSave) return
+        val command = try { PeriodCommandToken.capture(stability) }
+            catch (e: BackupStateException) { setState { copy(saveError = e.message) }; return }
         // Guard immediately, so rapid Save taps cannot submit the same draft twice.
         setState { copy(isSaving = true, saveError = null) }
         viewModelScope.launch {
             try {
-                repository.saveSymptomLogsForDate(draft.date, draft.selectedTags, draft.note.trim().ifEmpty { null })
+                command.run { repository.saveSymptomLogsForDate(draft.date, draft.selectedTags, draft.note.trim().ifEmpty { null }) }
                 savedStateHandle[EDITOR_OPEN_KEY] = false
                 clearDraft()
                 setState {
@@ -126,6 +134,8 @@ class SymptomLogViewModel @Inject constructor(
                 feedback.show("Symptoms saved")
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (e: BackupStateException) {
+                setState { copy(isSaving = false, saveError = e.message) }
             } catch (_: Exception) {
                 setState { copy(isSaving = false, saveError = "Couldn't save symptoms. Please try again.") }
             }
@@ -133,9 +143,18 @@ class SymptomLogViewModel @Inject constructor(
     }
 
     fun onHistoryDayDeleted(date: LocalDate) {
+        if (date in state.value.deletingDates) return
+        val command = try { PeriodCommandToken.capture(stability) }
+            catch (e: BackupStateException) { setState { copy(historyDeleteError = e.message) }; return }
+        setState { copy(deletingDates = deletingDates + date, historyDeleteError = null) }
         viewModelScope.launch {
-            repository.saveSymptomLogsForDate(date, emptySet(), null)
-            feedback.show("Logged symptoms deleted")
+            try {
+                command.run { repository.saveSymptomLogsForDate(date, emptySet(), null) }
+                feedback.show("Logged symptoms deleted")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: BackupStateException) { setState { copy(historyDeleteError = e.message) } }
+            catch (_: Exception) { setState { copy(historyDeleteError = "Couldn't delete symptoms. Please try again.") } }
+            finally { setState { copy(deletingDates = deletingDates - date) } }
         }
     }
 

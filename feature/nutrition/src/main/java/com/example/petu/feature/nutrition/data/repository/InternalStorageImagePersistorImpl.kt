@@ -3,6 +3,7 @@ package com.example.petu.feature.nutrition.data.repository
 import android.content.Context
 import android.graphics.Bitmap
 import com.example.petu.core.common.PetuDiagnostics
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -13,9 +14,11 @@ import kotlinx.coroutines.withContext
 
 class InternalStorageImagePersistorImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    private val backupStateGate: BackupStateGate,
 ) : ImagePersistor {
 
-    override suspend fun saveImage(imageBitmap: Bitmap): String? = withContext(Dispatchers.IO) {
+    override suspend fun saveImage(imageBitmap: Bitmap): String? = backupStateGate.withStableState {
+        withContext(Dispatchers.IO) {
         val filename = "meal_${System.currentTimeMillis()}.jpg"
         try {
             val imagesDir = imagesDir().apply { mkdirs() }
@@ -25,9 +28,12 @@ class InternalStorageImagePersistorImpl @Inject constructor(
                 output.flush()
             }
             filename
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             PetuDiagnostics.failure("nutrition.images", "save_failed", e)
             null
+        }
         }
     }
 

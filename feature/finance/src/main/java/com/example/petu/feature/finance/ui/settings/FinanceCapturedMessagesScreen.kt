@@ -45,6 +45,10 @@ import com.example.petu.feature.finance.domain.ingestion.IngestPipeline
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.ai.task.InvalidModelSelectionException
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -71,6 +75,7 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val pipeline: IngestPipeline,
     private val feedback: ActionFeedback,
+    private val backupGate: BackupStateGate,
 ) : PetuViewModel<FinanceCapturedMessagesUiState, Nothing>(FinanceCapturedMessagesUiState()) {
 
     init {
@@ -83,31 +88,45 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
 
     fun onSearchQueryChanged(value: String) = setState { copy(searchQuery = value) }
 
+    private fun captureGeneration(): Long? = try {
+        backupGate.captureCommandGeneration()
+    } catch (error: BackupStateException) {
+        feedback.show(error.message.orEmpty())
+        null
+    }
+
     fun clearHistory() {
+        val generation = captureGeneration() ?: return
         viewModelScope.launch {
-            repository.replaceAllRawMessages(emptyList())
-            feedback.show("Captured notification history cleared")
+            try {
+                backupGate.withStableState(generation) { repository.replaceAllRawMessages(emptyList()) }
+                feedback.show("Captured notification history cleared")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
         }
     }
 
     fun onTrack(recordId: Long) {
         if (recordId in state.value.processingIds) return
+        val generation = captureGeneration() ?: return
         setState { copy(processingIds = processingIds + recordId) }
         viewModelScope.launch {
             try {
-                when (pipeline.trackCaptured(recordId)) {
+                val outcome = backupGate.withCommandGeneration(generation) { pipeline.trackCaptured(recordId) }
+                when (outcome) {
                     is IngestOutcome.Created -> feedback.show("Transaction added from captured notification")
                     is IngestOutcome.MatchedExisting -> feedback.show("Matched an existing transaction")
                     IngestOutcome.Duplicate -> feedback.show("This notification is already tracked")
                     IngestOutcome.NotRelevant -> feedback.show("Notification kept for review")
                 }
-            } catch (_: Exception) {
-                feedback.show("Couldn't track this notification")
-            } finally {
-                setState { copy(processingIds = processingIds - recordId) }
-            }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
+            catch (error: InvalidModelSelectionException) { feedback.show(error.message.orEmpty()) }
+            catch (_: Exception) { feedback.show("Couldn't track this notification") }
+            finally { setState { copy(processingIds = processingIds - recordId) } }
         }
     }
+
 }
 
 @Composable

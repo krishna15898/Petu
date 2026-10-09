@@ -1,11 +1,13 @@
 package com.example.petu.feature.nutrition.ui.settings
 
+import com.example.petu.core.backup.BackupStateGate
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.petu.feature.nutrition.data.model.NutritionTarget
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
 import com.example.petu.feature.nutrition.ui.analysis.formatNutrientAmount
 import com.example.petu.feature.nutrition.ui.analysis.parseNutrientAmount
+import com.example.petu.feature.nutrition.ui.launchNutritionAction
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,7 @@ import javax.inject.Inject
 @HiltViewModel
 class NutritionTargetsViewModel @Inject constructor(
     private val repository: NutritionTargetRepository,
+    private val backupStateGate: BackupStateGate,
 ) : ViewModel() {
 
     private val _saveEvent = Channel<String>(Channel.BUFFERED)
@@ -46,7 +49,7 @@ class NutritionTargetsViewModel @Inject constructor(
             return
         }
         _error.value = null
-        viewModelScope.launch {
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { _error.value = it }) {
             val targetsToSave = targetsMap.mapNotNull { (name, value) ->
                 val amount = parseNutrientAmount(value)
                 if (amount != null) {

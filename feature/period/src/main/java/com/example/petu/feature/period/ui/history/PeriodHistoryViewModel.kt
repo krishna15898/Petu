@@ -1,6 +1,9 @@
 package com.example.petu.feature.period.ui.history
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.feature.period.ui.PeriodCommandToken
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.period.data.model.CycleEntry
@@ -19,6 +22,8 @@ data class PeriodHistoryUiState(
     val defaultPeriodLengthDays: Int = CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS,
     val isSavingCycle: Boolean = false,
     val cycleSaveError: String? = null,
+    val deletingCycleIds: Set<Long> = emptySet(),
+    val deleteError: String? = null,
 )
 
 sealed interface CycleEditorEffect {
@@ -29,6 +34,7 @@ sealed interface CycleEditorEffect {
 class PeriodHistoryViewModel @Inject constructor(
     private val repository: PeriodRepository,
     private val feedback: ActionFeedback,
+    private val stability: BackupStateGate? = null,
 ) : PetuViewModel<PeriodHistoryUiState, CycleEditorEffect>(PeriodHistoryUiState()) {
 
     init {
@@ -42,9 +48,18 @@ class PeriodHistoryViewModel @Inject constructor(
     }
 
     fun onDelete(id: Long) {
+        if (id in state.value.deletingCycleIds) return
+        val command = try { PeriodCommandToken.capture(stability) }
+            catch (e: BackupStateException) { setState { copy(deleteError = e.message) }; return }
+        setState { copy(deletingCycleIds = deletingCycleIds + id, deleteError = null) }
         viewModelScope.launch {
-            repository.deleteCycleEntry(id)
-            feedback.show("Cycle deleted")
+            try {
+                command.run { repository.deleteCycleEntry(id) }
+                feedback.show("Cycle deleted")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: BackupStateException) { setState { copy(deleteError = e.message) } }
+            catch (_: Exception) { setState { copy(deleteError = "Couldn't delete cycle. Please try again.") } }
+            finally { setState { copy(deletingCycleIds = deletingCycleIds - id) } }
         }
     }
 
@@ -52,10 +67,12 @@ class PeriodHistoryViewModel @Inject constructor(
      * ongoing (no end date yet) cycles are valid. */
     fun onSaveCycle(id: Long?, startDate: LocalDate, endDate: LocalDate?) {
         if (state.value.isSavingCycle) return
+        val command = try { PeriodCommandToken.capture(stability) }
+            catch (e: BackupStateException) { setState { copy(cycleSaveError = e.message) }; return }
         setState { copy(isSavingCycle = true, cycleSaveError = null) }
         viewModelScope.launch {
             try {
-                repository.upsertCycleEntry(CycleEntry(id = id ?: 0, startDate = startDate, endDate = endDate))
+                command.run { repository.upsertCycleEntry(CycleEntry(id = id ?: 0, startDate = startDate, endDate = endDate)) }
                 setState { copy(isSavingCycle = false) }
                 feedback.show(if (id == null) "Cycle added" else "Cycle updated")
                 sendEffect(CycleEditorEffect.Saved)
@@ -63,6 +80,8 @@ class PeriodHistoryViewModel @Inject constructor(
                 throw cancelled
             } catch (_: DuplicateCycleStartException) {
                 setState { copy(isSavingCycle = false, cycleSaveError = "A period is already logged for this start date. Choose another date.") }
+            } catch (e: BackupStateException) {
+                setState { copy(isSavingCycle = false, cycleSaveError = e.message) }
             } catch (_: Exception) {
                 setState { copy(isSavingCycle = false, cycleSaveError = "Couldn't save period. Please try again.") }
             }

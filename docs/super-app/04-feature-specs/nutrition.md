@@ -139,3 +139,7 @@ Favourite meals are structured data and bypass AI entirely.
   placeholder-like round values.
 - The meal detail footer keeps **Change date** and **Save/Update meal** as equal,
   adjacent centered pill actions.
+
+Manual targets keep unsaved edits when returning from AI target setting. Each returned AI goal replaces that nutrient's draft; unsaved drafts for other nutrients remain, including validation errors. Reloading a logged meal after process recreation retains its unsaved manual nutrient draft. A new successful explicit AI edit replaces the draft once; loading or failed AI requests do not.
+
+Nutrition mutations participate in the shared backup state gate. Commands capture the restore generation at the UI event, and durable commits reject stale commands after import or incomplete recovery. Provider and Fitbit calls run outside short stable state leases; failed or stale commits keep local drafts and show actionable feedback.

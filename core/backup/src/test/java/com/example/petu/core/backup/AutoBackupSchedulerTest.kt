@@ -26,7 +26,7 @@ class AutoBackupSchedulerTest {
                 .setExecutor(executor).setTaskExecutor(executor).build())
             val manager = WorkManager.getInstance(context)
             val scheduler = AutoBackupScheduler(context)
-            scheduler.retryBackup()
+            scheduler.retryBackup(expectedGeneration = 7L)
             val retry = manager.getWorkInfosForUniqueWork("auto_backup_retry").get(5, TimeUnit.SECONDS).single()
             scheduler.requestBackup()
             val firstOrdinary = manager.getWorkInfosForUniqueWork("auto_backup").get(5, TimeUnit.SECONDS).single()
@@ -46,6 +46,8 @@ class AutoBackupSchedulerTest {
             val workSpecDao = (manager as WorkManagerImpl).workDatabase.workSpecDao()
             assertTrue(workSpecDao.getWorkSpec(retry.id.toString())!!.input
                 .getBoolean(AutoBackupWorker.KEY_EXPLICIT_RETRY, false))
+            assertEquals(7L, workSpecDao.getWorkSpec(retry.id.toString())!!.input
+                .getLong(AutoBackupWorker.KEY_EXPECTED_GENERATION, -1))
             assertFalse(workSpecDao.getWorkSpec(activeOrdinary.id.toString())!!.input
                 .getBoolean(AutoBackupWorker.KEY_EXPLICIT_RETRY, false))
         } finally {

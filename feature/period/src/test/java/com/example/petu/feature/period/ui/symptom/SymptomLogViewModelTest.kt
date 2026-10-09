@@ -3,11 +3,15 @@ package com.example.petu.feature.period.ui.symptom
 import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupRecoveryRequiredException
+import com.example.petu.core.backup.BackupStaleCommandException
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.feature.period.data.model.SymptomLog
 import com.example.petu.feature.period.data.model.SymptomTag
 import com.example.petu.feature.period.domain.repository.PeriodRepository
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -38,7 +42,7 @@ class SymptomLogViewModelTest {
     private val store = ViewModelStore()
     private lateinit var lastHandle: SavedStateHandle
 
-    private fun model(openEditor: Boolean = true, restoredEditorOpen: Boolean? = null): SymptomLogViewModel {
+    private fun model(openEditor: Boolean = true, restoredEditorOpen: Boolean? = null, stability: BackupStateGate? = null, persistence: PeriodRepository = repository): SymptomLogViewModel {
         whenever(repository.getSymptomLogsForDate(date)).thenReturn(persisted)
         whenever(repository.getAllSymptomLogs()).thenReturn(persisted)
         val handle = SavedStateHandle(
@@ -46,7 +50,7 @@ class SymptomLogViewModelTest {
                 (restoredEditorOpen?.let { mapOf("symptom.editorOpen" to it) } ?: emptyMap()),
         )
         lastHandle = handle
-        return SymptomLogViewModel(repository, handle, ActionFeedback()).also {
+        return SymptomLogViewModel(persistence, handle, ActionFeedback(), stability).also {
             store.put("symptom", it)
             shadowOf(Looper.getMainLooper()).idle()
         }
@@ -55,6 +59,68 @@ class SymptomLogViewModelTest {
     @After
     fun close() {
         store.clear()
+    }
+
+    @Test
+    fun `blocked recovery command retains symptom draft without launching persistence`() = runBlocking {
+        val gate = mock<BackupStateGate>()
+        whenever(gate.captureCommandGeneration()).thenThrow(BackupRecoveryRequiredException("Finish restore recovery first."))
+        val viewModel = model(stability = gate)
+        viewModel.onNoteChanged("Unsaved recovery draft")
+        viewModel.onSave()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(viewModel.state.value.editorOpen)
+        assertEquals("Unsaved recovery draft", viewModel.state.value.note)
+        assertEquals("Finish restore recovery first.", viewModel.state.value.saveError)
+        assertFalse(viewModel.state.value.isSaving)
+        verify(repository, never()).saveSymptomLogsForDate(any(), any(), any())
+    }
+
+    @Test
+    fun `queued stale save keeps draft clears busy and never mutates restored data`() = runBlocking {
+        val gate = mock<BackupStateGate>()
+        whenever(gate.captureCommandGeneration()).thenReturn(7L)
+        whenever(gate.withStableState<Unit>(any(), any())).thenThrow(BackupStaleCommandException())
+        val viewModel = model(stability = gate)
+        viewModel.onNoteChanged("Pre-import draft")
+        viewModel.onSave()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(viewModel.state.value.editorOpen)
+        assertEquals("Pre-import draft", viewModel.state.value.note)
+        assertFalse(viewModel.state.value.isSaving)
+        assertNotNull(viewModel.state.value.saveError)
+        verify(repository, never()).saveSymptomLogsForDate(any(), any(), any())
+    }
+
+    @Test
+    fun `history delete failure retains day and pauses until another explicit delete`() = runBlocking {
+        val releaseFailure = CompletableDeferred<Unit>()
+        var attempts = 0
+        val failing = object : PeriodRepository by repository {
+            override suspend fun saveSymptomLogsForDate(date: LocalDate, tags: Set<SymptomTag>, note: String?) {
+                assertEquals(this@SymptomLogViewModelTest.date, date)
+                assertTrue(tags.isEmpty())
+                org.junit.Assert.assertNull(note)
+                attempts++
+                releaseFailure.await()
+                throw IllegalStateException("Synthetic storage failure")
+            }
+        }
+        val viewModel = model(openEditor = false, persistence = failing)
+        viewModel.onHistoryDayDeleted(date)
+        viewModel.onHistoryDayDeleted(date)
+        assertTrue(date in viewModel.state.value.deletingDates)
+        releaseFailure.complete(Unit)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(existing, viewModel.state.value.history)
+        assertTrue(viewModel.state.value.deletingDates.isEmpty())
+        assertNotNull(viewModel.state.value.historyDeleteError)
+        assertEquals(1, attempts)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, attempts)
+        viewModel.onHistoryDayDeleted(date)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, attempts)
     }
 
     @Test

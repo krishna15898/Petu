@@ -1,5 +1,6 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.common.PetuDiagnostics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,6 +14,9 @@ import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.example.petu.feature.nutrition.domain.model.Nutrients
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
 import com.example.petu.feature.nutrition.domain.repository.UserPreferencesRepository
+import com.example.petu.feature.nutrition.ui.launchNutritionAction
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -30,17 +34,20 @@ data class TargetSettingUiState(
     val error: String? = null
 )
 
+data class GeneratedTargetGoals(val message: String, val targetsJson: String)
+
 @HiltViewModel
 class TargetSettingViewModel @Inject constructor(
     private val llmService: LlmService,
     private val targetRepository: NutritionTargetRepository,
-    private val userPreferencesRepository: UserPreferencesRepository
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val backupStateGate: BackupStateGate,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TargetSettingUiState())
     val uiState = _uiState.asStateFlow()
 
-    private val _navigationEvent = Channel<String>(Channel.BUFFERED)
+    private val _navigationEvent = Channel<GeneratedTargetGoals>(Channel.BUFFERED)
     val navigationEvent = _navigationEvent.receiveAsFlow()
 
     init {
@@ -61,7 +68,9 @@ class TargetSettingViewModel @Inject constructor(
     }
 
     private fun saveUserInfo() {
-        viewModelScope.launch {
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
+            _uiState.update { it.copy(isLoading = false, error = message) }
+        }) {
             val state = _uiState.value
             userPreferencesRepository.updateTargetSettingInfo(
                 weight = state.weight,
@@ -110,7 +119,9 @@ class TargetSettingViewModel @Inject constructor(
             _uiState.update { it.copy(error = validationError) }
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
+            _uiState.update { it.copy(isLoading = false, error = message) }
+        }) {
             _uiState.update { it.copy(isLoading = true, error = null) }
             val state = _uiState.value
 
@@ -141,7 +152,7 @@ class TargetSettingViewModel @Inject constructor(
                                 error = "AI returned invalid nutrition targets. Your current targets were kept. Try again or edit them manually.",
                             )
                         }
-                        return@launch
+                        return@launchNutritionAction
                     }
                     PetuDiagnostics.event("nutrition.targets", "generated")
                     val nutritionTargets = targetsResponse.targets.map {
@@ -149,7 +160,10 @@ class TargetSettingViewModel @Inject constructor(
                     }
                     targetRepository.saveTargets(nutritionTargets)
                     _uiState.update { it.copy(isLoading = false) }
-                    _navigationEvent.send("Returned nutrition goals updated; other goals kept")
+                    _navigationEvent.send(GeneratedTargetGoals(
+                        "Returned nutrition goals updated; other goals kept",
+                        Json.encodeToString(nutritionTargets.associate { it.name to formatNutrientAmount(it.targetAmount) }),
+                    ))
                 }
                 is AppResult.Failure -> {
                     _uiState.update { it.copy(isLoading = false, error = result.error.toUserMessage()) }

@@ -5,6 +5,8 @@ import com.example.petu.core.miniapp.BackupReadContext
 import com.example.petu.core.miniapp.BackupWriteContext
 import com.example.petu.feature.period.data.model.CycleEntry
 import com.example.petu.feature.period.data.model.SymptomLog
+import com.example.petu.feature.period.data.model.PeriodPartnerBackup
+import com.example.petu.feature.period.domain.sharing.PeriodPartnerRepository
 import com.example.petu.feature.period.domain.repository.PeriodRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
@@ -21,6 +23,7 @@ internal data class PeriodBackupPayload(
     val symptomLogs: List<SymptomLog>,
     val averageCycleLengthOverrideDays: Int?,
     val averagePeriodLengthOverrideDays: Int?,
+    val sharing: PeriodPartnerBackup = PeriodPartnerBackup(),
 )
 
 /**
@@ -32,10 +35,11 @@ internal data class PeriodBackupPayload(
 @Singleton
 class PeriodBackupContributor @Inject constructor(
     private val repository: PeriodRepository,
+    private val partners: PeriodPartnerRepository? = null,
 ) : BackupContributor {
 
     override val domain: String = "period"
-    override val version: Int = 1
+    override val version: Int = 2
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -45,6 +49,7 @@ class PeriodBackupContributor @Inject constructor(
             symptomLogs = repository.getAllSymptomLogsSnapshot(),
             averageCycleLengthOverrideDays = repository.averageCycleLengthOverrideDays.first(),
             averagePeriodLengthOverrideDays = repository.averagePeriodLengthOverrideDays.first(),
+            sharing = partners?.backup() ?: PeriodPartnerBackup(),
         )
         return json.encodeToJsonElement(payload)
     }
@@ -53,7 +58,7 @@ class PeriodBackupContributor @Inject constructor(
         val decoded = json.decodeFromJsonElement<PeriodBackupPayload>(payload)
         repository.replaceAllCycleEntries(decoded.cycleEntries)
         repository.replaceAllSymptomLogs(decoded.symptomLogs)
-        repository.setAverageCycleLengthOverrideDays(decoded.averageCycleLengthOverrideDays?.takeIf { it > 0 })
-        repository.setAveragePeriodLengthOverrideDays(decoded.averagePeriodLengthOverrideDays?.takeIf { it > 0 })
+        repository.restoreLengthOverrides(decoded.averageCycleLengthOverrideDays?.takeIf { it > 0 }, decoded.averagePeriodLengthOverrideDays?.takeIf { it > 0 })
+        partners?.restore(decoded.sharing, rollback = ctx.isRollback)
     }
 }

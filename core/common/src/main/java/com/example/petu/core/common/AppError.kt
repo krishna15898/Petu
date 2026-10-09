@@ -5,6 +5,7 @@ sealed interface AppError {
     data class Api(val status: Int, val message: String?) : AppError
     data class Parsing(val message: String?) : AppError
     sealed interface Llm : AppError {
+        data object InvalidModelSelection : Llm
         data object LocalModelUnavailable : Llm
         data class UnsupportedCapability(val capability: String, val modelName: String) : Llm
         data class UnparseableOutput(val raw: String) : Llm

@@ -68,6 +68,11 @@ from the version catalog, including major/minor platforms such as 37.2.
 
 ## Runtime and asynchronous compatibility
 
+Android uses ICU for regular expressions; host-JVM acceptance does not establish
+Android acceptance. Escape both literal braces in placeholder patterns, and replay
+a saved title-correction rule against a later notification on the actual device.
+A rule can save successfully while its rendering expression fails only at capture.
+
 Ktor 3 moves channel read/write operations to extensions and changes line-read API;
 retain bounded reads, split UTF-8 and final-line/interrupt regressions when adapting.
 Native library bumps require runtime dependency/ABI checks, not compile-green alone.

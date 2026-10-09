@@ -30,6 +30,7 @@ internal sealed interface PeriodSharedRecord {
         @Serializable(with = LocalDateSerializer::class) val date: LocalDate,
         val tags: List<SymptomTag>,
         val note: String? = null,
+        val additionalNotes: List<String> = emptyList(),
     ) : PeriodSharedRecord {
         override val key: String get() = "symptoms:${date.toEpochDay()}"
     }
@@ -85,19 +86,11 @@ internal data class PeriodPartnerTransfer(
             is PeriodPartnerBody.Consent -> require(value.revision > 0)
             is PeriodPartnerBody.Upsert -> {
                 require(value.consentRevision > 0 && value.revision > 0)
-                when (val record = value.record) {
-                    is PeriodSharedRecord.Cycle -> {
-                        require(record.sourceId > 0)
-                        require(record.endDate == null || !record.endDate.isBefore(record.startDate))
-                    }
-                    is PeriodSharedRecord.Symptoms -> {
-                        require(record.tags.isNotEmpty() && record.tags.distinct().size == record.tags.size)
-                    }
-                }
+                value.record.validate()
             }
             is PeriodPartnerBody.Delete -> {
                 require(value.consentRevision > 0 && value.revision > 0)
-                requireRecordKey(value.recordKey)
+                requirePeriodRecordKey(value.recordKey)
             }
             else -> Unit
         }
@@ -129,7 +122,7 @@ internal data class PeriodPartnerTransfer(
 
 private fun requireUuid(value: String) = require(UUID.fromString(value).toString() == value)
 
-private fun requireRecordKey(value: String) {
+internal fun requirePeriodRecordKey(value: String) {
     when {
         value.startsWith("cycle:") -> {
             val id = value.removePrefix("cycle:").toLongOrNull()
@@ -141,6 +134,16 @@ private fun requireRecordKey(value: String) {
             LocalDate.ofEpochDay(epoch)
         }
         else -> error("Unknown Period record key.")
+    }
+}
+
+internal fun PeriodSharedRecord.validate() {
+    when (this) {
+        is PeriodSharedRecord.Cycle -> {
+            require(sourceId > 0)
+            require(endDate == null || !endDate.isBefore(startDate))
+        }
+        is PeriodSharedRecord.Symptoms -> require(tags.isNotEmpty() && tags.distinct().size == tags.size)
     }
 }
 

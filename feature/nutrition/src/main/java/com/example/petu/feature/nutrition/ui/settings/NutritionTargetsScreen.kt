@@ -33,7 +33,9 @@ import kotlinx.serialization.json.Json
 fun NutritionTargetsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToTargetSetting: () -> Unit,
-    viewModel: NutritionTargetsViewModel = hiltViewModel()
+    viewModel: NutritionTargetsViewModel = hiltViewModel(),
+    generatedTargetsJson: String? = null,
+    onGeneratedTargetsApplied: () -> Unit = {}
 ) {
     val savedTargets by viewModel.targets.collectAsStateWithLifecycle()
     val saveError by viewModel.error.collectAsStateWithLifecycle()
@@ -52,9 +54,18 @@ fun NutritionTargetsScreen(
         savedTargets?.let { targets ->
             val savedJson = Json.encodeToString(targets)
             if (savedJson != sourceJson) {
-                draftJson = savedJson
+                val previousSource = sourceJson?.let { Json.decodeFromString<Map<String, String>>(it) }
+                draftJson = Json.encodeToString(mergeNutritionTargetsDraft(localTargets, previousSource, targets))
                 sourceJson = savedJson
             }
+        }
+    }
+
+    LaunchedEffect(generatedTargetsJson) {
+        generatedTargetsJson?.let { returned ->
+            val returnedTargets = Json.decodeFromString<Map<String, String>>(returned)
+            draftJson = Json.encodeToString(applyReturnedTargetsDraft(localTargets, returnedTargets))
+            onGeneratedTargetsApplied()
         }
     }
 

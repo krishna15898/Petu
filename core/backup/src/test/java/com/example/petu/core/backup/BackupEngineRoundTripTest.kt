@@ -1,6 +1,12 @@
 package com.example.petu.core.backup
 
+import android.app.Application
 import android.content.Context
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.mockito.kotlin.any
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.BackupReadContext
@@ -25,6 +31,8 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE, application = Application::class)
 class BackupEngineRoundTripTest {
 
     @get:Rule
@@ -36,7 +44,12 @@ class BackupEngineRoundTripTest {
     fun setUp() {
         val context = mock<Context>()
         whenever(context.cacheDir).thenReturn(cacheFolder.root)
-        engine = BackupEngine(context)
+        whenever(context.filesDir).thenReturn(cacheFolder.root)
+        val application: Context = RuntimeEnvironment.getApplication()
+        whenever(context.getSharedPreferences(any(), any())).thenAnswer {
+            application.getSharedPreferences(it.getArgument(0), it.getArgument(1))
+        }
+        engine = BackupEngine(context, BackupStateGate(context))
     }
 
     private class FakeContributor(

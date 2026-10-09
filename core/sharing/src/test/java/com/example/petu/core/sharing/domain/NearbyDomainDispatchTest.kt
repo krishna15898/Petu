@@ -2,11 +2,22 @@ package com.example.petu.core.sharing.domain
 
 import android.app.Application
 import android.content.Context
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupEngine
+import com.example.petu.core.common.AppResult
+import com.example.petu.core.miniapp.BackupContributor
+import com.example.petu.core.miniapp.BackupReadContext
+import com.example.petu.core.miniapp.BackupWriteContext
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import kotlinx.serialization.json.*
+import com.example.petu.core.datastore.profile.LocalProfile
+import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.security.DeviceIdentityCrypto
 import com.example.petu.core.sharing.data.model.NearbyProfile
 import com.example.petu.core.sharing.data.model.SavedPerson
 import com.example.petu.core.ui.feedback.ActionFeedback
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,10 +41,14 @@ class NearbyDomainDispatchTest {
         whenever(it.type).thenReturn(type)
     }
 
-    private fun network(vararg adapters: NearbyDomainAdapter): NearbySharingNetwork =
-        NearbySharingNetwork(context, mock(), people, adapters.toSet(), crypto, feedback, NearbyFailureStore(context)).also {
+    private val gate by lazy { BackupStateGate(context) }
+    private suspend fun network(vararg adapters: NearbyDomainAdapter): NearbySharingNetwork {
+        val profiles = mock<ProfileStore>()
+        whenever(profiles.snapshot()).thenReturn(LocalProfile(local.deviceId, local.name, null, true))
+        return NearbySharingNetwork(context, profiles, people, adapters.toSet(), crypto, feedback, NearbyFailureStore(context), gate).also {
             clearInvocations(*adapters)
         }
+    }
 
     private fun request(type: String) = NearbyRequest(type = type, sender = sender,
         transferId = "transfer", nonceBase64 = "nonce", payloadBase64 = "payload")
@@ -103,6 +118,60 @@ class NearbyDomainDispatchTest {
         val transport = network(period, split)
         assertTrue(runCatching { transport.receiveRequest(request("period"), local) }.isFailure)
         assertTrue(transport.receiveRequest(request("split"), local).ok)
+    }
+
+    @Test fun preDecryptionApprovalRefusalWithoutDigestPausesOnlyTheOwningDelivery() = runBlocking {
+        val split = adapter("split")
+        val period = adapter("period")
+        val item = NearbyTransfer("transfer", local.deviceId, sender.deviceId, "payload", "expected digest")
+        val peer = NearbyPeer(sender.deviceId, sender.name, sender.photoBase64, sender.publicKey,
+            "127.0.0.1", 4321)
+        network(split, period).applyReply(period, item, peer,
+            NearbyReply(ok = false, profile = sender, transferId = item.transferId, waitingForApproval = true))
+        verify(period).markFailed("transfer", true)
+        verify(period, never()).markDelivered(any())
+        verifyNoInteractions(split, crypto)
+    }
+
+    @Test fun anIncomingMessageCannotReadOrMutateIntermediateImportedHealthData() = runBlocking {
+        approve()
+        val period = adapter("period")
+        var health = "incoming-health"
+        var other = "incoming-other"
+        val changed = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        fun store(name: String, read: () -> String, write: (String) -> Unit) = object : BackupContributor {
+            override val domain = name
+            override val version = 1
+            override suspend fun export(ctx: BackupWriteContext): JsonElement = JsonPrimitive(read())
+            override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
+                val value = payload.jsonPrimitive.content
+                write(value)
+                if (!ctx.isRollback && name == "health") { changed.complete(Unit); release.await() }
+                if (!ctx.isRollback && name == "other") error("later-domain import failed")
+            }
+        }
+        val contributors = listOf(store("health", { health }, { health = it }), store("other", { other }, { other = it }))
+        val engine = BackupEngine(context, gate)
+        val output = ByteArrayOutputStream()
+        assertTrue(engine.export(output, contributors, 1) is AppResult.Success)
+        health = "original-health"
+        other = "original-other"
+        whenever(period.receive(sender, "transfer", "domain JSON")).thenAnswer {
+            assertEquals("original-health", health)
+            assertEquals("original-other", other)
+            NearbyReceiveResult("transfer", "digest", true)
+        }
+        val transport = network(period)
+        val restore = async { engine.import(ByteArrayInputStream(output.toByteArray()), contributors) }
+        changed.await()
+        val incoming = async(start = CoroutineStart.UNDISPATCHED) { transport.receiveRequest(request("period"), local) }
+        assertFalse(incoming.isCompleted)
+        verify(period, never()).receive(any(), any(), any())
+        release.complete(Unit)
+        assertTrue(restore.await() is AppResult.Failure)
+        assertTrue(incoming.await().ok)
+        assertEquals("original-health", health)
     }
 
     @Test fun featureRetryClearsOnlyItsOwnFailedDeliveries() = runBlocking {

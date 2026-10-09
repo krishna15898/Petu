@@ -8,6 +8,7 @@ import com.example.petu.feature.period.domain.model.CycleStats
 import com.example.petu.feature.period.domain.repository.DuplicateCycleStartException
 import com.example.petu.feature.period.domain.repository.PeriodRepository
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -49,5 +50,40 @@ class PeriodHistoryViewModelTest {
         assertNotNull(viewModel.state.value.cycleSaveError)
         viewModel.onCycleEditorOpened()
         org.junit.Assert.assertNull(viewModel.state.value.cycleSaveError)
+    }
+
+    @Test
+    fun `failed delete retains row clears busy and requires another explicit delete`() = runBlocking {
+        val entry = CycleEntry(id = 7, startDate = LocalDate.of(2026, 9, 1))
+        val backing = mock<PeriodRepository>()
+        whenever(backing.getAllCycleEntries()).thenReturn(flowOf(listOf(entry)))
+        whenever(backing.getCycleStats(any())).thenReturn(flowOf(CycleStats()))
+        val releaseFailure = CompletableDeferred<Unit>()
+        var attempts = 0
+        val repository = object : PeriodRepository by backing {
+            override suspend fun deleteCycleEntry(id: Long) {
+                org.junit.Assert.assertEquals(7L, id)
+                attempts++
+                releaseFailure.await()
+                throw IllegalStateException("Synthetic storage failure")
+            }
+        }
+        val viewModel = PeriodHistoryViewModel(repository, ActionFeedback())
+        store.put("history", viewModel)
+        shadowOf(Looper.getMainLooper()).idle()
+        viewModel.onDelete(7)
+        viewModel.onDelete(7)
+        org.junit.Assert.assertTrue(7L in viewModel.state.value.deletingCycleIds)
+        releaseFailure.complete(Unit)
+        shadowOf(Looper.getMainLooper()).idle()
+        org.junit.Assert.assertEquals(1, attempts)
+        org.junit.Assert.assertEquals(listOf(entry), viewModel.state.value.entries)
+        org.junit.Assert.assertTrue(viewModel.state.value.deletingCycleIds.isEmpty())
+        assertNotNull(viewModel.state.value.deleteError)
+        shadowOf(Looper.getMainLooper()).idle()
+        org.junit.Assert.assertEquals(1, attempts)
+        viewModel.onDelete(7)
+        shadowOf(Looper.getMainLooper()).idle()
+        org.junit.Assert.assertEquals(2, attempts)
     }
 }

@@ -3,6 +3,7 @@ package com.example.petu.feature.finance.domain.split
 import android.content.Context
 import androidx.room.Room
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.sharing.data.model.NearbyProfile
 import com.example.petu.core.sharing.domain.PeopleRepository
 import com.example.petu.core.datastore.profile.LocalProfile
@@ -45,7 +46,8 @@ class SharingRepositoryTest {
         whenever(profiles.snapshot()).thenReturn(LocalProfile(id, name, null, true))
         whenever(profiles.ensureDeviceId()).thenReturn(id)
         val scheduler = mock<AutoBackupScheduler>()
-        return db to SharingRepository(db, profiles, scheduler, PeopleRepository(db.peopleDao(), profiles, scheduler))
+        val gate = BackupStateGate(context)
+        return db to SharingRepository(db, profiles, scheduler, PeopleRepository(db.peopleDao(), profiles, scheduler, gate), gate)
     }
     private fun transaction() = Txn(amountMinor = 33_920, direction = Direction.DEBIT, merchant = "Dinner",
         category = Category.OTHER, occurredAt = Instant.parse("2026-09-19T10:00:00Z"), sourceMessageBody = "Original transaction notification")
@@ -297,7 +299,8 @@ class SharingRepositoryTest {
         whenever(profiles.snapshot()).thenReturn(LocalProfile(senderId, sender.name, null, true))
         whenever(profiles.ensureDeviceId()).thenReturn(senderId)
         val scheduler = mock<AutoBackupScheduler>()
-        val restarted = SharingRepository(from.first, profiles, scheduler, PeopleRepository(from.first.peopleDao(), profiles, scheduler))
+        val gate = BackupStateGate(context)
+        val restarted = SharingRepository(from.first, profiles, scheduler, PeopleRepository(from.first.peopleDao(), profiles, scheduler, gate), gate)
         assertEquals(transfer.transferId, restarted.dueFor(receiverId).single().transferId)
         to.second.receiveSplit(sender, transfer)
         val txn = to.first.txnDao().getAllSnapshot().single()

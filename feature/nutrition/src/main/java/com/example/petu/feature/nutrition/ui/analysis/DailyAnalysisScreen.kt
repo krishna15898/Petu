@@ -1,5 +1,8 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import com.example.petu.core.designsystem.components.PetuActionButton
 import com.example.petu.core.designsystem.components.PetuActionStyle
 
@@ -29,7 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -65,6 +67,10 @@ fun DailyAnalysisScreen(
     viewModel: DailyAnalysisViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.feedbackEvent.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
     var deletingMeal by remember { mutableStateOf<LoggedMeal?>(null) }
     deletingMeal?.let { meal ->
         AlertDialog(

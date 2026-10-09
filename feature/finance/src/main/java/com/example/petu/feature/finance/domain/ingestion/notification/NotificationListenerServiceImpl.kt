@@ -13,6 +13,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
 import java.time.Instant
 import javax.inject.Inject
 
@@ -27,6 +30,7 @@ import javax.inject.Inject
 class NotificationListenerServiceImpl : NotificationListenerService() {
 
     @Inject lateinit var pipeline: IngestPipeline
+    @Inject lateinit var backupGate: BackupStateGate
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -45,6 +49,11 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
         if (bodies.isEmpty()) return
 
         val sourceLabel = resolveSourceLabel(packageName, defaultSmsPackage)
+        val generation = try { backupGate.captureCommandGeneration() }
+        catch (error: BackupStateException) {
+            PetuDiagnostics.failure("finance.ingest", "notification_state_changed", error)
+            return
+        }
         bodies.forEach { body ->
             val message = RawMessage(
                 sourceId = "notification",
@@ -60,7 +69,10 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
                 // also gives a log line to diagnose it by, instead of a silently swallowed
                 // uncaught-exception that looks from the outside like capture just stopped.
                 try {
-                    pipeline.process(message)
+                    backupGate.withCommandGeneration(generation) { pipeline.process(message) }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (changed: BackupStateException) {
+                    PetuDiagnostics.failure("finance.ingest", "notification_state_changed", changed)
                 } catch (ex: Exception) {
                     PetuDiagnostics.failure("finance.ingest", "notification_failed", ex)
                 }

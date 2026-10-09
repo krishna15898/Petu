@@ -87,6 +87,7 @@ fun PeriodHistoryScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PetuTopBar(title = "Cycle history", onNavigateBack = onNavigateBack)
+            uiState.deleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
             if (uiState.entries.isEmpty()) {
                 Text(
@@ -108,7 +109,7 @@ fun PeriodHistoryScreen(
                                 editingEntryId = entry.id
                             },
                             trailing = {
-                                IconButton(onClick = { viewModel.onDelete(entry.id) }) {
+                                IconButton(onClick = { viewModel.onDelete(entry.id) }, enabled = entry.id !in uiState.deletingCycleIds) {
                                     Icon(Icons.Filled.Delete, contentDescription = "Delete cycle", tint = MaterialTheme.colorScheme.error)
                                 }
                             },

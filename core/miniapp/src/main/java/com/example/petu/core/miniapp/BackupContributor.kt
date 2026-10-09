@@ -29,6 +29,8 @@ interface BackupWriteContext {
 
 /** Lets a contributor read back binary files it wrote during export. */
 interface BackupReadContext {
+    /** Internal recovery must restore the exact pre-import state, not merge live consent. */
+    val isRollback: Boolean get() = false
     suspend fun getFile(relativePath: String): File?
 }
 

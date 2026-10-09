@@ -1,0 +1,100 @@
+package com.example.petu.feature.period.ui.sharing
+
+import androidx.lifecycle.viewModelScope
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.feature.period.ui.PeriodCommandToken
+import com.example.petu.core.datastore.profile.ProfileStore
+import com.example.petu.core.sharing.data.model.SavedPerson
+import com.example.petu.core.sharing.domain.NearbySharingNetwork
+import com.example.petu.core.sharing.domain.PeopleRepository
+import com.example.petu.core.ui.mvi.PetuViewModel
+import com.example.petu.feature.period.data.model.PeriodPartnerDelivery
+import com.example.petu.feature.period.data.model.PeriodPartnerLink
+import com.example.petu.feature.period.data.model.PeriodPartnerRecord
+import com.example.petu.feature.period.domain.sharing.PeriodPartnerBody
+import com.example.petu.feature.period.domain.sharing.PeriodPartnerRepository
+import com.example.petu.feature.period.domain.sharing.PeriodPartnerTransfer
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+data class PeriodPartnerUiState(
+    val loaded: Boolean = false,
+    val active: PeriodPartnerLink? = null,
+    val people: List<SavedPerson> = emptyList(),
+    val records: List<PeriodPartnerRecord> = emptyList(),
+    val trusted: Boolean = false,
+    val nearbyStatus: String = "Nearby sharing is off",
+    val removalPending: Boolean = false,
+    val pending: Boolean = false,
+    val failure: String? = null,
+    val busy: Boolean = false,
+    val actionError: String? = null,
+)
+
+@HiltViewModel
+class PeriodPartnerViewModel @Inject constructor(
+    private val partners: PeriodPartnerRepository,
+    private val network: NearbySharingNetwork,
+    private val profiles: ProfileStore,
+    people: PeopleRepository,
+    private val stability: BackupStateGate,
+) : PetuViewModel<PeriodPartnerUiState, Nothing>(PeriodPartnerUiState()) {
+    init {
+        viewModelScope.launch {
+            val ownDeviceId = profiles.ensureDeviceId()
+            combine(partners.links, partners.records, partners.outbox, partners.sent) { links, records, outbox, sent ->
+                val active = links.firstOrNull { it.isActive }
+                val waiting = outbox.filter { it.status != PeriodPartnerDelivery.DELIVERED }
+                val removal = waiting.filter { it.senderDeviceId == ownDeviceId }.any {
+                    val body = PeriodPartnerTransfer.decode(it.payloadJson).body
+                    body == PeriodPartnerBody.Unlink || (body is PeriodPartnerBody.Consent && !body.enabled)
+                }
+                PeriodPartnerUiState(
+                    loaded = true, active = active,
+                    records = records.filter { it.linkId == active?.linkId && it.contentJson != null },
+                    pending = waiting.isNotEmpty(), removalPending = removal,
+                    failure = waiting.firstOrNull { it.status == PeriodPartnerDelivery.FAILED }?.error ?: sent.firstNotNullOfOrNull { it.error },
+                )
+            }.combine(people.people) { loaded, saved -> loaded.copy(
+                people = saved.filter { it.isSaved },
+                trusted = loaded.active?.let { link ->
+                    link.localDeviceId == ownDeviceId && link.status !in listOf(PeriodPartnerLink.NEEDS_RELINK, PeriodPartnerLink.DISCONNECTED) &&
+                        saved.any { it.deviceId == link.peerDeviceId && it.isSaved && it.publicKey == link.peerPublicKey }
+                } ?: false,
+            ) }.combine(network.status) { loaded, status -> loaded.copy(nearbyStatus = status) }.collect { loaded ->
+                setState { loaded.copy(busy = busy, actionError = actionError) }
+            }
+        }
+    }
+
+    fun invite(peerId: String) = act { partners.invite(peerId) }
+    fun accept() = state.value.active?.let { link -> act { partners.accept(link.linkId) } }
+    fun decline() = state.value.active?.let { link -> act { partners.decline(link.linkId) } }
+    fun end() = state.value.active?.let { link -> act { partners.end(link.linkId) } }
+    fun setSharing(enabled: Boolean) = state.value.active?.let { link -> act { partners.setSharing(link.linkId, enabled) } }
+    fun retry() {
+        setState { copy(actionError = null) }
+        network.syncNow("period")
+    }
+
+    private fun act(block: suspend () -> Unit) {
+        if (state.value.busy) return
+        val command = try { PeriodCommandToken.capture(stability) }
+            catch (e: BackupStateException) { setState { copy(actionError = e.message) }; return }
+        setState { copy(busy = true, actionError = null) }
+        viewModelScope.launch {
+            try {
+                command.run(block)
+                setState { copy(busy = false) }
+                network.wakePending()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: Exception) {
+                setState { copy(busy = false, actionError = (e as? IllegalStateException)?.message?.takeIf { it.isNotBlank() } ?: "Couldn't update partner sharing. Please try again.") }
+            }
+        }
+    }
+}

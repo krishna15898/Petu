@@ -13,6 +13,9 @@ import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
 import com.example.petu.core.ai.task.LocalAiExecutionPolicy
+import com.example.petu.core.ai.task.InvalidModelSelectionException
+import com.example.petu.core.backup.BackupStaleCommandException
+import kotlinx.coroutines.CancellationException
 import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.currency.CurrencyConverter
@@ -174,9 +177,13 @@ class IngestPipelineTest {
         scheduler: FinanceLocalAiScheduler = mock(),
         currencyConverter: CurrencyConverter = mock(),
         rules: List<AnalysisRule> = emptyList(),
+        policyFailure: Exception? = null,
     ): IngestPipeline {
         val policy = mock<LocalAiExecutionPolicy>()
-        runBlocking { whenever(policy.readyModelId(any())).thenReturn(localModelId) }
+        runBlocking {
+            if (policyFailure != null) whenever(policy.readyModelId(any())).thenThrow(policyFailure)
+            else whenever(policy.readyModelId(any())).thenReturn(localModelId)
+        }
         if (localModelId != null) whenever(scheduler.newJobId()).thenReturn("job-1")
         val ruleRepository = mock<AnalysisRuleRepository>()
         runBlocking { whenever(ruleRepository.snapshot()).thenReturn(rules) }
@@ -185,6 +192,55 @@ class IngestPipelineTest {
 
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
+
+    @Test fun cancellationDoesNotBecomeRetryableDomainFailure() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val cancelled = CancellationException("Stopped")
+        val error = runCatching { pipeline(repo, policyFailure = cancelled).process(sms("INR 420 debited from A/c XX1234 to SWIGGY.")) }.exceptionOrNull()
+        assertEquals(cancelled, error)
+        assertEquals(RawMessageStatus.PROCESSING, repo.rawMessages.single().status)
+        assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test fun staleRestoreCommandDoesNotWriteRetryableStatus() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val stale = BackupStaleCommandException()
+        val error = runCatching { pipeline(repo, policyFailure = stale).process(sms("INR 420 debited from A/c XX1234 to SWIGGY.")) }.exceptionOrNull()
+        assertEquals(stale, error)
+        assertEquals(RawMessageStatus.PROCESSING, repo.rawMessages.single().status)
+        assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test fun invalidSelectedModelKeepsAuditWithoutCallingAlternateEnrichment() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val title = FakeFinanceTitleExtractor()
+        val category = FakeFinanceCategorizer()
+        val invalid = InvalidModelSelectionException()
+        val error = runCatching { pipeline(repo, category, title, policyFailure = invalid).process(sms("INR 420 debited from A/c XX1234 to SWIGGY.")) }.exceptionOrNull()
+        assertEquals(invalid, error)
+        assertEquals(RawMessageStatus.FAILED_RETRYABLE, repo.rawMessages.single().status)
+        assertTrue(repo.txns.isEmpty())
+        assertEquals(0, title.callCount)
+        assertEquals(0, category.callCount)
+    }
+
+    @Test fun smsNotificationPrefixDoesNotReuseExampleAmountInTitleCorrectionRule() = runBlocking {
+        val example = "+15550101001: Rs.37.43 debited from A/c XX8888 to QA LIVE STORE. Available balance Rs.900.00."
+        val rule = AnalysisRule(id = "live", name = "QA Live Purchases messages",
+            matchText = AnalysisRules.fingerprint(example), fields = AnalysisRules.availableFields.joinToString(","),
+            prompt = "When the message matches this format:\nTitle: QA Live Purchases\nCategory: Other\nDirection: DEBIT",
+            exampleMessage = example, revision = 1)
+        val next = "+15550101001: Rs.38.44 debited from A/c XX8888 to QA LIVE STORE. Available balance Rs.861.56."
+        val repo = FakeFinanceRepository()
+        pipeline(repo, localModelId = "selected-model", rules = listOf(rule)).process(sms(next, sender = "com.example.sms"))
+        val stored = repo.txns.single()
+        assertEquals(3844L, stored.amountMinor)
+        assertEquals("QA Live Purchases", stored.merchant)
+        assertEquals("8888", repo.accounts.single().accountTail)
+        assertEquals(86156L, repo.accounts.single().balanceMinor)
+        assertEquals(rule, AnalysisRules.decode(stored.analysisRuleJson))
+        assertEquals(RawMessageStatus.AUTO_MATCHED, repo.rawMessages.single().status)
+    }
 
     @Test
     fun rememberedFormatUsesEachNewPaymentAmountAndCustomCategory() = runBlocking {
