@@ -25,6 +25,8 @@ import com.example.petu.feature.finance.domain.parsing.TemplateParser
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRules
+import com.example.petu.core.backup.BackupStateException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Duration
@@ -140,6 +142,10 @@ class IngestPipeline @Inject constructor(
             val modelId = localAiPolicy.readyModelId(if (rules.isNotEmpty()) FinanceTasks.analyzeRule else FinanceTasks.extractTitle)
             if (parsed == null) ingestUnparsed(recordId, hash, message, modelId, rules)
             else ingestParsed(recordId, hash, message, parsed, modelId, rules)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (stateChanged: BackupStateException) {
+            throw stateChanged
         } catch (e: Exception) {
             repository.updateRawMessageResult(recordId, RawMessageStatus.FAILED_RETRYABLE, null)
             throw e

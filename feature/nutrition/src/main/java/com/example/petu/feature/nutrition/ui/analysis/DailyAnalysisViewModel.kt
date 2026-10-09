@@ -1,6 +1,10 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.ai.task.LlmRouter
+import com.example.petu.core.ai.task.InvalidModelSelectionException
+import com.example.petu.feature.nutrition.ui.launchNutritionAction
+import kotlinx.coroutines.channels.Channel
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -43,7 +47,11 @@ class DailyAnalysisViewModel @Inject constructor(
     private val targetRepository: NutritionTargetRepository,
     private val localAnalysisScheduler: NutritionLocalAnalysisScheduler,
     private val router: LlmRouter,
+    private val backupStateGate: BackupStateGate,
 ) : ViewModel() {
+
+    private val _feedbackEvent = Channel<String>(Channel.BUFFERED)
+    val feedbackEvent = _feedbackEvent.receiveAsFlow()
 
     // The StateFlow now holds a LocalDate object, which is a much cleaner approach.
     private val _selectedDate = MutableStateFlow(LocalDate.now())
@@ -109,30 +117,38 @@ class DailyAnalysisViewModel @Inject constructor(
     }
 
     fun deleteMeal(mealId: Long) {
-        viewModelScope.launch {
-            val meal = mealLogger.getMealById(mealId) ?: return@launch
-            localAnalysisScheduler.cancel(mealId, meal.analysisJobId)
-            mealLogger.deleteMealById(mealId)
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { _feedbackEvent.send(it) }) {
+            backupStateGate.withStableState {
+                val meal = mealLogger.getMealById(mealId) ?: return@withStableState
+                localAnalysisScheduler.cancel(mealId, meal.analysisJobId)
+                mealLogger.deleteMealById(mealId)
+            }
         }
     }
 
     fun retryAnalysis(mealId: Long) {
-        viewModelScope.launch {
-            val meal = mealLogger.getMealById(mealId) ?: return@launch
-            val inputAvailable = !meal.analysisInputText.isNullOrBlank() || !meal.imageFileName.isNullOrBlank()
-            if (!inputAvailable || meal.analysisModelId.isNullOrBlank()) return@launch
-            val task = if (meal.imageFileName.isNullOrBlank()) NutritionTasks.analyzeText else NutritionTasks.analyzeImage
-            val model = router.resolve(task)
-            val jobId = localAnalysisScheduler.newJobId()
-            mealLogger.updateMeal(
-                meal.copy(
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { _feedbackEvent.send(it) }) {
+            val input = mealLogger.getMealById(mealId) ?: return@launchNutritionAction
+            val inputAvailable = !input.analysisInputText.isNullOrBlank() || !input.imageFileName.isNullOrBlank()
+            if (!inputAvailable || input.analysisModelId.isNullOrBlank()) return@launchNutritionAction
+            val task = if (input.imageFileName.isNullOrBlank()) NutritionTasks.analyzeText else NutritionTasks.analyzeImage
+            val model = try {
+                router.resolve(task)
+            } catch (invalid: InvalidModelSelectionException) {
+                _feedbackEvent.send(invalid.message ?: "Choose an available AI model in Settings before trying again.")
+                return@launchNutritionAction
+            }
+            backupStateGate.withStableState {
+                val meal = mealLogger.getMealById(mealId) ?: return@withStableState
+                if (meal.analysisJobId != input.analysisJobId || meal.analysisStatus != NutritionLocalAnalysisScheduler.STATUS_FAILED)
+                    return@withStableState
+                val jobId = localAnalysisScheduler.newJobId()
+                mealLogger.updateMeal(meal.copy(
                     analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
-                    analysisModelId = model.id,
-                    analysisJobId = jobId,
-                    analysisError = null,
-                ),
-            )
-            localAnalysisScheduler.enqueue(mealId, jobId)
+                    analysisModelId = model.id, analysisJobId = jobId, analysisError = null,
+                ))
+                localAnalysisScheduler.enqueue(mealId, jobId)
+            }
         }
     }
 }

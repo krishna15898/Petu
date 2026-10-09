@@ -7,10 +7,13 @@ import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.ai.provider.local.ModelManager
 import com.example.petu.core.ai.settings.AiSettings
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.ui.feedback.ActionFeedback
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 @HiltViewModel
@@ -19,6 +22,7 @@ class SettingsViewModel @Inject constructor(
     private val autoBackupScheduler: AutoBackupScheduler,
     val modelManager: ModelManager,
     private val feedback: ActionFeedback,
+    private val backupStateGate: BackupStateGate,
 ) : ViewModel() {
 
     val selectedModelId = aiSettings.defaultModelId
@@ -32,10 +36,24 @@ class SettingsViewModel @Inject constructor(
             feedback.show("ChatGPT account sign-in is no longer available. Choose another model explicitly.")
             return
         }
+        val generation = try {
+            backupStateGate.captureCommandGeneration()
+        } catch (blocked: BackupStateException) {
+            feedback.show(blocked.message ?: "Wait for restore to finish.")
+            return
+        }
         viewModelScope.launch {
-            aiSettings.setDefaultModelId(modelId)
-            autoBackupScheduler.requestBackup()
-            feedback.show("AI model selected")
+            try {
+                backupStateGate.withStableState(generation) { aiSettings.setDefaultModelId(modelId) }
+                autoBackupScheduler.requestBackup()
+                feedback.show("AI model selected")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (blocked: BackupStateException) {
+                feedback.show(blocked.message ?: "Review the restored data before trying again.")
+            } catch (_: Exception) {
+                feedback.show("Couldn't save the AI model. Please try again.")
+            }
         }
     }
 

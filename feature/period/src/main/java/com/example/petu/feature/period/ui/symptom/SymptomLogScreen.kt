@@ -98,8 +98,10 @@ fun SymptomLogScreen(
             PetuTopBar(title = "Symptom log", onNavigateBack = onNavigateBack)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel(text = "History")
+                uiState.historyDeleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 SymptomHistoryList(
                     history = uiState.history,
+                    deletingDates = uiState.deletingDates,
                     onDayClick = viewModel::onOpenEditor,
                     onDayDeleted = viewModel::onHistoryDayDeleted,
                 )
@@ -170,6 +172,7 @@ private fun SymptomLogDialog(
 @Composable
 private fun SymptomHistoryList(
     history: List<SymptomLog>,
+    deletingDates: Set<LocalDate>,
     onDayClick: (LocalDate) -> Unit,
     onDayDeleted: (LocalDate) -> Unit,
 ) {
@@ -192,7 +195,7 @@ private fun SymptomHistoryList(
                 subtitle = logs.map { it.tag }.distinct().joinToString(", ") { it.displayLabel() } + (note?.let { " · $it" } ?: ""),
                 onClick = { onDayClick(date) },
                 trailing = {
-                    IconButton(onClick = { onDayDeleted(date) }) {
+                    IconButton(onClick = { onDayDeleted(date) }, enabled = date !in deletingDates) {
                         Icon(Icons.Filled.Delete, contentDescription = "Delete logged symptoms", tint = MaterialTheme.colorScheme.error)
                     }
                 },
@@ -242,5 +245,5 @@ private fun SymptomMultiSelectDropdown(
     }
 }
 
-private fun SymptomTag.displayLabel(): String =
+internal fun SymptomTag.displayLabel(): String =
     name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }

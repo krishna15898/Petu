@@ -30,6 +30,7 @@ import java.time.LocalDate
 import com.example.petu.feature.period.data.model.CycleEntry
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonObject
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
@@ -111,7 +112,7 @@ class PeriodSymptomPersistenceTest {
 
         database.cycleEntryDao().deleteAll()
         database.symptomLogDao().deleteAll()
-        backup.import(exported, backup.version, object : BackupReadContext {
+        backup.import(JsonObject(exported.jsonObject - "sharing"), 1, object : BackupReadContext {
             override suspend fun getFile(relativePath: String): File? = null
         })
 
@@ -119,7 +120,7 @@ class PeriodSymptomPersistenceTest {
         assertEquals(committedCycles, repository.getAllCycleEntriesSnapshot())
         verify(preferences).setAverageCycleLengthOverrideDays(30)
         verify(preferences).setAveragePeriodLengthOverrideDays(7)
-        assertEquals(1, backup.version)
+        assertEquals(2, backup.version)
     }
 
     @Test

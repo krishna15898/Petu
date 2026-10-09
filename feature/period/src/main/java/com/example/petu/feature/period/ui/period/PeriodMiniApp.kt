@@ -18,6 +18,9 @@ import com.example.petu.feature.period.ui.navigation.PeriodHistoryRoute
 import com.example.petu.feature.period.ui.navigation.PeriodHomeRoute
 import com.example.petu.feature.period.ui.navigation.PeriodSettingsRoute
 import com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
+import com.example.petu.feature.period.ui.navigation.PeriodPartnerRoute
+import com.example.petu.feature.period.ui.sharing.PeriodPartnerScreen
+import com.example.petu.core.sharing.ui.PeopleRoute
 import com.example.petu.feature.period.ui.settings.PeriodSettingsScreen
 import com.example.petu.feature.period.ui.symptom.SymptomLogScreen
 import javax.inject.Inject
@@ -42,7 +45,7 @@ class PeriodMiniApp @Inject constructor(
     override val settingsEntries = listOf(
         SettingsEntry(
             "Period settings",
-            "Cycle and period preferences",
+            "Cycle preferences and partner sharing",
             Icons.Filled.CalendarMonth,
             PeriodSettingsRoute,
         ),
@@ -79,6 +82,14 @@ class PeriodMiniApp @Inject constructor(
         composable<PeriodSettingsRoute> {
             PeriodSettingsScreen(
                 onNavigateBack = { navController.popBackStack() },
+                onNavigateToPartner = { navController.navigate(PeriodPartnerRoute) },
+            )
+        }
+
+        composable<PeriodPartnerRoute> {
+            PeriodPartnerScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToPeople = { navController.navigate(PeopleRoute) },
             )
         }
     }

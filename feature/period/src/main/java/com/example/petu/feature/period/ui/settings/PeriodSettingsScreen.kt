@@ -28,11 +28,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
+import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.period.domain.model.CycleCalculator
 
 @Composable
-fun PeriodSettingsScreen(onNavigateBack: () -> Unit) {
+fun PeriodSettingsScreen(onNavigateBack: () -> Unit, onNavigateToPartner: () -> Unit = {}) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -48,6 +49,8 @@ fun PeriodSettingsScreen(onNavigateBack: () -> Unit) {
             PetuTopBar(title = "Period settings", onNavigateBack = onNavigateBack)
             Spacer(Modifier.height(18.dp))
             PeriodSettingsContent()
+            Spacer(Modifier.height(18.dp))
+            PetuListRow(title = "Partner sharing", subtitle = "Share Period history with one accepted partner", onClick = onNavigateToPartner)
         }
     }
 }

@@ -1,5 +1,17 @@
 package com.example.petu.feature.nutrition.domain.async
 
+import android.content.Context
+import com.example.petu.core.backup.BackupEngine
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.miniapp.BackupContributor
+import com.example.petu.core.miniapp.BackupReadContext
+import com.example.petu.core.miniapp.BackupWriteContext
+import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
+import com.example.petu.feature.nutrition.domain.model.NutrientDetail
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import androidx.work.Data
 import androidx.work.ForegroundUpdater
 import androidx.work.ListenableWorker.Result
@@ -13,6 +25,9 @@ import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,7 +57,7 @@ class NutritionLocalAnalysisWorkerTest {
         val foreground = mock<ForegroundUpdater>()
         whenever(foreground.setForegroundAsync(any(), any(), any())).thenReturn(SettableFuture.create<Void>().also { it.set(null) })
         whenever(params.foregroundUpdater).thenReturn(foreground)
-        val worker = NutritionLocalAnalysisWorker(RuntimeEnvironment.getApplication(), params, llm, meals, mock(), mock())
+        val worker = NutritionLocalAnalysisWorker(RuntimeEnvironment.getApplication(), params, llm, meals, mock(), mock(), com.example.petu.core.backup.BackupStateGate(RuntimeEnvironment.getApplication()))
         assertEquals(Result.failure(), worker.doWork())
         assertEquals(NutritionLocalAnalysisScheduler.STATUS_FAILED, stored.analysisStatus)
         assertEquals("Two eggs", stored.analysisInputText)
@@ -52,4 +67,106 @@ class NutritionLocalAnalysisWorkerTest {
         verify(llm, times(1)).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any())
         Unit
     }
+    private fun params(): WorkerParameters {
+        val params = mock<WorkerParameters>()
+        whenever(params.id).thenReturn(UUID.randomUUID())
+        whenever(params.inputData).thenReturn(Data.Builder()
+            .putLong(NutritionLocalAnalysisScheduler.KEY_MEAL_ID, 7)
+            .putString(NutritionLocalAnalysisScheduler.KEY_JOB_ID, "job").build())
+        val foreground = mock<ForegroundUpdater>()
+        whenever(foreground.setForegroundAsync(any(), any(), any()))
+            .thenReturn(SettableFuture.create<Void>().also { it.set(null) })
+        whenever(params.foregroundUpdater).thenReturn(foreground)
+        return params
+    }
+
+    @Test fun interruptedRecoveryLeavesExistingJobUntouchedAndNeverCallsProvider() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("backup_restore_state", Context.MODE_PRIVATE).edit()
+            .putBoolean("recovery_required", true).commit()
+        val gate = BackupStateGate(context)
+        val meals = mock<MealLogger>()
+        val llm = mock<LlmService>()
+        val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, mock(), mock(), gate)
+        assertEquals(Result.failure(), worker.doWork())
+        verifyNoInteractions(meals, llm)
+    }
+
+    @Test fun providerResultFromBeforeImportCannotOverwriteRestoredMealEvenWithSameJobId() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val gate = BackupStateGate(context)
+        val engine = BackupEngine(context, gate)
+        val meals = mock<MealLogger>()
+        var stored = LoggedMeal(id = 7, foodName = "Old input", imageFileName = null, timestamp = 0,
+            nutrients = emptyList(), analysisInputText = "Old input", analysisModelId = "gemini-2.5-flash",
+            analysisJobId = "job", analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING)
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val restored = stored.copy(foodName = "Restored input", analysisInputText = "Restored input")
+        val contributor = object : BackupContributor {
+            override val domain = "fixture"
+            override val version = 1
+            override suspend fun export(ctx: BackupWriteContext): JsonElement = JsonPrimitive("fixture")
+            override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) { stored = restored }
+        }
+        val archive = ByteArrayOutputStream().also {
+            assertTrue(engine.export(it, listOf(contributor), 1) is AppResult.Success)
+        }.toByteArray()
+        val llm = mock<LlmService>()
+        whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any()))
+            .thenAnswer {
+                runBlocking {
+                    assertTrue(engine.import(ByteArrayInputStream(archive), listOf(contributor)) is AppResult.Success)
+                }
+                AppResult.Success(ParsedNutritionResponse("Stale AI result", listOf(NutrientDetail("Calories", 100.0, "kcal"))))
+            }
+        val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, mock(), mock(), gate)
+        assertEquals(Result.failure(), worker.doWork())
+        assertEquals(restored, stored)
+        verify(meals, times(1)).updateMeal(any()) // Only the initial RUNNING commit, before restore.
+        Unit
+    }
+
+    @Test fun restoredWorkerWaitsForImportThenClaimsFreshPendingInput() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val gate = BackupStateGate(context)
+        val engine = BackupEngine(context, gate)
+        val meals = mock<MealLogger>()
+        var stored = LoggedMeal(id = 7, foodName = "Restored eggs", imageFileName = null, timestamp = 0,
+            nutrients = emptyList(), analysisInputText = "Restored eggs", analysisModelId = "gemini-2.5-flash",
+            analysisJobId = "job", analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING)
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val contributor = object : BackupContributor {
+            override val domain = "fixture"
+            override val version = 1
+            override suspend fun export(ctx: BackupWriteContext): JsonElement = JsonPrimitive("fixture")
+            override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        val archive = ByteArrayOutputStream().also {
+            assertTrue(engine.export(it, listOf(contributor), 1) is AppResult.Success)
+        }.toByteArray()
+        val llm = mock<LlmService>()
+        whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any()))
+            .thenReturn(AppResult.Failure(AppError.Network(null)))
+        val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, mock(), mock(), gate)
+        val restoring = async { engine.import(ByteArrayInputStream(archive), listOf(contributor)) }
+        entered.await()
+        val running = async(start = CoroutineStart.UNDISPATCHED) { worker.doWork() }
+        assertFalse(running.isCompleted)
+        verifyNoInteractions(meals, llm)
+        release.complete(Unit)
+        assertTrue(restoring.await() is AppResult.Success)
+        assertEquals(Result.failure(), running.await())
+        assertEquals(NutritionLocalAnalysisScheduler.STATUS_FAILED, stored.analysisStatus)
+        assertEquals("Restored eggs", stored.analysisInputText)
+        verify(llm, times(1)).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any())
+        Unit
+    }
+
 }

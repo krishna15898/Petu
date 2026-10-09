@@ -3,6 +3,7 @@ package com.example.petu.feature.finance.domain.service
 import android.content.Context
 import androidx.room.Room
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.sharing.data.model.NearbyProfile
 import com.example.petu.core.sharing.domain.PeopleRepository
 import com.example.petu.core.datastore.profile.LocalProfile
@@ -47,10 +48,11 @@ class FinanceSharingBackupTest {
     private val receiver = "00000000-0000-0000-0000-000000000002"
     private val readContext = object : BackupReadContext { override suspend fun getFile(relativePath: String): File? = null }
     private val writeContext = object : BackupWriteContext { override suspend fun putFile(relativePath: String, source: File) = Unit }
-    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor)
+    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate)
 
     private suspend fun fixture(id: String): Fixture {
         val context: Context = RuntimeEnvironment.getApplication()
+        val gate = BackupStateGate(context)
         val db = Room.inMemoryDatabaseBuilder(context, FinanceDatabase::class.java).allowMainThreadQueries().build()
         databases.add(db)
         val profiles = mock<ProfileStore>()
@@ -65,18 +67,20 @@ class FinanceSharingBackupTest {
             db.rawMessageDao(),
             db.categoryRuleDao(),
             scheduler,
+            gate,
         )
-        val people = PeopleRepository(db.peopleDao(), profiles, scheduler)
+        val people = PeopleRepository(db.peopleDao(), profiles, scheduler, gate)
         return Fixture(
             db,
-            SharingRepository(db, profiles, scheduler, people),
+            SharingRepository(db, profiles, scheduler, people, gate),
             FinanceBackupContributor(repo, consent, db, profiles, mock(), people),
+            gate,
         )
     }
 
     @Test fun analysisRulesPromptsVersionsAndPinnedSpendsSurviveFullRestore() = runBlocking {
         val from = fixture(sender)
-        val ruleRepository = AnalysisRuleRepository(from.db, mock())
+        val ruleRepository = AnalysisRuleRepository(from.db, mock(), from.gate)
         val first = ruleRepository.save(AnalysisRule(
             id = "swiggy-rule", name = "Swiggy purchases", matchText = "Paid INR {number} to SWIGGY.",
             fields = "title,category", prompt = "Title: Swiggy order\nCategory: Office lunches",

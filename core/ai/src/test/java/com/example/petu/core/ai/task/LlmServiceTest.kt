@@ -6,9 +6,12 @@ import com.example.petu.core.ai.provider.LlmProvider
 import com.example.petu.core.ai.provider.LlmRequest
 import com.example.petu.core.ai.provider.LlmResponse
 import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.ai.provider.local.ModelManager
+import com.example.petu.core.ai.settings.AiSettings
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -16,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 
 @Serializable
@@ -44,6 +48,32 @@ class LlmServiceTest {
         requiredCapabilities = capabilities.toSet(),
         routing = routing,
     )
+
+    @Test
+    fun `unknown restored global selection fails without calling any provider`() = runBlocking {
+        val settings = mock<AiSettings>()
+        whenever(settings.defaultModelId).thenReturn(flowOf("retired-provider-model"))
+        whenever(settings.taskOverride(any())).thenReturn(flowOf("gemini-3.8-flash"))
+        val router = LlmRouter(settings, mock<ModelManager>())
+        val providers = ProviderId.entries.associateWith { QueueProvider(it, ArrayDeque()) }
+        val service = LlmService(router, providers)
+
+        val result = service.execute(task(), parts = listOf(LlmPart.Text("retained private input")))
+
+        assertEquals(AppError.Llm.InvalidModelSelection, (result as AppResult.Failure).error)
+        assertTrue(providers.values.all { it.calls == 0 })
+    }
+
+    @Test
+    fun `unknown pinned selection fails without calling any provider`() = runBlocking {
+        val providers = ProviderId.entries.associateWith { QueueProvider(it, ArrayDeque()) }
+        val service = LlmService(mock<LlmRouter>(), providers)
+
+        val result = service.executeWithModelId("retired-provider-model", task(), parts = listOf(LlmPart.Text("private input")))
+
+        assertEquals(AppError.Llm.InvalidModelSelection, (result as AppResult.Failure).error)
+        assertTrue(providers.values.all { it.calls == 0 })
+    }
 
     @Test
     fun `vision task fails before invoking a text-only selected model`() = runBlocking {

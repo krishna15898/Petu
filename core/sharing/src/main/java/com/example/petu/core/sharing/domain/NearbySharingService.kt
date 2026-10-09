@@ -13,6 +13,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.ui.feedback.ActionFeedback
+import kotlinx.coroutines.CancellationException
 import com.example.petu.core.miniapp.PetuDeepLinks
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +37,8 @@ class NearbySharingService : Service() {
     @Inject lateinit var profiles: ProfileStore
     @Inject lateinit var network: NearbySharingNetwork
     @Inject lateinit var autoBackupScheduler: AutoBackupScheduler
+    @Inject lateinit var stateGate: BackupStateGate
+    @Inject lateinit var feedback: ActionFeedback
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
@@ -67,8 +73,16 @@ class NearbySharingService : Service() {
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == PAUSE) {
+            val generation = try { stateGate.captureCommandGeneration() }
+            catch (blocked: BackupStateException) { feedback.show(blocked.message.orEmpty()); return START_NOT_STICKY }
             scope.launch {
-                try { profiles.setNearbyEnabled(false); autoBackupScheduler.requestBackup() }
+                try {
+                    stateGate.withStableState(expectedGeneration = generation) {
+                        profiles.setNearbyEnabled(false)
+                        autoBackupScheduler.requestBackup()
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (blocked: BackupStateException) { feedback.show(blocked.message.orEmpty()) }
                 finally { network.release(OWNER); stopSelf() }
             }
             return START_NOT_STICKY

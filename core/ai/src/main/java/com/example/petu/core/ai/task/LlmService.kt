@@ -24,7 +24,11 @@ class LlmService @Inject constructor(
         system: String? = null,
         parts: List<LlmPart>,
     ): AppResult<T> {
-        val model = router.resolve(task)
+        val model = try {
+            router.resolve(task)
+        } catch (_: InvalidModelSelectionException) {
+            return AppResult.Failure(AppError.Llm.InvalidModelSelection)
+        }
         val capabilities = buildSet {
             addAll(task.requiredCapabilities)
             if (parts.any { it is LlmPart.Image }) add(LlmCapability.VISION)
@@ -53,7 +57,7 @@ class LlmService @Inject constructor(
     ): AppResult<T> {
         val model = ModelCatalog.find(modelId)
             ?: return AppResult.Failure(
-                AppError.Unexpected(IllegalArgumentException("Unknown model id: $modelId")),
+                AppError.Llm.InvalidModelSelection,
             )
         val routingMismatch =
             (task.routing == RoutingPolicy.LOCAL_ONLY && model.provider != ProviderId.LOCAL) ||

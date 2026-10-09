@@ -13,6 +13,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
 import java.util.UUID
 import javax.inject.Inject
 
@@ -35,6 +37,7 @@ class AnalysisRulesViewModel @Inject constructor(
     private val repository: AnalysisRuleRepository,
     private val db: FinanceDatabase,
     private val previews: AnalysisRulePreviewScheduler,
+    private val backupGate: BackupStateGate,
 ) : PetuViewModel<AnalysisRulesState, AnalysisRulesEffect>(AnalysisRulesState()) {
     private var previewObserver: Job? = null
     private var openedPreviewId: String? = null
@@ -47,11 +50,14 @@ class AnalysisRulesViewModel @Inject constructor(
         previewObserver?.cancel()
         setState { copy(draft = AnalysisRules.forEditor(rule), previousPrompt = null, versions = emptyList(), preview = null, isTesting = false, error = null) }
         viewModelScope.launch {
-            val existing = repository.get(rule.id)
-            val history = repository.versions(rule.id)
-            if (state.value.draft?.id == rule.id) setState {
-                copy(previousPrompt = existing?.prompt?.takeIf { it != rule.prompt }, versions = history)
-            }
+            try {
+                val existing = repository.get(rule.id)
+                val history = repository.versions(rule.id)
+                if (state.value.draft?.id == rule.id) setState {
+                    copy(previousPrompt = existing?.prompt?.takeIf { it != rule.prompt }, versions = history)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(error = error.message) } }
         }
     }
 
@@ -123,16 +129,25 @@ class AnalysisRulesViewModel @Inject constructor(
         setState { copy(draft = null, preview = null, isTesting = false, error = null) }
     }
 
+    private fun captureGeneration(): Long? = try {
+        backupGate.captureCommandGeneration()
+    } catch (error: BackupStateException) {
+        setState { copy(error = error.message) }
+        null
+    }
+
     fun save() {
         val draft = state.value.draft ?: return
         if (state.value.isSaving) return
+        val generation = captureGeneration() ?: return
         setState { copy(isSaving = true, error = null) }
         viewModelScope.launch {
             try {
-                repository.save(draft)
+                backupGate.withStableState(generation) { repository.save(draft) }
                 close()
                 sendEffect(AnalysisRulesEffect.Saved)
             } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(isTesting = false, error = error.message) } }
             catch (e: IllegalArgumentException) { setState { copy(error = e.message) } }
             catch (_: Exception) { setState { copy(error = "Couldn't save this rule. Please try again.") } }
             finally { setState { copy(isSaving = false) } }
@@ -140,17 +155,21 @@ class AnalysisRulesViewModel @Inject constructor(
     }
 
     fun toggle(rule: AnalysisRule) {
+        val generation = captureGeneration() ?: return
         viewModelScope.launch {
-            try { repository.save(rule.copy(enabled = !rule.enabled)) }
+            try { backupGate.withStableState(generation) { repository.save(rule.copy(enabled = !rule.enabled)) } }
             catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(error = error.message) } }
             catch (e: Exception) { setState { copy(error = e.message ?: "Couldn't update this rule.") } }
         }
     }
 
     fun delete(rule: AnalysisRule) {
+        val generation = captureGeneration() ?: return
         viewModelScope.launch {
-            try { repository.delete(rule.id) }
+            try { backupGate.withStableState(generation) { repository.delete(rule.id) } }
             catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(error = error.message) } }
             catch (_: Exception) { setState { copy(error = "Couldn't delete this rule.") } }
         }
     }
@@ -158,13 +177,15 @@ class AnalysisRulesViewModel @Inject constructor(
     fun test() {
         val draft = state.value.draft ?: return
         if (state.value.isTesting) return
+        val generation = captureGeneration() ?: return
         setState { copy(isTesting = true, preview = null, error = null) }
         viewModelScope.launch {
             try {
-                val id = previews.enqueue(draft)
+                val id = backupGate.withCommandGeneration(generation) { previews.enqueue(draft) }
                 if (state.value.draft != draft) return@launch
                 observePreview(id, draft)
             } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(isTesting = false, error = error.message) } }
             catch (e: IllegalArgumentException) { setState { copy(isTesting = false, error = e.message) } }
             catch (_: Exception) { setState { copy(isTesting = false, error = "Couldn't start the preview. Please try again.") } }
         }

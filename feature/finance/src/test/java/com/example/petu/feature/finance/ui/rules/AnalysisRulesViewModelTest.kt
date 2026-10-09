@@ -1,6 +1,8 @@
 package com.example.petu.feature.finance.ui.rules
 
 import android.os.Looper
+import com.example.petu.core.backup.BackupStateGate
+import org.robolectric.RuntimeEnvironment
 import androidx.lifecycle.ViewModelStore
 import com.example.petu.feature.finance.data.db.AnalysisRuleDao
 import com.example.petu.feature.finance.data.db.FinanceDatabase
@@ -50,7 +52,7 @@ class AnalysisRulesViewModelTest {
         whenever(db.analysisRuleDao()).thenReturn(dao)
         whenever(dao.getPreview(pending.id)).thenAnswer { persisted.value }
         whenever(dao.observePreview(pending.id)).thenReturn(persisted)
-        AnalysisRulesViewModel(repository, db, scheduler).also { store.put("rules", it); idle() }
+        AnalysisRulesViewModel(repository, db, scheduler, BackupStateGate(RuntimeEnvironment.getApplication())).also { store.put("rules", it); idle() }
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

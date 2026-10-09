@@ -3,9 +3,10 @@
 ## Current behavior
 
 Period owns cycle entries, symptom logs, calendar projections, history and settings.
-It has no feature-module dependencies and no AI task. Data remains local and its
-backup contributor exports cycles, symptoms and settings. Optional reminder behavior
-must respect notification permission without gating entry or logging.
+It has no feature-module dependencies and no AI task. Its backup contributor exports
+cycles, symptoms, settings and partner-sharing history/state. Optional partner
+sharing uses the common People and Sharing directory and existing nearby transport.
+Period has no reminders or app-owned notification/permission gates.
 
 ## Persistence and calculations
 
@@ -59,6 +60,42 @@ Current interaction rules from device feedback:
   estimate. Settings saves preserve an unsaved edit in the other length field.
 - Primary actions use the shared theme-tinted `PetuPillButton`; secondary actions
   use the shared tinted outlined variant rather than bespoke white pills.
+
+## Partner sharing
+
+Period settings links to Partner sharing. There is one active partner connection
+or invitation at a time. A saved, approved person must explicitly accept a Period
+invitation; common People approval alone never accepts a partnership. Each person
+opts in to sharing their own history separately. Opt-in sends all saved period
+dates, symptoms and notes, then later edits and deletions, over nearby Wi-Fi only.
+Received partner history remains separate from personal logging and estimates.
+
+Turning own sharing off removes the receiver's copy when the devices next connect.
+Ending the connection clears received history on this device immediately and sends
+revocation to the partner. Show pending removal truthfully: offline copies remain
+until the control message reaches the other device. A changed device requires a
+new invitation; a missing approval pauses transfer and retains the End action.
+
+Links bind immutable identifiers, directional stream identities and approved peer
+keys. Consent generations, record revisions, durable unlink/delete tombstones and
+transfer-digest receipts reject conflicting or stale messages without reviving
+history. Acceptance and consent must be acknowledged before dependent health
+records can be delivered. A failed delivery stays paused through restart until
+explicit Retry; Period Retry does not restart another mini-app's failed deliveries.
+An entry exceeding the nearby wire budget remains saved locally with a useful
+sharing error; unchanged failed entries are not automatically regenerated.
+
+Room version 2 adds partner links, received records, sent-record state, outbox and
+receipts without changing personal cycle/symptom rows. Period backup version 2
+covers these tables; version 1 imports default to empty archived sharing state.
+Same-device import preserves the current own-sharing choice, receipts and ended-link
+state. Peer consent uses its newest generation, with only that generation's received
+records, so neither older nor newer archives can retain revoked copies. Fresh-device
+restore retains historical received rows but disconnects old links and blocks
+foreign deliveries, requiring a new approved invitation and acceptance. Global
+import/rollback blocks publication; rollback restores the exact staged pre-import
+partner state. User commands queued before an import retain their drafts and report
+the changed data instead of applying to restored rows.
 
 
 ## Scope

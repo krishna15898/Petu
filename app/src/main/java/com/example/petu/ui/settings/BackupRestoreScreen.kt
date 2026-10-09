@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -38,21 +39,20 @@ private enum class PasswordRequest {
 @Composable
 fun BackupRestoreScreen(
     onNavigateBack: () -> Unit,
+    onDataReplaced: (String) -> Unit = {},
     viewModel: BackupRestoreViewModel = hiltViewModel(),
 ) {
     val autoBackupState by viewModel.autoBackupState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val passwordDraft by viewModel.passwordDraft.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var passwordRequest by remember { mutableStateOf<PasswordRequest?>(null) }
-    var pendingExportPassword by remember { mutableStateOf("") }
-    var pendingImportPassword by remember { mutableStateOf("") }
-    var importPassword by remember { mutableStateOf("") }
-    var showAutoBackupDialog by remember { mutableStateOf(false) }
-    var showOverrideDialog by remember { mutableStateOf(false) }
-    var showImportConfirmDialog by remember { mutableStateOf(false) }
-    var showExportPasswordChoice by remember { mutableStateOf(false) }
+    var passwordRequest by rememberSaveable { mutableStateOf<PasswordRequest?>(null) }
+    var showAutoBackupDialog by rememberSaveable { mutableStateOf(false) }
+    var showOverrideDialog by rememberSaveable { mutableStateOf(false) }
+    var showImportConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showExportPasswordChoice by rememberSaveable { mutableStateOf(false) }
 
     val busy = uiState is BackupRestoreUiState.InProgress
 
@@ -68,7 +68,8 @@ fun BackupRestoreScreen(
                 // visible duration; waiting for it used to leave "Processing…" stuck
                 // on screen after import/export had already completed.
                 viewModel.resetState()
-                scope.launch { snackbarHostState.showSnackbar(state.message) }
+                if (state.dataReplaced) onDataReplaced(state.message)
+                else scope.launch { snackbarHostState.showSnackbar(state.message) }
             }
             is BackupRestoreUiState.Error -> {
                 viewModel.resetState()
@@ -79,19 +80,11 @@ fun BackupRestoreScreen(
     }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val password = pendingExportPassword
-        pendingExportPassword = ""
-        if (result.resultCode == Activity.RESULT_OK) {
-            result.data?.data?.let { viewModel.exportData(it, password) }
-        }
+        viewModel.onExportDocumentSelected(result.data?.data.takeIf { result.resultCode == Activity.RESULT_OK })
     }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val password = pendingImportPassword
-        pendingImportPassword = ""
-        if (result.resultCode == Activity.RESULT_OK) {
-            result.data?.data?.let { viewModel.importData(it, password) }
-        }
+        viewModel.onImportDocumentSelected(result.data?.data.takeIf { result.resultCode == Activity.RESULT_OK })
     }
 
     if (showAutoBackupDialog) {
@@ -120,6 +113,8 @@ fun BackupRestoreScreen(
 
     passwordRequest?.let { request ->
         PasswordEntryDialog(
+            password = passwordDraft,
+            onPasswordChanged = viewModel::onPasswordChanged,
             title = when (request) {
                 PasswordRequest.ENABLE_AUTOMATIC -> "Set backup password"
                 PasswordRequest.EXPORT_NEW -> "Use a new export password"
@@ -135,7 +130,7 @@ fun BackupRestoreScreen(
                         folderPickerLauncher.launch(null)
                     }
                     PasswordRequest.EXPORT_NEW -> {
-                        pendingExportPassword = password
+                        if (!viewModel.prepareExport(password)) return@PasswordEntryDialog
                         val fileName = "petu_backup_" + SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) + ".petu"
                         exportLauncher.launch(
                             Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -147,8 +142,9 @@ fun BackupRestoreScreen(
                     }
                 }
                 passwordRequest = null
+                viewModel.clearPasswordDraft()
             },
-            onDismiss = { passwordRequest = null },
+            onDismiss = { passwordRequest = null; viewModel.clearPasswordDraft() },
         )
     }
 
@@ -164,7 +160,7 @@ fun BackupRestoreScreen(
                         scope.launch {
                             val saved = viewModel.getStoredBackupPassword()
                             if (!saved.isNullOrBlank()) {
-                                pendingExportPassword = saved
+                                if (!viewModel.prepareExport(saved)) return@launch
                                 val fileName = "petu_backup_" + SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) + ".petu"
                                 exportLauncher.launch(
                                     Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -174,6 +170,7 @@ fun BackupRestoreScreen(
                                     },
                                 )
                             } else {
+                                viewModel.clearPasswordDraft()
                                 passwordRequest = PasswordRequest.EXPORT_NEW
                             }
                         }
@@ -183,6 +180,7 @@ fun BackupRestoreScreen(
                 PetuActionButton(
                     onClick = {
                         showExportPasswordChoice = false
+                        viewModel.clearPasswordDraft()
                         passwordRequest = PasswordRequest.EXPORT_NEW
                     },) { Text("Use new password") }
             },
@@ -213,6 +211,7 @@ fun BackupRestoreScreen(
                                 viewModel.enableAutoBackup("")
                                 folderPickerLauncher.launch(null)
                             } else {
+                                viewModel.clearPasswordDraft()
                                 passwordRequest = PasswordRequest.ENABLE_AUTOMATIC
                             }
                         } else {
@@ -270,6 +269,7 @@ fun BackupRestoreScreen(
                 PetuPillButton(
                     text = "Export encrypted data",
                     onClick = {
+                        viewModel.clearPasswordDraft()
                         if (autoBackupState.hasPassword) showExportPasswordChoice = true
                         else passwordRequest = PasswordRequest.EXPORT_NEW
                     },
@@ -279,7 +279,7 @@ fun BackupRestoreScreen(
                 PetuOutlinedPillButton(
                     text = "Import data",
                     onClick = {
-                        importPassword = ""
+                        viewModel.clearPasswordDraft()
                         showImportConfirmDialog = true
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -288,16 +288,16 @@ fun BackupRestoreScreen(
         }
 
         if (showImportConfirmDialog) {
-            val passwordValid = importPassword.length >= BackupCrypto.MIN_PASSWORD_LENGTH
+            val passwordValid = passwordDraft.length >= BackupCrypto.MIN_PASSWORD_LENGTH
             AlertDialog(
-                onDismissRequest = { showImportConfirmDialog = false },
+                onDismissRequest = { showImportConfirmDialog = false; viewModel.clearPasswordDraft() },
                 title = { Text("Import backup?") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("This replaces current Petu data. Enter the backup password.")
                         OutlinedTextField(
-                            value = importPassword,
-                            onValueChange = { importPassword = it.take(256) },
+                            value = passwordDraft,
+                            onValueChange = viewModel::onPasswordChanged,
                             label = { Text("Backup password") },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
@@ -315,8 +315,7 @@ fun BackupRestoreScreen(
                     PetuActionButton(
                         enabled = passwordValid,
                         onClick = {
-                            pendingImportPassword = importPassword
-                            importPassword = ""
+                            if (!viewModel.prepareImport(passwordDraft)) return@PetuActionButton
                             showImportConfirmDialog = false
                             importLauncher.launch(
                                 Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -326,7 +325,7 @@ fun BackupRestoreScreen(
                             )
                         }, style = PetuActionStyle.Primary) { Text("Import and replace") }
                 },
-                dismissButton = { PetuActionButton(onClick = { showImportConfirmDialog = false }) { Text("Cancel") } },
+                dismissButton = { PetuActionButton(onClick = { showImportConfirmDialog = false; viewModel.clearPasswordDraft() }) { Text("Cancel") } },
             )
         }
     }
@@ -334,12 +333,13 @@ fun BackupRestoreScreen(
 
 @Composable
 private fun PasswordEntryDialog(
+    password: String,
+    onPasswordChanged: (String) -> Unit,
     title: String,
     confirmLabel: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var password by remember(title) { mutableStateOf("") }
     val valid = password.length >= BackupCrypto.MIN_PASSWORD_LENGTH
 
     AlertDialog(
@@ -348,7 +348,7 @@ private fun PasswordEntryDialog(
         text = {
             OutlinedTextField(
                 value = password,
-                onValueChange = { password = it.take(256) },
+                onValueChange = onPasswordChanged,
                 label = { Text("Backup password") },
                 visualTransformation = PasswordVisualTransformation(),
                 singleLine = true,

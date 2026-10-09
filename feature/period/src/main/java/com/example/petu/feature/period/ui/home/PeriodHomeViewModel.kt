@@ -1,6 +1,9 @@
 package com.example.petu.feature.period.ui.home
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.feature.period.ui.PeriodCommandToken
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.period.data.model.CycleEntry
@@ -50,6 +53,7 @@ private data class LoadedData(
 class PeriodHomeViewModel @Inject constructor(
     private val repository: PeriodRepository,
     private val feedback: ActionFeedback,
+    private val stability: BackupStateGate? = null,
 ) : PetuViewModel<PeriodHomeUiState, CycleEditorEffect>(PeriodHomeUiState()) {
 
     private var loaded = LoadedData()
@@ -77,10 +81,12 @@ class PeriodHomeViewModel @Inject constructor(
     /** Registers a new period, or saves edits to an existing one selected from the calendar. */
     fun onLogPeriod(id: Long?, startDate: LocalDate, endDate: LocalDate?) {
         if (state.value.isSavingCycle) return
+        val command = try { PeriodCommandToken.capture(stability) }
+            catch (e: BackupStateException) { setState { copy(cycleSaveError = e.message) }; return }
         setState { copy(isSavingCycle = true, cycleSaveError = null) }
         viewModelScope.launch {
             try {
-                repository.upsertCycleEntry(CycleEntry(id = id ?: 0, startDate = startDate, endDate = endDate))
+                command.run { repository.upsertCycleEntry(CycleEntry(id = id ?: 0, startDate = startDate, endDate = endDate)) }
                 setState { copy(isSavingCycle = false) }
                 feedback.show(if (id == null) "Period logged" else "Period updated")
                 sendEffect(CycleEditorEffect.Saved)
@@ -88,6 +94,8 @@ class PeriodHomeViewModel @Inject constructor(
                 throw cancelled
             } catch (_: DuplicateCycleStartException) {
                 setState { copy(isSavingCycle = false, cycleSaveError = "A period is already logged for this start date. Choose another date.") }
+            } catch (e: BackupStateException) {
+                setState { copy(isSavingCycle = false, cycleSaveError = e.message) }
             } catch (_: Exception) {
                 setState { copy(isSavingCycle = false, cycleSaveError = "Couldn't save period. Please try again.") }
             }

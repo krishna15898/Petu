@@ -104,9 +104,11 @@ bundle SHA under the same filename. `ModelCatalogTest` enforces immutable revisi
   routinely exceeds WorkManager's ~10-minute background-execution window),
   progress via `WorkInfo`, SHA-256 verify before the file is considered usable,
   delete;
-- exposes `Flow<ModelDownloadState>` (`NotDownloaded / Downloading(pct) / Downloaded
+- exposes `Flow<ModelDownloadState>` (`NotDownloaded / Downloading(pct, isQueued) / Downloaded
   / Failed`), consumed by the "Local models (offline)" section of
-  `ModelSelectionScreen`;
+  `ModelSelectionScreen`. Enqueued or blocked work shows "Queued" with Cancel;
+  only running work shows percentage progress, so a waiting network constraint
+  is not presented as an active transfer;
 - `LocalLlmProvider` lazily creates and caches one LiteRT-LM `Engine`/`Conversation`
   per loaded model (reload cost is real at this file size); inference runs on a
   dedicated single-thread dispatcher, per ADR-004's stated risk mitigation.
@@ -160,6 +162,9 @@ class LlmService @Inject constructor(
 
 Resolution is tried exactly once; there is no cross-provider retry. Routing policy
 is a hard provider-class boundary:
+
+Validate the saved global selection before applying any task policy or override.
+An unknown selection blocks routing until the user explicitly selects another model.
 
 1. Read a per-task override, but only honor it when it is compatible with the task's
    `RoutingPolicy`.
@@ -215,8 +220,15 @@ data class ModelInfo(
 )
 ```
 
-Unknown/stale persisted model ids resolve to the catalog default **with a surfaced
-warning** — never a silent Gemini fallback like today.
+Unknown or retired model IDs remain stored after migration or restore. AI Models
+shows an actionable warning, image capture is disabled for an unknown selection,
+and new or pinned requests fail before calling a provider. Only an explicit valid
+model selection replaces the saved ID; there is no automatic catalog-default or
+provider fallback. A new install with no earlier choice uses the catalog default,
+and initial seeding atomically preserves a choice made while legacy storage is read.
+Recognized legacy `chatgpt/` IDs retain their account-provider boundary and existing
+explicit-replacement guidance; a known local ID whose weights are absent likewise
+remains selected until the user downloads it or chooses another model.
 
 API keys move from `BuildConfig` to the `KeyVault` (`:core:security`,
 `EncryptedSharedPreferences` — the pattern already proven by
@@ -410,6 +422,17 @@ delivery. A transport ACK records a domain message; it does not accept a Period
 partner invitation. Each domain keeps its own failed delivery paused until an
 explicit Retry; unrelated new messages remain eligible.
 
+Nearby sessions observe the backup stability boundary. Import or recovery pauses
+discovery and cancels active sessions; resuming a stable generation does not clear
+transport or domain failure gates. Each outgoing item and incoming domain receipt
+holds a stable lease, re-reading current profile, consent, peer pin and domain data
+inside that lease. Stable leases may coexist so simultaneous outgoing messages
+can receive acknowledgements without waiting on each other's connection. An
+exclusive import waits for all admitted leases and completes rollback before new
+messages can enter. Successful acknowledgements require the digest and proof;
+an approval refusal before decryption can omit those fields and pauses the
+owning delivery with its explicit approval state.
+
 The existing Finance v3 envelope/defaults and v2 split payload/digest are unchanged.
 DNS-SD remains `_petu-split3._tcp.` for installed peers. Split encryption and ACK
 contexts retain their original strings; new domains bind the domain type into
@@ -428,7 +451,9 @@ wrappers for persisted jobs and notification actions. The old service handles on
 Pause and otherwise stops, so it cannot release the common network owner or remove
 its notification. The notification channel
 `petu.nearby.sharing`, Pause action and identity keys are preserved; Pause disables
-nearby consent and requests automatic backup. New notifications open the common
+nearby consent and requests automatic backup. People changes, nearby Retry and
+both current and legacy notification Pause commands capture the backup generation
+before launching and reject a stale or unstable command. New notifications open the common
 `petu://settings/people` route; `petu://finance/people` still opens the same screen.
 Saved peer storage and archive ownership are described in
 [Data and backup](02-data-and-backup.md).

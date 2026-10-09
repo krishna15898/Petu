@@ -17,6 +17,8 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.common.toUserMessage
 import com.example.petu.core.miniapp.PetuDeepLinks
@@ -39,24 +41,43 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor,
     private val fitbitLogService: FitbitLogService,
+    private val backupStateGate: BackupStateGate,
 ) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result = try {
+    private var claimedGeneration: Long? = null
+
+    override suspend fun doWork(): Result {
+        claimedGeneration = null
+        return runAnalysisSafely()
+    }
+
+    private suspend fun runAnalysisSafely(): Result = try {
         analyze()
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
+    } catch (_: BackupStateException) {
+        Result.failure()
     } catch (_: Exception) {
         val mealId = inputData.getLong(NutritionLocalAnalysisScheduler.KEY_MEAL_ID, 0)
         val jobId = inputData.getString(NutritionLocalAnalysisScheduler.KEY_JOB_ID)
-        val latest = mealLogger.getMealById(mealId)
-        if (latest != null && latest.analysisJobId == jobId && latest.analysisStatus in setOf(
-                NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) {
-            mealLogger.updateMeal(latest.copy(analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
-                analysisError = "Couldn't analyze this meal. Please try again."))
-            notifyFailure(latest.foodName, mealId)
+        try {
+            val failed = if (claimedGeneration == null) null else backupStateGate.withStableState(claimedGeneration) {
+                val latest = mealLogger.getMealById(mealId)
+                if (latest != null && latest.analysisJobId == jobId && latest.analysisStatus in setOf(
+                        NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) {
+                    latest.copy(analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
+                        analysisError = "Couldn't analyze this meal. Please try again.")
+                        .also { mealLogger.updateMeal(it) }
+                } else null
+            }
+            failed?.let { notifyFailure(it.foodName, mealId) }
+        } catch (_: BackupStateException) {
+            // Recovery owns the durable state; no second status mutation is allowed.
         }
         Result.failure()
     }
+
+    private data class SavedInput(val meal: LoggedMeal, val text: String?, val image: ByteArray?, val generation: Long)
 
     private suspend fun analyze(): Result {
         val mealId = inputData.getLong(NutritionLocalAnalysisScheduler.KEY_MEAL_ID, 0)
@@ -64,69 +85,74 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         if (mealId <= 0 || jobId.isBlank()) return Result.failure()
 
         ensureNotificationChannel()
-        val current = mealLogger.getMealById(mealId) ?: return Result.success()
-        if (current.analysisJobId != jobId || current.analysisStatus !in setOf(NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) return Result.success()
-        val modelId = current.analysisModelId?.takeIf { it.isNotBlank() } ?: return Result.success()
-        val textInput = current.analysisInputText?.takeIf { it.isNotBlank() }
-        val imageFile = current.imageFileName?.let(imagePersistor::getImageFile)
-
-        if (textInput == null && imageFile == null) {
-            mealLogger.updateMeal(
-                current.copy(
+        var missingInput = false
+        // Restored work can start while its contributor still owns restore. Wait for
+        // admission, then claim fresh input; UI command capture must not reject it early.
+        val input = backupStateGate.withStableState {
+            val generation = backupStateGate.state.value.generation
+            claimedGeneration = generation
+            val current = mealLogger.getMealById(mealId) ?: return@withStableState null
+            if (current.analysisJobId != jobId || current.analysisStatus !in setOf(
+                    NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) return@withStableState null
+            if (current.analysisModelId.isNullOrBlank()) return@withStableState null
+            val text = current.analysisInputText?.takeIf { it.isNotBlank() }
+            val image = if (text == null) current.imageFileName?.let(imagePersistor::getImageFile)?.let { file ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { file.readBytes() }
+            } else null
+            if (text == null && image == null) {
+                mealLogger.updateMeal(current.copy(
                     analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
                     analysisError = "The saved meal input is no longer available.",
-                ),
-            )
-            return Result.failure()
+                ))
+                missingInput = true
+                return@withStableState null
+            }
+            mealLogger.updateMeal(current.copy(
+                analysisStatus = NutritionLocalAnalysisScheduler.STATUS_RUNNING,
+                analysisError = null,
+            ))
+            SavedInput(current, text, image, generation)
+        } ?: return if (missingInput) Result.failure() else Result.success()
+
+        return backupStateGate.withCommandGeneration(input.generation) {
+            analyzeClaimedInput(input, mealId, jobId)
         }
+    }
 
-        setForeground(foregroundInfo(mealId, current.foodName))
-        mealLogger.updateMeal(current.copy(
-            analysisStatus = NutritionLocalAnalysisScheduler.STATUS_RUNNING,
-            analysisError = null,
-        ))
-
-        val task = if (textInput != null) NutritionTasks.analyzeText else NutritionTasks.analyzeImage
-        val system = if (textInput != null) NutritionPrompts.analyzeTextSystem() else NutritionPrompts.analyzeImageSystem()
-        val parts = if (textInput != null) {
-            listOf(LlmPart.Text(textInput))
-        } else {
-            listOf(LlmPart.Image(checkNotNull(imageFile).readBytes()))
-        }
-
+    private suspend fun analyzeClaimedInput(input: SavedInput, mealId: Long, jobId: String): Result {
+        setForeground(foregroundInfo(mealId, input.meal.foodName))
+        val task = if (input.text != null) NutritionTasks.analyzeText else NutritionTasks.analyzeImage
+        val system = if (input.text != null) NutritionPrompts.analyzeTextSystem() else NutritionPrompts.analyzeImageSystem()
+        val parts = if (input.text != null) listOf(LlmPart.Text(input.text)) else listOf(LlmPart.Image(checkNotNull(input.image)))
         return when (val result = llmService.executeWithModelId(
-            modelId = modelId,
-            task = task,
-            system = system,
-            parts = parts,
+            modelId = checkNotNull(input.meal.analysisModelId), task = task, system = system, parts = parts,
         )) {
             is AppResult.Success -> {
                 val normalized = NutritionResultNormalizer.normalize(result.value)
-                val latest = mealLogger.getMealById(mealId) ?: return Result.success()
-                if (latest.analysisJobId != jobId) return Result.success()
-                val completed = latest.copy(
-                    foodName = normalized.foodName.ifBlank { textInput ?: "Analyzed meal" },
-                    nutrients = normalized.nutrients,
-                    analysisStatus = null,
-                    analysisInputText = null,
-                    analysisModelId = null,
-                    analysisJobId = null,
-                    analysisError = null,
-                )
-                mealLogger.updateMeal(completed)
+                val completed = backupStateGate.withStableState {
+                    val latest = mealLogger.getMealById(mealId) ?: return@withStableState null
+                    if (latest.analysisJobId != jobId || latest.analysisStatus !in setOf(
+                            NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) return@withStableState null
+                    latest.copy(
+                        foodName = normalized.foodName.ifBlank { input.text ?: "Analyzed meal" },
+                        nutrients = normalized.nutrients,
+                        analysisStatus = null, analysisInputText = null, analysisModelId = null,
+                        analysisJobId = null, analysisError = null,
+                    ).also { mealLogger.updateMeal(it) }
+                } ?: return Result.success()
                 fitbitLogService.logMealToFitbitIfConnected(completed)
                 notifyCompleted(completed)
                 Result.success()
             }
             is AppResult.Failure -> {
-                val latest = mealLogger.getMealById(mealId) ?: return Result.success()
-                if (latest.analysisJobId != jobId) return Result.success()
-                val message = result.error.toUserMessage()
-                mealLogger.updateMeal(latest.copy(
-                    analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
-                    analysisError = message,
-                ))
-                notifyFailure(latest.foodName, mealId)
+                val failed = backupStateGate.withStableState {
+                    val latest = mealLogger.getMealById(mealId) ?: return@withStableState null
+                    if (latest.analysisJobId != jobId || latest.analysisStatus !in setOf(
+                            NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) return@withStableState null
+                    latest.copy(analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
+                        analysisError = result.error.toUserMessage()).also { mealLogger.updateMeal(it) }
+                } ?: return Result.success()
+                notifyFailure(failed.foodName, mealId)
                 Result.failure()
             }
         }

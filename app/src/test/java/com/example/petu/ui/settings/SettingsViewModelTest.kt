@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelStore
 import com.example.petu.core.ai.provider.local.ModelManager
 import com.example.petu.core.ai.settings.AiSettings
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.ui.feedback.ActionFeedback
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -28,7 +29,7 @@ class SettingsViewModelTest {
         val backup = mock<AutoBackupScheduler>()
         val localId = "local-gemma4-e2b"
         whenever(settings.defaultModelId).thenReturn(flowOf(localId))
-        val viewModel = SettingsViewModel(settings, backup, models, ActionFeedback())
+        val viewModel = SettingsViewModel(settings, backup, models, ActionFeedback(), mock<BackupStateGate>())
         val store = ViewModelStore()
         store.put("settings", viewModel)
         try {

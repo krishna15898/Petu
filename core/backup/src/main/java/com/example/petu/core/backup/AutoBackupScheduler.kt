@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -25,13 +24,15 @@ class AutoBackupScheduler @Inject constructor(
     }
 
     /** An ordinary data change must not replace a user's queued retry. */
-    fun retryBackup() {
-        enqueue(explicitRetry = true)
+    fun retryBackup(expectedGeneration: Long? = null) {
+        enqueue(explicitRetry = true, expectedGeneration = expectedGeneration)
     }
 
-    private fun enqueue(explicitRetry: Boolean) {
+    private fun enqueue(explicitRetry: Boolean, expectedGeneration: Long? = null) {
+        val input = androidx.work.Data.Builder().putBoolean(AutoBackupWorker.KEY_EXPLICIT_RETRY, explicitRetry)
+        expectedGeneration?.let { input.putLong(AutoBackupWorker.KEY_EXPECTED_GENERATION, it) }
         val request = OneTimeWorkRequestBuilder<AutoBackupWorker>()
-            .setInputData(workDataOf(AutoBackupWorker.KEY_EXPLICIT_RETRY to explicitRetry))
+            .setInputData(input.build())
             .setInitialDelay(DEBOUNCE_DELAY_SECONDS, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(

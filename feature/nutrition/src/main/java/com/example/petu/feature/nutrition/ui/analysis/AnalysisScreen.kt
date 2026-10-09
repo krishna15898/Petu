@@ -82,8 +82,7 @@ fun AnalysisScreen(
     val focus = LocalFocusManager.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var draftJson by rememberSaveable { mutableStateOf<String?>(null) }
-    var sourceStamp by rememberSaveable { mutableStateOf<String?>(null) }
-    var wasLoading by rememberSaveable { mutableStateOf(false) }
+    var adoptedAiRevision by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var showAi by rememberSaveable { mutableStateOf(false) }
     var showFavourite by rememberSaveable { mutableStateOf(false) }
@@ -98,13 +97,13 @@ fun AnalysisScreen(
     val busy = state.isLoading || readingImage
     fun updateDraft(value: NutritionDraft) { draftJson = Json.encodeToString(NutritionDraft.serializer(), value) }
 
-    LaunchedEffect(state.analysisResult, state.isLoading, state.error) {
+    LaunchedEffect(state.analysisResult, state.isLoading, state.error, state.aiResultRevision) {
         val result = state.analysisResult
         if (!state.isLoading && state.error == null && result != null) {
-            val stamp = Json.encodeToString(ParsedNutritionResponse.serializer(), result)
-            if (stamp != sourceStamp || wasLoading) { updateDraft(NutritionDraft.from(result)); sourceStamp = stamp }
+            val adopted = adoptNutritionResult(draft, result, state.aiResultRevision, adoptedAiRevision)
+            if (adopted != draft) updateDraft(adopted)
+            if (state.aiResultRevision != null) adoptedAiRevision = state.aiResultRevision
         }
-        wasLoading = state.isLoading
     }
     LaunchedEffect(imageUriToAnalyze, textAnalysisResultJson) {
         if (imageUriToAnalyze != null) {

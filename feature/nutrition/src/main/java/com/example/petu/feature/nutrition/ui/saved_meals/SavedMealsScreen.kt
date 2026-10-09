@@ -55,6 +55,7 @@ fun SavedMealsScreen(
     CollectEffects(viewModel) { effect ->
         when (effect) {
             SavedMealsEffect.NavigateToLog -> onNavigateToLog()
+            is SavedMealsEffect.Feedback -> Toast.makeText(context, effect.message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -67,8 +68,7 @@ fun SavedMealsScreen(
                 PetuActionButton(
                     onClick = {
                         selectedMeal?.let {
-                            val mealName = viewModel.logMeal(it)
-                            Toast.makeText(context, "Logged $mealName", Toast.LENGTH_LONG).show()
+                            viewModel.logMeal(it)
                         }
                         showLogConfirmationDialog = false
                     }, style = PetuActionStyle.Primary) {
@@ -93,7 +93,6 @@ fun SavedMealsScreen(
                     onClick = {
                         selectedMeal?.let {
                             viewModel.deleteSavedMeal(it)
-                            Toast.makeText(context, "${it.name} deleted", Toast.LENGTH_LONG).show()
                         }
                         showDeleteConfirmationDialog = false
                     }, style = PetuActionStyle.Destructive) {
@@ -116,9 +115,7 @@ fun SavedMealsScreen(
             confirmButton = {
                 PetuActionButton(
                     onClick = {
-                        val count = uiState.selectedIds.size
                         viewModel.deleteSelectedMeals()
-                        Toast.makeText(context, "$count favourite meal${if (count == 1) "" else "s"} deleted", Toast.LENGTH_LONG).show()
                         showBulkDeleteDialog = false
                     }, style = PetuActionStyle.Destructive) {
                     Text("Yes, Delete")

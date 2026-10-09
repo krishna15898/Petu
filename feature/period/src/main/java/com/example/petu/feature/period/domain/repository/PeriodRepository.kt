@@ -55,4 +55,9 @@ interface PeriodRepository {
     /** Used by backup import to restore a full snapshot. */
     suspend fun replaceAllCycleEntries(entries: List<CycleEntry>)
     suspend fun replaceAllSymptomLogs(logs: List<SymptomLog>)
+    /** Import already holds the global exclusive backup gate. */
+    suspend fun restoreLengthOverrides(cycleDays: Int?, periodDays: Int?) {
+        setAverageCycleLengthOverrideDays(cycleDays)
+        setAveragePeriodLengthOverrideDays(periodDays)
+    }
 }

@@ -2,6 +2,7 @@ package com.example.petu.core.sharing.domain
 
 import android.app.Application
 import android.content.Context
+import com.example.petu.core.backup.BackupStateGate
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -39,7 +40,7 @@ class PeopleRepositoryTest {
         databases.add(db)
         val profiles = mock<ProfileStore>()
         whenever(profiles.ensureDeviceId()).thenReturn(ownId)
-        return db to PeopleRepository(db.peopleDao(), profiles, mock())
+        return db to PeopleRepository(db.peopleDao(), profiles, mock(), BackupStateGate(context))
     }
 
     @After fun close() { databases.forEach { it.close() } }

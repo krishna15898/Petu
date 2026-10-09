@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.serializer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
@@ -44,6 +45,17 @@ class LlmRouterTest {
 
     private fun task(routing: RoutingPolicy = RoutingPolicy.DEFAULT) =
         LlmTask(id = "test-task", routing = routing, serializer = String.serializer())
+
+    @Test
+    fun `unknown saved selection blocks every routing policy even with a valid legacy override`() = runBlocking {
+        RoutingPolicy.entries.forEach { policy ->
+            val error = runCatching {
+                router(defaultModelId = "retired-provider-model", override = onlineDefaultId)
+                    .resolve(task(policy))
+            }.exceptionOrNull()
+            assertTrue("$policy must require an explicit replacement selection", error is InvalidModelSelectionException)
+        }
+    }
 
     @Test
     fun `restored ChatGPT selection keeps account routing for new remotely discovered models`() = runBlocking {

@@ -2,12 +2,15 @@ package com.example.petu.ui.settings
 
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.designsystem.theme.AccentColor
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.data.preferences.ThemeSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 data class ThemeUiState(val accentColor: AccentColor = AccentColor.LILAC)
@@ -19,6 +22,7 @@ class ThemeViewModel @Inject constructor(
     private val themeSettings: ThemeSettings,
     private val autoBackupScheduler: AutoBackupScheduler,
     private val feedback: ActionFeedback,
+    private val backupStateGate: BackupStateGate,
 ) : PetuViewModel<ThemeUiState, ThemeEffect>(ThemeUiState()) {
 
     init {
@@ -28,10 +32,24 @@ class ThemeViewModel @Inject constructor(
     }
 
     fun setAccentColor(accentColor: AccentColor) {
+        val generation = try {
+            backupStateGate.captureCommandGeneration()
+        } catch (blocked: BackupStateException) {
+            feedback.show(blocked.message ?: "Wait for restore to finish.")
+            return
+        }
         viewModelScope.launch {
-            themeSettings.setAccentColor(accentColor)
-            autoBackupScheduler.requestBackup()
-            feedback.show("${accentColor.label} theme selected")
+            try {
+                backupStateGate.withStableState(generation) { themeSettings.setAccentColor(accentColor) }
+                autoBackupScheduler.requestBackup()
+                feedback.show("${accentColor.label} theme selected")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (blocked: BackupStateException) {
+                feedback.show(blocked.message ?: "Review the restored data before trying again.")
+            } catch (_: Exception) {
+                feedback.show("Couldn't save the theme. Please try again.")
+            }
         }
     }
 }

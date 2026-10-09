@@ -1,5 +1,6 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import com.example.petu.core.backup.BackupStateGate
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
 import com.example.petu.core.ai.task.LlmService
@@ -17,6 +18,9 @@ import com.example.petu.feature.nutrition.domain.repository.UserPreferencesRepos
 import com.example.petu.feature.nutrition.domain.service.NutritionBackupContributor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -45,7 +49,7 @@ class TargetSettingViewModelTest {
 
     @After fun close() = store.clear()
 
-    private fun model(repository: NutritionTargetRepository = targets) = TargetSettingViewModel(llm, repository, preferences).also {
+    private fun model(repository: NutritionTargetRepository = targets) = TargetSettingViewModel(llm, repository, preferences, BackupStateGate(RuntimeEnvironment.getApplication())).also {
         store.put("profile", it)
         shadowOf(Looper.getMainLooper()).idle()
     }
@@ -143,6 +147,8 @@ class TargetSettingViewModelTest {
         val expected = mapOf("Calories" to 2100.0, "Protein" to 75.0, "Fat" to 90.0, "Sugar" to 0.0)
         assertEquals(expected, rows.value.associate { it.name to it.targetAmount })
         assertNull(model.uiState.value.error)
+        val navigationResult = withTimeout(1_000) { model.navigationEvent.first() }
+        assertEquals(mapOf("Calories" to "2100", "Sugar" to "0"), Json.decodeFromString<Map<String, String>>(navigationResult.targetsJson))
 
         val meals = mock<MealLogger>()
         whenever(meals.getAllMeals()).thenReturn(flowOf(emptyList()))

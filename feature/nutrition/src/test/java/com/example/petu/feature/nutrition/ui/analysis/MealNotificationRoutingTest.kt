@@ -1,5 +1,6 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import com.example.petu.core.backup.BackupStateGate
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
@@ -14,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -30,7 +32,7 @@ class MealNotificationRoutingTest {
     private fun model(saved: LoggedMeal?) = runBlocking {
         val meals = mock<MealLogger>()
         whenever(meals.getMealById(7)).thenReturn(saved)
-        AnalysisViewModel(mock(), meals, mock(), mock()).also {
+        AnalysisViewModel(mock(), meals, mock(), mock(), BackupStateGate(RuntimeEnvironment.getApplication())).also {
             store.put("analysis", it)
             it.loadLoggedMealById(7)
             shadowOf(Looper.getMainLooper()).idle()

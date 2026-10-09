@@ -17,6 +17,8 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.task.LlmService
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import com.example.petu.core.common.toUserMessage
@@ -49,15 +51,27 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     private val ruleAnalyzer: RuleAnalysisService,
     private val currencyConverter: CurrencyConverter,
     private val db: FinanceDatabase,
+    private val backupGate: BackupStateGate,
 ) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result = try {
-        analyze()
-    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        recordFailure(inputData.getLong(FinanceLocalAiScheduler.KEY_TXN_ID, 0),
-            inputData.getString(FinanceLocalAiScheduler.KEY_JOB_ID).orEmpty(), AppError.Unexpected(error))
+    override suspend fun doWork(): Result {
+        val generation = try {
+            backupGate.withStableState { backupGate.state.value.generation }
+        } catch (_: BackupStateException) { return Result.failure() }
+        return backupGate.withCommandGeneration(generation) {
+            try {
+                analyze()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: BackupStateException) {
+                Result.failure()
+            } catch (error: Exception) {
+                try {
+                    recordFailure(inputData.getLong(FinanceLocalAiScheduler.KEY_TXN_ID, 0),
+                        inputData.getString(FinanceLocalAiScheduler.KEY_JOB_ID).orEmpty(), AppError.Unexpected(error))
+                } catch (_: BackupStateException) { Result.failure() }
+            }
+        }
     }
 
     private suspend fun analyze(): Result {
@@ -66,7 +80,7 @@ class FinanceLocalAiWorker @AssistedInject constructor(
         val jobId = inputData.getString(FinanceLocalAiScheduler.KEY_JOB_ID).orEmpty()
         if (txnId <= 0 || jobId.isBlank()) return Result.failure()
 
-        val original = repository.getTxnById(txnId) ?: return Result.success()
+        val original = backupGate.withStableState { repository.getTxnById(txnId) } ?: return Result.success()
         if (original.aiJobId != jobId || original.aiAnalysisStatus !in setOf(FinanceLocalAiScheduler.STATUS_PENDING, FinanceLocalAiScheduler.STATUS_RUNNING)) return Result.success()
         val modelId = original.aiModelId?.takeIf { it.isNotBlank() } ?: return Result.success()
         val message = original.sourceMessageBody?.takeIf { it.isNotBlank() } ?: return Result.success()
@@ -119,7 +133,9 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                             amount, rawCurrency, claimed.occurredAt.atZone(ZoneId.systemDefault()).toLocalDate(),
                         )
                     }
-                    val completed = updateCurrent(txnId, jobId) { latest ->
+                    updateCurrent(txnId, jobId, enrichedCategory, onCommitted = { completed ->
+                        notifyCompleted(completed.merchant, completed.customCategory ?: completed.category.name, txnId)
+                    }) { latest ->
                         latest.copy(
                             merchant = value.title ?: enrichedTitle ?: latest.merchant,
                             category = category?.first ?: enrichedCategory ?: latest.category,
@@ -134,10 +150,6 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                             aiAnalysisStatus = null, aiModelId = null, aiJobId = null, aiAnalysisError = null,
                         )
                     } ?: return Result.success()
-                    if (enrichedCategory != null && completed.merchantNormalized.isNotBlank()) {
-                        repository.upsertCategoryRule(CategoryRule(completed.merchantNormalized, enrichedCategory, CategorySource.LLM))
-                    }
-                    notifyCompleted(completed.merchant, completed.customCategory ?: completed.category.name, txnId)
                     Result.success()
                 }
             }
@@ -195,7 +207,9 @@ class FinanceLocalAiWorker @AssistedInject constructor(
 
         if (categoryResult is AppResult.Failure) return recordFailure(txnId, jobId, categoryResult.error)
 
-        val completed = updateCurrent(txnId, jobId) { latest -> latest.copy(
+        updateCurrent(txnId, jobId, category, onCommitted = { completed ->
+            notifyCompleted(completed.merchant.ifBlank { "Transaction" }, completed.category.name, txnId)
+        }) { latest -> latest.copy(
             merchant = title ?: latest.merchant,
             category = category ?: latest.category,
             categorySource = if (category != null) CategorySource.LLM else latest.categorySource,
@@ -204,12 +218,6 @@ class FinanceLocalAiWorker @AssistedInject constructor(
             aiJobId = null,
             aiAnalysisError = null,
         ) } ?: return Result.success()
-        if (category != null && completed.merchantNormalized.isNotBlank()) {
-            repository.upsertCategoryRule(
-                CategoryRule(completed.merchantNormalized, category, CategorySource.LLM),
-            )
-        }
-        notifyCompleted(completed.merchant.ifBlank { "Transaction" }, completed.category.name, txnId)
         return Result.success()
     }
 
@@ -221,21 +229,33 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                 })
 
     /** Claim/result writes cannot race an explicit edit or backup restore. */
-    private suspend fun updateCurrent(txnId: Long, jobId: String, update: (Txn) -> Txn): Txn? =
-        db.withTransaction {
-            val latest = repository.getTxnById(txnId) ?: return@withTransaction null
-            if (latest.aiJobId != jobId || latest.aiAnalysisStatus !in setOf(FinanceLocalAiScheduler.STATUS_PENDING, FinanceLocalAiScheduler.STATUS_RUNNING)) return@withTransaction null
-            update(latest).also { repository.upsertTxn(it) }
+    private suspend fun updateCurrent(
+        txnId: Long, jobId: String, cachedCategory: Category? = null,
+        onCommitted: (Txn) -> Unit = {}, update: (Txn) -> Txn,
+    ): Txn? =
+        backupGate.withStableState {
+            val completed = db.withTransaction {
+                val latest = repository.getTxnById(txnId) ?: return@withTransaction null
+                if (latest.aiJobId != jobId || latest.aiAnalysisStatus !in setOf(FinanceLocalAiScheduler.STATUS_PENDING, FinanceLocalAiScheduler.STATUS_RUNNING)) return@withTransaction null
+                update(latest).also { result ->
+                    repository.upsertTxn(result)
+                    if (cachedCategory != null && result.merchantNormalized.isNotBlank()) {
+                        repository.upsertCategoryRule(CategoryRule(result.merchantNormalized, cachedCategory, CategorySource.LLM))
+                    }
+                }
+            }
+            completed?.also(onCommitted)
         }
 
     private suspend fun recordFailure(txnId: Long, jobId: String, error: AppError): Result {
-        val latest = updateCurrent(txnId, jobId) {
+        updateCurrent(txnId, jobId, onCommitted = { latest ->
+            notifyFailure(latest.merchant.ifBlank { "Transaction" }, txnId)
+        }) {
             it.copy(
                 aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_FAILED,
                 aiAnalysisError = error.toUserMessage(),
             )
         } ?: return Result.success()
-        notifyFailure(latest.merchant.ifBlank { "Transaction" }, txnId)
         return Result.failure()
     }
 

@@ -25,16 +25,17 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 fun TargetSettingScreen(
     onNavigateBack: () -> Unit,
-    viewModel: TargetSettingViewModel = hiltViewModel()
+    viewModel: TargetSettingViewModel = hiltViewModel(),
+    onGeneratedTargets: (String) -> Unit = { onNavigateBack() }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scrollState = rememberScrollState()
 
     LaunchedEffect(Unit) {
-        viewModel.navigationEvent.collectLatest { message ->
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-            onNavigateBack()
+        viewModel.navigationEvent.collectLatest { result ->
+            Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+            onGeneratedTargets(result.targetsJson)
         }
     }
 

@@ -5,6 +5,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -74,6 +76,8 @@ class NutritionMiniApp @Inject constructor(
             "Completion and failure notifications for background meal analysis",
         ),
     )
+
+    private companion object { const val GENERATED_TARGETS_RESULT = "nutrition_generated_target_goals" }
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<AnalysisRoute>(
@@ -193,8 +197,12 @@ class NutritionMiniApp @Inject constructor(
             )
         }
 
-        composable<NutritionTargetsRoute> {
+        composable<NutritionTargetsRoute> { entry ->
+            val generatedTargetsJson by entry.savedStateHandle
+                .getStateFlow<String?>(GENERATED_TARGETS_RESULT, null).collectAsStateWithLifecycle()
             NutritionTargetsScreen(
+                generatedTargetsJson = generatedTargetsJson,
+                onGeneratedTargetsApplied = { entry.savedStateHandle[GENERATED_TARGETS_RESULT] = null },
                 onNavigateBack = {
                     navController.popBackStack()
                 },
@@ -206,6 +214,10 @@ class NutritionMiniApp @Inject constructor(
 
         composable<TargetSettingRoute> {
             TargetSettingScreen(
+                onGeneratedTargets = { returned ->
+                    navController.previousBackStackEntry?.savedStateHandle?.set(GENERATED_TARGETS_RESULT, returned)
+                    navController.popBackStack()
+                },
                 onNavigateBack = {
                     navController.popBackStack()
                 }

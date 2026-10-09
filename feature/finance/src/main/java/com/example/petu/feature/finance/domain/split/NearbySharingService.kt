@@ -4,6 +4,10 @@ import android.app.Service
 import android.content.Intent
 import android.os.IBinder
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.ui.feedback.ActionFeedback
+import kotlinx.coroutines.CancellationException
 import com.example.petu.core.datastore.profile.ProfileStore
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -21,15 +25,27 @@ import kotlinx.coroutines.launch
 class NearbySharingService : Service() {
     @Inject lateinit var profiles: ProfileStore
     @Inject lateinit var autoBackupScheduler: AutoBackupScheduler
+    @Inject lateinit var stateGate: BackupStateGate
+    @Inject lateinit var feedback: ActionFeedback
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "com.example.petu.NEARBY_PAUSE") {
+            val generation = try { stateGate.captureCommandGeneration() }
+            catch (blocked: BackupStateException) {
+                feedback.show(blocked.message.orEmpty())
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
             scope.launch {
                 try {
-                    profiles.setNearbyEnabled(false)
-                    autoBackupScheduler.requestBackup()
-                } finally {
+                    stateGate.withStableState(expectedGeneration = generation) {
+                        profiles.setNearbyEnabled(false)
+                        autoBackupScheduler.requestBackup()
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (blocked: BackupStateException) { feedback.show(blocked.message.orEmpty()) }
+                finally {
                     stopSelf(startId)
                 }
             }

@@ -3,6 +3,8 @@ package com.example.petu.ui.profile
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.ui.feedback.ActionFeedback
@@ -31,11 +33,12 @@ class ProfileViewModel @Inject constructor(
     private val profiles: ProfileStore,
     private val autoBackupScheduler: AutoBackupScheduler,
     private val feedback: ActionFeedback,
+    private val backupStateGate: BackupStateGate,
 ) : PetuViewModel<ProfileUiState, ProfileEffect>(ProfileUiState()) {
     init {
         viewModelScope.launch {
             try {
-                val profile = profiles.snapshot()
+                val profile = backupStateGate.withStableState { profiles.snapshot() }
                 setState { copy(profile = profile, nameDraft = profile.name, photoDraft = profile.photoBase64, loaded = true) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -75,15 +78,25 @@ class ProfileViewModel @Inject constructor(
             feedback.show("No changes to save")
             return
         }
+        val generation = try {
+            backupStateGate.captureCommandGeneration()
+        } catch (blocked: BackupStateException) {
+            setState { copy(error = blocked.message) }
+            return
+        }
         setState { copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
-                profiles.saveProfile(current.nameDraft, current.photoDraft)
+                backupStateGate.withStableState(generation) {
+                    profiles.saveProfile(current.nameDraft, current.photoDraft)
+                }
                 autoBackupScheduler.requestBackup()
                 feedback.show("Profile saved")
                 sendEffect(ProfileEffect.Saved)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (blocked: BackupStateException) {
+                setState { copy(error = blocked.message) }
             } catch (_: Exception) {
                 setState { copy(error = "Couldn't save your profile. Please try again.") }
             } finally {

@@ -103,7 +103,10 @@ interface BackupContributor {
 
 /** Lets contributors add binary files (meal images, receipts) to the archive. */
 interface BackupWriteContext { suspend fun putFile(relativePath: String, source: File) }
-interface BackupReadContext { suspend fun getFile(relativePath: String): File? }
+interface BackupReadContext {
+    val isRollback: Boolean get() = false
+    suspend fun getFile(relativePath: String): File?
+}
 
 /** Optional: recognize + migrate this contributor's slice of a legacy v1 (bare JSON,
  *  no formatVersion) backup file. The engine offers the raw root object to every
@@ -163,6 +166,62 @@ Engine behavior:
   rename** (decision #6): the rename's data path is export-zip → install renamed app
   → import-zip, and it must carry images and saved meals, hence the zip format.
 
+### Document-picker lifecycle
+
+Manual export/import keeps the pending passphrase and captured command generation
+in the navigation entry's ViewModel memory across configuration changes. The
+selected or cancelled SAF result consumes and clears that ticket. The export
+destination is opened only after exclusive snapshot admission and the expected
+generation check, so refusing a stale ticket cannot truncate an existing backup. Password-dialog
+drafts use the same memory-only lifetime: no passphrase is written to SavedState,
+the archive or disk for this flow. If the process is recreated and a picker result
+arrives without its ticket, Petu refuses the operation and asks the owner to
+restart it and re-enter the password; it never substitutes an empty password.
+
+### Import stability and recovery
+
+`BackupStateGate` owns one boundary shared by durable mutations, worker result
+commits and nearby publication. Stable operations may run concurrently; export
+snapshots and complete imports exclude them. Export takes one exclusive snapshot
+across all contributors. Import waits for admitted operations to finish, then
+holds exclusive admission through validation, replacement and any rollback.
+Contributors may call guarded repositories through structured coroutine children;
+that nested work belongs to the same operation. A detached job must acquire its
+own admission. External provider calls stay outside stable sections, followed by
+fresh generation checks and guarded result commits.
+
+Before the first live replacement, the engine writes and syncs a bounded
+pre-import archive in private `filesDir/backup_restore`, then durably records its
+safe filename. This internal journal is excluded from exported archives. Any
+failure after replacement triggers rollback; cancellation rolls back in an active,
+non-cancellable scope and then propagates cancellation. Rollback attempts every
+domain even when an earlier domain fails. Domain-scoped `BackupReadContext`
+forwards `isRollback = true` for rollback and interrupted-restore recovery, so
+contributors restore the staged pre-import state rather than merge new consent or
+tombstones. Ordinary user-selected imports keep `isRollback = false`.
+
+The journal is removed only after successful import or complete rollback. An
+unfinished or failed rollback retains the journal and `recoveryRequired` across
+process restart, blocking editing, export and sharing until recovery succeeds.
+After a process interruption, the shell asks the owner before restoring previous
+data and keeps the recovery prompt open; it never replays automatically on startup.
+`BackupEngine.recoverInterruptedRestore` runs only after the explicit Recover
+previous data action, under the same exclusive boundary. In-process import failure
+or cancellation still rolls back automatically before returning. No
+network delivery or provider operation retries automatically as a result of
+import or recovery.
+
+A user command captures `captureCommandGeneration()` synchronously before its
+coroutine or document picker starts. Capture rejects unstable state; admission
+checks the captured generation after waiting. `withCommandGeneration` propagates
+this fence without holding a lease across provider calls. The monotonic generation
+survives restart and makes queued pre-import commands fail with
+`BackupStaleCommandException`, retaining input for review. `BackupStateException`
+should be handled at action boundaries; cancellation is always propagated. Manual
+export/import and queued explicit automatic-backup Retry accept the same expected
+generation. Worker status/error commits must pass their generation check before
+changing durable state.
+
 ### Fixes folded in
 
 - Version checking on import (v1 never did).
@@ -189,6 +248,12 @@ sharing domain or duplicate Period copy, so old archives follow the same import
 path without relying on contributor order. Domain-specific Period sharing state
 belongs to Period's contributor; Finance split outbox/receipts remain Finance-owned.
 
+Period version 2 includes both personal records and partner protocol state. Normal
+same-device import preserves current consent, revocation and replay receipts; a
+foreign device identity disconnects links and blocks delivery while retaining
+historical rows. Internal rollback restores the exact staged personal and partner
+state, with no consent merge.
+
 Current coverage:
 
 | Domain | Backed up |
@@ -196,7 +261,7 @@ Current coverage:
 | Shell | accent theme, selected AI model, profile name/photo, nearby-sharing preference |
 | Nutrition | logged meals (including pending local-analysis input/status/model/job generation), saved meals, targets, target-setting profile, referenced meal images |
 | Finance / Spends | accounts and transactions (including pending local-enrichment status/model/job generation), original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts |
-| Period | cycle entries, symptom logs, cycle/period-length overrides |
+| Period | personal cycle/symptom rows and length overrides; partner links/key and stream bindings, received records/delete tombstones, sent-record/error state, ordered outbox/statuses and digest receipts |
 
 Deliberate exclusions are device-bound or re-creatable rather than user content:
 provider/API secrets and Fitbit OAuth tokens, the backup password and persisted SAF
