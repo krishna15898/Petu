@@ -34,6 +34,7 @@ fun SettingsScreen(
     onNavigateToModelSelection: () -> Unit,
     onNavigateToAiProviderKeys: () -> Unit,
     onNavigateToBackupRestore: () -> Unit,
+    onNavigateToPeople: () -> Unit,
     miniAppSettingsEntries: List<SettingsEntry>,
     onNavigateToEntry: (Any) -> Unit,
     onNavigateToProfile: () -> Unit,
@@ -72,6 +73,8 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             ) {
                 PetuListRow(title = "Theme", subtitle = "Accent colour: ${currentAccent.label}", onClick = { showThemeDialog = true }, trailing = { RowChevron() })
+                PetuListDivider()
+                PetuListRow(title = "People & sharing", subtitle = "Manage people and nearby sharing", onClick = onNavigateToPeople, trailing = { RowChevron() })
                 PetuListDivider()
                 PetuListRow(title = "AI Model Settings", subtitle = "Choose an AI provider, then a model", onClick = onNavigateToModelSelection, trailing = { RowChevron() })
                 PetuListDivider()

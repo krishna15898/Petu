@@ -1,4 +1,4 @@
-package com.example.petu.feature.finance.domain.split
+package com.example.petu.core.sharing.domain
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext

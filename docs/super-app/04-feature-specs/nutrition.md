@@ -36,6 +36,10 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 
 - **`compute_targets` returns its own typed schema** instead of smuggling a JSON
   string through `ParsedNutritionResponse.foodName`.
+- Target generation accepts valid partial results: returned goals update the current
+  saved goals, while every omitted custom goal stays unchanged. Unset goals keep the
+  app defaults. Empty, unknown, duplicate, nonfinite or negative target results are
+  rejected as a whole, preserving all current goals and offering manual editing.
 - Nutrient standardization against `Nutrients.allNutrients` stays, as a pure
   function in the nutrition domain layer.
 - Online providers switch to native structured output (schema-enforced JSON) —

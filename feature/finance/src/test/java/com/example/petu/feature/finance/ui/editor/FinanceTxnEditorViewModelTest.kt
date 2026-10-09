@@ -8,12 +8,14 @@ import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.data.model.Account
+import com.example.petu.feature.finance.data.model.AccountType
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
-import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
+import com.example.petu.core.sharing.domain.NearbySharingNetwork
 import com.example.petu.feature.finance.domain.split.SharingRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -40,14 +42,14 @@ class FinanceTxnEditorViewModelTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     @After fun close() = store.clear()
 
-    private fun model() = runBlocking {
+    private fun model(accounts: List<Account> = emptyList(), selectedTxn: Txn? = txn) = runBlocking {
         val repository = mock<FinanceRepository>()
         val profiles = mock<ProfileStore>()
         val sharing = mock<SharingRepository>()
-        val network = mock<FinanceSplitNetwork>()
+        val network = mock<NearbySharingNetwork>()
         whenever(repository.getAllTxns()).thenReturn(txns)
-        whenever(repository.getActiveAccounts()).thenReturn(flowOf(emptyList()))
-        whenever(repository.getTxnById(txn.id)).thenReturn(txn)
+        whenever(repository.getAllAccounts()).thenReturn(flowOf(accounts))
+        selectedTxn?.let { whenever(repository.getTxnById(it.id)).thenReturn(it) }
         whenever(profiles.ensureDeviceId()).thenReturn("device")
         whenever(profiles.profile).thenReturn(flowOf(LocalProfile()))
         whenever(sharing.people).thenReturn(flowOf(emptyList()))
@@ -55,7 +57,7 @@ class FinanceTxnEditorViewModelTest {
         whenever(network.nearbyPeers).thenReturn(MutableStateFlow(emptyList()))
         FinanceTxnEditorViewModel(repository, mock<ActionFeedback>(), network, sharing, profiles,
             mock<FinanceLocalAiScheduler>(), mock<LocalAiExecutionPolicy>(), mock<AnalysisRuleRepository>(), SavedStateHandle())
-            .also { store.put("editor", it); it.load(txn.id); idle() }
+            .also { store.put("editor", it); it.load(selectedTxn?.id); idle() }
     }
 
     @Test fun openEditorFollowsFailureAndSuccessWithoutNavigationOrReload() {
@@ -83,5 +85,32 @@ class FinanceTxnEditorViewModelTest {
         assertEquals("Office lunch", viewModel.state.value.merchant)
         assertEquals("125", viewModel.state.value.amountText)
         assertNull(viewModel.state.value.aiAnalysisStatus)
+    }
+
+    @Test fun existingArchivedAssignmentStaysVisibleAndOtherArchivedAccountsAreExcluded() {
+        val active = Account(id = 1, name = "Everyday", type = AccountType.BANK)
+        val assigned = Account(id = 2, name = "Old card", type = AccountType.CARD, isArchived = true)
+        val unrelated = assigned.copy(id = 3, name = "Other old card")
+        val viewModel = model(listOf(active, assigned, unrelated), txn.copy(accountId = assigned.id))
+        assertTrue(viewModel.state.value.isLoaded)
+        assertEquals(assigned.id, viewModel.state.value.accountId)
+        assertEquals(listOf(active, assigned), viewModel.state.value.accounts)
+    }
+
+    @Test fun newSpendDefaultsToFirstActiveAccount() {
+        val archived = Account(id = 1, name = "Old card", type = AccountType.CARD, isArchived = true)
+        val active = Account(id = 2, name = "Everyday", type = AccountType.BANK)
+        val viewModel = model(listOf(archived, active), null)
+        assertTrue(viewModel.state.value.isLoaded)
+        assertEquals(listOf(active), viewModel.state.value.accounts)
+        assertEquals(active.id, viewModel.state.value.accountId)
+    }
+
+    @Test fun newSpendHasNoDefaultWhenAllAccountsAreArchived() {
+        val archived = Account(id = 1, name = "Old card", type = AccountType.CARD, isArchived = true)
+        val viewModel = model(listOf(archived), null)
+        assertTrue(viewModel.state.value.isLoaded)
+        assertTrue(viewModel.state.value.accounts.isEmpty())
+        assertNull(viewModel.state.value.accountId)
     }
 }

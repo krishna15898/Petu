@@ -10,6 +10,7 @@ import com.example.petu.core.common.toUserMessage
 import com.example.petu.feature.nutrition.data.model.NutritionTarget
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
+import com.example.petu.feature.nutrition.domain.model.Nutrients
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
 import com.example.petu.feature.nutrition.domain.repository.UserPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -130,13 +131,25 @@ class TargetSettingViewModel @Inject constructor(
             when (result) {
                 is AppResult.Success -> {
                     val targetsResponse = result.value
+                    val targets = targetsResponse.targets
+                    if (targets.isEmpty() || targets.map { it.name }.distinct().size != targets.size ||
+                        targets.any { it.name !in Nutrients.defaultUnits || !it.amount.isFinite() || it.amount < 0 }
+                    ) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                error = "AI returned invalid nutrition targets. Your current targets were kept. Try again or edit them manually.",
+                            )
+                        }
+                        return@launch
+                    }
                     PetuDiagnostics.event("nutrition.targets", "generated")
                     val nutritionTargets = targetsResponse.targets.map {
                         NutritionTarget(name = it.name, targetAmount = it.amount)
                     }
-                    targetRepository.replaceAll(nutritionTargets)
+                    targetRepository.saveTargets(nutritionTargets)
                     _uiState.update { it.copy(isLoading = false) }
-                    _navigationEvent.send("Nutrition targets saved")
+                    _navigationEvent.send("Returned nutrition goals updated; other goals kept")
                 }
                 is AppResult.Failure -> {
                     _uiState.update { it.copy(isLoading = false, error = result.error.toUserMessage()) }

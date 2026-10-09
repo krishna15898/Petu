@@ -2,6 +2,8 @@ package com.example.petu.feature.finance.domain.service
 
 import androidx.room.withTransaction
 import com.example.petu.core.datastore.profile.ProfileStore
+import com.example.petu.core.sharing.data.model.SavedPerson
+import com.example.petu.core.sharing.domain.PeopleRepository
 import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.BackupReadContext
 import com.example.petu.core.miniapp.BackupWriteContext
@@ -46,6 +48,7 @@ class FinanceBackupContributor @Inject constructor(
     private val db: FinanceDatabase,
     private val profiles: ProfileStore,
     private val localAiScheduler: FinanceLocalAiScheduler,
+    private val people: PeopleRepository,
 ) : BackupContributor {
     override val domain = "finance"
     override val version = 9
@@ -57,7 +60,7 @@ class FinanceBackupContributor @Inject constructor(
         val payload = db.withTransaction {
             FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
                 repository.getAllRawMessagesSnapshot(), repository.getAllCategoryRulesSnapshot(), consent,
-                db.sharingDao().peopleSnapshot().filter { it.isSaved }, db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
+                people.backupSnapshot(), db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
                 db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot())
         }
         return json.encodeToJsonElement(payload)
@@ -174,7 +177,7 @@ class FinanceBackupContributor @Inject constructor(
             repository.replaceAllRawMessages(decoded.rawMessages)
             repository.replaceAllCategoryRules(decoded.categoryRules)
             db.analysisRuleDao().replaceAll(decoded.analysisRules, decoded.analysisRuleVersions)
-            db.sharingDao().replacePeople(decoded.savedPeople)
+            people.restorePeople(decoded.savedPeople)
             db.sharingDao().clearOutbox()
             db.sharingDao().restoreOutbox(outbox.map { delivered[it.transferId] ?: it })
             db.sharingDao().restoreReceipts(decoded.splitReceipts)

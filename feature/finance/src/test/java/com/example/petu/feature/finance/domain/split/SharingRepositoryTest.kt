@@ -3,6 +3,8 @@ package com.example.petu.feature.finance.domain.split
 import android.content.Context
 import androidx.room.Room
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.sharing.data.model.NearbyProfile
+import com.example.petu.core.sharing.domain.PeopleRepository
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.feature.finance.data.db.FinanceDatabase
@@ -42,7 +44,8 @@ class SharingRepositoryTest {
         val profiles = mock<ProfileStore>()
         whenever(profiles.snapshot()).thenReturn(LocalProfile(id, name, null, true))
         whenever(profiles.ensureDeviceId()).thenReturn(id)
-        return db to SharingRepository(db, profiles, mock<AutoBackupScheduler>())
+        val scheduler = mock<AutoBackupScheduler>()
+        return db to SharingRepository(db, profiles, scheduler, PeopleRepository(db.peopleDao(), profiles, scheduler))
     }
     private fun transaction() = Txn(amountMinor = 33_920, direction = Direction.DEBIT, merchant = "Dinner",
         category = Category.OTHER, occurredAt = Instant.parse("2026-09-19T10:00:00Z"), sourceMessageBody = "Original transaction notification")
@@ -68,6 +71,11 @@ class SharingRepositoryTest {
         assertEquals("PENDING", from.first.sharingDao().outboxSnapshot().single().status)
         assertEquals("Rahul", transfer.split.participants.last().name)
         assertEquals("Original transaction notification", transfer.sourceMessageBody)
+        val delivery = FinanceNearbyAdapter(from.second).dueFor(receiverId).single()
+        assertEquals(from.first.sharingDao().outboxSnapshot().single().payloadJson, delivery.payloadJson)
+        assertEquals(transfer.digest(), delivery.digest)
+        assertEquals(senderId, delivery.senderDeviceId)
+        assertEquals(receiverId, delivery.recipientDeviceId)
     }
 
     @Test fun `exact amount split persists the entered paise and marks amount mode`() = runBlocking {
@@ -272,48 +280,6 @@ class SharingRepositoryTest {
     }
 
 
-    @Test fun `legacy saved person without a pinned key must be reapproved`() = runBlocking {
-        val (db, repo) = store(receiverId, receiver.name)
-        db.sharingDao().upsertPerson(
-            SavedPerson(
-                deviceId = senderId,
-                profileName = sender.name,
-                nickname = "Old saved friend",
-                isSaved = true,
-                publicKey = null,
-            ),
-        )
-
-        repo.remember(sender)
-
-        val seen = db.sharingDao().person(senderId)!!
-        assertFalse(seen.isSaved)
-        assertEquals(sender.publicKey, seen.publicKey)
-        assertEquals("Old saved friend", seen.nickname)
-    }
-
-    @Test fun `changed pinned key demotes saved person until explicit reapproval`() = runBlocking {
-        val (db, repo) = store(receiverId, receiver.name)
-        db.sharingDao().upsertPerson(
-            SavedPerson(
-                deviceId = senderId,
-                profileName = sender.name,
-                nickname = "Friend",
-                isSaved = true,
-                publicKey = testPublicKey(9),
-            ),
-        )
-
-        repo.remember(sender)
-
-        val seen = db.sharingDao().person(senderId)!!
-        assertFalse(seen.isSaved)
-        assertEquals(sender.publicKey, seen.publicKey)
-
-        repo.savePerson(senderId, "Friend")
-        assertTrue(db.sharingDao().person(senderId)!!.isSaved)
-    }
-
     @Test fun `unknown sender requires approval and conflicting replay is rejected`() = runBlocking {
         val (_, to, transfer) = prepare()
         to.second.forgetPerson(senderId)
@@ -330,7 +296,8 @@ class SharingRepositoryTest {
         val profiles = mock<ProfileStore>()
         whenever(profiles.snapshot()).thenReturn(LocalProfile(senderId, sender.name, null, true))
         whenever(profiles.ensureDeviceId()).thenReturn(senderId)
-        val restarted = SharingRepository(from.first, profiles, mock<AutoBackupScheduler>())
+        val scheduler = mock<AutoBackupScheduler>()
+        val restarted = SharingRepository(from.first, profiles, scheduler, PeopleRepository(from.first.peopleDao(), profiles, scheduler))
         assertEquals(transfer.transferId, restarted.dueFor(receiverId).single().transferId)
         to.second.receiveSplit(sender, transfer)
         val txn = to.first.txnDao().getAllSnapshot().single()

@@ -35,6 +35,7 @@ import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.ui.mvi.CollectEffects
 import com.example.petu.feature.nutrition.data.model.SavedMeal
 import java.io.File
+import kotlin.math.roundToInt
 
 @Composable
 fun SavedMealsScreen(
@@ -254,7 +255,7 @@ fun SavedMealCard(
         val calories = meal.nutrients.find { it.name.equals("Calories", ignoreCase = true) || it.name.contains("kcal") }
         if (calories != null) {
             Text(
-                text = "${calories.amount.toInt()} ${calories.unit}",
+                text = "${calories.amount.roundToInt()} ${calories.unit}",
                 style = MaterialTheme.typography.headlineSmall,
                 color = PetuInk,
                 modifier = Modifier.padding(top = 10.dp),

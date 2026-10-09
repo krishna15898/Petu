@@ -5,8 +5,6 @@ import com.example.petu.core.designsystem.components.PetuActionButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -44,7 +42,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PeriodHomeScreen(
     onNavigateBack: () -> Unit,
@@ -61,7 +58,7 @@ fun PeriodHomeScreen(
 
     CollectEffects(viewModel) { periodEditorEpochDay = null }
 
-    selectedDateEpochDay?.let { epochDay ->
+    selectedDateEpochDay?.takeIf { uiState.isLoaded }?.let { epochDay ->
         val date = LocalDate.ofEpochDay(epochDay)
         val existing = periodEntryForDate(uiState.entries, date, today)
         AlertDialog(
@@ -98,7 +95,10 @@ fun PeriodHomeScreen(
         )
     }
 
-    periodEditorEpochDay?.let { epochDay ->
+    // Resolve a restored edit against the stored entries before rendering its draft.
+    // Otherwise the initial empty state briefly treats it as a new period and resets
+    // rememberSaveable dates when the existing row arrives.
+    periodEditorEpochDay?.takeIf { uiState.isLoaded }?.let { epochDay ->
         val date = LocalDate.ofEpochDay(epochDay)
         val existing = periodEntryForDate(uiState.entries, date, today)
         CycleEditDialog(
@@ -107,7 +107,7 @@ fun PeriodHomeScreen(
             defaultPeriodLengthDays = uiState.stats.averagePeriodLengthDays ?: CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS,
             isSaving = uiState.isSavingCycle,
             saveError = uiState.cycleSaveError,
-            onStartDateChanged = viewModel::onCycleEditorOpened,
+            onDatesChanged = viewModel::onCycleEditorOpened,
             onDismiss = { periodEditorEpochDay = null },
             onSave = { startDate, endDate ->
                 viewModel.onLogPeriod(existing?.id, startDate, endDate)
@@ -141,23 +141,6 @@ fun PeriodHomeScreen(
 
         CycleSummary(stats = uiState.stats)
 
-        // Keep logging reachable before the calendar grows for large text or six-week months.
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            maxItemsInEachRow = 2,
-        ) {
-            PetuPillButton(text = "Log period", onClick = {
-                viewModel.onCycleEditorOpened()
-                periodEditorEpochDay = today.toEpochDay()
-            })
-            PetuOutlinedPillButton(
-                text = "Log symptom",
-                onClick = { onNavigateToSymptomLog(today, true) },
-            )
-        }
-
         MonthCalendar(
             month = uiState.month,
             periodDates = uiState.periodDatesInMonth,
@@ -182,7 +165,7 @@ private fun CycleSummary(stats: CycleStats, modifier: Modifier = Modifier) {
             Text(
                 text = stats.futureLoggedPeriodStart?.let {
                     "A period is logged for ${formatCycleHistoryDate(it)}. Edit its start date to continue tracking."
-                } ?: "No cycles logged yet. Log your period start to begin tracking.",
+                } ?: "No periods logged yet. Tap a date on the calendar to begin.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = PetuInkMuted,
             )

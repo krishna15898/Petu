@@ -8,7 +8,7 @@ import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.categoryLabel
 import com.example.petu.feature.finance.data.model.label
-import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.core.sharing.data.model.SavedPerson
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.split.SharingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel

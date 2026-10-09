@@ -19,6 +19,7 @@ import com.example.petu.core.designsystem.theme.PetuTheme
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
 import com.example.petu.core.miniapp.MiniAppRegistry
 import com.example.petu.core.miniapp.PetuDeepLinks
+import com.example.petu.core.sharing.domain.NearbySharingRuntime
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.ui.navigation.AppNavHost
 import com.example.petu.ui.settings.ThemeViewModel
@@ -32,15 +33,18 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var apiKeyStore: ApiKeyStore
     @Inject lateinit var actionFeedback: ActionFeedback
     @Inject lateinit var miniAppRegistry: MiniAppRegistry
+    @Inject lateinit var nearbySharingRuntime: NearbySharingRuntime
     private val themeViewModel: ThemeViewModel by viewModels()
     private var pendingDeepLinkIntent by mutableStateOf<Intent?>(null)
 
     override fun onStart() {
         super.onStart()
         miniAppRegistry.apps.forEach { it.onAppForegroundChanged(true) }
+        nearbySharingRuntime.onAppForegroundChanged(true)
     }
 
     override fun onStop() {
+        nearbySharingRuntime.onAppForegroundChanged(false)
         miniAppRegistry.apps.forEach { it.onAppForegroundChanged(false) }
         super.onStop()
     }

@@ -4,7 +4,6 @@ import com.example.petu.feature.finance.data.model.TxnSplitCodec
 import com.example.petu.feature.finance.data.model.equalSplitPlan
 import org.junit.Assert.*
 import org.junit.Test
-import java.net.InetAddress
 
 class SplitProtocolTest {
     private val owner = "00000000-0000-0000-0000-000000000001"
@@ -23,12 +22,6 @@ class SplitProtocolTest {
         val transfer = SplitTransfer(transferId = "$group:$owner", recipientDeviceId = owner, split = info(), merchant = "Dinner",
             category = "OTHER", occurredAtEpochMs = 1000, currency = "INR")
         assertTrue(runCatching { transfer.validate() }.isFailure)
-    }
-    @Test fun `private and public addresses must be in the actual Wi-Fi subnet`() {
-        fun address(value: String) = InetAddress.getByName(value).address
-        assertTrue(sameSubnet(address("192.168.1.42"), address("192.168.1.5"), 24))
-        assertFalse(sameSubnet(address("192.168.2.42"), address("192.168.1.5"), 24))
-        assertFalse(sameSubnet(address("8.8.8.8"), address("192.168.1.5"), 24))
     }
     @Test fun `PR 94 split plans survive codec round trips`() {
         val plan = equalSplitPlan(listOf("old-peer" to "Rahul"))

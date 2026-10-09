@@ -30,16 +30,22 @@ that no periods were logged.
 ## Screen interactions
 
 Current interaction rules from device feedback:
-- Period home keeps **Log period** and **Log symptom** above the calendar so logging
-  is easy to find with larger text and longer months. The shared themed actions wrap
-  when needed. **Log symptom** opens today's editor directly; history and settings
-  retain their header shortcuts. Calendar dates still open the existing day actions.
+- The calendar is the sole creation entry point. Tapping a date opens its
+  **Log period** / **Edit period** and **Log symptom** actions. Home, cycle history
+  and symptom history have no separate creation buttons; history rows remain
+  editable and deletable. History and settings retain their header shortcuts.
+- A new period starts with the configured or history-based period length. The
+  start and end dates are editable with the shared date picker. The start must be
+  today or earlier and the end cannot precede it. Moving the start preserves the
+  current draft duration, including a manually changed end. Save commits both
+  endpoints; Cancel leaves the existing period unchanged. Open history edits and
+  their date drafts survive rotation and process recreation.
 - Period detail screens live inside the shell scaffold, so they must not add a second
   system-bar top inset. Keep the title close to the normal Petu detail-screen top.
 - **Log symptom** opens a modal with date selection, a multi-select dropdown,
   removable selected-symptom chips and an optional note. Tags and note remain a
   draft until **Save** commits the entire day atomically; cancelling or dismissing
-  leaves existing logs unchanged. History stays below the button and tapping a
+  leaves existing logs unchanged. Tapping a
   history day edits that day's saved selection. The calendar's **Log symptom**
   action opens this same modal directly for the selected day. Successful saves
   close the editor, request automatic backup and retain the saved note in history.
@@ -47,7 +53,7 @@ Current interaction rules from device feedback:
   recreation. Cancel, dismissal, date switching and successful Save clear that draft.
 - The main Settings page links to the separate Period settings route, where the
   cycle/period-length fields are edited.
-- Period-history rows use human-readable dates: `d MMM` for the current year and
+- Period and symptom-history rows use human-readable dates: `d MMM` for the current year and
   `d MMM yyyy` for other years, not raw ISO `yyyy-MM-dd`.
 - Home and dashboard summaries distinguish a future, today's and overdue period
   estimate. Settings saves preserve an unsaved edit in the other length field.

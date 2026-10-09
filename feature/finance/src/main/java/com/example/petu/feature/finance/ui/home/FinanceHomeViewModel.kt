@@ -5,10 +5,10 @@ import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.db.CategoryTotal
 import com.example.petu.feature.finance.data.model.PendingSplit
-import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.core.sharing.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
-import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
+import com.example.petu.core.sharing.domain.NearbySharingNetwork
 import com.example.petu.feature.finance.domain.split.SharingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,7 +53,7 @@ class FinanceHomeViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val feedback: ActionFeedback,
     private val sharing: SharingRepository,
-    private val splitNetwork: FinanceSplitNetwork,
+    private val splitNetwork: NearbySharingNetwork,
 ) : PetuViewModel<FinanceHomeUiState, Nothing>(FinanceHomeUiState()) {
 
     private val zone = ZoneId.systemDefault()
@@ -105,7 +105,7 @@ class FinanceHomeViewModel @Inject constructor(
     }
 
     fun retrySharedExpenses() {
-        splitNetwork.syncNow()
+        splitNetwork.syncNow("split")
         feedback.show("Checking shared expenses")
     }
 

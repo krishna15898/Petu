@@ -289,7 +289,8 @@ and Period. Extend an existing primitive before adding a feature-local variation
 |---|---|
 | Primary, secondary, destructive actions | `PetuPillButton`, `PetuOutlinedPillButton`, or slot-based `PetuActionButton` with semantic style; visible themed surface/border and minimum 48dp height |
 | Selection fields, filters and inline selectors | `PetuSelectField` or `PetuSelectMenu` + `PetuSelectOption`; read-only anchor, field-width popup, shared typography/white surface/selected tint |
-| Inline amount/title/nutrient editing | `PetuEditableRow`; whole row focuses the value, 56dp field hit area, select-all on initial focus, normal cursor editing after that |
+| Detail headings with actions | `PetuTopBar`; retain 48dp icon targets and move actions below the heading when the remaining width would split a title word |
+| Inline amount/title/nutrient editing | `PetuEditableRow`; give labels 60% of the row, whole row focuses the value, 56dp field hit area, select-all on initial focus, normal cursor editing after that |
 | Date picking | `PetuDatePickerDialog`; feature-specific state/date restrictions stay in the caller; header groups wrap on narrow/large-font layouts |
 | Enabled state | Theme-default `Switch` in a center-aligned row, label weighted to fill remaining width |
 | Compact independent actions | `IconButton` with an explicit content description and 48dp target; use Download, Cancel, Retry and Delete icons for local models |
@@ -303,7 +304,8 @@ white/cream surfaces so sheets/menus/dialogs do not retain a stock unrelated tin
 
 Root shell padding is consumed before the navigation child. Embedded Scaffolds
 use zero content insets; editable page content applies residual `imePadding()` once,
-before scrolling. Modal dialogs/sheets own their window insets. Do not add extra
+before scrolling. MainActivity uses `adjustResize` so edge-to-edge Compose receives
+IME insets on older Android versions. Modal dialogs/sheets own their window insets. Do not add extra
 navigation-bar or IME spacers to compensate for a double-inset bug. Check popup
 width, field selection, keyboard gap, enabled/action alignment, theme accents,
 large text and RTL on a physical device; compilation does not prove geometry.
@@ -387,9 +389,49 @@ access) get a guided settings-redirect flow.
 | App | Leaves the device |
 |---|---|
 | Nutrition | Meal photos/descriptions to the *user-selected* online LLM; food logs to Fitbit if connected |
-| Finance | Durable ledger/capture data stays local. AI title/category request text goes to the user-selected online provider when one is selected; a downloaded local model keeps inference on-device |
-| Shell | Nothing (no analytics; API calls only to user-configured providers) |
+| Finance | Explicit nearby expense shares go to saved peers. AI title/category request text goes to the user-selected online provider when one is selected; a downloaded local model keeps inference on-device |
+| Period | Dates, symptoms and notes go to an accepted nearby partner after each person opts in to sharing their own stream |
+| Shell | Profile name/photo visible to nearby Petu peers while sharing is enabled; no analytics |
 
+
+## Shared People and nearby transport
+
+`:core:sharing` owns the common People & sharing screen, saved/pinned peer
+repository, Wi-Fi DNS-SD/TCP transport, notification service and bounded periodic
+discovery. The shell starts `NearbySharingRuntime` once and supplies Activity
+foreground state. Finance and Period register `NearbyDomainAdapter` implementations
+through Hilt set bindings; the common module has no feature dependencies.
+
+Adapters supply exact payload JSON, stable transfer IDs, sender/recipient identity
+and digest; they own validation, consent, durable outboxes and replay receipts.
+The transport requires a saved peer with the advertised pinned key, encrypts to
+that key and verifies a proof binding the transfer ID and digest before marking
+delivery. A transport ACK records a domain message; it does not accept a Period
+partner invitation. Each domain keeps its own failed delivery paused until an
+explicit Retry; unrelated new messages remain eligible.
+
+The existing Finance v3 envelope/defaults and v2 split payload/digest are unchanged.
+DNS-SD remains `_petu-split3._tcp.` for installed peers. Split encryption and ACK
+contexts retain their original strings; new domains bind the domain type into
+those contexts. Unknown domains are refused. Connections must be on the current
+Wi-Fi subnet; this is local device pairing rather than Internet account login.
+
+Identity keys remain in `nearby_device_identity`; session/probe failure gates keep
+their legacy `finance_nearby_failures` preference namespace. Starting, foregrounding,
+Wi-Fi changes and periodic work do not clear failures. Only the user's Retry
+clears gates. A feature's Retry asks only its own domain adapter to retry failed
+queue items; the common People screen's Retry nearby sharing asks all adapters.
+
+The common periodic registration is `sharing.nearby-sync`. Initialization cancels
+`finance.shared-expense-sync`. Old Finance worker/service class names remain thin compatibility
+wrappers for persisted jobs and notification actions. The old service handles only
+Pause and otherwise stops, so it cannot release the common network owner or remove
+its notification. The notification channel
+`petu.nearby.sharing`, Pause action and identity keys are preserved; Pause disables
+nearby consent and requests automatic backup. New notifications open the common
+`petu://settings/people` route; `petu://finance/people` still opens the same screen.
+Saved peer storage and archive ownership are described in
+[Data and backup](02-data-and-backup.md).
 
 ## Current infrastructure invariants
 
