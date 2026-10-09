@@ -19,7 +19,8 @@ The durable #97 split model remains, but transport/pairing is hardened:
   `:core:security`;
 - discovery advertises the public key; saving a person pins that key, and a later
   device-id/name collision cannot silently replace it;
-- users can compare a short security fingerprint while pairing;
+- the pairing UI identifies nearby profiles by name and photo; it does not display
+  a security fingerprint;
 - split payloads are AES-GCM encrypted with an ECDH-derived key and bind sender,
   recipient and transfer id as authenticated associated data;
 - successful acknowledgements carry an HMAC proof derived from the same peer secret;
