@@ -1,6 +1,7 @@
 package com.example.petu.feature.nutrition.data.repository
 
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.feature.nutrition.data.db.LoggedMealDao
 import com.example.petu.feature.nutrition.data.db.SavedMealDao
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
@@ -15,12 +16,13 @@ class RoomMealLoggerImpl @Inject constructor(
     private val loggedMealDao: LoggedMealDao,
     private val savedMealDao: SavedMealDao,
     private val autoBackupScheduler: AutoBackupScheduler,
+    private val backupStateGate: BackupStateGate,
 ) : MealLogger {
 
     override suspend fun logMeal(meal: LoggedMeal): Long =
-        loggedMealDao.insertLoggedMeal(meal).also { autoBackupScheduler.requestBackup() }
+        backupStateGate.withStableState { loggedMealDao.insertLoggedMeal(meal).also { autoBackupScheduler.requestBackup() } }
 
-    override suspend fun updateMeal(meal: LoggedMeal) {
+    override suspend fun updateMeal(meal: LoggedMeal) = backupStateGate.withStableState {
         loggedMealDao.updateLoggedMeal(meal)
         autoBackupScheduler.requestBackup()
     }
@@ -35,28 +37,28 @@ class RoomMealLoggerImpl @Inject constructor(
     override suspend fun getPendingAnalysisMealsSnapshot(): List<LoggedMeal> =
         loggedMealDao.getPendingAnalysisMealsSnapshot()
 
-    override fun getMealsForDate(date: LocalDate): Flow<List<LoggedMeal>> {
-        val startOfDay = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val endOfDay = date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    override fun getMealsForDate(date: LocalDate, zone: ZoneId): Flow<List<LoggedMeal>> {
+        val startOfDay = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val endOfDay = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         return loggedMealDao.getMealsForDay(startOfDay, endOfDay)
     }
 
-    override suspend fun replaceAll(meals: List<LoggedMeal>) {
+    override suspend fun replaceAll(meals: List<LoggedMeal>) = backupStateGate.withStableState {
         loggedMealDao.replaceAll(meals)
         autoBackupScheduler.requestBackup()
     }
 
-    override suspend fun insertAll(meals: List<LoggedMeal>) {
+    override suspend fun insertAll(meals: List<LoggedMeal>) = backupStateGate.withStableState {
         loggedMealDao.insertAll(meals)
         autoBackupScheduler.requestBackup()
     }
 
-    override suspend fun deleteMealById(mealId: Long) {
+    override suspend fun deleteMealById(mealId: Long) = backupStateGate.withStableState {
         loggedMealDao.deleteLoggedMealById(mealId)
         autoBackupScheduler.requestBackup()
     }
 
-    override suspend fun insertSavedMeal(savedMeal: SavedMeal) {
+    override suspend fun insertSavedMeal(savedMeal: SavedMeal) = backupStateGate.withStableState {
         savedMealDao.insertSavedMeal(savedMeal)
         autoBackupScheduler.requestBackup()
     }
@@ -69,12 +71,12 @@ class RoomMealLoggerImpl @Inject constructor(
         return savedMealDao.getSavedMealById(id)
     }
 
-    override suspend fun deleteSavedMeal(savedMeal: SavedMeal) {
+    override suspend fun deleteSavedMeal(savedMeal: SavedMeal) = backupStateGate.withStableState {
         savedMealDao.deleteSavedMeal(savedMeal)
         autoBackupScheduler.requestBackup()
     }
 
-    override suspend fun replaceAllSavedMeals(savedMeals: List<SavedMeal>) {
+    override suspend fun replaceAllSavedMeals(savedMeals: List<SavedMeal>) = backupStateGate.withStableState {
         savedMealDao.replaceAll(savedMeals)
         autoBackupScheduler.requestBackup()
     }

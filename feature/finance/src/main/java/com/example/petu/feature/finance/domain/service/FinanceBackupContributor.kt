@@ -2,6 +2,8 @@ package com.example.petu.feature.finance.domain.service
 
 import androidx.room.withTransaction
 import com.example.petu.core.datastore.profile.ProfileStore
+import com.example.petu.core.sharing.data.model.SavedPerson
+import com.example.petu.core.sharing.domain.PeopleRepository
 import com.example.petu.core.miniapp.BackupContributor
 import com.example.petu.core.miniapp.BackupReadContext
 import com.example.petu.core.miniapp.BackupWriteContext
@@ -46,6 +48,7 @@ class FinanceBackupContributor @Inject constructor(
     private val db: FinanceDatabase,
     private val profiles: ProfileStore,
     private val localAiScheduler: FinanceLocalAiScheduler,
+    private val people: PeopleRepository,
 ) : BackupContributor {
     override val domain = "finance"
     override val version = 9
@@ -57,7 +60,7 @@ class FinanceBackupContributor @Inject constructor(
         val payload = db.withTransaction {
             FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
                 repository.getAllRawMessagesSnapshot(), repository.getAllCategoryRulesSnapshot(), consent,
-                db.sharingDao().peopleSnapshot().filter { it.isSaved }, db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
+                people.backupSnapshot(), db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
                 db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot())
         }
         return json.encodeToJsonElement(payload)
@@ -166,17 +169,20 @@ class FinanceBackupContributor @Inject constructor(
             }
         }
         db.withTransaction {
-            // Keep delivered/received tombstones when restoring an older backup on this installation.
-            // Other devices cannot be rolled back; a retry must never resurrect their deleted entry.
-            val delivered = db.sharingDao().outboxSnapshot().filter { it.status == "DELIVERED" }.associateBy { it.transferId }
+            // Ordinary older backups keep replay tombstones because other devices cannot
+            // be rolled back. Internal recovery instead restores the exact staged state;
+            // attempted-import delivery statuses must not suppress pre-import pending work.
+            val delivered = if (ctx.isRollback) emptyMap() else
+                db.sharingDao().outboxSnapshot().filter { it.status == "DELIVERED" }.associateBy { it.transferId }
             repository.replaceAllAccounts(decoded.accounts)
             repository.replaceAllTxns(restoredTxns)
             repository.replaceAllRawMessages(decoded.rawMessages)
             repository.replaceAllCategoryRules(decoded.categoryRules)
             db.analysisRuleDao().replaceAll(decoded.analysisRules, decoded.analysisRuleVersions)
-            db.sharingDao().replacePeople(decoded.savedPeople)
+            people.restorePeople(decoded.savedPeople)
             db.sharingDao().clearOutbox()
             db.sharingDao().restoreOutbox(outbox.map { delivered[it.transferId] ?: it })
+            if (ctx.isRollback) db.sharingDao().clearReceipts()
             db.sharingDao().restoreReceipts(decoded.splitReceipts)
         }
         consentState.setConsentGiven(decoded.captureConsentGiven)

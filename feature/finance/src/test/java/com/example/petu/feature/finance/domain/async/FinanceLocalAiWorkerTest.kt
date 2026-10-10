@@ -7,6 +7,10 @@ import androidx.work.ListenableWorker.Result
 import androidx.work.WorkerParameters
 import androidx.work.impl.utils.futures.SettableFuture
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupEngine
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
@@ -42,10 +46,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [29], manifest = Config.NONE)
 class FinanceLocalAiWorkerTest {
     private val context = RuntimeEnvironment.getApplication()
+    private val backupGate = BackupStateGate(context)
     private val db = Room.inMemoryDatabaseBuilder(context, FinanceDatabase::class.java)
         .allowMainThreadQueries().build()
     private val repository = RoomFinanceRepositoryImpl(
-        db.accountDao(), db.txnDao(), db.rawMessageDao(), db.categoryRuleDao(), mock<AutoBackupScheduler>(),
+        db.accountDao(), db.txnDao(), db.rawMessageDao(), db.categoryRuleDao(), mock<AutoBackupScheduler>(), backupGate,
     )
     private val llm = mock<LlmService>()
     private val quota = AppError.Llm.AccountAccess("Your ChatGPT usage limit was reached.")
@@ -113,6 +118,25 @@ class FinanceLocalAiWorkerTest {
         assertEquals(corrected, repository.getTxnById(txn.id))
     }
 
+    @Test fun restoreDuringInferenceRejectsOldResultWithoutFailureStatusWriteOrRetry() = runBlocking {
+        val txn = capture(withRule = true)
+        val engine = BackupEngine(context, backupGate)
+        val archive = ByteArrayOutputStream()
+        assertEquals(AppResult.Success(Unit), engine.export(archive, emptyList(), 1))
+        whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.analyzeRule), any(), any()))
+            .thenAnswer {
+                runBlocking {
+                    assertEquals(AppResult.Success(Unit), engine.import(ByteArrayInputStream(archive.toByteArray()), emptyList()))
+                }
+                AppResult.Failure(quota)
+            }
+        assertEquals(Result.failure(), worker(txn.id).doWork())
+        assertEquals(txn.copy(aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_RUNNING), repository.getTxnById(txn.id))
+        assertNull(repository.getCategoryRule("swiggy"))
+        org.mockito.kotlin.verify(llm, org.mockito.kotlin.times(1)).executeWithModelId(eq(modelId), eq(FinanceTasks.analyzeRule), any(), any())
+        Unit
+    }
+
     private suspend fun capture(withRule: Boolean = false): Txn {
         val rule = AnalysisRule(
             id = "rule", name = "Lunch", matchText = "Paid INR {number} to SWIGGY.",
@@ -147,7 +171,7 @@ class FinanceLocalAiWorkerTest {
             .putString(FinanceLocalAiScheduler.KEY_JOB_ID, jobId).build())
         whenever(params.runAttemptCount).thenReturn(attempts)
         whenever(params.foregroundUpdater).thenReturn(foreground)
-        return FinanceLocalAiWorker(context, params, llm, repository, RuleAnalysisService(llm), mock(), db)
+        return FinanceLocalAiWorker(context, params, llm, repository, RuleAnalysisService(llm), mock(), db, backupGate)
     }
     @Test fun amountOnlyRuleDoesNotHideFallbackTitleFailureOrReexecuteFailedJob() = runBlocking {
         val base = capture()

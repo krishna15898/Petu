@@ -8,9 +8,12 @@ import com.example.petu.core.miniapp.BackupReadContext
 import com.example.petu.core.miniapp.BackupWriteContext
 import com.example.petu.core.miniapp.LegacyV1BackupImporter
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -33,6 +36,7 @@ import javax.inject.Singleton
 @Singleton
 class BackupEngine @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    private val stateGate: BackupStateGate,
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
@@ -40,79 +44,128 @@ class BackupEngine @Inject constructor(
         destination: OutputStream,
         contributors: List<BackupContributor>,
         appVersionCode: Int,
+        expectedGeneration: Long? = null,
+    ): AppResult<Unit> = export({ destination }, contributors, appVersionCode, expectedGeneration)
+
+    /** Opens a destination only after snapshot admission and its stale-command check. */
+    suspend fun export(
+        destination: () -> OutputStream,
+        contributors: List<BackupContributor>,
+        appVersionCode: Int,
+        expectedGeneration: Long? = null,
     ): AppResult<Unit> = try {
-        requireUniqueContributors(contributors)
-        ZipOutputStream(destination).use { zip ->
-            val writeContext = ZipBackupWriteContext(zip)
-            val domains = contributors.associate { contributor ->
-                requireValidDomain(contributor.domain)
-                require(contributor.version >= 1) { "Invalid backup version for ${contributor.domain}." }
-                val scopedContext = ScopedBackupWriteContext(writeContext, contributor.domain)
-                contributor.domain to DomainBlock(
-                    version = contributor.version,
-                    data = contributor.export(scopedContext),
-                )
-            }
-            val envelope = BackupEnvelope(
-                formatVersion = BACKUP_FORMAT_VERSION,
-                exportDate = Instant.now().toString(),
-                appVersionCode = appVersionCode,
-                domains = domains,
-            )
-            zip.putNextEntry(ZipEntry(ENVELOPE_ENTRY_NAME))
-            zip.write(json.encodeToString(BackupEnvelope.serializer(), envelope).toByteArray())
-            zip.closeEntry()
+        stateGate.withSnapshot(expectedGeneration) {
+            destination().use { writeSnapshot(it, contributors, appVersionCode) }
         }
         AppResult.Success(Unit)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (e: IllegalArgumentException) {
         AppResult.Failure(AppError.Parsing(e.message))
     } catch (e: Exception) {
         AppResult.Failure(AppError.Unexpected(e))
     }
 
-    /**
-     * Detects legacy (pre-v2, bare-JSON) backups without buffering a whole ZIP in
-     * memory. Legacy JSON is still bounded so selecting a huge unrelated file cannot
-     * exhaust the process heap.
-     */
+    private suspend fun writeSnapshot(
+        destination: OutputStream,
+        contributors: List<BackupContributor>,
+        appVersionCode: Int,
+    ) {
+        requireUniqueContributors(contributors)
+        require(contributors.size <= MAX_DOMAINS) { "Backup contains too many domains." }
+        ZipOutputStream(NonClosingOutputStream(destination)).use { zip ->
+            val writeContext = ZipBackupWriteContext(zip)
+            val domains = contributors.associate { contributor ->
+                currentCoroutineContext().ensureActive()
+                requireValidDomain(contributor.domain)
+                require(contributor.version >= 1) { "Invalid backup version for ${contributor.domain}." }
+                val scopedContext = ScopedBackupWriteContext(writeContext, contributor.domain)
+                contributor.domain to DomainBlock(contributor.version, contributor.export(scopedContext))
+            }
+            currentCoroutineContext().ensureActive()
+            val envelope = BackupEnvelope(BACKUP_FORMAT_VERSION, Instant.now().toString(), appVersionCode, domains)
+            val bytes = json.encodeToString(BackupEnvelope.serializer(), envelope).toByteArray()
+            require(bytes.size <= MAX_ENVELOPE_BYTES) { "Backup metadata is too large." }
+            zip.putNextEntry(ZipEntry(ENVELOPE_ENTRY_NAME))
+            zip.write(bytes)
+            zip.closeEntry()
+        }
+    }
+
+    /** Holds publication until every domain commits or every rollback domain is restored. */
     suspend fun import(
         source: InputStream,
         contributors: List<BackupContributor>,
-    ): AppResult<Unit> {
-        val rollbackFile = File(context.cacheDir, "backup_rollback_${System.nanoTime()}.zip")
-        val state = ImportState()
-        return try {
-            requireUniqueContributors(contributors)
-
-            // Refuse to mutate live data unless Petu can first snapshot the complete
-            // current state. If a later contributor fails, this archive is replayed
-            // to return every already-imported domain (and its files) to the state
-            // it had before the restore began.
-            val rollbackResult = rollbackFile.outputStream().use {
-                export(it, contributors, appVersionCode = 0)
+        expectedGeneration: Long? = null,
+    ): AppResult<Unit> =
+        stateGate.withRestore(expectedGeneration) {
+            if (stateGate.state.value.recoveryRequired) return@withRestore AppResult.Failure(
+                AppError.Unexpected(BackupRecoveryRequiredException(stateGate.state.value.message.orEmpty())),
+            )
+            val directory = stateGate.recoveryDirectory
+            val rollbackFile = File(directory, "backup_rollback_${UUID.randomUUID()}.zip")
+            val state = ImportState { stateGate.retainRecoveryArchive(rollbackFile) }
+            try {
+                require(directory.mkdirs() || directory.isDirectory) { "Could not create restore recovery directory." }
+                requireUniqueContributors(contributors)
+                rollbackFile.outputStream().use { output ->
+                    writeSnapshot(output, contributors, 0)
+                    output.fd.sync()
+                }
+                val result = importWithoutRollback(source, contributors, state)
+                currentCoroutineContext().ensureActive()
+                if (result is AppResult.Failure && state.mutationStarted) {
+                    rollback(rollbackFile, contributors)?.let { return@withRestore recoveryFailure(null, it) }
+                } else stateGate.completeRestore()
+                result
+            } catch (cancelled: CancellationException) {
+                if (state.mutationStarted) rollback(rollbackFile, contributors)?.let(cancelled::addSuppressed)
+                throw cancelled
+            } catch (failure: Exception) {
+                if (state.mutationStarted) {
+                    rollback(rollbackFile, contributors)?.let { return@withRestore recoveryFailure(failure, it) }
+                }
+                if (failure is IllegalArgumentException) AppResult.Failure(AppError.Parsing(failure.message))
+                else AppResult.Failure(AppError.Unexpected(failure))
+            } finally {
+                if (!stateGate.state.value.recoveryRequired) rollbackFile.delete()
             }
-            if (rollbackResult is AppResult.Failure) {
-                return AppResult.Failure(
-                    AppError.Unexpected(
-                        IllegalStateException("Could not stage current data before restore: ${rollbackResult.error}"),
-                    ),
-                )
-            }
-
-            val result = importWithoutRollback(source, contributors, state)
-            if (result is AppResult.Failure && state.mutationStarted) {
-                restoreRollback(rollbackFile, contributors, null)
-            }
-            result
-        } catch (e: IllegalArgumentException) {
-            if (state.mutationStarted) restoreRollback(rollbackFile, contributors, e)
-            AppResult.Failure(AppError.Parsing(e.message))
-        } catch (e: Exception) {
-            if (state.mutationStarted) restoreRollback(rollbackFile, contributors, e)
-            AppResult.Failure(AppError.Unexpected(e))
-        } finally {
-            rollbackFile.delete()
         }
+
+    /** Replays the retained pre-import archive; shell policy chooses when to invoke recovery. */
+    suspend fun recoverInterruptedRestore(contributors: List<BackupContributor>): AppResult<Unit> =
+        stateGate.withRestore {
+            if (!stateGate.state.value.recoveryRequired) return@withRestore AppResult.Success(Unit)
+            val archive = stateGate.recoveryArchive()
+            if (archive == null || !archive.isFile) return@withRestore AppResult.Failure(AppError.Unexpected(
+                BackupRecoveryRequiredException("Petu couldn't find its saved recovery archive. Recovery can't continue; editing and sharing stay paused."),
+            ))
+            val failure = rollback(archive, contributors)
+            if (failure != null) recoveryFailure(null, failure) else {
+                archive.delete()
+                AppResult.Success(Unit)
+            }
+        }
+
+    private suspend fun rollback(file: File, contributors: List<BackupContributor>): Throwable? =
+        stateGate.withNonCancellableRestore {
+            try {
+                check(file.isFile) { "Restore recovery archive is unavailable." }
+                val result = file.inputStream().use { importV2(it, contributors, continueOnFailure = true, isRollback = true) }
+                check(result is AppResult.Success) { "Restore recovery failed: $result" }
+                stateGate.completeRestore()
+                null
+            } catch (failure: Exception) {
+                stateGate.recoveryFailed(RECOVERY_FAILED_MESSAGE)
+                failure
+            }
+        }
+
+    private fun recoveryFailure(original: Throwable?, rollbackFailure: Throwable): AppResult.Failure {
+        original?.addSuppressed(rollbackFailure)
+        return AppResult.Failure(AppError.Unexpected(BackupRecoveryRequiredException(
+            RECOVERY_FAILED_MESSAGE, original ?: rollbackFailure,
+        )))
     }
 
     private suspend fun importWithoutRollback(
@@ -120,27 +173,13 @@ class BackupEngine @Inject constructor(
         contributors: List<BackupContributor>,
         state: ImportState,
     ): AppResult<Unit> {
-        val input = PushbackInputStream(BufferedInputStream(source), ZIP_MAGIC.size)
-        val prefix = ByteArray(ZIP_MAGIC.size)
-        val count = input.read(prefix)
-        if (count > 0) input.unread(prefix, 0, count)
-        return if (count == ZIP_MAGIC.size && prefix.contentEquals(ZIP_MAGIC)) {
+        val input = PushbackInputStream(source.bufferedForBackup(), ZIP_MAGIC.size)
+        val prefix = input.readBackupPrefix(ZIP_MAGIC.size)
+        if (prefix.isNotEmpty()) input.unread(prefix)
+        return if (prefix.contentEquals(ZIP_MAGIC)) {
             importV2(input, contributors, state)
         } else {
             importLegacyV1(readLimited(input, MAX_LEGACY_JSON_BYTES), contributors, state)
-        }
-    }
-
-    private suspend fun restoreRollback(
-        rollbackFile: File,
-        contributors: List<BackupContributor>,
-        originalFailure: Throwable?,
-    ) {
-        if (!rollbackFile.isFile) return
-        runCatching {
-            rollbackFile.inputStream().use { importV2(it, contributors) }
-        }.onFailure { rollbackFailure ->
-            originalFailure?.addSuppressed(rollbackFailure)
         }
     }
 
@@ -148,6 +187,8 @@ class BackupEngine @Inject constructor(
         source: InputStream,
         contributors: List<BackupContributor>,
         state: ImportState = ImportState(),
+        continueOnFailure: Boolean = false,
+        isRollback: Boolean = false,
     ): AppResult<Unit> {
         val tempDir = File(context.cacheDir, "backup_import_${System.nanoTime()}").apply {
             require(mkdirs() || isDirectory) { "Could not create backup staging directory." }
@@ -201,18 +242,30 @@ class BackupEngine @Inject constructor(
                 requireNotNull(envelopeJson) { "Archive has no $ENVELOPE_ENTRY_NAME entry." },
             )
             validateEnvelope(envelope, contributors)
+            if (continueOnFailure) require(contributors.all { it.domain in envelope.domains }) {
+                "Restore recovery archive is missing a required domain."
+            }
 
             // All archive-level validation happens before the first contributor is
             // allowed to replace live data. Contributors still own domain-specific
             // validation/migration, but malformed paths/versions cannot cause a
             // half-import anymore.
-            val readContext = FileBackupReadContext(tempDir)
+            val readContext = FileBackupReadContext(tempDir, isRollback)
+            var restorationFailure: Exception? = null
             for (contributor in contributors) {
                 val block = envelope.domains[contributor.domain] ?: continue
                 val scopedContext = ScopedBackupReadContext(readContext, contributor.domain)
-                state.mutationStarted = true
-                contributor.import(block.data, block.version, scopedContext)
+                currentCoroutineContext().ensureActive()
+                state.startMutation()
+                try {
+                    contributor.import(block.data, block.version, scopedContext)
+                } catch (failure: Exception) {
+                    if (!continueOnFailure) throw failure
+                    if (restorationFailure == null) restorationFailure = failure else restorationFailure.addSuppressed(failure)
+                }
             }
+            restorationFailure?.let { throw it }
+            currentCoroutineContext().ensureActive()
             AppResult.Success(Unit)
         } finally {
             tempDir.deleteRecursively()
@@ -246,8 +299,11 @@ class BackupEngine @Inject constructor(
             return AppResult.Failure(AppError.Parsing("Legacy backup file is not a JSON object."))
         }
         val legacyImporters = contributors.filterIsInstance<LegacyV1BackupImporter>()
-        if (legacyImporters.isNotEmpty()) state.mutationStarted = true
-        val imported = legacyImporters.any { it.tryImportLegacyV1(root, NoFilesBackupReadContext) }
+        if (legacyImporters.isNotEmpty()) state.startMutation()
+        var imported = false
+        for (importer in legacyImporters) {
+            if (importer.tryImportLegacyV1(root, NoFilesBackupReadContext)) imported = true
+        }
         return if (imported) {
             AppResult.Success(Unit)
         } else {
@@ -255,16 +311,25 @@ class BackupEngine @Inject constructor(
         }
     }
 
+    private class NonClosingOutputStream(destination: OutputStream) : java.io.FilterOutputStream(destination) {
+        override fun write(bytes: ByteArray, offset: Int, length: Int) { out.write(bytes, offset, length) }
+        override fun close() { flush() }
+    }
+
     private class ZipBackupWriteContext(private val zip: ZipOutputStream) : BackupWriteContext {
+        private var entries = 0
+        private var totalBytes = 0L
         override suspend fun putFile(relativePath: String, source: File) {
             val safe = normalizeRelativePath(relativePath)
+            require(++entries < MAX_ZIP_ENTRIES) { "Backup contains too many files." }
             zip.putNextEntry(ZipEntry("files/$safe"))
-            source.inputStream().use { it.copyTo(zip) }
+            totalBytes += source.inputStream().use { copyLimited(it, zip, MAX_SINGLE_FILE_BYTES) }
+            require(totalBytes <= MAX_TOTAL_EXTRACTED_BYTES) { "Backup expands beyond the supported size." }
             zip.closeEntry()
         }
     }
 
-    private class FileBackupReadContext(private val root: File) : BackupReadContext {
+    private class FileBackupReadContext(private val root: File, override val isRollback: Boolean) : BackupReadContext {
         override suspend fun getFile(relativePath: String): File? {
             val safe = normalizeRelativePath(relativePath)
             val file = safeChild(root, "files/$safe")
@@ -285,6 +350,7 @@ class BackupEngine @Inject constructor(
         private val delegate: BackupReadContext,
         private val domain: String,
     ) : BackupReadContext {
+        override val isRollback: Boolean get() = delegate.isRollback
         override suspend fun getFile(relativePath: String): File? =
             delegate.getFile("${normalizeRelativePath(domain)}/${normalizeRelativePath(relativePath)}")
     }
@@ -293,9 +359,19 @@ class BackupEngine @Inject constructor(
         override suspend fun getFile(relativePath: String): File? = null
     }
 
-    private data class ImportState(var mutationStarted: Boolean = false)
+    private class ImportState(private val beforeMutation: () -> Unit = {}) {
+        var mutationStarted = false
+            private set
+        fun startMutation() {
+            if (!mutationStarted) {
+                beforeMutation()
+                mutationStarted = true
+            }
+        }
+    }
 
     private companion object {
+        const val RECOVERY_FAILED_MESSAGE = "Restore failed and recovery could not finish. Petu data remains paused until recovery succeeds."
         const val ENVELOPE_ENTRY_NAME = "backup.json"
         const val MAX_ZIP_ENTRIES = 512
         const val MAX_DOMAINS = 64

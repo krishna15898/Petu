@@ -65,7 +65,7 @@ fun PetuEditableRow(
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium,
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(0.8f))
+            modifier = Modifier.weight(1.2f))
         if (editable) {
             BasicTextField(
                 value = displayedValue,
@@ -79,7 +79,7 @@ fun PetuEditableRow(
                     color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.End,
                 ),
-                modifier = Modifier.weight(1.2f).heightIn(min = 56.dp)
+                modifier = Modifier.weight(0.8f).heightIn(min = 56.dp)
                     .focusRequester(requester).onFocusChanged { focused = it.isFocused; onFocusChanged(it.isFocused) },
                 decorationBox = { field ->
                     Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), contentAlignment = Alignment.CenterEnd) { field() }
@@ -88,7 +88,7 @@ fun PetuEditableRow(
         } else {
             Text(value, style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End,
-                modifier = Modifier.weight(1.2f))
+                modifier = Modifier.weight(0.8f))
         }
     }
 }

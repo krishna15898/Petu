@@ -46,3 +46,13 @@ internal fun formatNutrientAmount(value: Double): String =
 
 private fun canonicalUnit(name: String, fallback: String): String =
     Nutrients.defaultUnits[name] ?: fallback.trim()
+
+/** A saved-state draft survives reloading its source; only a new AI success replaces it. */
+internal fun adoptNutritionResult(
+    current: NutritionDraft?,
+    incoming: ParsedNutritionResponse,
+    aiRevision: String?,
+    adoptedRevision: String?,
+): NutritionDraft = if (current == null || (aiRevision != null && aiRevision != adoptedRevision)) {
+    NutritionDraft.from(incoming)
+} else current

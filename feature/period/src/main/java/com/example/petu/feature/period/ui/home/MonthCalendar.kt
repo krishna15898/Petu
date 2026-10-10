@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +27,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.petu.core.designsystem.components.PetuMonthHeader
+import com.example.petu.core.designsystem.components.petuMonthSwipe
 import com.example.petu.core.designsystem.theme.AppTints
 import com.example.petu.core.designsystem.theme.PetuInk
 import com.example.petu.core.designsystem.theme.PetuInkMuted
@@ -76,27 +73,16 @@ fun MonthCalendar(
     onNextMonth: (() -> Unit)? = null,
     onDateClick: ((LocalDate) -> Unit)? = null,
 ) {
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (onPreviousMonth != null) {
-                IconButton(onClick = onPreviousMonth) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
-                }
-            }
-            Text(
-                text = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", LocalConfiguration.current.locales[0])),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-            if (onNextMonth != null) {
-                IconButton(onClick = onNextMonth) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month")
-                }
-            }
-        }
+    Column(modifier = modifier.petuMonthSwipe(
+        enabled = onPreviousMonth != null || onNextMonth != null,
+        onPrevious = { onPreviousMonth?.invoke() },
+        onNext = { onNextMonth?.invoke() },
+    )) {
+        PetuMonthHeader(
+            monthLabel = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", LocalConfiguration.current.locales[0])),
+            onPrevious = onPreviousMonth,
+            onNext = onNextMonth,
+        )
 
         Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
             listOf("S", "M", "T", "W", "T", "F", "S").forEach { label ->

@@ -1,6 +1,10 @@
 package com.example.petu.feature.period.ui.symptom
 
 import androidx.lifecycle.SavedStateHandle
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.common.LocalDateSource
+import com.example.petu.feature.period.ui.PeriodCommandToken
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.example.petu.core.ui.feedback.ActionFeedback
@@ -27,6 +31,8 @@ data class SymptomLogUiState(
     val isSaving: Boolean = false,
     val saveError: String? = null,
     val history: List<SymptomLog> = emptyList(),
+    val deletingDates: Set<LocalDate> = emptySet(),
+    val historyDeleteError: String? = null,
 ) {
     val canSave: Boolean
         get() = editorOpen && editorLoaded && !isSaving &&
@@ -38,14 +44,24 @@ class SymptomLogViewModel @Inject constructor(
     private val repository: PeriodRepository,
     private val savedStateHandle: SavedStateHandle,
     private val feedback: ActionFeedback,
-) : PetuViewModel<SymptomLogUiState, Nothing>(SymptomLogUiState()) {
+    private val localDateSource: LocalDateSource,
+    private val stability: BackupStateGate? = null,
+) : PetuViewModel<SymptomLogUiState, Nothing>(SymptomLogUiState(date = localDateSource.current.value.date)) {
+
+    val localDay = localDateSource.current
 
     private var loadJob: Job? = null
+    private var restoredDraft: Pair<Set<SymptomTag>, String>? = null
 
     init {
         val route = savedStateHandle.toRoute<PeriodSymptomLogRoute>()
-        val date = route.initialDate(savedStateHandle[SELECTED_DATE_KEY])
+        val date = route.initialDate(savedStateHandle[SELECTED_DATE_KEY], localDay.value.date)
         val editorOpen = savedStateHandle.get<Boolean>(EDITOR_OPEN_KEY) ?: route.openEditor
+        if (editorOpen && savedStateHandle.get<Long>(DRAFT_DATE_KEY) == date.toEpochDay()) {
+            val restoredNames = savedStateHandle.get<ArrayList<String>>(DRAFT_TAGS_KEY).orEmpty()
+            restoredDraft = SymptomTag.entries.filter { it.name in restoredNames }.toSet() to
+                savedStateHandle.get<String>(DRAFT_NOTE_KEY).orEmpty()
+        }
         setState { copy(date = date, editorOpen = editorOpen) }
         loadForDate(date)
         viewModelScope.launch {
@@ -53,7 +69,7 @@ class SymptomLogViewModel @Inject constructor(
         }
     }
 
-    fun onOpenEditor(date: LocalDate = LocalDate.now()) {
+    fun onOpenEditor(date: LocalDate = localDay.value.date) {
         if (state.value.isSaving) return
         savedStateHandle[EDITOR_OPEN_KEY] = true
         setState { copy(editorOpen = true) }
@@ -63,6 +79,7 @@ class SymptomLogViewModel @Inject constructor(
     fun onEditorDismissed() {
         if (state.value.isSaving) return
         savedStateHandle[EDITOR_OPEN_KEY] = false
+        clearDraft()
         setState {
             copy(editorOpen = false, selectedTags = emptySet(), note = "", editorLoaded = false, saveError = null)
         }
@@ -71,6 +88,7 @@ class SymptomLogViewModel @Inject constructor(
     fun onDateSelected(date: LocalDate) {
         if (state.value.isSaving) return
         savedStateHandle[SELECTED_DATE_KEY] = date.toEpochDay()
+        clearDraft()
         // Switching dates discards the previous draft and waits for this day's rows.
         setState {
             copy(
@@ -85,32 +103,43 @@ class SymptomLogViewModel @Inject constructor(
         loadForDate(date)
     }
 
-    fun onNoteChanged(note: String) = setState {
-        if (!editorOpen || !editorLoaded || isSaving) this else copy(note = note, saveError = null)
+    fun onNoteChanged(note: String) {
+        setState {
+            if (!editorOpen || !editorLoaded || isSaving) this else copy(note = note, saveError = null)
+        }
+        retainDraft()
     }
 
-    fun onTagToggled(tag: SymptomTag) = setState {
-        if (!editorOpen || !editorLoaded || isSaving) this else copy(
-            selectedTags = if (tag in selectedTags) selectedTags - tag else selectedTags + tag,
-            saveError = null,
-        )
+    fun onTagToggled(tag: SymptomTag) {
+        setState {
+            if (!editorOpen || !editorLoaded || isSaving) this else copy(
+                selectedTags = if (tag in selectedTags) selectedTags - tag else selectedTags + tag,
+                saveError = null,
+            )
+        }
+        retainDraft()
     }
 
     fun onSave() {
         val draft = state.value
         if (!draft.canSave) return
+        val command = try { PeriodCommandToken.capture(stability) }
+            catch (e: BackupStateException) { setState { copy(saveError = e.message) }; return }
         // Guard immediately, so rapid Save taps cannot submit the same draft twice.
         setState { copy(isSaving = true, saveError = null) }
         viewModelScope.launch {
             try {
-                repository.saveSymptomLogsForDate(draft.date, draft.selectedTags, draft.note.trim().ifEmpty { null })
+                command.run { repository.saveSymptomLogsForDate(draft.date, draft.selectedTags, draft.note.trim().ifEmpty { null }) }
                 savedStateHandle[EDITOR_OPEN_KEY] = false
+                clearDraft()
                 setState {
                     copy(editorOpen = false, selectedTags = emptySet(), note = "", editorLoaded = false, isSaving = false)
                 }
                 feedback.show("Symptoms saved")
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (e: BackupStateException) {
+                setState { copy(isSaving = false, saveError = e.message) }
             } catch (_: Exception) {
                 setState { copy(isSaving = false, saveError = "Couldn't save symptoms. Please try again.") }
             }
@@ -118,9 +147,18 @@ class SymptomLogViewModel @Inject constructor(
     }
 
     fun onHistoryDayDeleted(date: LocalDate) {
+        if (date in state.value.deletingDates) return
+        val command = try { PeriodCommandToken.capture(stability) }
+            catch (e: BackupStateException) { setState { copy(historyDeleteError = e.message) }; return }
+        setState { copy(deletingDates = deletingDates + date, historyDeleteError = null) }
         viewModelScope.launch {
-            repository.saveSymptomLogsForDate(date, emptySet(), null)
-            feedback.show("Logged symptoms deleted")
+            try {
+                command.run { repository.saveSymptomLogsForDate(date, emptySet(), null) }
+                feedback.show("Logged symptoms deleted")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: BackupStateException) { setState { copy(historyDeleteError = e.message) } }
+            catch (_: Exception) { setState { copy(historyDeleteError = "Couldn't delete symptoms. Please try again.") } }
+            finally { setState { copy(deletingDates = deletingDates - date) } }
         }
     }
 
@@ -130,21 +168,41 @@ class SymptomLogViewModel @Inject constructor(
             repository.getSymptomLogsForDate(date).collect { logs ->
                 val tags = logs.map { it.tag }.toSet()
                 val persistedNote = logs.firstOrNull { !it.note.isNullOrBlank() }?.note.orEmpty()
+                val draft = restoredDraft
                 setState {
                     if (this.date != date) this else copy(
                         // Live history/backup emissions cannot overwrite unsaved edits.
-                        selectedTags = if (editorLoaded) selectedTags else tags,
-                        note = if (editorLoaded) note else persistedNote,
+                        selectedTags = if (editorLoaded) selectedTags else draft?.first ?: tags,
+                        note = if (editorLoaded) note else draft?.second ?: persistedNote,
                         savedTags = tags,
                         editorLoaded = true,
                     )
                 }
+                restoredDraft = null
             }
         }
+    }
+
+    private fun retainDraft() {
+        val draft = state.value
+        if (!draft.editorOpen || !draft.editorLoaded || draft.isSaving) return
+        savedStateHandle[DRAFT_DATE_KEY] = draft.date.toEpochDay()
+        savedStateHandle[DRAFT_TAGS_KEY] = ArrayList(draft.selectedTags.map { it.name })
+        savedStateHandle[DRAFT_NOTE_KEY] = draft.note
+    }
+
+    private fun clearDraft() {
+        restoredDraft = null
+        savedStateHandle.remove<Long>(DRAFT_DATE_KEY)
+        savedStateHandle.remove<ArrayList<String>>(DRAFT_TAGS_KEY)
+        savedStateHandle.remove<String>(DRAFT_NOTE_KEY)
     }
 
     private companion object {
         const val SELECTED_DATE_KEY = "symptom.selectedDateEpochDay"
         const val EDITOR_OPEN_KEY = "symptom.editorOpen"
+        const val DRAFT_DATE_KEY = "symptom.draftDateEpochDay"
+        const val DRAFT_TAGS_KEY = "symptom.draftTags"
+        const val DRAFT_NOTE_KEY = "symptom.draftNote"
     }
 }

@@ -3,9 +3,10 @@
 ## Current behavior
 
 Period owns cycle entries, symptom logs, calendar projections, history and settings.
-It has no feature-module dependencies and no AI task. Data remains local and its
-backup contributor exports cycles, symptoms and settings. Optional reminder behavior
-must respect notification permission without gating entry or logging.
+It has no feature-module dependencies and no AI task. Its backup contributor exports
+cycles, symptoms, settings and partner-sharing history/state. Optional partner
+sharing uses the common People and Sharing directory and existing nearby transport.
+Period has no reminders or app-owned notification/permission gates.
 
 ## Persistence and calculations
 
@@ -14,28 +15,107 @@ are stored per day; draft edits commit atomically only on Save. Cycle/period len
 settings support overrides. Estimates are descriptive, not a medical guarantee.
 Use the exported Room schema and domain model as the source of field definitions.
 
+Cycle and period-length overrides must be positive whole numbers. Invalid values
+from older stored data do not drive estimates or logging defaults. Calendar day
+expansion is limited to the visible month, including for long historical periods.
+New logs and edits reject a start date already used by another period, with a
+message in the open editor; the existing records and the selected date remain
+intact. Editing a record while retaining its own start date is valid. Older backup
+records remain restorable without deleting duplicate historical rows.
+New period start dates must be today or earlier, enforced by the shared picker
+and persistence. Existing future-dated rows survive restore and can be corrected
+in history. Summaries and estimates use periods that have already started; when
+only future rows exist, they describe the saved future date instead of claiming
+that no periods were logged.
+
 ## Screen interactions
 
 Current interaction rules from device feedback:
-- Period home keeps **Log period** and **Log symptom** above the calendar so logging
-  is easy to find with larger text and longer months. The shared themed actions wrap
-  when needed. **Log symptom** opens today's editor directly; history and settings
-  retain their header shortcuts. Calendar dates still open the existing day actions.
+- The calendar is the sole creation entry point. Tapping a date opens its
+  **Log period** / **Edit period** and **Log symptoms** / **Edit symptoms** actions. Home, cycle history
+  and symptom history have no separate creation buttons; history rows remain
+  editable and deletable. History and settings retain their header shortcuts.
+- The whole calendar box, including its centered month/year, weekdays and grid,
+  supports month swipes. A completed horizontal swipe left opens one previous month;
+  right opens one next month, including in RTL. Vertical gestures still scroll and
+  date taps keep their logging actions. Previous/Next arrows remain available.
+  The browsed month survives rotation and process recreation.
+- Relative cycle days, countdowns, today's calendar highlight, ongoing-period
+  shading and start-date limits follow the shared local date at midnight and on
+  foregrounding. A day or time-zone change keeps the absolute browsed month and
+  selected dates, open editor drafts and unsaved settings fields intact.
+- A new period starts with the configured or history-based period length. The
+  start and end dates are editable with the shared date picker. The start must be
+  today or earlier and the end cannot precede it. Moving the start preserves the
+  current draft duration, including a manually changed end. Save commits both
+  endpoints; Cancel leaves the existing period unchanged. Open history edits and
+  their date drafts survive rotation and process recreation.
 - Period detail screens live inside the shell scaffold, so they must not add a second
   system-bar top inset. Keep the title close to the normal Petu detail-screen top.
-- **Log symptom** opens a modal with date selection, a multi-select dropdown,
+- **Log symptoms** / **Edit symptoms** opens the **Symptoms** modal with date selection, a multi-select dropdown,
   removable selected-symptom chips and an optional note. Tags and note remain a
   draft until **Save** commits the entire day atomically; cancelling or dismissing
-  leaves existing logs unchanged. History stays below the button and tapping a
-  history day edits that day's saved selection. The calendar's **Log symptom**
+  leaves existing logs unchanged. Tapping a
+  history day edits that day's saved selection. The calendar's symptom
   action opens this same modal directly for the selected day. Successful saves
   close the editor, request automatic backup and retain the saved note in history.
+  An open symptom draft retains its date, selected tags and note after process
+  recreation. Cancel, dismissal, date switching and successful Save clear that draft.
+- Older entries may contain distinct notes in multiple rows for the same day or tag.
+  History shows every distinct nonblank note, labelled by its symptoms when several
+  notes exist; a shared single note keeps the compact display. For a day with distinct
+  saved notes, the editor explains that changing its note field applies one note to
+  every selected symptom.
+  An unchanged Save preserves every saved row and note. Changing only the selection
+  retains every row for surviving tags, gives new tags the draft note and removes
+  deselected tags. Editing the day note applies it to the complete saved selection.
 - The main Settings page links to the separate Period settings route, where the
   cycle/period-length fields are edited.
-- Period-history rows use human-readable dates: `d MMM` for the current year and
+- Period and symptom-history rows use human-readable dates: `d MMM` for the current year and
   `d MMM yyyy` for other years, not raw ISO `yyyy-MM-dd`.
+- Home and dashboard summaries distinguish a future, today's and overdue period
+  estimate. Settings saves preserve an unsaved edit in the other length field.
 - Primary actions use the shared theme-tinted `PetuPillButton`; secondary actions
   use the shared tinted outlined variant rather than bespoke white pills.
+
+## Partner sharing
+
+Period settings links to Partner sharing. There is one active partner connection
+or invitation at a time. A saved, approved person must explicitly accept a Period
+invitation; common People approval alone never accepts a partnership. Each person
+opts in to sharing their own history separately. Opt-in sends all saved period
+dates, symptoms and notes, then later edits and deletions, over nearby Wi-Fi only.
+Received partner history remains separate from personal logging and estimates.
+
+Turning own sharing off removes the receiver's copy when the devices next connect.
+Ending the connection clears received history on this device immediately and sends
+revocation to the partner. Show pending removal truthfully: offline copies remain
+until the control message reaches the other device. A changed device requires a
+new invitation; a missing approval pauses transfer and retains the End action.
+
+Links bind immutable identifiers, directional stream identities and approved peer
+keys. Consent generations, record revisions, durable unlink/delete tombstones and
+transfer-digest receipts reject conflicting or stale messages without reviving
+history. Acceptance and consent must be acknowledged before dependent health
+records can be delivered. A failed delivery stays paused through restart until
+explicit Retry; Period Retry does not restart another mini-app's failed deliveries.
+Delivery eligibility reads links, queued controls and statuses in one Room
+transaction, so concurrent opt-in or opt-out cannot discard a newly queued consent
+message against an older link generation. Network transmission runs afterward.
+An entry exceeding the nearby wire budget remains saved locally with a useful
+sharing error; unchanged failed entries are not automatically regenerated.
+
+Room version 2 adds partner links, received records, sent-record state, outbox and
+receipts without changing personal cycle/symptom rows. Period backup version 2
+covers these tables; version 1 imports default to empty archived sharing state.
+Same-device import preserves the current own-sharing choice, receipts and ended-link
+state. Peer consent uses its newest generation, with only that generation's received
+records, so neither older nor newer archives can retain revoked copies. Fresh-device
+restore retains historical received rows but disconnects old links and blocks
+foreign deliveries, requiring a new approved invitation and acceptance. Global
+import/rollback blocks publication; rollback restores the exact staged pre-import
+partner state. User commands queued before an import retain their drafts and report
+the changed data instead of applying to restored rows.
 
 
 ## Scope

@@ -7,12 +7,14 @@ plugins {
 extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.example.petu.feature.period"
     testOptions.unitTests.isIncludeAndroidResources = true
+    sourceSets.getByName("test").resources.srcDir("schemas")
 }
 
 dependencies {
     implementation(project(":core:backup"))
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
+    implementation(project(":core:sharing"))
 
     implementation(libs.androidx.datastore.preferences)
     testImplementation(libs.robolectric)

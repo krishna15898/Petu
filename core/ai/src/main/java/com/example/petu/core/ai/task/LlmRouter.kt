@@ -21,15 +21,19 @@ class LlmRouter @Inject constructor(
      * fallback if it fails - the model the user selected is the model that runs.
      */
     suspend fun resolve(task: LlmTask<*>): ModelInfo {
+        // A restored/retired selection remains the user's choice until they replace
+        // it explicitly. Validate before applying even a restricted task's policy.
+        val selected = ModelCatalog.find(aiSettings.defaultModelId.first())
+            ?: throw InvalidModelSelectionException()
         val override = aiSettings.taskOverride(task.id).first()?.let(ModelCatalog::find)
         return when (task.routing) {
             RoutingPolicy.LOCAL_ONLY ->
                 override?.takeIf { it.provider == ProviderId.LOCAL }
                     ?: checkNotNull(localModel()) { "LOCAL_ONLY task has no local model in the catalog." }
-            RoutingPolicy.DEFAULT -> plainDefault() ?: ModelCatalog.default
+            RoutingPolicy.DEFAULT -> selected
             RoutingPolicy.ONLINE_ONLY ->
                 override?.takeIf { it.provider != ProviderId.LOCAL }
-                    ?: checkNotNull(onlineDefault()) { "ONLINE_ONLY task has no online model in the catalog." }
+                    ?: checkNotNull(onlineDefault(selected)) { "ONLINE_ONLY task has no online model in the catalog." }
         }
     }
 
@@ -43,10 +47,7 @@ class LlmRouter @Inject constructor(
         return localModels.firstOrNull { modelManager.isDownloaded(it.id) } ?: localModels.firstOrNull()
     }
 
-    /** The user's plain global default, whatever provider it is - unrestricted, unlike [onlineDefault]. */
-    private suspend fun plainDefault(): ModelInfo? = ModelCatalog.find(aiSettings.defaultModelId.first())
-
-    private suspend fun onlineDefault(): ModelInfo? =
-        plainDefault()?.takeIf { it.provider != ProviderId.LOCAL }
+    private fun onlineDefault(selected: ModelInfo): ModelInfo? =
+        selected.takeIf { it.provider != ProviderId.LOCAL }
             ?: ModelCatalog.models.firstOrNull { it.provider != ProviderId.LOCAL }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.petu.core.database.buildPetuDatabase
 import com.example.petu.feature.period.data.db.CycleEntryDao
 import com.example.petu.feature.period.data.db.PeriodDatabase
+import com.example.petu.feature.period.data.db.PERIOD_MIGRATION_1_2
 import com.example.petu.feature.period.data.db.SymptomLogDao
 import dagger.Module
 import dagger.Provides
@@ -19,7 +20,7 @@ object PeriodDatabaseModule {
     @Provides
     @Singleton
     fun providePeriodDatabase(@ApplicationContext context: Context): PeriodDatabase =
-        context.buildPetuDatabase(name = "period_database")
+        context.buildPetuDatabase("period_database", PERIOD_MIGRATION_1_2)
 
     @Provides
     @Singleton

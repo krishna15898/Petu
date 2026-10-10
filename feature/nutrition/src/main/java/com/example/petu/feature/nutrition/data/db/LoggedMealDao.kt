@@ -45,7 +45,7 @@ interface LoggedMealDao {
     /**
      * Selects all meals where the timestamp is within a given range (e.g., a single day).
      */
-    @Query("SELECT * FROM logged_meals WHERE timestamp BETWEEN :startOfDay AND :endOfDay ORDER BY timestamp DESC")
+    @Query("SELECT * FROM logged_meals WHERE timestamp >= :startOfDay AND timestamp < :endOfDay ORDER BY timestamp DESC")
     fun getMealsForDay(startOfDay: Long, endOfDay: Long): Flow<List<LoggedMeal>>
 
     /**

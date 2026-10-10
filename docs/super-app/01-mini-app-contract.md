@@ -48,10 +48,11 @@ Period are the registered features. Retired features are removed from registrati
 routes and backup contributors; the backup engine ignores unregistered domains in
 older archives so retained data can still be restored.
 
-`onAppForegroundChanged` is the narrow feature-lifecycle seam. For example, Spends
-starts/stops its nearby discovery owner and foreground-sharing coordination there;
-`MainActivity` only broadcasts Activity foreground state to every registered
-mini-app. This replaced the old shell import of `FinanceSplitNetwork`.
+`onAppForegroundChanged` is the narrow feature-lifecycle seam. `MainActivity`
+broadcasts Activity foreground state to registered mini-apps and the common
+`NearbySharingRuntime`. Nearby discovery, People UI and foreground sharing belong
+to `:core:sharing`; Spends and Period register domain adapters instead of owning
+separate discovery sessions.
 
 ## Registration
 
@@ -90,13 +91,20 @@ them as grouped "Open … settings" rows and navigates to the supplied route.
 Nutrition, Spends and Period controls live on their own settings pages. The owner
 reverted inline main-page controls; `SettingsEntry` contains
 navigation metadata only. Global profile/theme/AI/backup screens remain shell/core
-owned.
+owned. People & sharing is a common Settings destination. The legacy Finance
+People route/deep link forwards to that same common screen.
 
 ## Backup and background work
 
 The backup contract types live here rather than in `:core:backup` so
 `:core:miniapp` does not depend on the concrete backup engine. The engine discovers
-`backupContributor` values through the registry.
+`backupContributor` values through the registry. Mini-apps inject their concrete
+contributor through `Provider` and resolve it in the property's getter. Building
+the manifest, navigation and worker metadata therefore does not construct a
+backup-only repository/serialization graph. The backup registry resolves the
+contributor list when an export, import or explicit recovery starts. Runtime
+hooks and nearby adapters keep their independent lifecycle; deferring a backup
+contributor must not defer consent or trusted-key observation.
 
 `workers` and `notificationChannels` are initialized generically by
 `MiniAppInitializer`. Runtime permission UX is **not** represented by a speculative

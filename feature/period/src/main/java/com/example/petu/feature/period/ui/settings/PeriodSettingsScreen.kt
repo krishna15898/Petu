@@ -28,11 +28,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.SectionLabel
+import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.period.domain.model.CycleCalculator
 
 @Composable
-fun PeriodSettingsScreen(onNavigateBack: () -> Unit) {
+fun PeriodSettingsScreen(onNavigateBack: () -> Unit, onNavigateToPartner: () -> Unit = {}) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -48,6 +49,8 @@ fun PeriodSettingsScreen(onNavigateBack: () -> Unit) {
             PetuTopBar(title = "Period settings", onNavigateBack = onNavigateBack)
             Spacer(Modifier.height(18.dp))
             PeriodSettingsContent()
+            Spacer(Modifier.height(18.dp))
+            PetuListRow(title = "Partner sharing", subtitle = "Share Period history with one accepted partner", onClick = onNavigateToPartner)
         }
     }
 }
@@ -64,6 +67,7 @@ fun PeriodSettingsContent(viewModel: PeriodSettingsViewModel = hiltViewModel()) 
             onValueChange = viewModel::onCycleLengthTextChanged,
             onSave = viewModel::onSaveCycleLength,
             canSave = uiState.canSaveCycleLength,
+            error = uiState.cycleLengthError,
         )
         OverrideField(
             label = "Average period length (days)",
@@ -73,6 +77,7 @@ fun PeriodSettingsContent(viewModel: PeriodSettingsViewModel = hiltViewModel()) 
             onValueChange = viewModel::onPeriodLengthTextChanged,
             onSave = viewModel::onSavePeriodLength,
             canSave = uiState.canSavePeriodLength,
+            error = uiState.periodLengthError,
         )
     }
 }
@@ -85,6 +90,7 @@ private fun OverrideField(
     onValueChange: (String) -> Unit,
     onSave: () -> Unit,
     canSave: Boolean,
+    error: String?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionLabel(text = label)
@@ -98,10 +104,12 @@ private fun OverrideField(
                 onValueChange = { text -> onValueChange(text.filter { it.isDigit() }) },
                 placeholder = { Text("Days") },
                 singleLine = true,
+                isError = error != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f),
             )
             PetuPillButton(text = "Save", onClick = onSave, enabled = canSave)
         }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
 }

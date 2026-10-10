@@ -1,9 +1,11 @@
 package com.example.petu.feature.nutrition.ui.capture
 
+import com.example.petu.core.backup.BackupStateGate
 import android.content.Context
 import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.task.LlmRouter
 import com.example.petu.core.ai.settings.AiSettings
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
+import com.example.petu.feature.nutrition.ui.launchNutritionAction
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -44,22 +47,26 @@ class TextInputViewModel @Inject constructor(
     private val imagePersistor: ImagePersistor,
     private val analysisScheduler: NutritionLocalAnalysisScheduler,
     @param:ApplicationContext private val context: Context,
+    private val backupStateGate: BackupStateGate,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TextInputUiState())
     val uiState = _uiState.asStateFlow()
     val photoAnalysisSupported = aiSettings.defaultModelId.map { id ->
-        (ModelCatalog.find(id) ?: ModelCatalog.default).supportsVision
+        ModelCatalog.find(id)?.supportsVision == true
     }
 
     private val _navigationEvent = Channel<TextInputNavigationEvent>()
     val navigationEvent = _navigationEvent.receiveAsFlow()
 
-    fun performTextAnalysis(description: String, timestamp: Long = System.currentTimeMillis()) {
+    fun performTextAnalysis(description: String, timestamp: Long = defaultMealTimestamp()) {
         val input = description.trim()
         if (input.isBlank()) return
 
-        viewModelScope.launch {
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
+            _uiState.update { it.copy(isLoading = false, error = message) }
+        }) {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val model = router.resolve(NutritionTasks.analyzeText)
@@ -78,6 +85,8 @@ class TextInputViewModel @Inject constructor(
                 )
                 analysisScheduler.enqueue(mealId, jobId)
                 _navigationEvent.send(TextInputNavigationEvent.Queued(mealId))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(error = e.message ?: "Couldn't start meal analysis. Please try again.")
@@ -88,8 +97,10 @@ class TextInputViewModel @Inject constructor(
         }
     }
 
-    fun performImageAnalysis(uri: Uri, timestamp: Long = System.currentTimeMillis()) {
-        viewModelScope.launch {
+    fun performImageAnalysis(uri: Uri, timestamp: Long = defaultMealTimestamp()) {
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
+            _uiState.update { it.copy(isLoading = false, error = message) }
+        }) {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val model = router.resolve(NutritionTasks.analyzeImage)
@@ -122,6 +133,8 @@ class TextInputViewModel @Inject constructor(
                 )
                 analysisScheduler.enqueue(mealId, jobId)
                 _navigationEvent.send(TextInputNavigationEvent.Queued(mealId))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(error = e.message ?: "Couldn't start photo analysis. Please try again.")
@@ -131,4 +144,8 @@ class TextInputViewModel @Inject constructor(
             }
         }
     }
+
+    private fun defaultMealTimestamp(): Long = mealCaptureTimestamp(
+        selectedDateEpochDay = savedStateHandle["selectedDateEpochDay"],
+    )
 }

@@ -4,6 +4,7 @@ import com.example.petu.core.designsystem.components.PetuActionButton
 import com.example.petu.core.designsystem.components.PetuActionStyle
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -35,6 +36,7 @@ import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.core.ui.mvi.CollectEffects
 import com.example.petu.feature.nutrition.data.model.SavedMeal
 import java.io.File
+import kotlin.math.roundToInt
 
 @Composable
 fun SavedMealsScreen(
@@ -51,9 +53,12 @@ fun SavedMealsScreen(
     var showBulkDeleteDialog by remember { mutableStateOf(false) }
     var selectedMeal by remember { mutableStateOf<SavedMeal?>(null) }
 
+    BackHandler(enabled = uiState.isSelectionMode) { viewModel.onSelectionCleared() }
+
     CollectEffects(viewModel) { effect ->
         when (effect) {
             SavedMealsEffect.NavigateToLog -> onNavigateToLog()
+            is SavedMealsEffect.Feedback -> Toast.makeText(context, effect.message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -66,8 +71,7 @@ fun SavedMealsScreen(
                 PetuActionButton(
                     onClick = {
                         selectedMeal?.let {
-                            val mealName = viewModel.logMeal(it)
-                            Toast.makeText(context, "Logged $mealName", Toast.LENGTH_LONG).show()
+                            viewModel.logMeal(it)
                         }
                         showLogConfirmationDialog = false
                     }, style = PetuActionStyle.Primary) {
@@ -86,13 +90,12 @@ fun SavedMealsScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirmationDialog = false },
             title = { Text("Delete favourite meal") },
-            text = { Text("Are you sure you want to permanently delete this favourite meal?") },
+            text = { Text("Permanently delete \"${selectedMeal?.name.orEmpty()}\" from your favourite meals? This can't be undone.") },
             confirmButton = {
                 PetuActionButton(
                     onClick = {
                         selectedMeal?.let {
                             viewModel.deleteSavedMeal(it)
-                            Toast.makeText(context, "${it.name} deleted", Toast.LENGTH_LONG).show()
                         }
                         showDeleteConfirmationDialog = false
                     }, style = PetuActionStyle.Destructive) {
@@ -115,9 +118,7 @@ fun SavedMealsScreen(
             confirmButton = {
                 PetuActionButton(
                     onClick = {
-                        val count = uiState.selectedIds.size
                         viewModel.deleteSelectedMeals()
-                        Toast.makeText(context, "$count favourite meal${if (count == 1) "" else "s"} deleted", Toast.LENGTH_LONG).show()
                         showBulkDeleteDialog = false
                     }, style = PetuActionStyle.Destructive) {
                     Text("Yes, Delete")
@@ -254,7 +255,7 @@ fun SavedMealCard(
         val calories = meal.nutrients.find { it.name.equals("Calories", ignoreCase = true) || it.name.contains("kcal") }
         if (calories != null) {
             Text(
-                text = "${calories.amount.toInt()} ${calories.unit}",
+                text = "${calories.amount.roundToInt()} ${calories.unit}",
                 style = MaterialTheme.typography.headlineSmall,
                 color = PetuInk,
                 modifier = Modifier.padding(top = 10.dp),

@@ -2,8 +2,11 @@ package com.example.petu.feature.finance.domain.split
 
 import androidx.room.withTransaction
 import com.example.petu.core.backup.AutoBackupScheduler
-import com.example.petu.core.datastore.profile.LocalProfile
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.datastore.profile.ProfileStore
+import com.example.petu.core.sharing.data.model.NearbyProfile
+import com.example.petu.core.sharing.data.model.SavedPerson
+import com.example.petu.core.sharing.domain.PeopleRepository
 import com.example.petu.feature.finance.data.db.FinanceDatabase
 import com.example.petu.feature.finance.data.model.*
 import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
@@ -21,66 +24,20 @@ class SharingRepository @Inject constructor(
     private val db: FinanceDatabase,
     private val profiles: ProfileStore,
     private val autoBackupScheduler: AutoBackupScheduler,
+    private val peopleRepository: PeopleRepository,
+    private val stateGate: BackupStateGate,
 ) {
     private val dao get() = db.sharingDao()
-    val people: Flow<List<SavedPerson>> = dao.observePeople()
+    val people: Flow<List<SavedPerson>> = peopleRepository.people
     val outbox: Flow<List<PendingSplit>> = dao.observeOutbox()
 
-    suspend fun remember(profile: NearbyProfile) {
-        profile.validate()
-        val selfId = profiles.ensureDeviceId()
-        if (profile.deviceId == selfId) return
-        var savedPersonChanged = false
-        db.withTransaction {
-            val old = dao.person(profile.deviceId)
-            if (old == null && dao.peopleCount() >= 200) return@withTransaction
+    // Split callers share the common directory; Finance owns no peer policy.
+    suspend fun remember(profile: NearbyProfile) = peopleRepository.remember(profile)
+    suspend fun savedPerson(deviceId: String): SavedPerson? = peopleRepository.savedPerson(deviceId)
+    suspend fun savePerson(deviceId: String, nickname: String) = peopleRepository.savePerson(deviceId, nickname)
+    suspend fun forgetPerson(deviceId: String) = peopleRepository.forgetPerson(deviceId)
 
-            // A saved person's pinned public key is the identity. A legacy row with
-            // no key, or a device that reappears with a different key after reinstall,
-            // must never inherit trust automatically from the stable deviceId/name.
-            // Demote it to "seen nearby" and require an explicit save again.
-            val stillApproved =
-                old?.isSaved == true &&
-                    old.publicKey != null &&
-                    old.publicKey == profile.publicKey
-            dao.upsertPerson(
-                old?.copy(
-                    profileName = profile.name,
-                    photoBase64 = profile.photoBase64,
-                    lastSeenAt = System.currentTimeMillis(),
-                    publicKey = profile.publicKey,
-                    isSaved = stillApproved,
-                ) ?: SavedPerson(
-                    deviceId = profile.deviceId,
-                    profileName = profile.name,
-                    photoBase64 = profile.photoBase64,
-                    lastSeenAt = System.currentTimeMillis(),
-                    publicKey = profile.publicKey,
-                ),
-            )
-            savedPersonChanged = old?.isSaved == true
-        }
-        if (savedPersonChanged) autoBackupScheduler.requestBackup()
-    }
-
-    suspend fun savedPerson(deviceId: String): SavedPerson? = dao.person(deviceId)?.takeIf { it.isSaved }
-
-    suspend fun savePerson(deviceId: String, nickname: String) {
-        val name = nickname.trim()
-        require(name.length <= 40 && name.none(Char::isISOControl))
-        check(deviceId != profiles.ensureDeviceId()) { "This is your own device." }
-        val person = checkNotNull(dao.person(deviceId)) { "Find this person nearby before saving." }
-        check(!person.publicKey.isNullOrBlank()) { "This device must reconnect before it can be saved." }
-        check(dao.savePerson(deviceId, name) == 1) { "Find this person nearby before saving." }
-        autoBackupScheduler.requestBackup()
-    }
-
-    suspend fun forgetPerson(deviceId: String) {
-        dao.forgetPerson(deviceId)
-        autoBackupScheduler.requestBackup()
-    }
-
-    suspend fun retryPending() {
+    suspend fun retryPending() = stateGate.withStableState {
         dao.retryAll()
         autoBackupScheduler.requestBackup()
     }
@@ -93,7 +50,7 @@ class SharingRepository @Inject constructor(
         customPercents: List<Int>? = null,
         customAmountsMinor: List<Long>? = null,
         operationId: String = UUID.randomUUID().toString(),
-    ): SplitQueueResult {
+    ): SplitQueueResult = stateGate.withStableState {
         require(input.direction == Direction.DEBIT && input.currency == "INR" && input.source != TxnSource.NEARBY_SPLIT)
         require(customPercents == null || customAmountsMinor == null) { "Choose percentages or amounts, not both." }
         require(input.splitGroupId == null && recipientIds.size in 1..7 && recipientIds.distinct().size == recipientIds.size)
@@ -116,7 +73,7 @@ class SharingRepository @Inject constructor(
                 check(latest.splitGroupId == null) { "This transaction is already split." }
             }
             val recipients = recipientIds.map { id ->
-                checkNotNull(dao.person(id)).also {
+                checkNotNull(peopleRepository.person(id)).also {
                     check(it.isSaved) { "Save this person before splitting." }
                     check(!it.publicKey.isNullOrBlank()) { "Reconnect and re-save this person to enable secure sharing." }
                 }
@@ -185,14 +142,14 @@ class SharingRepository @Inject constructor(
             SplitQueueResult(txnId, operationId, amounts.first())
         }
         autoBackupScheduler.requestBackup()
-        return result
+        result
     }
 
     suspend fun editSplit(
         input: Txn,
         customPercents: List<Int>? = null,
         customAmountsMinor: List<Long>? = null,
-    ): SplitQueueResult {
+    ): SplitQueueResult = stateGate.withStableState {
         require(input.id != 0L && input.source != TxnSource.NEARBY_SPLIT)
         require((customPercents == null) != (customAmountsMinor == null)) { "Choose percentages or amounts." }
         val self = profiles.snapshot()
@@ -267,7 +224,7 @@ class SharingRepository @Inject constructor(
             SplitQueueResult(updatedTxn.id, current.groupId, amounts.first())
         }
         autoBackupScheduler.requestBackup()
-        return result
+        result
     }
 
     private fun requireExactSplitAmounts(totalMinor: Long, amounts: List<Long>, participantCount: Int) {
@@ -279,10 +236,10 @@ class SharingRepository @Inject constructor(
         require(exactTotal == totalMinor) { "Split amounts must add up to the original expense." }
     }
 
-    suspend fun refreshPendingSplitMetadata(txn: Txn) {
-        val groupId = txn.splitGroupId ?: return
-        if (txn.source == TxnSource.NEARBY_SPLIT) return
-        val info = txn.splitInfoOrNull() ?: return
+    suspend fun refreshPendingSplitMetadata(txn: Txn) = stateGate.withStableState {
+        val groupId = txn.splitGroupId ?: return@withStableState
+        if (txn.source == TxnSource.NEARBY_SPLIT) return@withStableState
+        val info = txn.splitInfoOrNull() ?: return@withStableState
 
         var changed = false
         db.withTransaction {
@@ -315,7 +272,7 @@ class SharingRepository @Inject constructor(
         if (changed) autoBackupScheduler.requestBackup()
     }
 
-    suspend fun receiveSplit(sender: NearbyProfile, transfer: SplitTransfer): ReceiveSplitResult {
+    suspend fun receiveSplit(sender: NearbyProfile, transfer: SplitTransfer): ReceiveSplitResult = stateGate.withStableState {
         sender.validate()
         transfer.validate()
         val local = profiles.snapshot()
@@ -333,7 +290,7 @@ class SharingRepository @Inject constructor(
                 return@withTransaction ReceiveSplitResult(transfer.transferId, created = false)
             }
 
-            val approved = dao.person(sender.deviceId)
+            val approved = peopleRepository.person(sender.deviceId)
             if (approved?.isSaved != true || approved.publicKey == null || approved.publicKey != sender.publicKey) {
                 return@withTransaction ReceiveSplitResult(transfer.transferId, created = false, accepted = false)
             }
@@ -401,18 +358,19 @@ class SharingRepository @Inject constructor(
             ReceiveSplitResult(transfer.transferId, created = true)
         }
         if (result.accepted) autoBackupScheduler.requestBackup()
-        return result
+        result
     }
 
     suspend fun dueFor(deviceId: String): List<PendingSplit> = dao.due(deviceId, System.currentTimeMillis())
-    suspend fun markDelivered(transferId: String) {
+    suspend fun pendingSplit(transferId: String): PendingSplit? = dao.pending(transferId)
+    suspend fun markDelivered(transferId: String) = stateGate.withStableState {
         dao.markDelivered(transferId)
         autoBackupScheduler.requestBackup()
     }
 
-    suspend fun markFailed(transferId: String, waitingForApproval: Boolean = false) {
-        val current = dao.pending(transferId) ?: return
-        val name = dao.person(current.recipientDeviceId)?.displayName ?: "saved person"
+    suspend fun markFailed(transferId: String, waitingForApproval: Boolean = false) = stateGate.withStableState {
+        val current = dao.pending(transferId) ?: return@withStableState
+        val name = peopleRepository.person(current.recipientDeviceId)?.displayName ?: "saved person"
         dao.markFailed(
             transferId,
             0,
@@ -422,7 +380,7 @@ class SharingRepository @Inject constructor(
         autoBackupScheduler.requestBackup()
     }
 
-    suspend fun blockForeignDelivery(item: PendingSplit) {
+    suspend fun blockForeignDelivery(item: PendingSplit) = stateGate.withStableState {
         dao.upsertPending(
             item.copy(
                 status = "NEEDS_REPAIR",
@@ -432,21 +390,3 @@ class SharingRepository @Inject constructor(
         autoBackupScheduler.requestBackup()
     }
 }
-
-@kotlinx.serialization.Serializable
-data class NearbyProfile(
-    val deviceId: String,
-    val name: String,
-    val photoBase64: String? = null,
-    val publicKey: String,
-) {
-    fun validate() {
-        require(UUID.fromString(deviceId).toString() == deviceId)
-        require(name.isNotBlank() && name.length <= 40 && name.none(Char::isISOControl))
-        require(photoBase64 == null || photoBase64.length <= ProfileStore.MAX_PHOTO_BASE64)
-        require(com.example.petu.core.security.DeviceIdentityCrypto.isPlausiblePublicKey(publicKey))
-    }
-}
-
-fun LocalProfile.toNearbyProfile(publicKey: String) =
-    NearbyProfile(deviceId = deviceId, name = name, photoBase64 = photoBase64, publicKey = publicKey)

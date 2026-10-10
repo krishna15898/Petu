@@ -39,7 +39,7 @@ class ModelManager @Inject constructor(
                 info.state == WorkInfo.State.RUNNING ->
                     ModelDownloadState.Downloading(info.progress.getInt(ModelDownloadWorker.KEY_PROGRESS_PERCENT, 0))
                 info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED ->
-                    ModelDownloadState.Downloading(0)
+                    ModelDownloadState.Downloading(0, isQueued = true)
                 info.state == WorkInfo.State.FAILED -> ModelDownloadState.Failed(
                     info.outputData.getString(ModelDownloadWorker.KEY_ERROR_MESSAGE) ?: "Download failed",
                 )

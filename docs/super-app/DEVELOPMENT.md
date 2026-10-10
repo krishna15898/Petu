@@ -148,8 +148,9 @@ do not invent a mandatory text part at the provider boundary.
 ## Notifications and backup entry
 
 Notifications use the shared alpha-only Petu small icon from `:core:common`, not
-Android's generic sync/download/error icons. Normal backup import requires an
-8-character minimum password before enabling replacement.
+Android's generic sync/download/error icons. Import chooses the file first; its
+8-character password gate applies only to encrypted files. Every import still
+requires replacement confirmation.
 
 ## Analysis prompt composition
 
@@ -166,6 +167,12 @@ All mini-app date selection uses the shared `PetuDatePickerDialog`. Keep its mai
 calendar surface white, title/accent interactions theme-colored, and month/year as
 separate directly-scrollable selectors; do not fork mini-app-specific calendar
 dialogs for normal date picking.
+
+An open date picker retains its absolute selected date and browsed month through
+rotation, process recreation and live limit changes. Limits must not reset an
+unconfirmed draft. If tighter limits disallow the selected date, keep it visible
+and disable OK until the user chooses an allowed date. Callers retain the initial
+picker date when opening it instead of recomputing it from a changing current day.
 
 Treat hardware/media permissions as capability-specific, not as gates for the whole
 screen. When a feature has a meaningful permissionless path (text entry, system file
@@ -200,6 +207,13 @@ durable job must still finish if notification permission is denied. Meal notific
 taps read the current saved state: incomplete/failed meals open today's Daily
 Nutrition; completed meals open nutrient details. Confirm before deleting a meal
 whose analysis is queued/running/failed, then cancel its generation.
+
+Consume a notification deep link once on a fresh Activity launch, and consume every
+new link delivered through `onNewIntent`. On Activity restoration, strip the original
+link from the client Intent without replaying it: Android may restore that original
+Intent after process death, while Navigation already owns the restored route and
+unsaved draft. Verify cold and warm notification taps plus process recreation from
+a notification-opened editor; a clean launcher-only check does not cover this case.
 
 
 ## Backup coverage is part of every persistence change

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +37,9 @@ import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
 import javax.inject.Inject
 
 data class FinanceAccountsUiState(val accounts: List<Account> = emptyList())
@@ -43,6 +48,7 @@ data class FinanceAccountsUiState(val accounts: List<Account> = emptyList())
 class FinanceAccountsViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val feedback: ActionFeedback,
+    private val backupGate: BackupStateGate,
 ) : PetuViewModel<FinanceAccountsUiState, Nothing>(FinanceAccountsUiState()) {
     init {
         viewModelScope.launch {
@@ -52,12 +58,18 @@ class FinanceAccountsViewModel @Inject constructor(
         }
     }
 
-    fun rename(account: Account, name: String) {
+    fun rename(account: Account, name: String, onSaved: () -> Unit) {
         val cleaned = name.trim()
         if (cleaned.isBlank()) return
+        val generation = try { backupGate.captureCommandGeneration() }
+        catch (error: BackupStateException) { feedback.show(error.message.orEmpty()); return }
         viewModelScope.launch {
-            repository.upsertAccount(account.copy(name = cleaned))
-            feedback.show("Account name saved")
+            try {
+                backupGate.withStableState(generation) { repository.upsertAccount(account.copy(name = cleaned)) }
+                feedback.show("Account name saved")
+                onSaved()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
         }
     }
 }
@@ -88,8 +100,7 @@ fun FinanceAccountsScreen(
                 PetuActionButton(
                     enabled = name.isNotBlank(),
                     onClick = {
-                        viewModel.rename(account, name)
-                        editing = null
+                        viewModel.rename(account, name) { editing = null }
                     }, style = PetuActionStyle.Primary) { Text("Save") }
             },
             dismissButton = { PetuActionButton(onClick = { editing = null }) { Text("Cancel") } },
@@ -103,6 +114,7 @@ fun FinanceAccountsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(horizontal = 18.dp)
                 .padding(top = 4.dp, bottom = 16.dp),

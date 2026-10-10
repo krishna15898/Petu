@@ -33,9 +33,9 @@ internal data class ShellBackupPayload(
  * The shell's own domain in the backup envelope - accent colour + AI settings. Not tied
  * to any mini-app, so it's added directly (see BackupContributorRegistry), not
  * discovered through MiniAppRegistry.
- * ChatGPT's selected model ID is included; account registration, OAuth tokens,
- * device host ID, background consent and account-model cache are excluded.
- * A restored ChatGPT selection requires a fresh connection on this device.
+ * The selected model ID is included; API keys, account credentials, device host
+ * ID and account-model cache are excluded. Unknown or retired selections remain
+ * the owner's choice until explicitly replaced; import never picks another provider.
  *
  * v2: `theme` (LIGHT/DARK/SYSTEM, from the now-removed dark theme) became `accentColor`
  * (AccentColor) when dark theme was dropped - a v1 payload's theme value doesn't map to

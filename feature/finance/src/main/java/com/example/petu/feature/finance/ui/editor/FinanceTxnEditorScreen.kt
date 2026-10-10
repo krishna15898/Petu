@@ -68,7 +68,7 @@ import com.example.petu.core.ui.mvi.CollectEffects
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Direction
-import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.core.sharing.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.data.model.label
 import com.example.petu.feature.finance.data.model.normalizeCustomCategoryLabel
@@ -226,10 +226,14 @@ fun FinanceTxnEditorScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         PetuTopBar(
-            title = if (state.isEditingExisting) "Edit transaction" else "New transaction",
+            title = when {
+                state.isDeleted -> "Deleted transaction"
+                state.isEditingExisting -> "Edit transaction"
+                else -> "New transaction"
+            },
             onNavigateBack = onNavigateBack,
             actions = {
-                if (state.isEditingExisting) {
+                if (state.isEditingExisting && !state.isDeleted) {
                     IconButton(onClick = { showDeleteDialog = true }, enabled = !state.isSaving) {
                         Icon(
                             Icons.Filled.Delete,
@@ -242,6 +246,7 @@ fun FinanceTxnEditorScreen(
         )
 
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (state.isDeleted) return@Column
 
         state.reviewMessage?.takeIf { !state.isShared }?.let { reviewMessage ->
             PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
@@ -332,7 +337,7 @@ fun FinanceTxnEditorScreen(
                 }.orEmpty()
                 Text(
                     text = if (state.parsedAmountMinor != null) {
-                        "Converted from $sourceCurrency $sourceAmount"
+                        "Original: $sourceCurrency $sourceAmount"
                     } else {
                         "Original: $sourceCurrency $sourceAmount · enter the INR amount"
                     },
@@ -695,15 +700,16 @@ private fun AccountDropdownField(
     accounts: List<Account>, selectedId: Long?, enabled: Boolean, onSelected: (Long?) -> Unit,
 ) {
     PetuSelectMenu(enabled = enabled, anchor = { modifier, _ ->
-        EditorPickerRow("Account", accounts.firstOrNull { it.id == selectedId }?.name ?: "No account",
+        EditorPickerRow("Account", accounts.firstOrNull { it.id == selectedId }?.editorLabel() ?: "No account",
             enabled = enabled, modifier = modifier, onClick = null)
     }) { close ->
         PetuSelectOption("No account", selected = selectedId == null, onClick = { onSelected(null); close() })
         accounts.forEach { account ->
-            PetuSelectOption(account.name, selected = account.id == selectedId, onClick = { onSelected(account.id); close() })
+            PetuSelectOption(account.editorLabel(), selected = account.id == selectedId, onClick = { onSelected(account.id); close() })
         }
     }
 }
+private fun Account.editorLabel(): String = name + if (isArchived) " (archived)" else ""
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryDropdownField(

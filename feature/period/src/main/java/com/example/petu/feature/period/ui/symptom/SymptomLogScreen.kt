@@ -48,6 +48,8 @@ import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.period.data.model.SymptomLog
 import com.example.petu.feature.period.data.model.SymptomTag
+import com.example.petu.feature.period.ui.history.formatCycleHistoryDate
+import com.example.petu.feature.period.ui.history.formatFullPeriodDate
 import java.time.LocalDate
 
 @Composable
@@ -56,6 +58,7 @@ fun SymptomLogScreen(
     viewModel: SymptomLogViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
+    val localDay by viewModel.localDay.collectAsStateWithLifecycle()
     var showDatePicker by remember { mutableStateOf(false) }
 
     if (uiState.editorOpen) {
@@ -94,12 +97,13 @@ fun SymptomLogScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PetuTopBar(title = "Symptom log", onNavigateBack = onNavigateBack)
-            PetuPillButton(text = "Log symptom", onClick = { viewModel.onOpenEditor() })
-
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel(text = "History")
+                uiState.historyDeleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 SymptomHistoryList(
                     history = uiState.history,
+                    currentYear = localDay.date.year,
+                    deletingDates = uiState.deletingDates,
                     onDayClick = viewModel::onOpenEditor,
                     onDayDeleted = viewModel::onHistoryDayDeleted,
                 )
@@ -120,13 +124,13 @@ private fun SymptomLogDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Log symptom") },
+        title = { Text("Symptoms") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                PetuPillButton(text = state.date.toString(), onClick = onDateClick, enabled = !state.isSaving)
+                PetuPillButton(text = formatFullPeriodDate(state.date), onClick = onDateClick, enabled = !state.isSaving)
                 SectionLabel(text = "Symptoms")
                 SymptomMultiSelectDropdown(
                     selected = state.selectedTags,
@@ -157,6 +161,13 @@ private fun SymptomLogDialog(
                     enabled = state.editorLoaded && !state.isSaving,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (state.editorLoaded && hasDistinctSymptomNotes(state.history.filter { it.date == state.date })) {
+                    Text(
+                        text = "This day has different saved notes. Changing this field applies one note to every selected symptom. Leaving it unchanged keeps their saved notes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PetuInkMuted,
+                    )
+                }
                 state.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -170,12 +181,14 @@ private fun SymptomLogDialog(
 @Composable
 private fun SymptomHistoryList(
     history: List<SymptomLog>,
+    currentYear: Int,
+    deletingDates: Set<LocalDate>,
     onDayClick: (LocalDate) -> Unit,
     onDayDeleted: (LocalDate) -> Unit,
 ) {
     if (history.isEmpty()) {
         Text(
-            text = "No symptoms logged yet.",
+            text = "No symptoms logged yet. Tap a date on the Period calendar to add symptoms.",
             style = MaterialTheme.typography.bodyMedium,
             color = PetuInkMuted,
         )
@@ -186,13 +199,12 @@ private fun SymptomHistoryList(
     PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
         val days = byDate.entries.toList()
         days.forEachIndexed { index, (date, logs) ->
-            val note = logs.firstOrNull { !it.note.isNullOrBlank() }?.note
             PetuListRow(
-                title = date.toString(),
-                subtitle = logs.map { it.tag }.distinct().joinToString(", ") { it.displayLabel() } + (note?.let { " · $it" } ?: ""),
+                title = formatCycleHistoryDate(date, currentYear),
+                subtitle = formatSymptomHistorySubtitle(logs),
                 onClick = { onDayClick(date) },
                 trailing = {
-                    IconButton(onClick = { onDayDeleted(date) }) {
+                    IconButton(onClick = { onDayDeleted(date) }, enabled = date !in deletingDates) {
                         Icon(Icons.Filled.Delete, contentDescription = "Delete logged symptoms", tint = MaterialTheme.colorScheme.error)
                     }
                 },
@@ -241,6 +253,3 @@ private fun SymptomMultiSelectDropdown(
         }
     }
 }
-
-private fun SymptomTag.displayLabel(): String =
-    name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }

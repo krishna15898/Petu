@@ -1,6 +1,8 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import com.example.petu.core.backup.BackupStateGate
 import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
@@ -13,6 +15,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -30,7 +33,7 @@ class FitbitMealDeletionTest {
 
     private suspend fun model(saved: LoggedMeal = meal): AnalysisViewModel {
         whenever(meals.getMealById(9)).thenReturn(saved)
-        return AnalysisViewModel(mock(), meals, mock(), FitbitLogService(auth, meals, mock())).also {
+        return AnalysisViewModel(mock(), meals, mock(), FitbitLogService(auth, meals, mock()), BackupStateGate(RuntimeEnvironment.getApplication()), SavedStateHandle()).also {
             store.put("analysis", it)
             it.loadLoggedMealById(9)
             shadowOf(Looper.getMainLooper()).idle()

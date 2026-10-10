@@ -5,12 +5,19 @@
 | Mini-app | DB file | Notes |
 |---|---|---|
 | Nutrition | `petu_database` | **Keeps the existing file name** so current installs keep their data through the refactor. Entities/DAOs move to `:feature:nutrition` unchanged (`LoggedMeal`, `SavedMeal`, `NutritionTarget`, `NutrientListConverter`). |
-| Finance | `finance.db` | New. |
+| Finance | `finance_database` | Ledger, split queues/receipts and the retained physical `saved_people` table. |
 | Period Tracker | `period.db` | Shipped — see `04-feature-specs/period-tracker.md`. |
 
 Rationale: independent schema versions and migrations per app (no lockstep global
 version bump), clean per-app backup contributors, stronger isolation for financial
 data, and no cross-app SQL joins are needed anywhere.
+
+People is common functionality owned by `:core:sharing`, including `SavedPerson`,
+`PeopleDao` and `PeopleRepository`. Its existing `saved_people` table remains in
+the Finance database to preserve installed rows, private nicknames and public-key
+pins without a second-store migration. The app binds the neutral DAO from the
+singleton Finance database; common code has no Finance dependency. Split ledger,
+outbox and receipt updates remain atomic within that same database.
 
 `:core:database` provides the shared infra, not schemas:
 
@@ -96,7 +103,10 @@ interface BackupContributor {
 
 /** Lets contributors add binary files (meal images, receipts) to the archive. */
 interface BackupWriteContext { suspend fun putFile(relativePath: String, source: File) }
-interface BackupReadContext { suspend fun getFile(relativePath: String): File? }
+interface BackupReadContext {
+    val isRollback: Boolean get() = false
+    suspend fun getFile(relativePath: String): File?
+}
 
 /** Optional: recognize + migrate this contributor's slice of a legacy v1 (bare JSON,
  *  no formatVersion) backup file. The engine offers the raw root object to every
@@ -140,6 +150,10 @@ Engine behavior:
 - Manual export/import opens, encrypts/decrypts, stages, validates and copies backup
   streams on an IO dispatcher. The ViewModel may expose progress on the main thread,
   but backup ZIP/file work must never block Compose animation/recomposition.
+  Encryption and ZIP probes fill their prefixes until complete or EOF, preserve
+  all probed plaintext bytes, and tolerate short provider/pipe reads even when
+  `available()` reports zero. A zero-progress bulk read is normalized before
+  buffering so it cannot be mistaken for EOF.
 
 - **Export**: iterate `MiniAppRegistry` contributors + a built-in `shell` contributor;
   stream the zip through SAF exactly as today (`ACTION_CREATE_DOCUMENT`, and the
@@ -155,6 +169,85 @@ Engine behavior:
   every historical backup importable, which is **required before the applicationId
   rename** (decision #6): the rename's data path is export-zip → install renamed app
   → import-zip, and it must carry images and saved meals, hence the zip format.
+
+### Document-picker lifecycle
+
+Import chooses a file before asking for a password. The command generation is
+captured before opening SAF; the selected URI is probed on IO after a brief check
+of that generation, reading at most the eight-byte encryption marker. A second
+generation check precedes confirmation. Provider open/read/close holds no managed
+data lease, so a slow or cancelled provider cannot block an independent restore.
+Every selected file
+requires replacement confirmation. Encrypted files also require a password of at
+least eight characters; historical plaintext ZIP/JSON files have no password field.
+The probe does not validate the complete archive; validation and replacement start
+only after explicit confirmation. Picker or confirmation cancellation imports nothing.
+Repeated import taps keep the active picker/probe/confirmation ticket. Cancellation
+invalidates a pending probe, so its delayed completion cannot reopen confirmation
+or replace a newer picker ticket.
+
+The navigation entry's ViewModel retains the pending import URI, encryption flag,
+command generation and password draft across configuration changes. Confirmation
+or cancellation clears that ticket. Export retains its passphrase and generation
+until the selected or cancelled SAF result consumes them. Its destination opens
+only after exclusive snapshot admission and the expected generation check, so a
+stale ticket cannot truncate an existing backup. No URI, password or command ticket
+is written to SavedState or disk for these flows. A nonsecret screen flag only
+records that import was underway: after process recreation without the ViewModel
+ticket, Petu refuses a returning picker result or lost confirmation and asks the
+owner to start again, choose the file and enter its password if encrypted. It never
+substitutes an empty password.
+
+### Import stability and recovery
+
+`BackupStateGate` owns one boundary shared by durable mutations, worker result
+commits and nearby publication. Stable operations may run concurrently; export
+snapshots and complete imports exclude them. Export takes one exclusive snapshot
+across all contributors. Import waits for admitted operations to finish, then
+holds exclusive admission through validation, replacement and any rollback.
+Contributors may call guarded repositories through structured coroutine children;
+that nested work belongs to the same operation. A detached job must acquire its
+own admission. External provider calls stay outside stable sections, followed by
+fresh generation checks and guarded result commits.
+
+Before the first live replacement, the engine writes and syncs a bounded
+pre-import archive in private `filesDir/backup_restore`, then durably records its
+safe filename. This internal journal is excluded from exported archives. Any
+failure after replacement triggers rollback; cancellation rolls back in an active,
+non-cancellable scope and then propagates cancellation. Rollback attempts every
+domain even when an earlier domain fails. Domain-scoped `BackupReadContext`
+forwards `isRollback = true` for rollback and interrupted-restore recovery, so
+contributors restore the staged pre-import state rather than merge new consent or
+tombstones. Ordinary user-selected imports keep `isRollback = false`.
+
+A failed preferences commit may already have changed its in-memory marker. The
+gate retains the validated archive reference until marker removal is confirmed.
+If initially recording the marker fails before any contributor changes, it tries
+to clear that uncertain marker: verified cleanup leaves the original data active;
+failed cleanup keeps the pre-import journal and recovery pause. Clearing failures
+never delete the archive needed by a later explicit recovery.
+
+The journal is removed only after successful import or complete rollback. An
+unfinished or failed rollback retains the journal and `recoveryRequired` across
+process restart, blocking editing, export and sharing until recovery succeeds.
+After a process interruption, the shell asks the owner before restoring previous
+data and keeps the recovery prompt open; it never replays automatically on startup.
+`BackupEngine.recoverInterruptedRestore` runs only after the explicit Recover
+previous data action, under the same exclusive boundary. In-process import failure
+or cancellation still rolls back automatically before returning. No
+network delivery or provider operation retries automatically as a result of
+import or recovery.
+
+A user command captures `captureCommandGeneration()` synchronously before its
+coroutine or document picker starts. Capture rejects unstable state; admission
+checks the captured generation after waiting. `withCommandGeneration` propagates
+this fence without holding a lease across provider calls. The monotonic generation
+survives restart and makes queued pre-import commands fail with
+`BackupStaleCommandException`, retaining input for review. `BackupStateException`
+should be handled at action boundaries; cancellation is always propagated. Manual
+export/import and queued explicit automatic-backup Retry accept the same expected
+generation. Worker status/error commits must pass their generation check before
+changing durable state.
 
 ### Fixes folded in
 
@@ -175,14 +268,27 @@ once a contributor exists. Any newly persisted user state must be added to expor
 and import in the same change, and successful mutations must request the debounced
 automatic backup so the configured backup file converges to current app state.
 
-Current coverage after the audit:
+Saved people retain one portable authority: the existing `finance.savedPeople`
+field at Finance backup version 9. The Finance contributor delegates that slice
+to the common People repository within its database transaction. There is no new
+sharing domain or duplicate Period copy, so old archives follow the same import
+path without relying on contributor order. Domain-specific Period sharing state
+belongs to Period's contributor; Finance split outbox/receipts remain Finance-owned.
+
+Period version 2 includes both personal records and partner protocol state. Normal
+same-device import preserves current consent, revocation and replay receipts; a
+foreign device identity disconnects links and blocks delivery while retaining
+historical rows. Internal rollback restores the exact staged personal and partner
+state, with no consent merge.
+
+Current coverage:
 
 | Domain | Backed up |
 |---|---|
 | Shell | accent theme, selected AI model, profile name/photo, nearby-sharing preference |
 | Nutrition | logged meals (including pending local-analysis input/status/model/job generation), saved meals, targets, target-setting profile, referenced meal images |
 | Finance / Spends | accounts and transactions (including pending local-enrichment status/model/job generation), original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts |
-| Period | cycle entries, symptom logs, cycle/period-length overrides |
+| Period | personal cycle/symptom rows and length overrides; partner links/key and stream bindings, received records/delete tombstones, sent-record/error state, ordered outbox/statuses and digest receipts |
 
 Deliberate exclusions are device-bound or re-creatable rather than user content:
 provider/API secrets and Fitbit OAuth tokens, the backup password and persisted SAF
@@ -203,7 +309,11 @@ Fresh-install split restore is special: Android/device identity keys are not exp
 A pending outgoing split is therefore rebound to the new installation id during
 import and remains pending instead of disappearing. The other person must save the
 new installation again before secure delivery succeeds. Delivered receipts/tombstones
-remain the replay authority so restore cannot duplicate a previously accepted split.
+remain the replay authority during ordinary imports so restore cannot duplicate a
+previously accepted split. Internal rollback and interrupted-import recovery restore
+the staged outbox statuses, retry metadata and exact receipt set instead. A delivery
+status or receipt from the unsuccessful import must not suppress a previously pending
+split or survive recovery.
 
 The standing implementation rule is in root `AGENTS.md`: new Room/DataStore/file
 state, its backup payload/import path, an auto-backup trigger, and a restore test ship
@@ -224,9 +334,13 @@ automatic-backup copy is stored through `:core:security`/KeyVault. Historical
 plaintext ZIP/JSON backups remain importable for migration compatibility.
 
 Automatic-backup failures are stored on this device and shown in Backup & Restore
-with an explicit Retry backup action. The error clears after a successful export;
-disabling backups does not erase it. This folder/delivery-specific error is excluded
-from the typed backup contributors, alongside backup folder/password permissions.
+with an explicit Retry backup action. A failure pauses automatic delivery across
+restart and later data changes; only Retry backup authorizes another attempt.
+Disabling/re-enabling backups or changing the folder retains that pause and error.
+The error clears after a successful export. Queued data changes wait for an active
+retry so a successful retry can be followed by a current backup. This
+folder/delivery-specific error is excluded from the typed backup contributors,
+alongside backup folder/password permissions.
 
 Removed mini-app domains are not registered or included in new exports. A regression
 restores retained JSON/files from a backup carrying the three retired domains, even
@@ -246,8 +360,7 @@ debounced automatic backup of the remaining apps.
 
 ### Import password affordance
 
-The normal Import and replace dialog requires at least eight password characters
-before enabling its confirmation button, matching encrypted exports. Core parsing
-retains older unencrypted-archive compatibility, but the normal UI no longer treats
-an empty password as a valid encrypted-import attempt. Failed import preserves
-current data and shows the existing error; there is no automatic retry.
+Encrypted-file confirmation requires at least eight password characters before
+enabling replacement, matching encrypted exports. Historical plaintext ZIP/JSON
+confirmation has no password field. Failed import preserves current data and shows
+the existing error; there is no automatic retry.

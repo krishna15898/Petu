@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.domain.rules
 
 import androidx.room.Room
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.feature.finance.data.db.FinanceDatabase
 import com.example.petu.feature.finance.data.model.AnalysisRule
 import kotlinx.coroutines.runBlocking
@@ -22,7 +23,7 @@ class AnalysisRuleRepositoryTest {
     private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), FinanceDatabase::class.java)
         .allowMainThreadQueries().build()
     private val backups = mock<AutoBackupScheduler>()
-    private val repository = AnalysisRuleRepository(db, backups)
+    private val repository = AnalysisRuleRepository(db, backups, BackupStateGate(RuntimeEnvironment.getApplication()))
     private fun rule(id: String = "swiggy") = AnalysisRule(
         id = id, name = "Swiggy purchases", matchText = "Paid INR {number} to SWIGGY.",
         fields = "category", prompt = "Category: FOOD_DELIVERY", exampleMessage = "Paid INR 420 to SWIGGY.",

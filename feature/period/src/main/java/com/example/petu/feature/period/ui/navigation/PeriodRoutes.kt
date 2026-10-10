@@ -17,3 +17,4 @@ data class PeriodSymptomLogRoute(val dateEpochDay: Long? = null, val openEditor:
 }
 
 @Serializable object PeriodSettingsRoute
+@Serializable object PeriodPartnerRoute

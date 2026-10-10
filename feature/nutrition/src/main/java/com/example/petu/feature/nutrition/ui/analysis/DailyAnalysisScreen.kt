@@ -1,5 +1,8 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import com.example.petu.core.designsystem.components.PetuActionButton
 import com.example.petu.core.designsystem.components.PetuActionStyle
 
@@ -21,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -52,19 +55,24 @@ import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisSch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.time.LocalDate
+import com.example.petu.feature.nutrition.ui.nutrition.calorieProgressFraction
 import java.time.format.DateTimeFormatter
 import java.util.*
 import kotlin.math.roundToInt
 
 @Composable
 fun DailyAnalysisScreen(
-    onNavigateToCapture: () -> Unit,
+    onNavigateToCapture: (LocalDate) -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToMealDetail: (Long) -> Unit,
     onNavigateToSettings: () -> Unit,
     viewModel: DailyAnalysisViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.feedbackEvent.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
     var deletingMeal by remember { mutableStateOf<LoggedMeal?>(null) }
     deletingMeal?.let { meal ->
         AlertDialog(
@@ -91,7 +99,7 @@ fun DailyAnalysisScreen(
                 horizontalArrangement = Arrangement.End,
             ) {
                 FloatingActionButton(
-                    onClick = onNavigateToCapture,
+                    onClick = { onNavigateToCapture(uiState.selectedDate) },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
@@ -126,6 +134,7 @@ fun DailyAnalysisScreen(
             item {
                 DateSelector(
                     selectedDate = uiState.selectedDate,
+                    today = uiState.today,
                     loggedDates = uiState.loggedDates,
                     onDateSelected = { viewModel.selectDate(it) }
                 )
@@ -168,41 +177,40 @@ fun DailyAnalysisScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DateSelector(selectedDate: LocalDate, loggedDates: Set<LocalDate>, onDateSelected: (LocalDate) -> Unit) {
+fun DateSelector(selectedDate: LocalDate, today: LocalDate, loggedDates: Set<LocalDate>, onDateSelected: (LocalDate) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
-    var showDatePicker by remember { mutableStateOf(false) }
-    val today = LocalDate.now()
+    var pickerInitialEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     val yesterday = today.minusDays(1)
 
-    if (showDatePicker) {
+    pickerInitialEpochDay?.let { epochDay ->
         PetuDatePickerDialog(
-            initialDate = if (selectedDate.isBefore(today)) selectedDate else yesterday,
+            initialDate = LocalDate.ofEpochDay(epochDay),
             maxDate = yesterday,
             highlightedDates = loggedDates,
-            onDismiss = { showDatePicker = false },
+            onDismiss = { pickerInitialEpochDay = null },
             onDateSelected = { date ->
-                showDatePicker = false
+                pickerInitialEpochDay = null
                 onDateSelected(date)
             },
         )
     }
 
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         DateShortcutButton(
             text = "Today",
             selected = selectedDate == today,
             onClick = { onDateSelected(today) },
-            modifier = Modifier.weight(1f),
         )
         DateShortcutButton(
             text = "Yesterday",
             selected = selectedDate == yesterday,
             onClick = { onDateSelected(yesterday) },
-            modifier = Modifier.weight(1f),
         )
         val pastDateSelected = selectedDate.isBefore(yesterday)
         DateShortcutButton(
@@ -212,8 +220,9 @@ fun DateSelector(selectedDate: LocalDate, loggedDates: Set<LocalDate>, onDateSel
                 "Past date"
             },
             selected = pastDateSelected,
-            onClick = { showDatePicker = true },
-            modifier = Modifier.weight(1f),
+            onClick = {
+                pickerInitialEpochDay = (if (selectedDate.isBefore(today)) selectedDate else yesterday).toEpochDay()
+            },
         )
     }
 }
@@ -247,6 +256,7 @@ fun DailySummarySection(totals: DailyTotals) {
             unit = "kcal",
             color = NutritionAccent,
             prominent = true,
+            fillZeroCalorieTarget = true,
         )
         NutrientProgressBar(
             progress = totals.carbs.first,
@@ -281,9 +291,11 @@ fun NutrientProgressBar(
     color: Color,
     modifier: Modifier = Modifier,
     prominent: Boolean = false,
+    fillZeroCalorieTarget: Boolean = false,
 ) {
     val isOverflow = target > 0f && progress > target
-    val baseFraction = if (target > 0f) (progress.coerceAtMost(target) / target).coerceIn(0f, 1f) else 0f
+    val baseFraction = if (fillZeroCalorieTarget) calorieProgressFraction(progress, target)
+        else if (target > 0f) (progress.coerceAtMost(target) / target).coerceIn(0f, 1f) else 0f
     val overflow = (progress - target).coerceAtLeast(0f)
     val overflowFraction = if (target > 0f) (overflow / target).coerceIn(0f, 1f) else if (overflow > 0f) 1f else 0f
     val overflowColor = lerp(color, Color.Black, 0.32f)
@@ -354,6 +366,7 @@ fun NutrientProgressBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, onDelete: () -> Unit = {}) {
     val context = LocalContext.current
@@ -428,11 +441,20 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                             )
                             PetuOutlinedPillButton(text = "Retry", onClick = onRetry, leadingIcon = Icons.Filled.Refresh)
                         }
+                        meal.analysisError?.takeIf { it.isNotBlank() }?.let { message ->
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
                     }
                     else -> {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             val cal = meal.nutrients.find { it.name.equals("Calories", true) }?.amount?.roundToInt() ?: 0
                             val protein = meal.nutrients.find { it.name.equals("Protein", true) }?.amount?.roundToInt() ?: 0
@@ -464,6 +486,7 @@ fun NutrientDisplay(value: String, color: Color) {
         Spacer(Modifier.width(4.dp))
         Text(
             text = value,
+            maxLines = 1,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
             color = PetuInkMuted,

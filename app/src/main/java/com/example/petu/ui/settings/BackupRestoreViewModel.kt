@@ -11,6 +11,8 @@ import com.example.petu.core.backup.BackupContributorRegistry
 import com.example.petu.core.backup.BackupCrypto
 import com.example.petu.core.backup.BackupEngine
 import com.example.petu.core.backup.BackupPassphraseStore
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,13 +25,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 sealed interface BackupRestoreUiState {
     data object Idle : BackupRestoreUiState
     data object InProgress : BackupRestoreUiState
-    data class Success(val message: String) : BackupRestoreUiState
+    data class Success(val message: String, val dataReplaced: Boolean = false) : BackupRestoreUiState
     data class Error(val message: String) : BackupRestoreUiState
 }
 
@@ -41,6 +44,8 @@ data class AutoBackupUiState(
     val lastError: String? = null,
 )
 
+data class BackupImportConfirmation(val encrypted: Boolean)
+
 @HiltViewModel
 class BackupRestoreViewModel @Inject constructor(
     private val backupEngine: BackupEngine,
@@ -49,11 +54,131 @@ class BackupRestoreViewModel @Inject constructor(
     private val contributorRegistry: BackupContributorRegistry,
     private val autoBackupPreferences: AutoBackupPreferences,
     private val autoBackupScheduler: AutoBackupScheduler,
+    private val backupStateGate: BackupStateGate,
     @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<BackupRestoreUiState>(BackupRestoreUiState.Idle)
     val uiState = _uiState.asStateFlow()
+
+    // URI, command tickets and secrets stay only in this retained ViewModel.
+    private data class DocumentOperation(val password: String, val generation: Long)
+    private data class ImportOperation(val uri: Uri, val generation: Long, val encrypted: Boolean)
+    private class ImportProbe
+    private var pendingExport: DocumentOperation? = null
+    private var pendingImportGeneration: Long? = null
+    private var pendingImport: ImportOperation? = null
+    private var pendingImportProbe: ImportProbe? = null
+    private val _importConfirmation = MutableStateFlow<BackupImportConfirmation?>(null)
+    val importConfirmation = _importConfirmation.asStateFlow()
+    private val _passwordDraft = MutableStateFlow("")
+    val passwordDraft = _passwordDraft.asStateFlow()
+
+    fun onPasswordChanged(value: String) { _passwordDraft.value = value.take(256) }
+    fun clearPasswordDraft() { _passwordDraft.value = "" }
+
+    fun prepareExport(password: String): Boolean {
+        pendingExport = prepareDocumentOperation(password) ?: return false
+        clearPasswordDraft()
+        return true
+    }
+
+    fun prepareImport(): Boolean = try {
+        if (_uiState.value is BackupRestoreUiState.InProgress || hasPendingImport()) false else {
+            val generation = backupStateGate.captureCommandGeneration()
+            cancelImport()
+            pendingImportGeneration = generation
+            true
+        }
+    } catch (blocked: BackupStateException) {
+        fail(friendlyThrowable(blocked))
+        false
+    }
+
+    fun onExportDocumentSelected(uri: Uri?) {
+        val operation = pendingExport
+        pendingExport = null
+        if (uri == null) return
+        if (operation == null) return fail("Export was interrupted. Start Export again and enter its password.")
+        exportData(uri, operation.password, operation.generation)
+    }
+
+    fun onImportDocumentSelected(uri: Uri?) {
+        val generation = pendingImportGeneration
+        pendingImportGeneration = null
+        if (uri == null) return cancelImport()
+        if (generation == null) {
+            if (!hasPendingImport()) fail("Import was interrupted. Start Import again and choose the file.")
+            return
+        }
+        val probe = ImportProbe().also { pendingImportProbe = it }
+        _uiState.value = BackupRestoreUiState.InProgress
+        viewModelScope.launch {
+            try {
+                val encrypted = withContext(Dispatchers.IO) {
+                    backupStateGate.withStableState(generation) { }
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: throw IllegalArgumentException("Couldn't read the selected backup file. Choose it again.")
+                    val detected = input.use(backupCrypto::isEncryptedBackup)
+                    backupStateGate.withStableState(generation) { detected }
+                }
+                if (pendingImportProbe !== probe) return@launch
+                pendingImportProbe = null
+                pendingImport = ImportOperation(uri, generation, encrypted)
+                _importConfirmation.value = BackupImportConfirmation(encrypted)
+                _uiState.value = BackupRestoreUiState.Idle
+            } catch (cancelled: CancellationException) {
+                if (pendingImportProbe === probe) cancelImport()
+                throw cancelled
+            } catch (error: Exception) {
+                if (pendingImportProbe !== probe) return@launch
+                cancelImport()
+                fail(if (error is BackupStateException) friendlyThrowable(error)
+                    else "Couldn't read the selected backup file. Choose it again.")
+            }
+        }
+    }
+
+    fun hasPendingImport(): Boolean = pendingImportGeneration != null || pendingImport != null || pendingImportProbe != null
+
+    /** A saved nonsecret screen flag must not revive a lost process-local ticket. */
+    fun onImportFlowRestored(): Boolean {
+        if (hasPendingImport() || _uiState.value is BackupRestoreUiState.InProgress) return true
+        fail("Import was interrupted. Start Import again and choose the file.")
+        return false
+    }
+
+    fun cancelImport() {
+        if (pendingImportProbe != null) _uiState.value = BackupRestoreUiState.Idle
+        pendingImportProbe = null
+        pendingImportGeneration = null
+        pendingImport = null
+        _importConfirmation.value = null
+        clearPasswordDraft()
+    }
+
+    fun confirmImport(): Boolean {
+        val operation = pendingImport ?: return false
+        if (_uiState.value is BackupRestoreUiState.InProgress) return false
+        val password = if (operation.encrypted) passwordDraft.value else null
+        if (password != null) {
+            try { BackupCrypto.validatePassphrase(password) } catch (error: IllegalArgumentException) {
+                fail(friendlyThrowable(error))
+                return false
+            }
+        }
+        cancelImport()
+        importData(operation.uri, password, operation.generation)
+        return true
+    }
+
+    private fun prepareDocumentOperation(password: String): DocumentOperation? = try {
+        BackupCrypto.validatePassphrase(password)
+        DocumentOperation(password, backupStateGate.captureCommandGeneration())
+    } catch (error: Exception) {
+        fail(friendlyThrowable(error))
+        null
+    }
 
     val autoBackupState: StateFlow<AutoBackupUiState> = combine(
         autoBackupPreferences.isEnabled,
@@ -68,13 +193,19 @@ class BackupRestoreViewModel @Inject constructor(
     suspend fun getStoredBackupPassword(): String? = passphraseStore.getPassphrase()
 
     fun retryAutomaticBackup() {
-        autoBackupScheduler.requestBackup()
-        _uiState.value = BackupRestoreUiState.Success("Automatic backup queued.")
+        try {
+            val generation = backupStateGate.captureCommandGeneration()
+            autoBackupScheduler.retryBackup(expectedGeneration = generation)
+            _uiState.value = BackupRestoreUiState.Success("Automatic backup queued.")
+        } catch (blocked: BackupStateException) {
+            fail(friendlyThrowable(blocked))
+        }
     }
 
-    fun exportData(uri: Uri, passphrase: String) {
+    private fun exportData(uri: Uri, passphrase: String, generation: Long) {
+        if (_uiState.value is BackupRestoreUiState.InProgress) return
+        _uiState.value = BackupRestoreUiState.InProgress
         viewModelScope.launch {
-            _uiState.value = BackupRestoreUiState.InProgress
             try {
                 BackupCrypto.validatePassphrase(passphrase)
                 val appVersionCode = context.packageManager
@@ -82,46 +213,59 @@ class BackupRestoreViewModel @Inject constructor(
                     .longVersionCode
                     .toInt()
                 val result = withContext(Dispatchers.IO) {
-                    val rawOutput = context.contentResolver.openOutputStream(uri)
-                        ?: return@withContext AppResult.Failure(AppError.Parsing("Could not open the selected file."))
-                    rawOutput.use { raw ->
-                        backupEngine.export(
-                            backupCrypto.encryptingStream(raw, passphrase),
-                            contributorRegistry.all,
-                            appVersionCode,
-                        )
-                    }
+                    backupEngine.export(
+                        destination = {
+                            val raw = context.contentResolver.openOutputStream(uri)
+                                ?: throw IllegalArgumentException("Could not open the selected file.")
+                            try {
+                                backupCrypto.encryptingStream(raw, passphrase)
+                            } catch (failure: Exception) {
+                                raw.close()
+                                throw failure
+                            }
+                        },
+                        contributors = contributorRegistry.all,
+                        appVersionCode = appVersionCode,
+                        expectedGeneration = generation,
+                    )
                 }
                 _uiState.value = when (result) {
                     is AppResult.Success -> BackupRestoreUiState.Success("Encrypted backup exported.")
                     is AppResult.Failure -> BackupRestoreUiState.Error("Export failed: " + friendlyError(result))
                 }
+            } catch (cancelled: CancellationException) {
+                _uiState.value = BackupRestoreUiState.Idle
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.value = BackupRestoreUiState.Error("Export failed: " + friendlyThrowable(e))
             }
         }
     }
 
-    fun importData(uri: Uri, passphrase: String) {
+    private fun importData(uri: Uri, passphrase: String?, generation: Long) {
+        if (_uiState.value is BackupRestoreUiState.InProgress) return
+        _uiState.value = BackupRestoreUiState.InProgress
         viewModelScope.launch {
-            _uiState.value = BackupRestoreUiState.InProgress
             try {
                 val result = withContext(Dispatchers.IO) {
                     val rawInput = context.contentResolver.openInputStream(uri)
                         ?: return@withContext AppResult.Failure(AppError.Parsing("Could not read from the selected file."))
                     rawInput.use { raw ->
-                        backupCrypto.decryptingOrPlain(raw, passphrase.ifBlank { null }).use { decoded ->
-                            backupEngine.import(decoded, contributorRegistry.all)
+                        backupCrypto.decryptingOrPlain(raw, passphrase).use { decoded ->
+                            backupEngine.import(decoded, contributorRegistry.all, expectedGeneration = generation)
                         }
                     }
                 }
                 _uiState.value = when (result) {
                     is AppResult.Success -> {
                         autoBackupScheduler.requestBackup()
-                        BackupRestoreUiState.Success("Import successful. Petu data was replaced.")
+                        BackupRestoreUiState.Success("Import successful. Petu data was replaced.", dataReplaced = true)
                     }
                     is AppResult.Failure -> BackupRestoreUiState.Error("Import failed: " + friendlyError(result))
                 }
+            } catch (cancelled: CancellationException) {
+                _uiState.value = BackupRestoreUiState.Idle
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.value = BackupRestoreUiState.Error("Import failed: " + friendlyThrowable(e))
             }
@@ -134,6 +278,8 @@ class BackupRestoreViewModel @Inject constructor(
                 BackupCrypto.validatePassphrase(passphrase)
                 passphraseStore.setPassphrase(passphrase)
                 _uiState.value = BackupRestoreUiState.Success("Backup password saved.")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.value = BackupRestoreUiState.Error(friendlyThrowable(e))
             }
@@ -151,6 +297,8 @@ class BackupRestoreViewModel @Inject constructor(
                     return@launch fail("Set a backup password first.")
                 }
                 autoBackupPreferences.setEnabled(true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 fail(friendlyThrowable(e))
             }
@@ -171,8 +319,21 @@ class BackupRestoreViewModel @Inject constructor(
 
     fun onFolderSelected(uri: Uri) {
         val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        context.contentResolver.takePersistableUriPermission(uri, takeFlags)
-        viewModelScope.launch { autoBackupPreferences.setFolderUri(uri.toString()) }
+        try {
+            context.contentResolver.takePersistableUriPermission(uri, takeFlags)
+        } catch (_: SecurityException) {
+            return fail("Couldn't keep access to that backup folder. Choose it again.")
+        }
+        viewModelScope.launch {
+            try {
+                autoBackupPreferences.setFolderUri(uri.toString())
+                autoBackupScheduler.requestBackup()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                fail("Couldn't save the backup folder. Please try again.")
+            }
+        }
     }
 
     private fun fail(message: String) {
@@ -180,11 +341,15 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     private fun friendlyError(result: AppResult.Failure): String {
-        val cause = (result.error as? AppError.Unexpected)?.cause
-        return if (cause != null) friendlyThrowable(cause) else result.error.toString()
+        return when (val error = result.error) {
+            is AppError.Unexpected -> friendlyThrowable(error.cause)
+            is AppError.Parsing -> error.message ?: "The backup could not be read."
+            else -> "The backup operation could not be completed. Please try again."
+        }
     }
 
     private fun friendlyThrowable(error: Throwable?): String {
+        if (error is BackupStateException) return error.message ?: "Wait for restore to finish."
         val text = buildString {
             append(error?.javaClass?.name.orEmpty())
             append(' ')
