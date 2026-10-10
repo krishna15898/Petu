@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
@@ -97,8 +98,8 @@ fun FinanceAnalysisRulesScreen(
         PetuPillButton(text = "Add rule", onClick = viewModel::create)
         if (state.rules.isEmpty()) Text("No rules yet. Edit a captured spend and choose to remember a correction, or add a rule here.")
         state.rules.forEach { rule ->
-            PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -107,7 +108,13 @@ fun FinanceAnalysisRulesScreen(
                         Text(rule.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         Switch(checked = rule.enabled, onCheckedChange = { viewModel.toggle(rule) })
                     }
-                    Text(AnalysisRules.forEditor(rule).matchText, style = MaterialTheme.typography.bodySmall)
+                    PetuListDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Message format", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(AnalysisRules.forEditor(rule).matchText, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    PetuListDivider()
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),

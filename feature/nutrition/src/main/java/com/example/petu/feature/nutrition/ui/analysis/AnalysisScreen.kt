@@ -82,6 +82,7 @@ fun AnalysisScreen(
     val focus = LocalFocusManager.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var draftJson by rememberSaveable { mutableStateOf<String?>(null) }
+    var originalDraftJson by rememberSaveable { mutableStateOf<String?>(null) }
     var adoptedAiRevision by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var showAi by rememberSaveable { mutableStateOf(false) }
@@ -93,6 +94,12 @@ fun AnalysisScreen(
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var readingImage by remember { mutableStateOf(false) }
     val draft = remember(draftJson) { draftJson?.let { runCatching { Json.decodeFromString(NutritionDraft.serializer(), it) }.getOrNull() } }
+    val originalDraft = remember(originalDraftJson) {
+        originalDraftJson?.let { Json.decodeFromString(NutritionDraft.serializer(), it) }
+    }
+    val hasChanges = state.isEditingLoggedMeal && hasUnsavedNutritionChanges(
+        draft, originalDraft, state.selectedDate, state.timestamp,
+    )
     val parsed = draft?.parsedOrNull()
     val busy = state.isLoading || readingImage
     fun updateDraft(value: NutritionDraft) { draftJson = Json.encodeToString(NutritionDraft.serializer(), value) }
@@ -100,6 +107,9 @@ fun AnalysisScreen(
     LaunchedEffect(state.analysisResult, state.isLoading, state.error, state.aiResultRevision) {
         val result = state.analysisResult
         if (!state.isLoading && state.error == null && result != null) {
+            if (state.isEditingLoggedMeal && originalDraftJson == null) {
+                originalDraftJson = Json.encodeToString(NutritionDraft.serializer(), NutritionDraft.from(result))
+            }
             val adopted = adoptNutritionResult(draft, result, state.aiResultRevision, adoptedAiRevision)
             if (adopted != draft) updateDraft(adopted)
             if (state.aiResultRevision != null) adoptedAiRevision = state.aiResultRevision
@@ -192,22 +202,15 @@ fun AnalysisScreen(
                     maxLines = 3, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                         .background(if (editing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.background,
                             RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp).semantics { contentDescription = "Meal name" })
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    PetuActionButton(onClick = { prompt = ""; showAi = true }, enabled = !editing && parsed != null && !busy) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp)); Text("Edit with AI")
+                if (state.isEditingLoggedMeal && (editing || hasChanges)) {
+                    val date = (state.selectedDate ?: state.timestamp)?.let {
+                        Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
                     }
-                    PetuActionButton(enabled = !busy && (!editing || parsed != null), onClick = {
-                        editing = !editing
-                        if (!editing) { focus.clearFocus(); keyboard?.hide() }
-                    }) {
-                        Icon(if (editing) Icons.Default.Done else Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp)); Text(if (editing) "Done" else "Edit")
-                    }
+                    PetuOutlinedPillButton(
+                        text = date?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) ?: "Change date",
+                        onClick = { showDate = true }, enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    )
                 }
             }
         }
@@ -225,32 +228,64 @@ fun AnalysisScreen(
             }
             if (editing && parsed == null) Text("Enter a meal name and a valid, non-negative amount for every nutrient.",
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
-            if (draft != null) Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val date = (state.selectedDate ?: state.timestamp)?.let {
-                    Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+            if (draft != null) {
+                val showingSave = state.isEditingLoggedMeal && (editing || hasChanges)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (!showingSave) PetuActionButton(
+                        onClick = { prompt = ""; showAi = true },
+                        enabled = !editing && parsed != null && !busy,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp)); Text("Edit with AI")
+                    }
+                    PetuActionButton(
+                        enabled = !busy && (!editing || parsed != null),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            editing = !editing
+                            if (!editing) { focus.clearFocus(); keyboard?.hide() }
+                        },
+                    ) {
+                        Icon(if (editing) Icons.Default.Done else Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp)); Text(if (editing) "Done" else "Edit")
+                    }
+                    if (showingSave) PetuPillButton(
+                        text = "Save changes", enabled = parsed != null && !busy,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            focus.clearFocus(); keyboard?.hide()
+                            parsed?.let(viewModel::updateMeal)
+                        },
+                    )
                 }
-                PetuOutlinedPillButton(
-                    text = date?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) ?: "Change date",
-                    onClick = { showDate = true },
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                )
-                PetuPillButton(
-                    text = if (state.isEditingLoggedMeal) "Update meal" else "Save meal",
-                    enabled = parsed != null && !busy,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        focus.clearFocus(); keyboard?.hide()
-                        parsed?.let { response ->
-                            if (state.isEditingLoggedMeal) viewModel.updateMeal(response)
-                            else bitmap?.let { viewModel.saveMeal(response, it) } ?: viewModel.saveMeal(response)
-                        }
-                    },
-                )
+                if (!state.isEditingLoggedMeal) Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val date = (state.selectedDate ?: state.timestamp)?.let {
+                        Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+                    }
+                    PetuOutlinedPillButton(
+                        text = date?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) ?: "Change date",
+                        onClick = { showDate = true }, enabled = !busy, modifier = Modifier.weight(1f),
+                    )
+                    PetuPillButton(
+                        text = "Save meal", enabled = parsed != null && !busy,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            focus.clearFocus(); keyboard?.hide()
+                            parsed?.let { response ->
+                                bitmap?.let { viewModel.saveMeal(response, it) } ?: viewModel.saveMeal(response)
+                            }
+                        },
+                    )
+                }
             }
         }
         val row: @Composable (Int) -> Unit = { index ->

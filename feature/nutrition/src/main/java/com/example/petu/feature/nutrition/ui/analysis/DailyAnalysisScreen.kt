@@ -1,5 +1,7 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
+import com.example.petu.core.designsystem.components.PetuRetryButton
+
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
@@ -16,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -432,7 +433,7 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f),
                             )
-                            PetuOutlinedPillButton(text = "Retry", onClick = onRetry, leadingIcon = Icons.Filled.Refresh)
+                            PetuRetryButton(onClick = onRetry)
                         }
                         meal.analysisError?.takeIf { it.isNotBlank() }?.let { message ->
                             Text(

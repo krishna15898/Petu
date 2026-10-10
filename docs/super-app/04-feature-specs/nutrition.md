@@ -146,8 +146,12 @@ Favourite meals are structured data and bypass AI entirely.
 - Nutrition prompts include explicit portion/calorie calibration and the 4/4/9
   macro-energy sanity check because tiny local text models otherwise tend to return
   placeholder-like round values.
-- The meal detail footer keeps **Change date** and **Save/Update meal** as equal,
-  adjacent centered pill actions.
+- Saved meal details keep **Edit with AI** and **Edit** in the footer so the
+  nutrient list has more room. Manual editing or an unsaved AI/date/nutrient change
+  replaces the AI action with **Save changes**. **Done** leaves manual mode without
+  saving; a changed draft keeps Save available. Change date is in the edit area.
+  New meals retain their explicit **Save meal** and date actions. Failed meal and
+  transaction analyses use an accessible 48dp Retry icon, with no visible button text.
 
 AI target profile controls wait for the first persisted preference read before
 allowing edits or calculation. A failed initial read keeps the saved profile
@@ -173,6 +177,6 @@ current day. Day queries include the
 local start and exclude the next local start, including daylight-saving changes;
 they do not change saved meals or targets.
 
-Manual targets keep unsaved edits when returning from AI target setting. Each returned AI goal replaces that nutrient's draft; unsaved drafts for other nutrients remain, including validation errors. Reloading a logged meal after process recreation retains its unsaved manual nutrient draft and picked date. The date draft belongs to that meal-detail entry; opening another meal or favourite does not inherit it. Picking a date preserves the logged meal's time of day and changes no saved record until explicit **Update meal**. A new successful explicit AI edit replaces the draft once; loading or failed AI requests do not.
+Manual targets keep unsaved edits when returning from AI target setting. Each returned AI goal replaces that nutrient's draft; unsaved drafts for other nutrients remain, including validation errors. Reloading a logged meal after process recreation retains its unsaved manual nutrient draft, original comparison source and picked date. The date draft belongs to that meal-detail entry; opening another meal or favourite does not inherit it. Picking a date preserves the logged meal's time of day and changes no saved record until explicit **Save changes**. A new successful explicit AI edit replaces the draft once; loading or failed AI requests do not.
 
 Nutrition mutations participate in the shared backup state gate. Commands capture the restore generation at the UI event, and durable commits reject stale commands after import or incomplete recovery. Provider and Fitbit calls run outside short stable state leases; failed or stale commits keep local drafts and show actionable feedback.

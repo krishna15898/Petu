@@ -120,10 +120,10 @@ bytes alive until synchronous generation completes. Text-only models reject imag
 Pinned 0.17.1 APIs and native CPU encoder/adapter support were verified (ADR-004);
 actual nutrition-photo accuracy/memory/latency still require phone acceptance.
 
-Local structured output: the LiteRT-LM Kotlin API has no native JSON-mode/
-response-schema request field the way Gemini/OpenAI's HTTP APIs do, so
-`LocalLlmProvider` asks for JSON via the system instruction (schema-in-prompt)
-instead. Invalid typed output returns `AppError.Llm.UnparseableOutput` immediately,
+Local structured output uses LiteRT-LM 0.17.1's constrained decoder: enable
+`ConversationConfig.enableResponseFormat` for schema-bearing requests and pass
+the exact task schema through `ResponseFormat.json` to `sendMessage`. Prompts also
+request the same JSON shape. Invalid typed output returns `AppError.Llm.UnparseableOutput` immediately,
 without a second repair inference. The owner requires fail-fast errors with explicit
 user retry. Enumerated-label decoding remains deferred until a real task needs it.
 

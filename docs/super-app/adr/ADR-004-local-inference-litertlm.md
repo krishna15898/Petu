@@ -24,13 +24,24 @@ rows accurate. Deleting a selected model retains selection, never enables billin
 
 ## Structured output and compatibility
 
-The native API lacks online-style response schemas, so request typed JSON and
-return decode errors immediately. No repair inference or provider fallback.
+LiteRT-LM 0.17.1 supports JSON Schema constrained decoding. For typed tasks, enable
+`ConversationConfig.enableResponseFormat` and pass the task's exact schema through
+`ResponseFormat.json` on the same generation. Disable optional thinking for these
+JSON-only requests so the prompt starts the final answer rather than a thought channel.
+Keep prompts consistent with the
+JSON contract and validate the returned text with the task serializer. Constraint,
+generation and decode errors stop immediately; no unconstrained fallback, repair
+inference or provider fallback.
 LiteRT-LM 0.17.1 requires aligned coroutines 1.11.0 at runtime. Stream Ktor response
 channels directly rather than using its blocking input-stream bridge, which exposed
 an internal coroutine ABI mismatch. Catch LinkageError as a useful failed state.
 Inspect runtime/ABI dependencies on future bumps; compilation alone is insufficient.
 The vendor AAR uses Java 21 bytecode; JDK 17 tests exercise pure conversion seams.
+
+The [pinned response-format API](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/kotlin/java/com/google/ai/edge/litertlm/ResponseFormat.kt)
+and [conversation configuration](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/kotlin/java/com/google/ai/edge/litertlm/Config.kt)
+define this constraint support. Compilation verifies the bindings; successful native
+Gemma text/photo generation still requires physical-device acceptance.
 
 ## Durable feature jobs
 

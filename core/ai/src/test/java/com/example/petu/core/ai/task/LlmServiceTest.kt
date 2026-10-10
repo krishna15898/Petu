@@ -32,12 +32,14 @@ private class QueueProviderFactory(
 ) : Provider<LlmProvider> {
     var creations = 0
     var calls = 0
+    val requests = mutableListOf<LlmRequest>()
     override fun get(): LlmProvider {
         creations++
         return object : LlmProvider {
             override val id = this@QueueProviderFactory.id
             override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> {
                 calls++
+                requests += request
                 return replies.removeFirst()
             }
         }
@@ -145,6 +147,25 @@ class LlmServiceTest {
         assertTrue(result is AppResult.Failure && result.error is AppError.Llm.UnparseableOutput)
         assertEquals(1, provider.calls)
         assertEquals(1, provider.creations)
+    }
+
+    @Test
+    fun `local constraint failure retains exact schema and input without retry or another provider`() = runBlocking {
+        val error = AppError.Unexpected(IllegalStateException("Constraint creation failed"))
+        val local = QueueProviderFactory(ProviderId.LOCAL, ArrayDeque(listOf(AppResult.Failure(error))))
+        val online = QueueProviderFactory(ProviderId.GEMINI, ArrayDeque())
+        val service = LlmService(mock<LlmRouter>(), mapOf(ProviderId.LOCAL to local, ProviderId.GEMINI to online))
+        val input = listOf(LlmPart.Text("Synthetic meal"))
+
+        val result = service.executeWithModelId("local-gemma4-e2b", task(), system = "Return typed JSON", parts = input)
+
+        assertEquals(AppResult.Failure(error), result)
+        assertEquals(1, local.calls)
+        assertEquals(schema, local.requests.single().jsonSchema)
+        assertEquals(input, local.requests.single().parts)
+        assertEquals("Return typed JSON", local.requests.single().system)
+        assertEquals(0, online.creations)
+        assertEquals(0, online.calls)
     }
 
     @Test
