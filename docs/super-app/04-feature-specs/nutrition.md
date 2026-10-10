@@ -58,6 +58,8 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 - Date shortcuts wrap as whole buttons on narrow screens and at larger font sizes.
 - In favourite-meal selection mode, both system Back and the top-bar Back clear
   selection while keeping the favourite list open; another Back leaves the screen.
+  Single-delete confirmation names the chosen favourite; bulk confirmation states
+  the selected count.
 
 - Add meal occupies a reserved Scaffold bottom action area. The list must clear
   that area so Retry/Delete controls cannot sit behind the button; do not count
