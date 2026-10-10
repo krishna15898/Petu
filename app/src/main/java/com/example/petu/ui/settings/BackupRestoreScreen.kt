@@ -167,7 +167,7 @@ fun BackupRestoreScreen(
                         showExportPasswordChoice = false
                         scope.launch {
                             val saved = viewModel.getStoredBackupPassword()
-                            if (!saved.isNullOrBlank()) {
+                            if (!saved.isNullOrEmpty()) {
                                 if (!viewModel.prepareExport(saved)) return@launch
                                 val fileName = "petu_backup_" + SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) + ".petu"
                                 exportLauncher.launch(

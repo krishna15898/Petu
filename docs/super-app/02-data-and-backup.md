@@ -362,7 +362,8 @@ debounced automatic backup of the remaining apps.
 
 Encrypted-file confirmation requires a non-empty password before enabling
 replacement, matching encrypted exports. Passwords are preserved exactly, including
-spaces and Unicode; there is no character-count limit. The AES-256-GCM format and
+spaces and Unicode; there is no character-count limit. UI drafts, saved-password
+consumers and export/import tickets follow the same rule: no truncation or normalization. The AES-256-GCM format and
 PBKDF2 settings remain compatible with historical encrypted backups. Historical plaintext ZIP/JSON
 confirmation has no password field. Failed import preserves current data and shows
 the existing error; there is no automatic retry.
