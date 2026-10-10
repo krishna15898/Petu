@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -55,6 +58,7 @@ import com.example.petu.feature.nutrition.ui.capture.components.CameraPreview
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import com.google.accompanist.permissions.shouldShowRationale
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -71,7 +75,22 @@ fun CaptureScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val cameraPermissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
+    var cameraRequestDenied by rememberSaveable { mutableStateOf(false) }
+    val cameraPermissionState = rememberPermissionState(
+        permission = Manifest.permission.CAMERA,
+        onPermissionResult = { granted -> cameraRequestDenied = !granted },
+    )
+    val openCameraSettings = cameraRequestDenied &&
+        !cameraPermissionState.status.isGranted && !cameraPermissionState.status.shouldShowRationale
+    fun requestCameraAccess() {
+        if (openCameraSettings) {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            })
+        } else {
+            cameraPermissionState.launchPermissionRequest()
+        }
+    }
     val textUiState by textViewModel.uiState.collectAsStateWithLifecycle()
     val photoSupported by textViewModel.photoAnalysisSupported.collectAsStateWithLifecycle(initialValue = false)
     var description by rememberSaveable { mutableStateOf("") }
@@ -114,20 +133,29 @@ fun CaptureScreen(
     }
 
     var camera by remember { mutableStateOf<Camera?>(null) }
+    var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var torchEnabled by remember { mutableStateOf(false) }
 
-    LaunchedEffect(cameraPermissionState.status, photoSupported) {
-        if (cameraPermissionState.status.isGranted) {
-            val cameraProvider = context.getCameraProvider()
-            cameraProvider.unbindAll()
-            camera = if (photoSupported) cameraProvider.bindToLifecycle(
+    LaunchedEffect(cameraPermissionState.status, photoSupported, lifecycleOwner) {
+        cameraProvider?.unbindAll()
+        camera = null
+        torchEnabled = false
+        if (cameraPermissionState.status.isGranted && photoSupported) {
+            val provider = context.getCameraProvider()
+            cameraProvider = provider
+            camera = provider.bindToLifecycle(
                 lifecycleOwner,
                 CameraSelector.DEFAULT_BACK_CAMERA,
                 preview,
                 imageCapture,
-            ) else null
+            )
             torchEnabled = camera?.cameraInfo?.torchState?.value == androidx.camera.core.TorchState.ON
         }
+    }
+
+    DisposableEffect(cameraProvider) {
+        val provider = cameraProvider
+        onDispose { provider?.unbindAll() }
     }
 
     // The torch is a temporary capture aid, never state that should leak into the
@@ -184,11 +212,14 @@ fun CaptureScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (cameraPermissionState.status.isGranted && photoSupported) {
-                CameraPreview(
-                    preview = preview,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            if (photoSupported) {
+                Box(Modifier.fillMaxSize().background(Color.Black))
+                if (cameraPermissionState.status.isGranted) {
+                    CameraPreview(
+                        preview = preview,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
 
                 CameraTopControls(
                     onNavigateBack = onNavigateBack,
@@ -205,12 +236,46 @@ fun CaptureScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                        .fillMaxHeight()
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 72.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(vertical = 16.dp),
+                        ) {
+                            if (!cameraPermissionState.status.isGranted) {
+                                Text(
+                                    "Allow camera access to take a meal photo. You can still use the options below.",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                                PetuPillButton(
+                                    text = if (openCameraSettings) "Open camera settings" else "Allow camera access",
+                                    enabled = !textUiState.isLoading,
+                                    onClick = ::requestCameraAccess,
+                                )
+                            }
+                            (textUiState.error ?: voiceError)?.let { message ->
+                                Text(
+                                    message,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
                     ShutterButton(
-                        enabled = photoSupported && !textUiState.isLoading,
+                        enabled = cameraPermissionState.status.isGranted && camera != null && !textUiState.isLoading,
                         onClick = { takePhoto(context, imageCapture, textViewModel::performImageAnalysis) },
                     )
 
@@ -259,6 +324,7 @@ fun CaptureScreen(
                         )
                         CaptureActionButton(
                             onClick = { startVoiceInput() },
+                            enabled = !textUiState.isLoading,
                             icon = {
                                 Icon(
                                     Icons.Outlined.Mic,
@@ -292,8 +358,7 @@ fun CaptureScreen(
                     Text("Add a meal", style = MaterialTheme.typography.headlineMedium)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        if (photoSupported) "Describe it by text or voice, take a photo, or choose one from your gallery."
-                        else "The selected model supports text only. Describe your meal by text or voice, or select a text-and-image model for photos.",
+                        "The selected model supports text only. Describe your meal by text or voice, or select a text-and-image model for photos.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = PetuInkMuted,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -343,7 +408,7 @@ fun CaptureScreen(
                     PetuOutlinedPillButton(
                         text = "Take a photo",
                         enabled = photoSupported && !textUiState.isLoading,
-                        onClick = { cameraPermissionState.launchPermissionRequest() },
+                        onClick = ::requestCameraAccess,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(10.dp))
@@ -447,6 +512,7 @@ private fun ShutterButton(onClick: () -> Unit, enabled: Boolean = true) {
     Box(
         modifier = Modifier
             .size(80.dp)
+            .semantics { contentDescription = "Take meal photo" }
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick)
             .border(4.dp, Color.White, CircleShape),

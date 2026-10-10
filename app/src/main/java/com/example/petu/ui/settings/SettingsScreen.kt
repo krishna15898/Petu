@@ -93,7 +93,8 @@ fun SettingsScreen(
                 .forEach { entry ->
                     Spacer(Modifier.height(18.dp))
                     SectionLabel(text = entry.title, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
-                    PetuOutlineCard(
+                    val content = entry.content
+                    if (content != null) content(onNavigateToEntry) else PetuOutlineCard(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     ) {

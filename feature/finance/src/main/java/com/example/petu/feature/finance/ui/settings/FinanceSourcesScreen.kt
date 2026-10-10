@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -42,7 +41,6 @@ import com.example.petu.core.designsystem.components.PetuListDivider
 import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuTopBar
-import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.feature.finance.domain.ingestion.notification.NotificationListenerAccess
 
 @Composable
@@ -83,6 +81,7 @@ fun FinanceSettingsContent(
     onViewAccounts: () -> Unit = {},
     onManagePeople: () -> Unit = {},
     onViewAnalysisRules: () -> Unit = {},
+    showPeopleShortcut: Boolean = true,
     viewModel: FinanceSourcesViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
@@ -132,64 +131,53 @@ fun FinanceSettingsContent(
         )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionLabel(text = "Automatic capture")
-            PetuOutlineCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                PetuListRow(
-                    title = "Notification access",
-                    subtitle = when {
-                        notificationAccessEnabled -> "Enabled - capturing bank/UPI notifications"
-                        uiState.consentGiven ->
-                            "Disabled in Android settings - tap to re-enable. Your consent is remembered."
-                        else -> "Disabled - tap to enable"
-                    },
-                    onClick = {
-                        if (notificationAccessEnabled) {
-                            NotificationListenerAccess.openSettings(context)
-                        } else if (uiState.consentGiven) {
-                            openCaptureSettings()
-                        } else {
-                            showConsentDialog = true
-                        }
-                    },
-                )
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionLabel(text = "Spends data")
-            PetuOutlineCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                PetuListRow(
-                    title = "Captured notifications",
-                    subtitle = "Review captured messages and manually track anything Petu skipped.",
-                    onClick = onViewCapturedNotifications,
-                )
-                PetuListDivider()
-                PetuListRow(
-                    title = "Analysis Rules",
-                    subtitle = "Review remembered corrections and edit their AI prompts.",
-                    onClick = onViewAnalysisRules,
-                )
-                PetuListDivider()
-                PetuListRow(
-                    title = "Accounts",
-                    subtitle = "View and rename detected bank and card accounts.",
-                    onClick = onViewAccounts,
-                )
-                PetuListDivider()
-                PetuListRow(
-                    title = "People & sharing",
-                    subtitle = "Profile, saved people and nearby expense sharing.",
-                    onClick = onManagePeople,
-                )
-            }
+    PetuOutlineCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        PetuListRow(
+            title = "Notification access",
+            subtitle = when {
+                notificationAccessEnabled -> "Enabled - capturing bank/UPI notifications"
+                uiState.consentGiven ->
+                    "Disabled in Android settings - tap to re-enable. Your consent is remembered."
+                else -> "Disabled - tap to enable"
+            },
+            onClick = {
+                if (notificationAccessEnabled) {
+                    NotificationListenerAccess.openSettings(context)
+                } else if (uiState.consentGiven) {
+                    openCaptureSettings()
+                } else {
+                    showConsentDialog = true
+                }
+            },
+        )
+        PetuListDivider()
+        PetuListRow(
+            title = "Captured notifications",
+            subtitle = "Review captured messages and manually track anything Petu skipped.",
+            onClick = onViewCapturedNotifications,
+        )
+        PetuListDivider()
+        PetuListRow(
+            title = "Analysis Rules",
+            subtitle = "Review remembered corrections and edit their AI prompts.",
+            onClick = onViewAnalysisRules,
+        )
+        PetuListDivider()
+        PetuListRow(
+            title = "Accounts",
+            subtitle = "View and rename detected bank and card accounts.",
+            onClick = onViewAccounts,
+        )
+        if (showPeopleShortcut) {
+            PetuListDivider()
+            PetuListRow(
+                title = "People & sharing",
+                subtitle = "Manage people and nearby sharing across Petu apps.",
+                onClick = onManagePeople,
+            )
         }
     }
 }

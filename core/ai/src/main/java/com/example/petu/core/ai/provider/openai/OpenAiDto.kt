@@ -41,13 +41,14 @@ data class OpenAiResponseFormat(
 )
 
 @Serializable
-data class OpenAiCreateResponse(val id: String? = null, val error: OpenAiError? = null)
+data class OpenAiCreateResponse(val id: String? = null, val error: OpenAiError? = null, val status: String? = null)
 
 @Serializable
 data class OpenAiGetResponse(
     val id: String? = null,
     val output: List<OpenAiOutputPart>? = null,
     val error: OpenAiError? = null,
+    val status: String? = null,
 )
 
 @Serializable
@@ -74,3 +75,7 @@ sealed interface OpenAiOutputContentPart
 @Serializable
 @SerialName("output_text")
 data class OpenAiOutputText(val text: String) : OpenAiOutputContentPart
+
+@Serializable
+@SerialName("refusal")
+data class OpenAiRefusal(val refusal: String) : OpenAiOutputContentPart

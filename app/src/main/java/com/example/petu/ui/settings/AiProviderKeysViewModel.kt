@@ -56,7 +56,7 @@ class AiProviderKeysViewModel @Inject constructor(
 
     fun clearGeminiOverride() = clearProvider(ProviderId.GEMINI, "Gemini override removed")
     fun clearOpenAiOverride() = clearProvider(ProviderId.OPENAI, "OpenAI override removed")
-    fun clearAnthropicKey() = clearProvider(ProviderId.ANTHROPIC, "Anthropic key removed")
+    fun clearAnthropicOverride() = clearProvider(ProviderId.ANTHROPIC, "Anthropic override removed")
 
     fun clearOpenAiCompatible() {
         apiKeyStore.clearUserOverride(ProviderId.OPENAI_COMPAT)

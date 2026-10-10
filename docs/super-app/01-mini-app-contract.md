@@ -86,13 +86,18 @@ A feature that wants a Home summary supplies `dashboardCard`; the card owns its
 own ViewModel and can surface feature-specific status such as pending Spends shares.
 The shell simply lays out the non-null cards in manifest order.
 
-Feature-specific Settings destinations use `settingsEntries`; the shell renders
-them as grouped "Open … settings" rows and navigates to the supplied route.
-Nutrition, Spends and Period controls live on their own settings pages. The owner
-reverted inline main-page controls; `SettingsEntry` contains
-navigation metadata only. Global profile/theme/AI/backup screens remain shell/core
-owned. People & sharing is a common Settings destination. The legacy Finance
-People route/deep link forwards to that same common screen.
+Feature-specific Settings groups use `settingsEntries`. A `SettingsEntry` can
+supply feature-owned composable `content` that receives a generic route-navigation
+callback. The shell renders that content under the entry's group heading, exposing
+individual settings directly rather than an extra "Open … settings" hop. Feature
+ViewModels, permissions, connection actions and routes stay owned by their feature;
+the shell never imports them. Entries without content retain their route-row fallback.
+The same content is reused on each mini-app's standalone settings page, reached by
+its own gear shortcut. Spends puts capture and data settings in one card.
+Global profile/theme/AI/backup screens remain shell/core owned. People & sharing
+appears once in main Settings as a common destination; Spends' standalone settings
+page retains a shortcut to it. The legacy Finance People route/deep link forwards
+to that same common screen.
 
 ## Backup and background work
 

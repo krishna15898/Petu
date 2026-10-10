@@ -64,7 +64,7 @@ internal fun FinanceTransactionRow(
         if (txn.needsReview) add("Needs review")
         when (txn.aiAnalysisStatus) {
             "PENDING", "RUNNING" -> add("Analyzing…")
-            "FAILED" -> add("Analysis failed")
+            "FAILED" -> add(txn.aiAnalysisError?.takeIf { it.isNotBlank() } ?: "Couldn't finish AI analysis")
         }
     }.joinToString(" · ")
 
@@ -127,7 +127,8 @@ internal fun FinanceTransactionRow(
                 )
             }
             if (status.isNotEmpty()) {
-                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(status, style = MaterialTheme.typography.bodySmall,
+                    color = if (txn.aiAnalysisStatus == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (splitLabel != null) {
                 Text(splitLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

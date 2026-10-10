@@ -134,25 +134,28 @@ fun ModelSelectionScreen(
                     )
                 }
 
-                item {
-                    PetuOutlineCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    ) {
-                        providerModels.forEachIndexed { index, model ->
-                            val downloadState by viewModel.modelManager
-                                .downloadState(model.id)
-                                .collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
-                            LocalModelRow(
-                                modelInfo = model,
-                                isSelected = model.id == selectedModelId,
-                                downloadState = downloadState,
-                                onSelect = { viewModel.onModelSelected(model.id) },
-                                onDownload = { viewModel.downloadLocalModel(model.id) },
-                                onCancelDownload = { viewModel.cancelLocalModelDownload(model.id) },
-                                onDelete = { viewModel.deleteLocalModel(model.id) },
-                            )
-                            if (index != providerModels.lastIndex) PetuListDivider()
+                localModelGroups(providerModels).forEach { (label, models) ->
+                    item { SectionLabel(label, Modifier.padding(horizontal = 4.dp)) }
+                    item {
+                        PetuOutlineCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        ) {
+                            models.forEachIndexed { index, model ->
+                                val downloadState by viewModel.modelManager
+                                    .downloadState(model.id)
+                                    .collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
+                                LocalModelRow(
+                                    modelInfo = model,
+                                    isSelected = model.id == selectedModelId,
+                                    downloadState = downloadState,
+                                    onSelect = { viewModel.onModelSelected(model.id) },
+                                    onDownload = { viewModel.downloadLocalModel(model.id) },
+                                    onCancelDownload = { viewModel.cancelLocalModelDownload(model.id) },
+                                    onDelete = { viewModel.deleteLocalModel(model.id) },
+                                )
+                                if (index != models.lastIndex) PetuListDivider()
+                            }
                         }
                     }
                 }
@@ -182,21 +185,32 @@ private fun ModelDropdown(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionLabel("Model", Modifier.padding(horizontal = 4.dp))
         PetuSelectField("AI model", selected?.displayName ?: "Select a model", Modifier.fillMaxWidth()) { close ->
-            models.forEach { model ->
-                if (model.provider == ProviderId.LOCAL) {
-                    val state by modelManager.downloadState(model.id).collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
-                    PetuSelectOption(model.displayName, selected = model.id == selected?.id,
-                        enabled = state == ModelDownloadState.Downloaded,
-                        supportingText = "${modelCapabilityLabel(model)} · ${localModelMenuSubtitle(model, state)}",
-                        onClick = { close(); onSelected(model) })
-                } else {
-                    PetuSelectOption(model.displayName, selected = model.id == selected?.id,
-                        supportingText = modelCapabilityLabel(model), onClick = { close(); onSelected(model) })
+            val groups = if (models.all { it.provider == ProviderId.LOCAL }) localModelGroups(models)
+                else listOf("" to models)
+            groups.forEach { (label, group) ->
+                if (label.isNotEmpty()) SectionLabel(label, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                group.forEach { model ->
+                    if (model.provider == ProviderId.LOCAL) {
+                        val state by modelManager.downloadState(model.id).collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
+                        PetuSelectOption(model.displayName, selected = model.id == selected?.id,
+                            enabled = state == ModelDownloadState.Downloaded,
+                            supportingText = "${modelCapabilityLabel(model)} · ${localModelMenuSubtitle(model, state)}",
+                            onClick = { close(); onSelected(model) })
+                    } else {
+                        PetuSelectOption(model.displayName, selected = model.id == selected?.id,
+                            supportingText = modelCapabilityLabel(model), onClick = { close(); onSelected(model) })
+                    }
                 }
             }
         }
     }
 }
+
+internal fun localModelGroups(models: List<ModelInfo>): List<Pair<String, List<ModelInfo>>> =
+    listOf(false, true).mapNotNull { vision ->
+        models.filter { it.supportsVision == vision }.takeIf { it.isNotEmpty() }
+            ?.let { (if (vision) "Text and picture" else "Text only") to it }
+    }
 
 internal fun modelCapabilityLabel(model: ModelInfo): String = if (model.supportsVision) "Text and image" else "Text only"
 

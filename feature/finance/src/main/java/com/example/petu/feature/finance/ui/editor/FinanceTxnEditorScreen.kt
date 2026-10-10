@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.ui.editor
 
 import com.example.petu.core.designsystem.components.PetuActionButton
 import com.example.petu.core.designsystem.components.PetuActionStyle
+import com.example.petu.core.designsystem.components.PetuRetryButton
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -272,14 +272,14 @@ fun FinanceTxnEditorScreen(
                         Text(
                             when (status) {
                                 "RUNNING" -> "Analyzing transaction…"
-                                "FAILED" -> "Couldn't finish AI analysis"
+                                "FAILED" -> state.aiAnalysisError?.takeIf { it.isNotBlank() } ?: "Couldn't finish AI analysis"
                                 else -> "AI analysis queued"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             color = if (status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         )
                         val detail = if (status == "FAILED")
-                            "${state.aiAnalysisError ?: "Try again or edit the transaction yourself."}\nExisting transaction details have been kept."
+                            "Existing transaction details have been kept. You can retry or edit them yourself."
                         else "You can leave this screen. Petu will update the transaction when analysis finishes."
                         Text(
                             detail,
@@ -287,8 +287,8 @@ fun FinanceTxnEditorScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (status == "FAILED") PetuRetryButton(onClick = viewModel::onRetryLocalAnalysis)
                 }
-                if (status == "FAILED") PetuOutlinedPillButton(text = "Re-analyse transaction", onClick = viewModel::onRetryLocalAnalysis, leadingIcon = Icons.Filled.Refresh)
             }
         }
 
