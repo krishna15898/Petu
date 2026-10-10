@@ -74,7 +74,7 @@ class BackupRestoreViewModel @Inject constructor(
     private val _passwordDraft = MutableStateFlow("")
     val passwordDraft = _passwordDraft.asStateFlow()
 
-    fun onPasswordChanged(value: String) { _passwordDraft.value = value.take(256) }
+    fun onPasswordChanged(value: String) { _passwordDraft.value = value }
     fun clearPasswordDraft() { _passwordDraft.value = "" }
 
     fun prepareExport(password: String): Boolean {
