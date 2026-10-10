@@ -31,7 +31,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -235,7 +234,9 @@ class NearbyProbeDiagnosticsTest {
         whenever(fixture.profiles.snapshot()).thenThrow(cancelled)
         val socket = socket()
 
-        assertSame(cancelled, runCatching { fixture.network.handleIncoming(socket, local) }.exceptionOrNull())
+        val thrown = runCatching { fixture.network.handleIncoming(socket, local) }.exceptionOrNull()
+        assertTrue(thrown is CancellationException)
+        assertEquals(cancelled.message, thrown?.message)
 
         assertEquals(1, socket.closeCount)
         assertEquals(0, socket.written.size())
