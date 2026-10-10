@@ -3,7 +3,8 @@
 Keep one regression per distinct behavior at the lowest layer that can prove it.
 Reuse an existing case before adding another. Cover success, invalid input and
 failure/recovery boundaries; do not duplicate the same assertions across layers.
-Run only affected checks locally; readiness CI runs the complete suite once.
+Run affected checks while developing, then the complete unit gate locally before
+pushing app changes. PR CI builds APKs only; main and manual CI retain the unit gate.
 Use controllable schedulers/executors for asynchronous framework tests; a short
 wall-clock deadline should not decide correctness on a cold runner. Fix timing
 flakiness rather than adding test retries.
@@ -21,8 +22,9 @@ flakiness rather than adding test retries.
 
 The compile-only `bash scripts/preflight.sh` hook is early feedback, not another
 CI job. Unit tests already compile their dependencies; do not run them again inside
-the APK job. Android test sources compile in CI; device UI tests are not executed
-there. Markdown link checks stay local.
+the APK job. Android test sources compile in local preflight, manual verification
+and main fallback; PR CI builds only debug and release APKs. Device UI tests and
+Markdown link checks stay local.
 
 ## Minimum automated coverage
 
@@ -84,8 +86,9 @@ and the distinction between fixtures and a running Android app.
 
 One unit runner runs modules concurrently and permits two Android test JVMs within
 the shared two-worker budget. Local default is one fork; TestKit remains serial.
-The APK runner is separate. Test reports print counts and suite durations; summed
-suite time is not elapsed time. Compare both elapsed and total runner-minutes before
+Manual verification uses a separate APK runner. PR review allocates only the APK
+runner; main checks units before signing a promoted candidate or building a fallback.
+Test reports print counts and suite durations; summed suite time is not elapsed time. Compare both elapsed and total runner-minutes before
 adding Actions shards: each extra runner repeats setup and dependency compilation.
 
 Security-review context: [docs/threat-model.md](docs/threat-model.md).

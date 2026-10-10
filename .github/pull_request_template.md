@@ -28,7 +28,7 @@ override line below.
 
 ## Verification
 
-- [ ] Latest-head unit tests, module/source guards and required APK/R8 builds are green in CI.
+- [ ] Complete retained unit tests and module/source guards passed locally; latest-head required APK/R8 builds are green in PR CI.
 - [ ] Affected checks from `TESTING.md` passed; lint/link checks stay local.
 - [ ] Current debug APK was installed and affected flows exercised in a local Android emulator (or app-unaffected changes are marked N/A).
 - [ ] UI changes include actual, comparable before/after screenshots below using synthetic data.

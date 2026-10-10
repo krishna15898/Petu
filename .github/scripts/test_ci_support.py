@@ -10,7 +10,6 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
-import textwrap
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -336,29 +335,37 @@ class WorkflowContractTest(unittest.TestCase):
         # All expensive PR jobs share the explicit post-review trigger, including
         # the aggregate gate. A retained label must not enable synchronize runs.
         trigger = "github.event.action == 'labeled' && github.event.label.name == 'ci:run'"
-        self.assertEqual(text.count(trigger), 3)
+        self.assertEqual(text.count(trigger), 2)
+        units = text.split("  unit-tests:\n", 1)[1].split("    runs-on:", 1)[0]
+        self.assertEqual(units.strip(), "if: github.event_name == 'workflow_dispatch'")
         self.assertIn("converted_to_draft, labeled]", text)
         self.assertIn("github.event.action != 'labeled' || github.event.label.name == 'ci:run'", text)
         setup = (workflow.parents[1] / "actions/setup-android/action.yml").read_text()
         self.assertEqual(setup.count("cache-provider: external"), 1)
         self.assertIn("if: inputs.restore-gradle == 'true'", setup)
 
-    def test_required_check_rejects_failure_cancellation_skips_and_missing_results(self):
+    def test_required_check_enforces_event_specific_results(self):
         workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"
-        text = workflow.read_text()
-        gate = text.split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
+        gate = workflow.read_text().split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
         self.assertIn("if: always()", gate)
         self.assertIn("github.event.pull_request.draft != true", gate)
-        match = re.search(r"        run: \|\n((?:          .+\n)+)", gate)
-        self.assertIsNotNone(match)
-        script = textwrap.dedent(match[1])
-        for tests in ["success", "failure", "cancelled", "skipped", ""]:
-            for build in ["success", "failure", "cancelled", "skipped", ""]:
-                with self.subTest(tests=tests, build=build):
-                    result = subprocess.run(["bash", "-c", script],
-                                            env=dict(os.environ, UNIT_TESTS_RESULT=tests,
-                                                     BUILD_APKS_RESULT=build))
-                    self.assertEqual(result.returncode == 0, tests == build == "success")
+        self.assertIn("uses: actions/checkout@v7", gate)
+        self.assertIn("run: python3 .github/scripts/ci_support.py require-checks", gate)
+        for event in ("pull_request", "workflow_dispatch", "push"):
+            for tests in ("success", "failure", "cancelled", "skipped", ""):
+                for build in ("success", "failure", "cancelled", "skipped", ""):
+                    expected = build == "success" and (
+                        (event == "pull_request" and tests == "skipped") or
+                        (event == "workflow_dispatch" and tests == "success"))
+                    with self.subTest(event=event, tests=tests, build=build), \
+                            patch.dict(os.environ, GITHUB_EVENT_NAME=event,
+                                       UNIT_TESTS_RESULT=tests, BUILD_APKS_RESULT=build), \
+                            patch.object(CI, "summary"):
+                        if expected:
+                            CI.require_checks()
+                        else:
+                            with self.assertRaises(RuntimeError):
+                                CI.require_checks()
 
 
 if __name__ == "__main__":

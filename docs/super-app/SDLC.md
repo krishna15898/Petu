@@ -42,10 +42,14 @@ a PR does not run CI on pushes. Readiness and pushes cancel older PR runs withou
 allocating Android runners; unrelated labels do neither. Return to draft before
 further planned development; always mark ready after the batch. Never cancel main publication
 midway. Poll comments without creating CI runs. A skipped workflow is not completed
-verification: require actual successful latest-head unit/APK jobs before landing.
+verification: require an actual successful latest-head APK job before landing and
+record the complete local unit-test result for that source.
 
 [CI rules](../../.github/AGENTS.md) own triggers, cache ownership and exact candidate
-promotion. Unit and APK/R8 jobs run in parallel; aggregate `verify-pr` requires both.
+promotion. PR review builds APKs only; aggregate `verify-pr` requires successful
+APK verification and an intentionally skipped unit job. Full units run locally before
+push, in manual verification, and on main before release publication, including
+candidate promotion. Manual verification requires both hosted jobs.
 Lint/link checking stays local. Preserve all shipped-module coverage. Measure both
 elapsed time and summed runner-minutes before adding test shards. Strict Gradle
 configuration caching must fail on incompatibility, not warn it away. The owner

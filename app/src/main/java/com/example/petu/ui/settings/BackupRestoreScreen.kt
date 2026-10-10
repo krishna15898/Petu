@@ -19,7 +19,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.petu.core.backup.BackupCrypto
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuPillButton
@@ -304,7 +303,7 @@ fun BackupRestoreScreen(
         }
 
         importConfirmation?.let { confirmation ->
-            val passwordValid = !confirmation.encrypted || passwordDraft.length >= BackupCrypto.MIN_PASSWORD_LENGTH
+            val passwordValid = !confirmation.encrypted || passwordDraft.isNotEmpty()
             AlertDialog(
                 onDismissRequest = { viewModel.cancelImport(); importFlowActive = false },
                 title = { Text("Import backup?") },
@@ -318,12 +317,6 @@ fun BackupRestoreScreen(
                             label = { Text("Backup password") },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
-                            supportingText = {
-                                Text(
-                                    "Use at least " + BackupCrypto.MIN_PASSWORD_LENGTH +
-                                        " characters.",
-                                )
-                            },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -350,7 +343,7 @@ private fun PasswordEntryDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val valid = password.length >= BackupCrypto.MIN_PASSWORD_LENGTH
+    val valid = password.isNotEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -362,7 +355,6 @@ private fun PasswordEntryDialog(
                 label = { Text("Backup password") },
                 visualTransformation = PasswordVisualTransformation(),
                 singleLine = true,
-                supportingText = { Text("At least " + BackupCrypto.MIN_PASSWORD_LENGTH + " characters.") },
                 modifier = Modifier.fillMaxWidth(),
             )
         },

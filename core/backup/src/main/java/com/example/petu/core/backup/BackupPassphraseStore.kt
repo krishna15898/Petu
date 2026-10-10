@@ -12,7 +12,7 @@ class BackupPassphraseStore @Inject constructor(
     keyVault: KeyVault,
 ) {
     private val prefs = keyVault.forNamespace("backup_recovery")
-    private val _hasPassphrase = MutableStateFlow(!prefs.getString(KEY, null).isNullOrBlank())
+    private val _hasPassphrase = MutableStateFlow(!prefs.getString(KEY, null).isNullOrEmpty())
     val hasPassphrase: StateFlow<Boolean> = _hasPassphrase.asStateFlow()
 
     fun getPassphrase(): String? = prefs.getString(KEY, null)

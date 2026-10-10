@@ -12,6 +12,30 @@ class BackupCryptoTest {
     private val crypto = BackupCrypto()
 
     @Test
+    fun `chosen password length and characters round trip without normalization`() {
+        val payload = "synthetic backup payload".toByteArray()
+        for (password in listOf("x", "1234567", " ", "  x  ", "🔐é", "x".repeat(300))) {
+            val output = ByteArrayOutputStream()
+            crypto.encryptingStream(output, password).use { it.write(payload) }
+            val archive = output.toByteArray()
+            assertArrayEquals(payload, crypto.decryptingOrPlain(ByteArrayInputStream(archive), password).use { it.readBytes() })
+            assertTrue(runCatching {
+                crypto.decryptingOrPlain(ByteArrayInputStream(archive), password + "x").use { it.readBytes() }
+            }.isFailure)
+        }
+    }
+
+    @Test
+    fun `empty password is still required for encrypted backups`() {
+        assertTrue(runCatching { crypto.encryptingStream(ByteArrayOutputStream(), "") }.isFailure)
+        val output = ByteArrayOutputStream()
+        crypto.encryptingStream(output, "x").use { it.write(byteArrayOf(1)) }
+        assertTrue(runCatching {
+            crypto.decryptingOrPlain(ByteArrayInputStream(output.toByteArray()), "")
+        }.exceptionOrNull() is BackupPasswordRequiredException)
+    }
+
+    @Test
     fun `encryption probe reads at most eight short stream bytes and distinguishes plain EOF`() {
         for (payload in listOf("PETUENC1body", "PK\u0003\u0004zip body", "{\"plain\":true}", "PETUENC", "", "{}")) {
             val bytes = payload.toByteArray()
