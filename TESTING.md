@@ -17,6 +17,7 @@ flakiness rather than adding test retries.
 | APK / Android test-source / release gate | `./gradlew ciBuild :app:assembleRelease` |
 | CI helper changes only | `python3 -m unittest discover -s .github/scripts -p 'test_*.py'` and `actionlint` |
 | Local lint only | `bash scripts/lint.sh` (or the changed module's `lintDebug`) |
+| Minified local-runtime JNI contracts | `python3 .github/scripts/ci_support.py check-jni` after `:app:assembleRelease` |
 
 The compile-only `bash scripts/preflight.sh` hook is early feedback, not another
 CI job. Unit tests already compile their dependencies; do not run them again inside

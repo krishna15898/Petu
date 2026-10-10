@@ -40,6 +40,16 @@ retry or replacement. Cancellation still propagates. This cannot recover a nativ
 SIGABRT/SIGSEGV or an OS memory kill; phone crash evidence is required for those.
 Inspect runtime/ABI dependencies on future bumps; compilation alone is insufficient.
 The vendor AAR uses Java 21 bytecode; JDK 17 tests exercise pure conversion seams.
+It also omits consumer R8 rules. `:core:ai` supplies a keep rule for the small
+`com.google.ai.edge.litertlm` wrapper package because native code looks up its
+configuration getters, input types, constructors and callbacks by name. Removing
+`ThinkingConfig.getEnableThinking()` produces an uncatchable JNI `mid == null`
+SIGABRT during conversation creation, even though debug inference can work.
+The release gate reads defined methods and signatures in every packaged APK DEX,
+including thinking/sampler accessors and native callbacks; mapping files or string
+references alone do not prove these methods survived. Keep this check aligned with
+the pinned JNI implementation when upgrading LiteRT-LM. Do not remove thinking or
+JSON constraints to conceal a packaging failure.
 
 The [pinned response-format API](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/kotlin/java/com/google/ai/edge/litertlm/ResponseFormat.kt)
 and [conversation configuration](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/kotlin/java/com/google/ai/edge/litertlm/Config.kt)

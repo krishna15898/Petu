@@ -215,6 +215,13 @@ def check_routes() -> None:
         raise RuntimeError("R8 changed/removed navigation routes: " + ", ".join(missing))
 
 
+def check_jni() -> None:
+    apks = list(Path("app/build/outputs/apk/release").glob("*.apk"))
+    if len(apks) != 1:
+        raise RuntimeError("Expected exactly one minified release APK for JNI verification")
+    print(run(sys.executable, str(Path(__file__).with_name("verify_litertlm_apk.py")), str(apks[0])))
+
+
 def check_versions() -> None:
     expected_code = int(os.environ["GITHUB_RUN_NUMBER"])
     expected_name = os.environ["PETU_VERSION_NAME"]
@@ -229,6 +236,7 @@ def check_versions() -> None:
 
 def pack() -> None:
     check_routes()
+    check_jni()
     check_versions()
     plan_data = load_plan()
     pr = plan_data.get("pr")
@@ -349,7 +357,7 @@ def publish() -> None:
 
 if __name__ == "__main__":
     commands = {"plan": plan, "version": version, "prepare-inputs": prepare_inputs,
-                "check-routes": check_routes, "pack": pack, "reuse": reuse, "publish": publish,
+                "check-routes": check_routes, "check-jni": check_jni, "pack": pack, "reuse": reuse, "publish": publish,
                 "configuration-cache": configuration_cache, "check-versions": check_versions}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=commands)
