@@ -490,6 +490,9 @@ their legacy `finance_nearby_failures` preference namespace. Starting, foregroun
 Wi-Fi changes and periodic work do not clear failures. Only the user's Retry
 clears gates. A feature's Retry asks only its own domain adapter to retry failed
 queue items; the common People screen's Retry nearby sharing asks all adapters.
+Probe diagnostics record stable failure stages and exception class names, numeric
+NSD refusal codes, and resolution timeout events. They exclude peer identities,
+addresses, profiles, payloads and exception messages.
 
 The common periodic registration is `sharing.nearby-sync`. Initialization cancels
 `finance.shared-expense-sync`. Old Finance worker/service class names remain thin compatibility
