@@ -101,14 +101,19 @@ class LlmService @Inject constructor(
 
         val request = LlmRequest(model = model, system = system, parts = parts, jsonSchema = task.jsonSchema)
         // Resolving a task must not initialize unrelated providers or their secure stores.
-        val provider = try {
-            providerFactory.get()
+        val response = try {
+            // The native runtime can fail while loading its classes or while
+            // generating. Keep both boundaries inside the same one-attempt guard.
+            providerFactory.get().generate(request)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             return AppResult.Failure(AppError.Unexpected(error))
+        } catch (error: LinkageError) {
+            // Missing native symbols / incompatible runtime methods are recoverable
+            // task failures. VM failures and native process signals are not.
+            return AppResult.Failure(AppError.Unexpected(error))
         }
-        val response = provider.generate(request)
         if (response is AppResult.Failure) return response
 
         val raw = (response as AppResult.Success).value.text
