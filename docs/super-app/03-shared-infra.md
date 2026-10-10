@@ -253,7 +253,9 @@ Owner-produced APKs seed Gemini, OpenAI and Claude defaults from `BuildConfig`
 (the matching CI secrets are `GEMINI_API_KEY`, `OPENAI_API_KEY` and
 `CLAUDE_API_KEY`). These embedded keys are extractable from an APK; this remains an
 explicit owner choice. Per-device overrides win and removing one returns to the
-current build seed. Fork/Dependabot builds receive no seeds.
+current build seed. Provider Keys therefore labels each override-clearing action
+"Use built-in … key" and confirms that the override was removed; it must not claim
+the effective credential was removed. Fork/Dependabot builds receive no seeds.
 
 Settings > AI Models is provider-first: one dropdown selects Google Gemini, OpenAI,
 Anthropic, or Local, and a second dropdown is populated only with models for that
