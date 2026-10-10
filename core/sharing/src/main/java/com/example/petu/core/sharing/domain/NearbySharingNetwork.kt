@@ -13,6 +13,7 @@ import android.net.wifi.WifiManager
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.backup.BackupStateException
+import com.example.petu.core.common.PetuDiagnostics
 import com.example.petu.core.sharing.data.model.NearbyProfile
 import com.example.petu.core.sharing.data.model.toNearbyProfile
 import com.example.petu.core.security.DeviceIdentityCrypto
@@ -239,15 +240,30 @@ class NearbySharingNetwork @Inject constructor(
             if (!closed.get() && failures.canProbe(info.serviceName) && queued.add(info.serviceName) && resolutions.trySend(info).isFailure) queued.remove(info.serviceName)
         }
         fun offline(id: String) { nearby.update { peers -> peers.filterNot { it.id == id } } }
-        suspend fun exchange(address: InetAddress, port: Int, request: NearbyRequest): NearbyReply = outbound.withPermit {
+        suspend fun exchange(
+            address: InetAddress,
+            port: Int,
+            request: NearbyRequest,
+            onStage: (String) -> Unit = {},
+        ): NearbyReply = outbound.withPermit {
+            onStage("probe_exchange_admission")
             require(allowed(address) && port in 1..65535)
+            onStage("probe_socket_create")
             link.network.socketFactory.createSocket().use { socket ->
                 sockets.add(socket)
                 try {
+                    onStage("probe_connect")
                     socket.connect(InetSocketAddress(address, port), 4_000)
                     socket.soTimeout = 6_000
-                    writeFrame(socket, nearbyJson.encodeToString(NearbyRequest.serializer(), request))
-                    nearbyJson.decodeFromString(NearbyReply.serializer(), readFrame(socket)).also {
+                    onStage("probe_encode")
+                    val frame = nearbyJson.encodeToString(NearbyRequest.serializer(), request)
+                    onStage("probe_write")
+                    writeFrame(socket, frame)
+                    onStage("probe_read")
+                    val replyFrame = readFrame(socket)
+                    onStage("probe_decode")
+                    nearbyJson.decodeFromString(NearbyReply.serializer(), replyFrame).also {
+                        onStage("probe_validate")
                         require(it.protocolVersion == 3)
                         it.profile.validate()
                     }
@@ -340,6 +356,7 @@ class NearbySharingNetwork @Inject constructor(
             // Android 10/11 NSD resolution is serialized. Failed probes wait for explicit Retry.
             launch {
                 for (info in resolutions) {
+                    var stage = "probe_resolve_start"
                     try {
                         val resolved = resolve(info)
                         if (resolved == null) {
@@ -349,16 +366,22 @@ class NearbySharingNetwork @Inject constructor(
                         }
                         @Suppress("DEPRECATION") val address = resolved.host ?: continue
                         if (!allowed(address) || resolved.port !in 1..65535) continue
+                        stage = "probe_state"
                         val profile = stateGate.withStableState {
                             val current = profiles.snapshot()
                             if (!current.nearbyEnabled) return@withStableState null
                             val sender = current.toNearbyProfile(local.publicKey)
-                            val reply = exchange(address, resolved.port, NearbyRequest(type = "hello", sender = sender))
+                            val reply = exchange(address, resolved.port, NearbyRequest(type = "hello", sender = sender)) {
+                                stage = it
+                            }
+                            stage = "probe_response"
                             if (!reply.ok || reply.profile.deviceId == sender.deviceId || closed.get() ||
                                 !services.containsKey(info.serviceName)) return@withStableState null
+                            stage = "probe_remember"
                             people.remember(reply.profile)
                             reply.profile
                         } ?: continue
+                        stage = "probe_presence"
                         serviceIds[info.serviceName] = profile.deviceId
                         lastSeen[profile.deviceId] = System.currentTimeMillis()
                         val peer = NearbyPeer(
@@ -372,7 +395,8 @@ class NearbySharingNetwork @Inject constructor(
                         nearby.update { peers -> (peers.filterNot { it.id == peer.id } + peer).sortedBy { it.name.lowercase() } }
                         wake.trySend(Unit)
                     } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) {
+                    catch (error: Exception) {
+                        PetuDiagnostics.failure("nearby", stage, error)
                         failures.markServiceFailed(info.serviceName)
                         serviceIds[info.serviceName]?.let(::offline)
                         connectionStatus.value = nearbyConnectionStatus(nearby.value.size, failures.failedServiceCount)
@@ -455,15 +479,38 @@ class NearbySharingNetwork @Inject constructor(
         }
     }
     @Suppress("DEPRECATION")
-    private suspend fun resolve(info: NsdServiceInfo): NsdServiceInfo? = withTimeoutOrNull(5_000) {
-        suspendCancellableCoroutine { continuation ->
-            try {
-                nsd.resolveService(info, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) { if (continuation.isActive) continuation.resume(null) }
-                    override fun onServiceResolved(serviceInfo: NsdServiceInfo) { if (continuation.isActive) continuation.resume(serviceInfo) }
-                })
-            } catch (_: Exception) { if (continuation.isActive) continuation.resume(null) }
+    private suspend fun resolve(info: NsdServiceInfo): NsdServiceInfo? {
+        val completed = AtomicBoolean(false)
+        val resolved = withTimeoutOrNull(5_000) {
+            suspendCancellableCoroutine<NsdServiceInfo?> { continuation ->
+                try {
+                    nsd.resolveService(info, object : NsdManager.ResolveListener {
+                        override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                            if (continuation.isActive) {
+                                completed.set(true)
+                                PetuDiagnostics.status("nearby", "probe_resolve_failed", errorCode)
+                                continuation.resume(null)
+                            }
+                        }
+                        override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
+                            if (continuation.isActive) {
+                                completed.set(true)
+                                continuation.resume(serviceInfo)
+                            }
+                        }
+                    })
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) {
+                    if (continuation.isActive) {
+                        completed.set(true)
+                        PetuDiagnostics.failure("nearby", "probe_resolve_start", error)
+                        continuation.resume(null)
+                    }
+                }
+            }
         }
+        if (!completed.get()) PetuDiagnostics.event("nearby", "probe_resolve_timeout")
+        return resolved
     }
     private fun readFrame(socket: Socket): String {
         val input = DataInputStream(socket.getInputStream())
@@ -504,5 +551,6 @@ internal fun sameSubnet(address: ByteArray, network: ByteArray, prefixLength: In
 internal fun nearbyConnectionStatus(peerCount: Int, failedProbeCount: Int): String = when {
     failedProbeCount > 0 -> "Couldn't connect to some nearby people. Tap Retry to reconnect."
     peerCount == 0 -> "Ready on Wi-Fi · looking for people"
+    peerCount == 1 -> "1 person nearby · shares sync automatically"
     else -> "$peerCount people nearby · shares sync automatically"
 }
