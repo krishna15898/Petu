@@ -44,6 +44,7 @@ data class AnthropicOutputFormat(val type: String = "json_schema", val schema: J
 data class AnthropicResponse(
     val content: List<AnthropicContentBlock>? = null,
     val error: AnthropicError? = null,
+    @SerialName("stop_reason") val stopReason: String? = null,
 )
 
 @Serializable

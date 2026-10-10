@@ -35,7 +35,7 @@ object NutritionPrompts {
             - For the "nutrients" key, provide the final summed-up totals for the entire meal for the following nutrients: $nutrientListString.
             - If you cannot determine a value for a specific nutrient, set its "amount" to 0. Ensure every nutrient from the requested list is present in your response.
 
-        Example of the final JSON output:
+        Shortened example of the JSON structure (include every requested nutrient in your answer):
         {"foodName": "Roti and Dal", "nutrients": [{"name": "Calories", "amount": 450, "unit": "kcal"}, {"name": "Protein", "amount": 15.5, "unit": "g"}]}
     """.trimIndent()
 
@@ -48,6 +48,9 @@ object NutritionPrompts {
         - Each object in the "nutrients" array must have three keys: "name", "amount", and "unit".
         - Provide summed-up totals for all of the following nutrients: $nutrientListString.
         - If you cannot determine a value for a specific nutrient, set its "amount" to 0.
+
+        Shortened example of the JSON structure (include every requested nutrient in your answer):
+        {"foodName":"Roti and Dal","nutrients":[{"name":"Calories","amount":450,"unit":"kcal"},{"name":"Protein","amount":15.5,"unit":"g"}]}
     """.trimIndent()
 
     fun editWithAiSystem(): String = """
@@ -64,9 +67,10 @@ object NutritionPrompts {
             - For the "nutrients" key, provide the final, recalculated totals for the entire meal for the following nutrients: $nutrientListString.
             - Ensure every nutrient from the requested list is present in your response. If a value isn't applicable or is zero, set its "amount" to 0.
 
-        Example - Original Data: {"foodName": "Pancake", "nutrients": [{"name": "Calories", "amount": 200, "unit": "kcal"}, ...]}
+        These shortened examples show the JSON structure; include every requested nutrient in your answer.
+        Example - Original Data: {"foodName": "Pancake", "nutrients": [{"name": "Calories", "amount": 200, "unit": "kcal"}]}
         Example - User Instruction: "I had two and a half of those pancakes"
-        Example - Final JSON Output: {"foodName": "2.5 Pancakes", "nutrients": [{"name": "Calories", "amount": 500, "unit": "kcal"}, ...]}
+        Example - Final JSON Output: {"foodName": "2.5 Pancakes", "nutrients": [{"name": "Calories", "amount": 500, "unit": "kcal"}]}
     """.trimIndent()
 
     fun editWithAiUser(currentDataJson: String, instruction: String): String = """

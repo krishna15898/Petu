@@ -25,7 +25,7 @@ APK_NAME = "petu-release-unsigned.apk"
 MANIFEST_NAME = "manifest.json"
 SCHEMA = 1
 ROOT_DOCS = {"AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md", "TESTING.md"}
-INPUT_NAMES = ("FITBIT_CLIENT_ID", "GEMINI_API_KEY", "OPENAI_API_KEY")
+INPUT_NAMES = ("FITBIT_CLIENT_ID", "GEMINI_API_KEY", "OPENAI_API_KEY", "CLAUDE_API_KEY")
 ROUTES = (
     "com.example.petu.ui.navigation.HomeRoute",
     "com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute",

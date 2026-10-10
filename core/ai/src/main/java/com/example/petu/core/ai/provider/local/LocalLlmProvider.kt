@@ -15,6 +15,8 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ResponseFormat
+import com.google.ai.edge.litertlm.ThinkingConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -78,18 +80,25 @@ class LocalLlmProvider @Inject constructor(
             withContext(inferenceDispatcher) {
                 val engine = engineFor(request.model.id, modelFile.path, request.model.supportsVision)
                 val systemInstruction = buildSystemInstruction(request.system, request.jsonSchema)
+                val responseFormat = request.jsonSchema?.let { ResponseFormat.json(it.toString()) }
 
                 // Conversation is AutoCloseable, not java.io.Closeable, so the stdlib's
                 // Closeable-bound `use {}` doesn't apply here - close manually instead.
                 val conversation = engine.createConversation(
-                    ConversationConfig(systemInstruction = systemInstruction?.let { Contents.of(it) }),
+                    ConversationConfig(
+                        systemInstruction = systemInstruction?.let { Contents.of(it) },
+                        enableResponseFormat = responseFormat != null,
+                        // JSON constraints apply to the final answer, not a
+                        // model's optional thought-channel preface.
+                        thinkingConfig = responseFormat?.let { ThinkingConfig(enableThinking = false) },
+                    ),
                 )
                 val text = try {
                     // Message has no .text convenience property in this build (checked
                     // by decompiling the pinned LiteRT-LM AAR, not just the docs, after
                     // that assumption broke CI) - text parts live in message.contents.contents
                     // (Message.contents: Contents, Contents.contents: List<Content>).
-                    val responseParts = conversation.sendMessage(contents).contents.contents
+                    val responseParts = conversation.sendMessage(contents, responseFormat = responseFormat).contents.contents
                     responseParts.filterIsInstance<Content.Text>().joinToString(separator = "") { it.text }
                 } finally {
                     conversation.close()
@@ -104,10 +113,9 @@ class LocalLlmProvider @Inject constructor(
         }
     }
 
-    // Local models don't get native structured-output support the way Gemini/OpenAI's
-    // APIs do (no response-schema request field in the LiteRT-LM Kotlin API) - the
-    // best-effort fallback ADR-004 describes is asking for it in the prompt instead.
-    // Invalid structured output fails immediately in LlmService; only the user retries.
+    // Keep instructions consistent with the schema used by LiteRT-LM's constrained
+    // decoder. LlmService still validates the result; a failure never retries or
+    // falls back to unconstrained generation.
     private fun buildSystemInstruction(system: String?, jsonSchema: JsonObject?): String? {
         val schemaInstruction = jsonSchema?.let { "Respond with JSON only, matching this schema:\n$it" }
         return listOfNotNull(system, schemaInstruction).takeIf { it.isNotEmpty() }?.joinToString(separator = "\n\n")

@@ -44,10 +44,13 @@ data class ChatCompletionResponse(
 )
 
 @Serializable
-data class ChatChoice(val message: ChatResponseMessage? = null)
+data class ChatChoice(
+    val message: ChatResponseMessage? = null,
+    @SerialName("finish_reason") val finishReason: String? = null,
+)
 
 @Serializable
-data class ChatResponseMessage(val content: String? = null)
+data class ChatResponseMessage(val content: String? = null, val refusal: String? = null)
 
 @Serializable
 data class ChatError(val message: String? = null)

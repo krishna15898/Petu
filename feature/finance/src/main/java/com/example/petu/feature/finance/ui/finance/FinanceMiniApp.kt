@@ -33,6 +33,7 @@ import com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
 import com.example.petu.feature.finance.ui.settings.FinanceAccountsScreen
 import com.example.petu.feature.finance.ui.settings.FinanceCapturedMessagesScreen
 import com.example.petu.feature.finance.ui.settings.FinanceSourcesScreen
+import com.example.petu.feature.finance.ui.settings.FinanceSettingsContent
 import com.example.petu.feature.finance.ui.sharing.FinancePeopleScreen
 import javax.inject.Inject
 import javax.inject.Provider
@@ -59,6 +60,14 @@ class FinanceMiniApp @Inject constructor(
             "Accounts, capture and sharing",
             Icons.Filled.AccountBalanceWallet,
             FinanceSourcesRoute,
+            content = { navigate ->
+                FinanceSettingsContent(
+                    onViewCapturedNotifications = { navigate(FinanceCapturedMessagesRoute) },
+                    onViewAccounts = { navigate(FinanceAccountsRoute) },
+                    onViewAnalysisRules = { navigate(FinanceAnalysisRulesRoute()) },
+                    showPeopleShortcut = false,
+                )
+            },
         ),
     )
 

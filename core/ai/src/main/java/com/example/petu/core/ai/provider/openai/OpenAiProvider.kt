@@ -8,6 +8,9 @@ import com.example.petu.core.ai.provider.LlmProvider
 import com.example.petu.core.ai.provider.LlmRequest
 import com.example.petu.core.ai.provider.LlmResponse
 import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.ai.provider.toAiError
+import com.example.petu.core.ai.provider.aiProviderException
+import com.example.petu.core.common.ApiFailureReason
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import io.ktor.client.HttpClient
@@ -16,6 +19,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.http.isSuccess
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import javax.inject.Inject
@@ -31,7 +35,7 @@ class OpenAiProvider @Inject constructor(
 
     override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> {
         val apiKey = apiKeyStore.getKey(ProviderId.OPENAI)
-            ?: return AppResult.Failure(AppError.Api(401, "No OpenAI API key configured"))
+            ?: return AppResult.Failure(AppError.Api(401, null, ApiFailureReason.KEY_MISSING))
 
         val body = OpenAiCreateRequest(
             model = request.model.id,
@@ -46,44 +50,49 @@ class OpenAiProvider @Inject constructor(
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
+            if (!createHttpResponse.status.isSuccess()) {
+                return AppResult.Failure(createHttpResponse.toAiError())
+            }
             val createResponse: OpenAiCreateResponse = createHttpResponse.body()
 
-            // The HTTP client doesn't throw on non-2xx responses (see AiNetworkModule), and
-            // OpenAiCreateResponse's fields are all nullable, so an error body (bad key, no
-            // quota, invalid model, malformed request, ...) would otherwise silently
-            // deserialize as id=null and get reported as the generic "no response id" below,
-            // hiding the actual reason.
             createResponse.error?.let {
-                return AppResult.Failure(
-                    AppError.Api(createHttpResponse.status.value, it.message ?: it.code ?: it.type ?: "OpenAI request failed"),
-                )
+                return AppResult.Failure(createHttpResponse.toAiError())
+            }
+            if (createResponse.status != null && createResponse.status != "completed") {
+                return AppResult.Failure(AppError.Parsing(null))
             }
             val responseId = createResponse.id
-                ?: return AppResult.Failure(AppError.Api(createHttpResponse.status.value, "OpenAI create call returned no response id"))
+                ?: return AppResult.Failure(AppError.Parsing(null))
 
             val getHttpResponse = httpClient.get("$BASE_URL/$responseId") {
                 header("Authorization", "Bearer $apiKey")
             }
+            if (!getHttpResponse.status.isSuccess()) {
+                return AppResult.Failure(getHttpResponse.toAiError())
+            }
             val getResponse: OpenAiGetResponse = getHttpResponse.body()
 
             if (getResponse.error != null) {
-                return AppResult.Failure(AppError.Api(getHttpResponse.status.value, getResponse.error.message))
+                return AppResult.Failure(getHttpResponse.toAiError())
             }
-            val text = getResponse.output
+            if (getResponse.status != null && getResponse.status != "completed") {
+                return AppResult.Failure(AppError.Parsing(null))
+            }
+            val content = getResponse.output
                 ?.filterIsInstance<OpenAiOutputMessage>()
-                ?.firstOrNull()
-                ?.content
-                ?.filterIsInstance<OpenAiOutputText>()
-                ?.firstOrNull()
-                ?.text
+                ?.flatMap { it.content }
+            if (content?.any { it is OpenAiRefusal } == true) {
+                return AppResult.Failure(AppError.Api(200, null, ApiFailureReason.CONTENT_BLOCKED))
+            }
+            val text = content?.filterIsInstance<OpenAiOutputText>()?.joinToString("") { it.text }
 
-            if (text != null) {
+            if (!text.isNullOrBlank()) {
                 AppResult.Success(LlmResponse(text = text, usage = null))
             } else {
-                AppResult.Failure(AppError.Api(getHttpResponse.status.value, "No content in OpenAI response"))
+                AppResult.Failure(AppError.Parsing(null))
             }
         } catch (e: Exception) {
-            AppResult.Failure(AppError.Network(e))
+            AppResult.Failure(aiProviderException(e))
         }
     }
 

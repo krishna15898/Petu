@@ -8,6 +8,9 @@ import com.example.petu.core.ai.provider.LlmProvider
 import com.example.petu.core.ai.provider.LlmRequest
 import com.example.petu.core.ai.provider.LlmResponse
 import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.ai.provider.toAiError
+import com.example.petu.core.ai.provider.aiProviderException
+import com.example.petu.core.common.ApiFailureReason
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import io.ktor.client.HttpClient
@@ -15,6 +18,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.http.isSuccess
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import javax.inject.Inject
@@ -31,7 +35,7 @@ class AnthropicProvider @Inject constructor(
 
     override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> {
         val apiKey = apiKeyStore.getKey(ProviderId.ANTHROPIC)
-            ?: return AppResult.Failure(AppError.Api(401, "No Anthropic API key configured"))
+            ?: return AppResult.Failure(AppError.Api(401, null, ApiFailureReason.KEY_MISSING))
 
         val body = AnthropicRequest(
             model = request.model.id,
@@ -48,18 +52,27 @@ class AnthropicProvider @Inject constructor(
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
+            if (!httpResponse.status.isSuccess()) {
+                return AppResult.Failure(httpResponse.toAiError())
+            }
             val response: AnthropicResponse = httpResponse.body()
             if (response.error != null) {
-                return AppResult.Failure(AppError.Api(httpResponse.status.value, response.error.message))
+                return AppResult.Failure(httpResponse.toAiError())
             }
-            val text = response.content?.filterIsInstance<AnthropicTextBlock>()?.firstOrNull()?.text
-            if (text != null) {
+            if (response.stopReason == "refusal") {
+                return AppResult.Failure(AppError.Api(200, null, ApiFailureReason.CONTENT_BLOCKED))
+            }
+            if (response.stopReason != null && response.stopReason !in setOf("end_turn", "stop_sequence")) {
+                return AppResult.Failure(AppError.Parsing(null))
+            }
+            val text = response.content?.filterIsInstance<AnthropicTextBlock>()?.joinToString("") { it.text }
+            if (!text.isNullOrBlank()) {
                 AppResult.Success(LlmResponse(text = text, usage = null))
             } else {
-                AppResult.Failure(AppError.Api(httpResponse.status.value, "No content in Anthropic response"))
+                AppResult.Failure(AppError.Parsing(null))
             }
         } catch (e: Exception) {
-            AppResult.Failure(AppError.Network(e))
+            AppResult.Failure(aiProviderException(e))
         }
     }
 
