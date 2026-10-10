@@ -2,6 +2,7 @@ package com.example.petu.feature.nutrition.ui.nutrition
 
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.SavedStateHandle
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.common.LocalDateSource
 import com.example.petu.core.common.LocalDay
@@ -96,7 +97,7 @@ class NutritionLocalDayTest {
 
     @Test fun explicitPastSelectionStaysAbsoluteWhileTodayAndCapturedZoneRefresh() = runBlocking {
         val model = DailyAnalysisViewModel(logger, targets, mock(), mock(),
-            BackupStateGate(RuntimeEnvironment.getApplication()), dates)
+            BackupStateGate(RuntimeEnvironment.getApplication()), dates, SavedStateHandle())
         store.put("daily", model)
         assertEquals(day1, model.uiState.value.selectedDate)
         assertEquals(day1, model.uiState.value.today)
@@ -125,6 +126,46 @@ class NutritionLocalDayTest {
             verify(logger).getMealsForDate(past, losAngeles)
             verify(logger, never()).updateMeal(any())
             verify(logger, never()).logMeal(any())
+            Unit
+        } finally {
+            collection.cancel()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test fun recreatedDailyRetainsPastSelectionWhileNewEntryStartsOnCurrentDay() = runBlocking {
+        val saved = SavedStateHandle()
+        val model = DailyAnalysisViewModel(logger, targets, mock(), mock(),
+            BackupStateGate(RuntimeEnvironment.getApplication()), dates, saved)
+        store.put("original", model)
+        model.selectDate(past)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // A fresh entry ViewModel receives only the serialized handle, with a newer day/zone.
+        val restored = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        store.clear()
+        days.value = LocalDay(day2, losAngeles)
+        val recreated = DailyAnalysisViewModel(logger, targets, mock(), mock(),
+            BackupStateGate(RuntimeEnvironment.getApplication()), dates, restored)
+        store.put("recreated", recreated)
+        assertEquals(past, recreated.uiState.value.selectedDate)
+        val collection = launch(Dispatchers.Main.immediate) { recreated.uiState.collect { } }
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(past, recreated.uiState.value.selectedDate)
+            assertEquals(day2, recreated.uiState.value.today)
+            assertEquals(listOf(4L), recreated.uiState.value.mealsForDate.map { it.id })
+            assertEquals(1000f, recreated.uiState.value.dailyTotals.calories.first, 0f)
+
+            val fresh = DailyAnalysisViewModel(logger, targets, mock(), mock(),
+                BackupStateGate(RuntimeEnvironment.getApplication()), dates, SavedStateHandle())
+            store.put("fresh", fresh)
+            assertEquals(day2, fresh.uiState.value.selectedDate)
+            verify(logger, never()).updateMeal(any())
+            verify(logger, never()).logMeal(any())
+            verify(logger, never()).deleteMealById(any())
+            verify(targets, never()).saveTargets(any())
+            verify(targets, never()).replaceAll(any())
             Unit
         } finally {
             collection.cancel()

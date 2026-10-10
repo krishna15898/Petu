@@ -8,6 +8,7 @@ import com.example.petu.feature.nutrition.ui.launchNutritionAction
 import kotlinx.coroutines.channels.Channel
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
@@ -50,6 +51,7 @@ class DailyAnalysisViewModel @Inject constructor(
     private val router: LlmRouter,
     private val backupStateGate: BackupStateGate,
     localDateSource: LocalDateSource,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private val _feedbackEvent = Channel<String>(Channel.BUFFERED)
@@ -57,11 +59,13 @@ class DailyAnalysisViewModel @Inject constructor(
 
     private val initialDay = localDateSource.current.value
     // Keep the user's absolute selection; a new local day only refreshes labels and query bounds.
-    private val _selectedDate = MutableStateFlow(initialDay.date)
+    private val selectedEpochDay = savedStateHandle.getStateFlow(SELECTED_DATE, initialDay.date.toEpochDay())
 
     // Rebind for selected date, current day or timezone changes without moving the selection.
     val uiState: StateFlow<DailyAnalysisUiState> =
-        combine(_selectedDate, localDateSource.current) { date, day -> date to day }
+        combine(selectedEpochDay, localDateSource.current) { epochDay, day ->
+            LocalDate.ofEpochDay(epochDay) to day
+        }
             .flatMapLatest { (date, day) ->
                 combine(
                     mealLogger.getMealsForDate(date, day.zone),
@@ -107,14 +111,17 @@ class DailyAnalysisViewModel @Inject constructor(
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5000),
-                initialValue = DailyAnalysisUiState(selectedDate = initialDay.date, today = initialDay.date)
+                initialValue = DailyAnalysisUiState(
+                    selectedDate = LocalDate.ofEpochDay(selectedEpochDay.value),
+                    today = initialDay.date,
+                )
             )
 
     /**
      * Updates the selected date. This will trigger the flow above to re-calculate the UI state.
      */
     fun selectDate(date: LocalDate) {
-        _selectedDate.value = date
+        savedStateHandle[SELECTED_DATE] = date.toEpochDay()
     }
 
     fun deleteMeal(mealId: Long) {
@@ -151,5 +158,9 @@ class DailyAnalysisViewModel @Inject constructor(
                 localAnalysisScheduler.enqueue(mealId, jobId)
             }
         }
+    }
+
+    private companion object {
+        const val SELECTED_DATE = "nutrition_daily_selected_epoch_day"
     }
 }

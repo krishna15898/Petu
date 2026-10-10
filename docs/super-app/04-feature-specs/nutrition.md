@@ -153,7 +153,9 @@ the inline capture form and the separate text-input screen.
 The global Home Nutrition summary follows the current local day and timezone,
 including midnight while its entry remains open. Daily Nutrition refreshes its
 Today/Yesterday labels, calendar bounds and local meal-date mapping from the same
-day snapshot while retaining the selected absolute date. Day queries include the
+day snapshot while retaining the selected absolute date. The selected date restores
+with its Daily screen entry after process recreation; a new entry starts on the
+current day. Day queries include the
 local start and exclude the next local start, including daylight-saving changes;
 they do not change saved meals or targets.
 

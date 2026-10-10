@@ -2,6 +2,7 @@ package com.example.petu.feature.nutrition.ui.analysis
 
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.SavedStateHandle
 import com.example.petu.core.ai.task.InvalidModelSelectionException
 import com.example.petu.core.ai.task.LlmRouter
 import com.example.petu.core.backup.BackupStateGate
@@ -44,7 +45,7 @@ class NutritionRetryModelTest {
         whenever(router.resolve(NutritionTasks.analyzeText)).thenThrow(InvalidModelSelectionException())
         val dates = mock<LocalDateSource>()
         whenever(dates.current).thenReturn(MutableStateFlow(LocalDay(LocalDate.of(2026, 10, 9), ZoneId.of("UTC"))))
-        val model = DailyAnalysisViewModel(meals, mock(), scheduler, router, BackupStateGate(RuntimeEnvironment.getApplication()), dates)
+        val model = DailyAnalysisViewModel(meals, mock(), scheduler, router, BackupStateGate(RuntimeEnvironment.getApplication()), dates, SavedStateHandle())
         store.put("daily", model)
         model.retryAnalysis(7)
         shadowOf(Looper.getMainLooper()).idle()
