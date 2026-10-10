@@ -135,10 +135,14 @@ Favourite meals are structured data and bypass AI entirely.
 
 ## Capture and local-AI quality
 
-- Camera permission is optional for meal logging. If it is absent, Capture still
-  offers an inline text description field plus large **Take a photo** and
-  **Upload from gallery** actions; the system gallery picker remains usable without
-  granting camera access.
+- Camera permission is optional for meal logging. With a vision-capable model,
+  Capture keeps the camera layout when permission is absent: the preview area shows
+  an explicit camera-access action and message, the shutter is disabled, and the
+  gallery, favourite meals, text and voice shortcuts stay available below it.
+  Permission is requested only from that action; a permanent denial offers app
+  settings instead. Returning from settings refreshes the permission state. The
+  system gallery picker does not require camera access. A text-only model keeps the
+  description form and disables photo actions. These paths retain the selected day.
 - AI nutrient output is normalized before display/storage: only canonical
   `Nutrients.allNutrients` rows survive, common aliases are canonicalized, unknown
   schema-label rows such as `name` are dropped, missing nutrients are filled with
