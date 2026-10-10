@@ -11,8 +11,7 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
-        <service android:name=".domain.split.NearbySharingService" android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+        <service android:name=".domain.split.NearbySharingService" android:exported="false" />
         <service
             android:name=".domain.ingestion.notification.NotificationListenerServiceImpl"
             android:exported="true"
