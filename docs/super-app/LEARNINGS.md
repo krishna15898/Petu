@@ -76,6 +76,9 @@ A rule can save successfully while its rendering expression fails only at captur
 Ktor 3 moves channel read/write operations to extensions and changes line-read API;
 retain bounded reads, split UTF-8 and final-line/interrupt regressions when adapting.
 Native library bumps require runtime dependency/ABI checks, not compile-green alone.
+Verify JNI lookups in the minified release APK too: a working debug build and a
+successful R8 task can still ship missing native-facing methods. Keep rules and
+the packaged-DEX contract gate are owned by [ADR-004](adr/ADR-004-local-inference-litertlm.md).
 Capabilities describe the exact artifact and adapter, not the model-family name.
 Nutrition's photo caller can send image-only content with system instructions;
 capability tests must cover that real shape rather than requiring invented text.

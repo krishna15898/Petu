@@ -110,10 +110,11 @@ jobs:
         if: steps.plan.outputs.build_required == 'true'
         run: ./gradlew ciBuild :app:assembleRelease --stacktrace --console=plain
 
-      - name: Verify R8 navigation contracts
+      - name: Verify minified release contracts
         if: steps.plan.outputs.build_required == 'true'
         run: |
           python3 .github/scripts/ci_support.py check-routes
+          python3 .github/scripts/ci_support.py check-jni
           python3 .github/scripts/ci_support.py check-versions
 
       - name: Package reusable release candidate
@@ -360,6 +361,7 @@ jobs:
           set -euo pipefail
           ./gradlew verify :app:assembleRelease --stacktrace --console=plain
           python3 .github/scripts/ci_support.py check-routes
+          python3 .github/scripts/ci_support.py check-jni
           python3 .github/scripts/ci_support.py check-versions
 
       - name: Sign and verify release APK
