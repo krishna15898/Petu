@@ -5,6 +5,9 @@ import com.example.petu.core.designsystem.components.PetuActionStyle
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,6 +38,7 @@ import com.example.petu.core.ui.mvi.CollectEffects
 import com.example.petu.feature.finance.data.model.AnalysisRule
 import com.example.petu.feature.finance.domain.rules.AnalysisRules
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FinanceAnalysisRulesScreen(
     onNavigateBack: () -> Unit,
@@ -83,7 +88,7 @@ fun FinanceAnalysisRulesScreen(
     }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 4.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         PetuTopBar(title = "Analysis Rules", onNavigateBack = onNavigateBack)
         Text("Control how matching messages become spends. Rules, editable prompts and version history are included in your backups.",
@@ -92,15 +97,24 @@ fun FinanceAnalysisRulesScreen(
         PetuPillButton(text = "Add rule", onClick = viewModel::create)
         if (state.rules.isEmpty()) Text("No rules yet. Edit a captured spend and choose to remember a correction, or add a rule here.")
         state.rules.forEach { rule ->
-            PetuOutlineCard(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(rule.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Switch(checked = rule.enabled, onCheckedChange = { viewModel.toggle(rule) })
-                }
-                Text(AnalysisRules.forEditor(rule).matchText, style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PetuOutlinedPillButton(text = "Review & edit", onClick = { viewModel.open(rule) })
-                    PetuActionButton(onClick = { deleting = rule }, style = PetuActionStyle.Destructive) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(rule.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Switch(checked = rule.enabled, onCheckedChange = { viewModel.toggle(rule) })
+                    }
+                    Text(AnalysisRules.forEditor(rule).matchText, style = MaterialTheme.typography.bodySmall)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PetuOutlinedPillButton(text = "Review & edit", onClick = { viewModel.open(rule) })
+                        PetuActionButton(onClick = { deleting = rule }, style = PetuActionStyle.Destructive) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    }
                 }
             }
         }

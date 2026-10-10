@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.petu.core.designsystem.components.PetuAvatar
+import com.example.petu.core.designsystem.components.PetuSelectField
+import com.example.petu.core.designsystem.components.PetuSelectOption
 import com.example.petu.core.sharing.data.model.SavedPerson
 import com.example.petu.feature.finance.domain.split.SplitInfo
 import com.example.petu.feature.finance.domain.split.equalSplitAmounts
@@ -24,6 +26,29 @@ import kotlin.math.roundToInt
 private const val SELF_ID = "__self__"
 
 private enum class SplitMode { EQUAL, PERCENT, AMOUNT }
+
+@Composable
+private fun SplitModeSelector(
+    mode: SplitMode,
+    onSelect: (SplitMode) -> Unit,
+    options: List<SplitMode> = listOf(SplitMode.EQUAL, SplitMode.AMOUNT, SplitMode.PERCENT),
+) {
+    fun label(value: SplitMode) = when (value) {
+        SplitMode.EQUAL -> "Equally"
+        SplitMode.AMOUNT -> "Custom amounts"
+        SplitMode.PERCENT -> "Percentages"
+    }
+
+    PetuSelectField(label = "Split by", value = label(mode), modifier = Modifier.fillMaxWidth()) { close ->
+        options.forEach { option ->
+            PetuSelectOption(
+                text = label(option),
+                selected = option == mode,
+                onClick = { onSelect(option); close() },
+            )
+        }
+    }
+}
 
 @Composable
 fun NearbySplitDialog(
@@ -113,29 +138,10 @@ fun NearbySplitDialog(
                     "Choose saved people to split with. Offline shares send when you reconnect to the same Wi-Fi.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = mode == SplitMode.EQUAL,
-                        onClick = { mode = SplitMode.EQUAL },
-                        label = { Text("Equally") },
-                    )
-                    FilterChip(
-                        selected = mode == SplitMode.PERCENT,
-                        onClick = {
-                            mode = SplitMode.PERCENT
-                            reset(selectedIds)
-                        },
-                        label = { Text("Custom %") },
-                    )
-                    FilterChip(
-                        selected = mode == SplitMode.AMOUNT,
-                        onClick = {
-                            mode = SplitMode.AMOUNT
-                            reset(selectedIds)
-                        },
-                        label = { Text("Amount") },
-                    )
-                }
+                SplitModeSelector(mode = mode, onSelect = { selected ->
+                    mode = selected
+                    if (selected != SplitMode.EQUAL) reset(selectedIds)
+                })
 
                 val selfIsAuto = mode == SplitMode.AMOUNT && participantIds.lastOrNull() == SELF_ID
                 ShareRow(
@@ -260,21 +266,23 @@ private fun ShareRow(
     amountError: Boolean = false,
     onAmount: (String) -> Unit = {},
 ) {
-    Row(
+    Column(
         Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            Checkbox(selected, onCheckedChange = onSelect)
-        }
-        PetuAvatar(name, photo, size = 32.dp)
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-            Text(name, style = MaterialTheme.typography.titleSmall)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Checkbox(selected, onCheckedChange = onSelect)
+            }
+            PetuAvatar(name, photo, size = 32.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                Text(name, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (percentage != null) {
             OutlinedTextField(
@@ -283,7 +291,8 @@ private fun ShareRow(
                 suffix = { Text("%") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.width(90.dp),
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Percentage") },
             )
         } else if (amount != null) {
             OutlinedTextField(
@@ -299,7 +308,8 @@ private fun ShareRow(
                 isError = amountError,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.width(118.dp),
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Amount") },
             )
         }
     }
@@ -383,18 +393,11 @@ fun EditSplitDialog(
                     "Adjust each person's share. The last amount auto-fills so the split always matches the original total.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = mode == SplitMode.PERCENT,
-                        onClick = { mode = SplitMode.PERCENT },
-                        label = { Text("Custom %") },
-                    )
-                    FilterChip(
-                        selected = mode == SplitMode.AMOUNT,
-                        onClick = { mode = SplitMode.AMOUNT },
-                        label = { Text("Amount") },
-                    )
-                }
+                SplitModeSelector(
+                    mode = mode,
+                    onSelect = { mode = it },
+                    options = listOf(SplitMode.AMOUNT, SplitMode.PERCENT),
+                )
                 split.participants.forEachIndexed { index, person ->
                     val isLast = index == split.participants.lastIndex
                     ShareRow(

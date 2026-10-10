@@ -135,6 +135,10 @@ explicitly saves an edit; immutable history and applied snapshots are unchanged.
 The existing full-backup restore replaces the dataset, including rules and history;
 there is no separate partial-rule import or historical bulk rewrite.
 
+Rule cards separate the name/toggle, full message format and actions with explicit
+vertical spacing. Review and Delete wrap onto separate lines when a narrow screen
+or larger text cannot fit both buttons.
+
 Rules match a source app/sender plus either a stable message format or a merchant
 and debit/credit type. Format matching normalizes changing numbers, explicit
 month-name dates and labelled references, while preserving merchant text and event
@@ -224,8 +228,14 @@ nearby encounter is remembered in `saved_people`; the user can assign a private
 nickname such as “Rahul's iPhone”. Changing Wi-Fi/IP, username, or profile photo
 does not change the saved installation ID.
 
-A split is a durable ledger operation, not a best-effort network copy. The sender
-allocates the original amount into integer-paise shares (equal by default, by
+A split is a durable ledger operation, not a best-effort network copy. Choose
+Equally, Custom amounts or Percentages in a full-width shared dropdown;
+place amount and percentage fields below participant identity so names remain readable
+on narrow screens and at larger font sizes;
+editing an existing split offers its supported amount/percentage modes in the
+same control. The selector stays readable on narrow screens and with larger text.
+
+The sender allocates the original amount into integer-paise shares (equal by default, by
 user-entered percentages totaling 100, or by exact rupee/paise amounts). In amount
 mode every share except the final participant is editable and the final share
 recomputes on every keystroke as the exact remainder, so no paise can be lost. The

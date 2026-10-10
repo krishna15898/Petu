@@ -188,7 +188,7 @@ class NearbyDomainDispatchTest {
         verifyNoInteractions(period)
     }
 
-    @Test fun commonPeopleRetryClearsFailedDeliveriesAcrossBothDomains() = runBlocking {
+    @Test fun explicitAllDomainRetryClearsFailedDeliveriesAcrossBothDomains() = runBlocking {
         val split = adapter("split")
         val period = adapter("period")
         var splitFailed = true
@@ -198,5 +198,20 @@ class NearbyDomainDispatchTest {
         network(split, period).retryFailedDomains(null)
         assertFalse(splitFailed)
         assertFalse(periodFailed)
+    }
+
+    @Test fun discoveryRefreshClearsProbeGatesButKeepsBothDomainsFailed() = runBlocking {
+        val split = adapter("split")
+        val period = adapter("period")
+        val network = network(split, period)
+        val failures = NearbyFailureStore(context)
+        failures.markSessionFailed()
+        failures.markServiceFailed("synthetic-peer")
+
+        requireNotNull(network.refreshDiscovery()).join()
+
+        assertFalse(failures.sessionFailed)
+        assertEquals(0, failures.failedServiceCount)
+        verifyNoInteractions(split, period)
     }
 }
