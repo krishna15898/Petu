@@ -450,6 +450,12 @@ explicit Save retries it. Opening an editor clears an older save error. While a 
 is pending the nickname cannot be changed and another editor cannot open; Cancel
 still dismisses the draft, and the pending result cannot close a reopened editor.
 
+When nearby sharing is enabled, a labelled refresh icon above the people list
+explicitly searches again, clearing only session/probe failures. Failed expense
+and Period deliveries remain paused until their own explicit Retry. It has a 48dp
+hit area and an accessibility description; there is no text Retry button in the
+sharing card. Opening the screen does not trigger another failed attempt.
+
 The runtime holds a `Provider<NearbySharingNetwork>` and materializes that singleton
 once on the supplied IO dispatcher during process initialization. Domain trust
 observers still start early, including while no sharing screen is open; Application
@@ -498,9 +504,9 @@ apply. Endpoint errors use the existing failed-probe gate and explicit Retry.
 
 Identity keys remain in `nearby_device_identity`; session/probe failure gates keep
 their legacy `finance_nearby_failures` preference namespace. Starting, foregrounding,
-Wi-Fi changes and periodic work do not clear failures. Only the user's Retry
-clears gates. A feature's Retry asks only its own domain adapter to retry failed
-queue items; the common People screen's Retry nearby sharing asks all adapters.
+Wi-Fi changes and periodic work do not clear failures. Explicit discovery refresh
+clears only session/probe gates. A feature's Retry also asks its own domain adapter
+to retry failed queue items; the common People refresh leaves failed deliveries paused.
 Probe diagnostics record stable failure stages and exception class names, numeric
 NSD refusal codes, and resolution timeout events. They exclude peer identities,
 addresses, profiles, payloads, exception messages and stack traces. Debuggable
@@ -522,7 +528,7 @@ Pause as a regular service, without a foreground-service type, and otherwise sto
 so it cannot release the common network owner or remove
 its notification. The notification channel
 `petu.nearby.sharing`, Pause action and identity keys are preserved; Pause disables
-nearby consent and requests automatic backup. People changes, nearby Retry and
+nearby consent and requests automatic backup. People changes, discovery refresh, delivery Retry and
 both current and legacy notification Pause commands capture the backup generation
 before launching and reject a stale or unstable command. New notifications open the common
 `petu://settings/people` route; `petu://finance/people` still opens the same screen.

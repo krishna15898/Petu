@@ -32,7 +32,7 @@ class NearbyFailureStoreTest {
         network.release("periodic-worker")
         network.start()
         assertTrue(restored.sessionFailed)
-        assertTrue(network.status.value.contains("Retry"))
+        assertTrue(network.status.value.contains("Tap refresh"))
         verifyNoInteractions(profiles, sharing)
     }
 
@@ -41,7 +41,7 @@ class NearbyFailureStoreTest {
         val restored = NearbyFailureStore(context)
         assertFalse(restored.canProbe("Petu-failed-person"))
         assertTrue(restored.canProbe("Petu-new-person"))
-        assertTrue(nearbyConnectionStatus(0, restored.failedServiceCount).contains("Retry"))
+        assertTrue(nearbyConnectionStatus(0, restored.failedServiceCount).contains("Tap refresh"))
     }
 
     @Test fun explicitRetryClearsBothFailureGatesDurably() {
