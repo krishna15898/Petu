@@ -69,8 +69,12 @@ Current interaction rules from device feedback:
   An unchanged Save preserves every saved row and note. Changing only the selection
   retains every row for surviving tags, gives new tags the draft note and removes
   deselected tags. Editing the day note applies it to the complete saved selection.
-- The main Settings page links to the separate Period settings route, where the
-  cycle/period-length fields are edited.
+- Main Settings embeds Period’s feature-owned settings group. Separate Average
+  cycle length and Average period length rows show the current effective number
+  of days and open editable modals with history-based hints. Defaults are 28/5 days
+  when history is insufficient. Save closes only after successful persistence;
+  failures retain the draft, and Cancel discards it. Modal drafts survive recreation.
+  Partner sharing opens directly. The gear shortcut reuses the same settings group.
 - Period and symptom-history rows use human-readable dates: `d MMM` for the current year and
   `d MMM yyyy` for other years, not raw ISO `yyyy-MM-dd`.
 - Home and dashboard summaries distinguish a future, today's and overdue period

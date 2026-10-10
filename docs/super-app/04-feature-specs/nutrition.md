@@ -8,10 +8,10 @@ Shared AI and Fitbit adapters live in core; feature prompts and data stay here.
 - `manifest`: id `nutrition`, entry route `DailyAnalysisRoute` (daily totals and meals).
 - `dashboardCard`: daily calories vs. target + "Log a meal" action (data from
   `LoggedMealDao.getMealsForDay` + targets).
-- `settingsEntries`: "Nutrition settings" links from the shell Settings page to
-  `NutritionSettingsScreen`. Daily Nutrition Targets, Favourite meals, and Connect
-  to Fitbit live on that separate page, also reached via the gear icon on
-  `DailyAnalysisScreen`.
+- `settingsEntries`: contributes the feature-owned Daily Nutrition Targets,
+  Favourite meals and Connect to Fitbit controls directly to main Settings.
+  The same group is reused by `NutritionSettingsScreen`, reached via the gear
+  icon on `DailyAnalysisScreen`; Fitbit retains its explicit connection action.
 - `backupContributor`: domain `nutrition` v2 — meals, **saved meals**, targets,
   profile prefs, plus meal images via `BackupWriteContext.putFile`.
 - Nav graph: `capture → analysis ⇄ dailyLog`, `savedMeals`, `textInput`, targets
@@ -46,6 +46,10 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
   schema-constrained JSON where supported.
 
 ## Layout and daily totals
+
+Manual nutrient editing scrolls the whole page so the keyboard cannot compress
+the nutrient list beneath the photo and title. Read mode keeps its inner nutrient
+list at ordinary portrait sizes; landscape and large text use page scrolling.
 
 - The dashboard and Daily Nutrition share default goals: 2000 kcal, 300 g carbs,
   50 g protein and 70 g fat. Manual target saving validates the entire draft before

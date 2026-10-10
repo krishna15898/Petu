@@ -408,7 +408,7 @@ notification access provides no historical SMS inbox backfill.
 | Accounts | Detected bank/card accounts; rename from Spends settings |
 | Analysis Rules | Read-only format with Edit format, editable AI prompt, all-field defaults, enable/disable/delete, version review |
 | People & sharing | Profile, saved people and nearby pairing |
-| Spends settings (via `settingsEntries`) | Notification access plus links to Captured notifications, Analysis Rules, Accounts, and People & sharing. App-wide AI provider/model selection stays in general Settings |
+| Spends settings (via `settingsEntries`) | One group containing Notification access, Captured notifications, Analysis Rules and Accounts directly on main Settings; the standalone page retains a common People & sharing shortcut. App-wide AI selection stays in general Settings |
 
 Current Spends home intentionally exposes **monthly aggregation only**. The selected
 month can be changed with arrows or a horizontal swipe. Category rows are drill-down
@@ -459,9 +459,11 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 
 - Nearby discovery and bounded periodic work belong to `:core:sharing`;
   notification capture remains push-driven.
-- `settingsEntries`: contributes an **Open Spends settings** row in the shell
-  Settings page. It opens the feature-owned hub for notification capture,
-  captured-message review, Analysis Rules, Accounts and People & sharing.
+- `settingsEntries`: contributes the feature-owned Notification access,
+  Captured notifications, Analysis Rules and Accounts group directly to main
+  Settings. Capture and data controls share one card, without separate headings.
+  Permission/consent handling remains in Finance. Its standalone settings page
+  reuses the group and retains a shortcut to common People & sharing.
 - Finance supplies a `NearbyDomainAdapter` for splits; the shell supplies
   foreground state to the common runtime without injecting Finance services.
 - Runtime notification-listener access is requested/explained by Finance's own
