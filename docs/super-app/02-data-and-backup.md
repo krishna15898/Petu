@@ -309,7 +309,11 @@ Fresh-install split restore is special: Android/device identity keys are not exp
 A pending outgoing split is therefore rebound to the new installation id during
 import and remains pending instead of disappearing. The other person must save the
 new installation again before secure delivery succeeds. Delivered receipts/tombstones
-remain the replay authority so restore cannot duplicate a previously accepted split.
+remain the replay authority during ordinary imports so restore cannot duplicate a
+previously accepted split. Internal rollback and interrupted-import recovery restore
+the staged outbox statuses, retry metadata and exact receipt set instead. A delivery
+status or receipt from the unsuccessful import must not suppress a previously pending
+split or survive recovery.
 
 The standing implementation rule is in root `AGENTS.md`: new Room/DataStore/file
 state, its backup payload/import path, an auto-backup trigger, and a restore test ship

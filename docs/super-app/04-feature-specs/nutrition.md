@@ -72,6 +72,9 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 - Daily-target overflow keeps each nutrient's semantic color: the normal target
   bar remains in that color and a darker secondary bar visualizes the amount over
   target.
+- A saved calorie target of zero remains zero. Home and Daily Nutrition show an
+  empty calorie bar for zero intake and a full bar for any positive intake,
+  including fractional calories; they do not divide by zero.
 - Text-created meals render as text-only cards. A missing/nonexistent image file
   never reserves an empty 72dp thumbnail slot.
 - Meal-card macro summaries wrap complete icon/value groups on narrow layouts or
@@ -153,6 +156,13 @@ retries that failed read automatically.
 
 Unsent typed meal descriptions survive activity and process recreation in both
 the inline capture form and the separate text-input screen.
+
+Adding a new text, voice or photo meal from Daily Nutrition defaults to its selected
+calendar day, including a past day. That absolute day survives capture/text-input
+navigation and recreation; the submission supplies the current local time of day.
+Queued captures return to the existing Daily entry and its selected day.
+Capture entries without a selected day keep the current-date default. Explicit
+timestamps and manual meal-date changes retain their existing behavior.
 
 The global Home Nutrition summary follows the current local day and timezone,
 including midnight while its entry remains open. Daily Nutrition refreshes its

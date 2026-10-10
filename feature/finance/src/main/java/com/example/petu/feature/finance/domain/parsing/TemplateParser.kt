@@ -20,8 +20,10 @@ import java.time.LocalDate
  * that as a transaction flagged `needsReview` rather than routing it to the review queue
  * with no transaction at all.
  *
- * Known limitation: amount extraction takes the *first* currency-prefixed number in the
- * body. Most bank messages put the transaction amount before any balance figure, so
+ * Known limitation: ordinary-message amount extraction takes the *first*
+ * currency-prefixed number in the body. OTP-bearing messages with exactly one clear
+ * completed debit/credit use that event's amount and direction instead. Most bank
+ * messages put the transaction amount before any balance figure, so
  * this is usually right, but a message that leads with balance would fool it - exactly
  * the kind of gap the review queue and (future, LLM-assisted) extraction fallback exist
  * to catch; this deterministic parser intentionally trades some recall for zero
@@ -146,15 +148,19 @@ object TemplateParser {
     }
 
     fun parse(message: RawMessage, templates: List<MessageTemplate> = BankMessageTemplates.templates): ParsedTxn? {
-        val body = message.body
+        val completedOtp = RelevanceFilter.completedOtpTransaction(message.body)
+        val body = completedOtp?.body ?: message.body
 
         val amountMatch = amountRegex.find(body) ?: return null
-        val currency = normalizeCurrency(amountMatch.groupValues[1])
-        val amountText = amountMatch.groupValues[2]
+        val currency = normalizeCurrency(completedOtp?.currency ?: amountMatch.groupValues[1])
+        val amountText = completedOtp?.amountText ?: amountMatch.groupValues[2]
         val amountMinor = parseAmountToMinor(amountText) ?: return null
 
-        val template = templates.firstOrNull { t -> t.requiredKeywords.all { body.contains(it, ignoreCase = true) } }
-        val direction = template?.direction ?: genericDirection(body)
+        val template = templates.firstOrNull { t ->
+            (completedOtp == null || t.direction == completedOtp.direction) &&
+                t.requiredKeywords.all { body.contains(it, ignoreCase = true) }
+        }
+        val direction = completedOtp?.direction ?: template?.direction ?: genericDirection(body)
 
         // Template's own preposition first; if that comes up empty (or no template
         // matched), try the others generically rather than giving up on merchant
@@ -168,7 +174,7 @@ object TemplateParser {
             ?: MerchantPreposition.entries.firstNotNullOfOrNull { findMerchant(body, it) }
 
         val accountTail = accountTailRegex.find(body)?.groupValues?.get(1)
-        val balanceMinor = balanceRegex.find(body)?.groupValues?.get(1)?.let { parseAmountToMinor(it) }
+        val balanceMinor = balanceRegex.find(message.body)?.groupValues?.get(1)?.let { parseAmountToMinor(it) }
         val statedDate = findStatedDate(body)
 
         return ParsedTxn(

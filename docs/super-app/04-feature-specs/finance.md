@@ -147,7 +147,13 @@ Priority resolves overlaps per field, followed by literal-format/merchant and
 sender/source specificity,
 so a format's amount correction can coexist with a merchant's category preference.
 An enabled duplicate with the same conditions/priority is rejected for review.
-The existing relevance filter still rejects OTP-only notifications.
+The relevance filter rejects OTP-only notifications and authorization/payment
+requests. If an OTP-bearing notification also confirms exactly one completed
+debit or credit with an explicit positive currency amount, it tracks that event.
+Its completed amount and direction take precedence over a separate OTP/request
+amount; the full original message and applied rule snapshot are retained. Negated,
+future, conditional and multiple completed events remain conservative in the
+capture audit, where explicit Track as transaction still bypasses relevance.
 
 The prompt is user-owned. Recognized lines such as `Title: Swiggy order`,
 `Category: Office lunches`, `Amount field: 2` and `Direction: DEBIT` apply
@@ -272,7 +278,7 @@ are closed. People & sharing is common to all mini-apps.
 
 ```
 RawMessage
-  → Relevance filter      (cheap keyword/sender heuristics: drop OTPs, promos)
+  → Relevance filter      (drop OTP-only/request messages and promos)
   → Dedupe                (hash + fuzzy)
   → TemplateParser        (regex template bank)      ─ hit → ParsedTxn(confidence=HIGH)
   → LlmExtractor          (task finance.extract_txn, ─ ok  → ParsedTxn(confidence=MEDIUM)

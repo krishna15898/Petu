@@ -55,13 +55,14 @@ import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisSch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.time.LocalDate
+import com.example.petu.feature.nutrition.ui.nutrition.calorieProgressFraction
 import java.time.format.DateTimeFormatter
 import java.util.*
 import kotlin.math.roundToInt
 
 @Composable
 fun DailyAnalysisScreen(
-    onNavigateToCapture: () -> Unit,
+    onNavigateToCapture: (LocalDate) -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToMealDetail: (Long) -> Unit,
     onNavigateToSettings: () -> Unit,
@@ -98,7 +99,7 @@ fun DailyAnalysisScreen(
                 horizontalArrangement = Arrangement.End,
             ) {
                 FloatingActionButton(
-                    onClick = onNavigateToCapture,
+                    onClick = { onNavigateToCapture(uiState.selectedDate) },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
@@ -255,6 +256,7 @@ fun DailySummarySection(totals: DailyTotals) {
             unit = "kcal",
             color = NutritionAccent,
             prominent = true,
+            fillZeroCalorieTarget = true,
         )
         NutrientProgressBar(
             progress = totals.carbs.first,
@@ -289,9 +291,11 @@ fun NutrientProgressBar(
     color: Color,
     modifier: Modifier = Modifier,
     prominent: Boolean = false,
+    fillZeroCalorieTarget: Boolean = false,
 ) {
     val isOverflow = target > 0f && progress > target
-    val baseFraction = if (target > 0f) (progress.coerceAtMost(target) / target).coerceIn(0f, 1f) else 0f
+    val baseFraction = if (fillZeroCalorieTarget) calorieProgressFraction(progress, target)
+        else if (target > 0f) (progress.coerceAtMost(target) / target).coerceIn(0f, 1f) else 0f
     val overflow = (progress - target).coerceAtLeast(0f)
     val overflowFraction = if (target > 0f) (overflow / target).coerceIn(0f, 1f) else if (overflow > 0f) 1f else 0f
     val overflowColor = lerp(color, Color.Black, 0.32f)

@@ -1,5 +1,14 @@
 package com.example.petu.feature.finance.domain.parsing
 
+import com.example.petu.feature.finance.data.model.Direction
+
+internal data class CompletedOtpTransaction(
+    val body: String,
+    val currency: String,
+    val amountText: String,
+    val direction: Direction,
+)
+
 /**
  * Cheap high-precision transaction filter run before parsing/AI.
  *
@@ -44,13 +53,74 @@ object RelevanceFilter {
     )
 
     private val currencyAmountRegex = Regex(
-        "(?:rs\\.?|inr|₹|sgd|usd|\\$|eur|€|gbp|£|aed|thb|฿)\\s*[0-9][0-9,]*(?:\\.[0-9]{1,2})?",
+        "(rs\\.?|inr|₹|sgd|usd|\\$|eur|€|gbp|£|aed|thb|฿)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",
+        RegexOption.IGNORE_CASE,
+    )
+    private val completedCurrencyAmountRegex = Regex(
+        "(?<![\\p{L}\\p{N}_])" + currencyAmountRegex.pattern + "(?![0-9]|[.,][0-9])",
         RegexOption.IGNORE_CASE,
     )
 
+    private val clauseBoundaryRegex = Regex("""[;!\n]|,(?=\s)|(?<![Rr][Ss])\.(?=\s|$)""")
+    private val safetyWarningRegex = Regex(
+        """\b(?:never|do\s+not|don't)\s+(?:share|disclose|reveal)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val amountThenEventRegex = Regex(
+        """^\s+(?:(?:has|have)\s+been\s+|was\s+|is\s+)?(?:successfully\s+)?(debited|credited)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val eventThenAmountRegex = Regex(
+        """\b(debited|credited)\s+(?:successfully\s+)?(?:(?:by|with|of|for)\s+)?$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val nonCompletedPrefixRegex = Regex(
+        """\b(?:will|would|shall|may|might|can|could|should|must|cannot|can't|won't|wouldn't|pending|awaiting|request(?:ed)?|authori[sz](?:e|ed|ation)|approval|expected|scheduled|whether)\b|\b(?:not|never|no|hasn't|haven't|wasn't|weren't|isn't|aren't|to)(?:\s+\w+){0,3}\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val conditionalContextRegex = Regex(
+        """\b(?:if|once|upon|when|unless|pending|awaiting)\b|\bafter\s+(?:you|approval|authori[sz]ation|verification|confirmation)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val sharedAmountEventRegex = Regex(
+        completedCurrencyAmountRegex.pattern + "\\s*(?:and|,)\\s*" +
+            completedCurrencyAmountRegex.pattern + amountThenEventRegex.pattern.removePrefix("^"),
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Shared with the parser so an OTP's request amount cannot become the spend. */
+    internal fun completedOtpTransaction(body: String): CompletedOtpTransaction? {
+        if (otpKeywords.none { body.contains(it, ignoreCase = true) }) return null
+        if (sharedAmountEventRegex.containsMatchIn(body)) return null
+        val events = mutableListOf<CompletedOtpTransaction>()
+        for (rawClause in body.split(clauseBoundaryRegex)) {
+            val clause = safetyWarningRegex.find(rawClause)?.let { rawClause.substring(0, it.range.first) } ?: rawClause
+            if ('?' in clause || conditionalContextRegex.containsMatchIn(clause)) continue
+            for (amount in completedCurrencyAmountRegex.findAll(clause)) {
+                val amountText = amount.groupValues[2]
+                if (amountText.replace(",", "").toBigDecimalOrNull()?.signum() != 1) continue
+                val prefix = clause.substring(0, amount.range.first)
+                val suffix = clause.substring(amount.range.last + 1)
+                val after = amountThenEventRegex.find(suffix)
+                val before = eventThenAmountRegex.find(prefix)
+                for ((event, governingPrefix) in listOfNotNull(
+                    after?.let { it.groupValues[1] to prefix },
+                    before?.let { it.groupValues[1] to prefix.substring(0, it.range.first) },
+                )) {
+                    if (nonCompletedPrefixRegex.containsMatchIn(governingPrefix)) continue
+                    events += CompletedOtpTransaction(
+                        body = clause.trim(), currency = amount.groupValues[1], amountText = amountText,
+                        direction = if (event.equals("credited", true)) Direction.CREDIT else Direction.DEBIT,
+                    )
+                }
+            }
+        }
+        return events.singleOrNull()
+    }
+
     fun isLikelyTransactional(body: String): Boolean {
         val upper = body.uppercase()
-        if (otpKeywords.any { upper.contains(it) }) return false
+        if (otpKeywords.any { upper.contains(it) }) return completedOtpTransaction(body) != null
 
         val hasStrongEvent = strongTransactionKeywords.any { upper.contains(it) }
         val hasWeakFinancialWord = weakTransactionKeywords.any { upper.contains(it) }

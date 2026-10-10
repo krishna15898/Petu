@@ -19,9 +19,15 @@ import kotlin.math.roundToInt
 data class NutritionSummary(
     val consumedKcal: Int = 0,
     val targetKcal: Int = Nutrients.defaultDailyTargets.getValue("Calories").roundToInt(),
+    val hasPositiveIntake: Boolean = consumedKcal > 0,
+    val isZeroGoal: Boolean = targetKcal == 0,
 ) {
     val percentOfTarget: Int
-        get() = if (targetKcal <= 0) 0 else ((consumedKcal * 100) / targetKcal).coerceIn(0, 100)
+        get() = if (targetKcal > 0) {
+            ((consumedKcal * 100) / targetKcal).coerceIn(0, 100)
+        } else if (isZeroGoal) {
+            (calorieProgressFraction(consumedKcal.toFloat(), targetKcal.toFloat(), hasPositiveIntake) * 100).toInt()
+        } else 0
 }
 
 @HiltViewModel
@@ -48,7 +54,12 @@ class NutritionDashboardViewModel @Inject constructor(
                 }
                 val target = targets.find { it.name.equals("calories", ignoreCase = true) }?.targetAmount
                     ?: Nutrients.defaultDailyTargets.getValue("Calories")
-                NutritionSummary(consumedKcal = consumed.roundToInt(), targetKcal = target.roundToInt())
+                NutritionSummary(
+                    consumedKcal = consumed.roundToInt(),
+                    targetKcal = target.roundToInt(),
+                    hasPositiveIntake = consumed > 0.0,
+                    isZeroGoal = target == 0.0,
+                )
             }.collect { summary -> _summary.value = summary }
         }
     }
