@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ai.task.LlmRouter
 import com.example.petu.core.ai.settings.AiSettings
@@ -47,6 +48,7 @@ class TextInputViewModel @Inject constructor(
     private val analysisScheduler: NutritionLocalAnalysisScheduler,
     @param:ApplicationContext private val context: Context,
     private val backupStateGate: BackupStateGate,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TextInputUiState())
@@ -58,7 +60,7 @@ class TextInputViewModel @Inject constructor(
     private val _navigationEvent = Channel<TextInputNavigationEvent>()
     val navigationEvent = _navigationEvent.receiveAsFlow()
 
-    fun performTextAnalysis(description: String, timestamp: Long = System.currentTimeMillis()) {
+    fun performTextAnalysis(description: String, timestamp: Long = defaultMealTimestamp()) {
         val input = description.trim()
         if (input.isBlank()) return
 
@@ -95,7 +97,7 @@ class TextInputViewModel @Inject constructor(
         }
     }
 
-    fun performImageAnalysis(uri: Uri, timestamp: Long = System.currentTimeMillis()) {
+    fun performImageAnalysis(uri: Uri, timestamp: Long = defaultMealTimestamp()) {
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
             _uiState.update { it.copy(isLoading = false, error = message) }
         }) {
@@ -142,4 +144,8 @@ class TextInputViewModel @Inject constructor(
             }
         }
     }
+
+    private fun defaultMealTimestamp(): Long = mealCaptureTimestamp(
+        selectedDateEpochDay = savedStateHandle["selectedDateEpochDay"],
+    )
 }

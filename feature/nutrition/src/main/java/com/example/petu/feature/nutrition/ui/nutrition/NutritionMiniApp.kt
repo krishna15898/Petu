@@ -119,16 +119,17 @@ class NutritionMiniApp @Inject constructor(
             )
         }
 
-        composable<CaptureRoute> {
+        composable<CaptureRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<CaptureRoute>()
             CaptureScreen(
                 onNavigateBack = {
                     navController.navigate(DailyAnalysisRoute) {
-                        popUpTo(CaptureRoute) { inclusive = true }
+                        popUpTo(CaptureRoute::class) { inclusive = true }
                         launchSingleTop = true
                     }
                 },
                 onNavigateToTextInput = {
-                    navController.navigate(TextInputRoute)
+                    navController.navigate(TextInputRoute(route.selectedDateEpochDay))
                 },
                 onNavigateToSavedMeals = {
                     navController.navigate(SavedMealsRoute)
@@ -149,8 +150,8 @@ class NutritionMiniApp @Inject constructor(
 
         composable<DailyAnalysisRoute> {
             DailyAnalysisScreen(
-                onNavigateToCapture = {
-                    navController.navigate(CaptureRoute) {
+                onNavigateToCapture = { selectedDate ->
+                    navController.navigate(CaptureRoute(selectedDate.toEpochDay())) {
                         popUpTo(CaptureRoute::class) { inclusive = true }
                     }
                 },
@@ -175,8 +176,10 @@ class NutritionMiniApp @Inject constructor(
                     }
                 },
                 onAnalysisQueued = {
+                    val hasDailyEntry = runCatching { navController.getBackStackEntry(DailyAnalysisRoute) }.isSuccess
                     navController.navigate(DailyAnalysisRoute) {
-                        popUpTo(TextInputRoute::class) { inclusive = true }
+                        if (hasDailyEntry) popUpTo(DailyAnalysisRoute) { inclusive = false }
+                        else popUpTo(TextInputRoute::class) { inclusive = true }
                         launchSingleTop = true
                     }
                 },

@@ -5,8 +5,8 @@ import kotlinx.serialization.Serializable
 @Serializable object NutritionSettingsRoute
 @Serializable object NutritionTargetsRoute
 @Serializable object TargetSettingRoute
-@Serializable object CaptureRoute
-@Serializable object TextInputRoute
+@Serializable data class CaptureRoute(val selectedDateEpochDay: Long? = null)
+@Serializable data class TextInputRoute(val selectedDateEpochDay: Long? = null)
 @Serializable object SavedMealsRoute
 @Serializable object DailyAnalysisRoute
 

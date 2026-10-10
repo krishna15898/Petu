@@ -319,13 +319,86 @@ class IngestPipelineTest {
     }
 
     @Test
-    fun savedRuleCannotTurnOtpIntoSpend() = runBlocking {
+    fun savedRuleCannotTurnOtpAuthorizationIntoSpend() = runBlocking {
         val body = "OTP 123456 for a purchase of INR 420 at SWIGGY."
         val rule = AnalysisRule(id = "otp", name = "Example", matchText = AnalysisRules.fingerprint(body),
             fields = "title", prompt = "Title: Swiggy", exampleMessage = body)
         val repo = FakeFinanceRepository()
         assertEquals(IngestOutcome.NotRelevant, pipeline(repo, rules = listOf(rule)).process(sms(body)))
+        assertEquals(RawMessageStatus.IGNORED_NOT_TRANSACTION, repo.rawMessages.single().status)
         assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test
+    fun mixedOtpCompletedCreditPinsFullSourceAndDoesNotReplayFailedEnrichment() = runBlocking {
+        val body = "OTP 864219 to authorize INR900 purchase from A/c XX1111 at REQUEST STORE. " +
+            "INR61.83 credited to A/c XX8888 from QA REFUND STORE. Never share OTP."
+        val rule = AnalysisRule(id = "mixed-otp", name = "Completed credit", revision = 2,
+            matchText = AnalysisRules.fingerprint(body), fields = "title",
+            prompt = "Title: Completed refund", exampleMessage = body)
+        val repo = FakeFinanceRepository()
+        val scheduler = mock<FinanceLocalAiScheduler>()
+        val ingest = pipeline(repo, localModelId = "selected-model", scheduler = scheduler, rules = listOf(rule))
+        val input = sms(body)
+
+        assertTrue(ingest.process(input) is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(6_183L, txn.amountMinor)
+        assertEquals(Direction.CREDIT, txn.direction)
+        assertEquals("Completed refund", txn.merchant)
+        assertEquals("8888", repo.accounts.single().accountTail)
+        assertEquals(body, txn.sourceMessageBody)
+        assertEquals(body, repo.rawMessages.single().body)
+        assertEquals(MessageHasher.hash(input), txn.rawMessageHash)
+        assertEquals(rule, AnalysisRules.decode(txn.analysisRuleJson))
+        assertEquals(txn.id, repo.rawMessages.single().resultingTxnId)
+        assertEquals(RawMessageStatus.AUTO_MATCHED, repo.rawMessages.single().status)
+
+        val failed = txn.copy(aiAnalysisStatus = "FAILED", aiAnalysisError = "Provider unavailable")
+        repo.txns[0] = failed
+        assertEquals(IngestOutcome.Duplicate, ingest.process(input))
+        assertEquals(listOf(failed), repo.txns)
+        assertEquals(1, repo.rawMessages.size)
+        verify(scheduler).enqueue(txn.id, "job-1")
+    }
+
+    @Test
+    fun mixedOtpCompletedDebitUsesItsAmountInsteadOfAuthorizationAmount() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val body = "OTP 864219 for INR900 purchase. Rs. 61.83 debited from A/c XX8888 to QA STORE. Do not share OTP."
+
+        assertTrue(pipeline(repo).process(sms(body)) is IngestOutcome.Created)
+        assertEquals(6_183L, repo.txns.single().amountMinor)
+        assertEquals(Direction.DEBIT, repo.txns.single().direction)
+        assertEquals(body, repo.txns.single().sourceMessageBody)
+        assertEquals(RawMessageStatus.AUTO_MATCHED, repo.rawMessages.single().status)
+    }
+
+    @Test
+    fun multipleCompletedOtpEventsStayInCapturedAuditWithoutGuessingTransaction() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val ingest = pipeline(repo)
+        val input = sms("OTP 864219. INR61.83 debited from A/c XX8888. INR62.84 credited to A/c XX8888.")
+
+        assertEquals(IngestOutcome.NotRelevant, ingest.process(input))
+        assertTrue(repo.txns.isEmpty())
+        assertEquals(input.body, repo.rawMessages.single().body)
+        assertEquals(RawMessageStatus.IGNORED_NOT_TRANSACTION, repo.rawMessages.single().status)
+        assertEquals(IngestOutcome.Duplicate, ingest.process(input))
+        assertEquals(1, repo.rawMessages.size)
+    }
+
+    @Test
+    fun ignoredOtpAuthorizationStillAllowsExplicitManualTrack() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val ingest = pipeline(repo)
+        val input = sms("OTP 864219 for a purchase of INR900 at REQUEST STORE.")
+        assertEquals(IngestOutcome.NotRelevant, ingest.process(input))
+
+        assertTrue(ingest.trackCaptured(repo.rawMessages.single().id) is IngestOutcome.Created)
+        assertEquals(90_000L, repo.txns.single().amountMinor)
+        assertEquals(input.body, repo.txns.single().sourceMessageBody)
+        assertEquals(repo.txns.single().id, repo.rawMessages.single().resultingTxnId)
     }
 
     @Test

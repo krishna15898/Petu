@@ -169,9 +169,11 @@ class FinanceBackupContributor @Inject constructor(
             }
         }
         db.withTransaction {
-            // Keep delivered/received tombstones when restoring an older backup on this installation.
-            // Other devices cannot be rolled back; a retry must never resurrect their deleted entry.
-            val delivered = db.sharingDao().outboxSnapshot().filter { it.status == "DELIVERED" }.associateBy { it.transferId }
+            // Ordinary older backups keep replay tombstones because other devices cannot
+            // be rolled back. Internal recovery instead restores the exact staged state;
+            // attempted-import delivery statuses must not suppress pre-import pending work.
+            val delivered = if (ctx.isRollback) emptyMap() else
+                db.sharingDao().outboxSnapshot().filter { it.status == "DELIVERED" }.associateBy { it.transferId }
             repository.replaceAllAccounts(decoded.accounts)
             repository.replaceAllTxns(restoredTxns)
             repository.replaceAllRawMessages(decoded.rawMessages)
@@ -180,6 +182,7 @@ class FinanceBackupContributor @Inject constructor(
             people.restorePeople(decoded.savedPeople)
             db.sharingDao().clearOutbox()
             db.sharingDao().restoreOutbox(outbox.map { delivered[it.transferId] ?: it })
+            if (ctx.isRollback) db.sharingDao().clearReceipts()
             db.sharingDao().restoreReceipts(decoded.splitReceipts)
         }
         consentState.setConsentGiven(decoded.captureConsentGiven)

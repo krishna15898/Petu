@@ -295,6 +295,46 @@ class FinanceSharingBackupTest {
         assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
     }
 
+    @Test fun `restoring an older sender backup keeps delivered status`() = runBlocking {
+        val from = fixture(sender)
+        val transfer = queued(from)
+        val before = from.backup.export(writeContext)
+        from.db.sharingDao().markDelivered(transfer.transferId)
+
+        from.backup.import(before, from.backup.version, readContext)
+
+        assertEquals("DELIVERED", from.db.sharingDao().pending(transfer.transferId)!!.status)
+        assertTrue(from.splits.dueFor(receiver).isEmpty())
+    }
+
+    @Test fun `rollback restores staged pending delivery and exact receipts`() = runBlocking {
+        val from = fixture(sender)
+        val transfer = queued(from)
+        val stagedPending = from.db.sharingDao().pending(transfer.transferId)!!.copy(
+            attempts = 2, nextAttemptAt = 1234L, lastError = "Previous explicit attempt failed",
+        )
+        from.db.sharingDao().upsertPending(stagedPending)
+        val stagedReceipt = ReceivedSplit("staged-receipt", 99L, 100L, null)
+        from.db.sharingDao().insertReceipt(stagedReceipt)
+        val before = from.backup.export(writeContext)
+
+        // A later contributor fails after Finance has installed attempted-import state.
+        from.db.sharingDao().markDelivered(transfer.transferId)
+        from.db.sharingDao().updateReceipt(stagedReceipt.copy(payloadDigest = "attempted-import-digest"))
+        from.db.sharingDao().insertReceipt(ReceivedSplit("attempted-import-only", 100L, 200L, "new-digest"))
+        val rollback = object : BackupReadContext {
+            override val isRollback = true
+            override suspend fun getFile(relativePath: String): File? = null
+        }
+        from.backup.import(before, from.backup.version, rollback)
+
+        assertEquals(stagedPending, from.db.sharingDao().pending(transfer.transferId))
+        assertEquals(listOf(stagedReceipt), from.db.sharingDao().receiptSnapshot())
+        assertTrue(from.splits.dueFor(receiver).isEmpty())
+        from.splits.retryPending()
+        assertEquals(transfer.transferId, from.splits.dueFor(receiver).single().transferId)
+    }
+
     @Test fun `failed import rolls back ledger and queue as one transaction`() = runBlocking {
         val from = fixture(sender)
         queued(from)
