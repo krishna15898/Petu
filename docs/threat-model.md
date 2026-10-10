@@ -36,7 +36,7 @@ these explicit assumptions instead of generating a fresh model each review.
 
 ## Accepted limits / unresolved risks
 
-- Owner-produced builds still bake Gemini/OpenAI defaults into `BuildConfig` by
+- Owner-produced builds still bake Gemini/OpenAI/Claude defaults into `BuildConfig` by
   explicit owner decision (ADR-003). APK extraction can recover them; encrypted
   device overrides do not make bundled credentials secret. Removing them is deferred.
 - A nearby name/device ID is not a verified human identity. First-contact key

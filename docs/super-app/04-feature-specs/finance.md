@@ -41,7 +41,7 @@ The global selected model is pinned for each job. ChatGPT now uses API-key acces
 in settings; account sign-in controls are removed (ADR-011). Legacy/restored account
 selections remain explicit and never switch to API billing automatically. All failures
 stop immediately, including network/auth/plan failures; deterministic transaction
-fields remain available with an explanation and explicit Re-analyse action.
+fields remain available with a saved specific explanation and explicit Retry icon.
 
 Finance keeps deterministic ingestion on the critical path. Slow AI work moves
 behind the saved transaction for both online and downloaded local selections:
@@ -55,7 +55,9 @@ behind the saved transaction for both online and downloaded local selections:
 - Spends home/list/editor show that persisted pending/running/failed status. The
   transaction itself is never hidden behind AI latency;
 - completion updates the same transaction and can learn the resulting category rule;
-  failure leaves deterministic data intact and exposes **Re-analyse transaction**;
+  failure leaves deterministic data intact and exposes an accessible Retry icon;
+  home/list rows and the editor show the saved provider guidance rather than only
+  a generic analysis-failed label;
 - the editor observes saved status/results while open. Analysis and review-warning
   banners are mutually exclusive; a failed AI request explains that existing details
   were kept. Successful completion clears the failure, and incoming results preserve

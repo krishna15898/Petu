@@ -1,6 +1,7 @@
 package com.example.petu.ui.settings
 
 import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.ai.catalog.ModelCatalog
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -14,4 +15,15 @@ class ProviderDropdownTest {
         assertEquals("Gemini", providerDisplayName(ProviderId.GEMINI))
         assertEquals("Claude", providerDisplayName(ProviderId.ANTHROPIC))
     }
+    @Test fun localGroupsRetainEveryModelAndSeparatePhotoCapability() {
+        val models = ModelCatalog.models.filter { it.provider == ProviderId.LOCAL }
+        val groups = localModelGroups(models)
+        assertEquals(listOf("Text only", "Text and picture"), groups.map { it.first })
+        assertEquals(models.map { it.id }.toSet(), groups.flatMap { it.second }.map { it.id }.toSet())
+        assertEquals(models.size, groups.sumOf { it.second.size })
+        assertTrue(groups.first().second.none { it.supportsVision })
+        assertEquals(listOf("local-gemma4-e2b"), groups.last().second.map { it.id })
+        assertEquals(listOf("Text and picture"), localModelGroups(groups.last().second).map { it.first })
+    }
+
 }

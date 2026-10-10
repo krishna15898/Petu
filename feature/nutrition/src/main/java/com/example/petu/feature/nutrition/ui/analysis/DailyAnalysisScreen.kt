@@ -428,20 +428,12 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "Analysis failed",
+                                meal.analysisError?.takeIf { it.isNotBlank() } ?: "Couldn't analyze this meal. Please try again.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f),
                             )
                             PetuRetryButton(onClick = onRetry)
-                        }
-                        meal.analysisError?.takeIf { it.isNotBlank() }?.let { message ->
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
                         }
                     }
                     else -> {
