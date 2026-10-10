@@ -2,6 +2,7 @@ package com.example.petu.feature.period.domain.sharing
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.datastore.profile.ProfileStore
@@ -19,7 +20,12 @@ import java.io.File
 import java.time.LocalDate
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.Executor
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -61,11 +67,11 @@ class PeriodPartnerRepositoryTest {
         }
     }
 
-    private suspend fun store(profile: NearbyProfile): Store {
-        val db = Room.inMemoryDatabaseBuilder(context, PeriodDatabase::class.java).allowMainThreadQueries().build()
+    private suspend fun store(profile: NearbyProfile, database: PeriodDatabase? = null, observeTrust: Boolean = true): Store {
+        val db = database ?: Room.inMemoryDatabaseBuilder(context, PeriodDatabase::class.java).allowMainThreadQueries().build()
         val directory = MutableStateFlow<List<SavedPerson>>(emptyList())
         val people = mock<PeopleRepository>()
-        whenever(people.people).thenReturn(directory)
+        whenever(people.people).thenReturn(if (observeTrust) directory else emptyFlow())
         whenever(people.person(any())).thenAnswer { call -> directory.value.firstOrNull { it.deviceId == call.getArgument<String>(0) } }
         whenever(people.savedPerson(any())).thenAnswer { call -> directory.value.firstOrNull { it.deviceId == call.getArgument<String>(0) && it.isSaved } }
         val profiles = mock<ProfileStore>()
@@ -96,8 +102,8 @@ class PeriodPartnerRepositoryTest {
         error("Fixture delivery did not settle")
     }
 
-    private suspend fun pair(): Pair<Store, Store> {
-        val from = store(a); val to = store(b)
+    private suspend fun pair(sender: Store? = null): Pair<Store, Store> {
+        val from = sender ?: store(a); val to = store(b)
         from.approve(b); to.approve(a)
         from.own.upsertCycleEntry(CycleEntry(startDate = date, endDate = date.plusDays(4)))
         from.own.saveSymptomLogsForDate(date.plusDays(1), setOf(SymptomTag.FATIGUE, SymptomTag.FLOW_HEAVY), "Saved note")
@@ -185,6 +191,61 @@ class PeriodPartnerRepositoryTest {
         from.partners.setSharing(id, true)
         deliver(from, to)
         assertEquals(2, to.db.partnerDao().records().count { it.contentJson != null })
+    }
+
+    @Test(timeout = 10_000) fun `opt out racing with delivery selection leaves removal pending until sent`() = runBlocking {
+        // Capture the test scope, never the Room transaction context of the callback.
+        val commands = this
+        val direct = Executor { it.run() }
+        lateinit var sender: Store
+        lateinit var linkId: String
+        var armed = false
+        var optOut: Job? = null
+        val callback = object : RoomDatabase.QueryCallback {
+            override fun onQuery(sqlQuery: String, bindArgs: List<Any?>) {
+                if (armed && sqlQuery == "SELECT * FROM period_partner_outbox ORDER BY queueOrder") {
+                    armed = false
+                    // Outside a read transaction this commits before the query. Inside
+                    // one, Room queues it until selection finishes. Never wait here.
+                    optOut = commands.launch(start = CoroutineStart.UNDISPATCHED) {
+                        sender.partners.setSharing(linkId, false)
+                    }
+                }
+            }
+        }
+        val database = Room.inMemoryDatabaseBuilder(context, PeriodDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryExecutor(direct)
+            .setTransactionExecutor(direct)
+            .setQueryCallback(callback, direct)
+            .build()
+        sender = store(a, database, observeTrust = false)
+        val (from, to) = pair(sender)
+        linkId = from.db.partnerDao().links().single().linkId
+        from.partners.setSharing(linkId, true)
+        deliver(from, to)
+        assertEquals(2, to.db.partnerDao().records().count { it.contentJson != null })
+
+        armed = true
+        assertTrue(from.gate.withStableState { from.partners.dueFor(b.deviceId) }.isEmpty())
+        assertNotNull("The concurrent opt-out must be exercised", optOut)
+        optOut!!.join()
+
+        val link = from.db.partnerDao().link(linkId)!!
+        assertFalse(link.localSharing)
+        val removal = from.db.partnerDao().outbox().single {
+            PeriodPartnerTransfer.decode(it.payloadJson).body ==
+                PeriodPartnerBody.Consent(link.localConsentRevision, false)
+        }
+        assertEquals(PeriodPartnerDelivery.PENDING, removal.status)
+        val due = from.gate.withStableState { from.partners.dueFor(b.deviceId) }.single()
+        assertEquals(removal.transferId, due.transferId)
+        val reply = to.gate.withStableState { to.partners.receive(a, due.transferId, due.payloadJson) }
+        assertTrue(reply.acknowledged)
+        assertEquals(due.digest, reply.digest)
+        from.partners.markDelivered(due.transferId)
+        assertTrue(to.db.partnerDao().records().isEmpty())
+        assertEquals(1, to.own.getAllCycleEntriesSnapshot().size)
     }
 
     @Test fun `unlink clears local history immediately queues remote removal and survives older backup import`() = runBlocking {

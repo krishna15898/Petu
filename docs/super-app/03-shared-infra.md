@@ -518,7 +518,8 @@ isolation.
 The common periodic registration is `sharing.nearby-sync`. Initialization cancels
 `finance.shared-expense-sync`. Old Finance worker/service class names remain thin compatibility
 wrappers for persisted jobs and notification actions. The old service handles only
-Pause and otherwise stops, so it cannot release the common network owner or remove
+Pause as a regular service, without a foreground-service type, and otherwise stops,
+so it cannot release the common network owner or remove
 its notification. The notification channel
 `petu.nearby.sharing`, Pause action and identity keys are preserved; Pause disables
 nearby consent and requests automatic backup. People changes, nearby Retry and

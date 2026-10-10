@@ -181,37 +181,43 @@ class PeriodPartnerRepository @Inject constructor(
     suspend fun dueFor(peerId: String): List<NearbyTransfer> {
         refreshTrust()
         val local = profiles.ensureDeviceId()
-        val links = dao.links().associateBy { it.linkId }
-        val deliveries = dao.outbox()
-        val controlsByLink = deliveries.mapNotNull { item ->
-            runCatching { PeriodPartnerTransfer.decode(item.payloadJson).body }.getOrNull()?.let { body ->
-                if (body is PeriodPartnerBody.Consent || body == PeriodPartnerBody.Accept) Triple(item.linkId, body, item.status) else null
-            }
-        }.groupBy { it.first }
-        return buildList {
-            for (item in deliveries.filter { it.recipientDeviceId == peerId && it.status == PeriodPartnerDelivery.PENDING }) {
-                val link = links[item.linkId] ?: continue
-                if (item.senderDeviceId != local) { blockForeignDelivery(item.transferId); continue }
-                if (!isTrusted(link)) { markFailed(item.transferId, true); continue }
-                val transfer = try { PeriodPartnerTransfer.decode(item.payloadJson) }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { markFailed(item.transferId); continue }
-                val controls = controlsByLink[link.linkId].orEmpty()
-                val acceptancePending = controls.any { (_, body, status) -> body == PeriodPartnerBody.Accept && status != PeriodPartnerDelivery.DELIVERED }
-                val consentDelivered = controls.any { (_, body, status) -> body is PeriodPartnerBody.Consent && body.revision == link.localConsentRevision && body.enabled && status == PeriodPartnerDelivery.DELIVERED }
-                if (transfer.body is PeriodPartnerBody.Consent && acceptancePending) continue
-                if ((transfer.body is PeriodPartnerBody.Upsert || transfer.body is PeriodPartnerBody.Delete) && (acceptancePending || !consentDelivered)) continue
-                val eligible = when (val body = transfer.body) {
-                    is PeriodPartnerBody.Upsert -> link.status == PeriodPartnerLink.ACCEPTED && link.localSharing && body.consentRevision == link.localConsentRevision
-                    is PeriodPartnerBody.Delete -> link.status == PeriodPartnerLink.ACCEPTED && link.localSharing && body.consentRevision == link.localConsentRevision
-                    PeriodPartnerBody.Invite -> link.status == PeriodPartnerLink.OUTGOING
-                    PeriodPartnerBody.Accept -> link.status == PeriodPartnerLink.ACCEPTED
-                    is PeriodPartnerBody.Consent -> link.status == PeriodPartnerLink.ACCEPTED && body.revision == link.localConsentRevision && body.enabled == link.localSharing
-                    PeriodPartnerBody.Decline -> link.status == PeriodPartnerLink.DECLINED
-                    PeriodPartnerBody.Unlink -> link.status == PeriodPartnerLink.ENDED
+        // Consent changes and their queued controls commit together. Select and
+        // classify deliveries from one generation, or a new revocation could be
+        // discarded against an older link snapshot without ever being sent.
+        // The caller performs network I/O only after this transaction returns.
+        return db.withTransaction {
+            val links = dao.links().associateBy { it.linkId }
+            val deliveries = dao.outbox()
+            val controlsByLink = deliveries.mapNotNull { item ->
+                runCatching { PeriodPartnerTransfer.decode(item.payloadJson).body }.getOrNull()?.let { body ->
+                    if (body is PeriodPartnerBody.Consent || body == PeriodPartnerBody.Accept) Triple(item.linkId, body, item.status) else null
                 }
-                if (!eligible) { markDelivered(item.transferId); continue }
-                add(NearbyTransfer(item.transferId, item.senderDeviceId, peerId, item.payloadJson, transfer.digest()))
+            }.groupBy { it.first }
+            buildList {
+                for (item in deliveries.filter { it.recipientDeviceId == peerId && it.status == PeriodPartnerDelivery.PENDING }) {
+                    val link = links[item.linkId] ?: continue
+                    if (item.senderDeviceId != local) { blockForeignDelivery(item.transferId); continue }
+                    if (!isTrusted(link)) { markFailed(item.transferId, true); continue }
+                    val transfer = try { PeriodPartnerTransfer.decode(item.payloadJson) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { markFailed(item.transferId); continue }
+                    val controls = controlsByLink[link.linkId].orEmpty()
+                    val acceptancePending = controls.any { (_, body, status) -> body == PeriodPartnerBody.Accept && status != PeriodPartnerDelivery.DELIVERED }
+                    val consentDelivered = controls.any { (_, body, status) -> body is PeriodPartnerBody.Consent && body.revision == link.localConsentRevision && body.enabled && status == PeriodPartnerDelivery.DELIVERED }
+                    if (transfer.body is PeriodPartnerBody.Consent && acceptancePending) continue
+                    if ((transfer.body is PeriodPartnerBody.Upsert || transfer.body is PeriodPartnerBody.Delete) && (acceptancePending || !consentDelivered)) continue
+                    val eligible = when (val body = transfer.body) {
+                        is PeriodPartnerBody.Upsert -> link.status == PeriodPartnerLink.ACCEPTED && link.localSharing && body.consentRevision == link.localConsentRevision
+                        is PeriodPartnerBody.Delete -> link.status == PeriodPartnerLink.ACCEPTED && link.localSharing && body.consentRevision == link.localConsentRevision
+                        PeriodPartnerBody.Invite -> link.status == PeriodPartnerLink.OUTGOING
+                        PeriodPartnerBody.Accept -> link.status == PeriodPartnerLink.ACCEPTED
+                        is PeriodPartnerBody.Consent -> link.status == PeriodPartnerLink.ACCEPTED && body.revision == link.localConsentRevision && body.enabled == link.localSharing
+                        PeriodPartnerBody.Decline -> link.status == PeriodPartnerLink.DECLINED
+                        PeriodPartnerBody.Unlink -> link.status == PeriodPartnerLink.ENDED
+                    }
+                    if (!eligible) { markDelivered(item.transferId); continue }
+                    add(NearbyTransfer(item.transferId, item.senderDeviceId, peerId, item.payloadJson, transfer.digest()))
+                }
             }
         }
     }

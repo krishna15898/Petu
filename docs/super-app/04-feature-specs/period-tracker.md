@@ -99,6 +99,9 @@ transfer-digest receipts reject conflicting or stale messages without reviving
 history. Acceptance and consent must be acknowledged before dependent health
 records can be delivered. A failed delivery stays paused through restart until
 explicit Retry; Period Retry does not restart another mini-app's failed deliveries.
+Delivery eligibility reads links, queued controls and statuses in one Room
+transaction, so concurrent opt-in or opt-out cannot discard a newly queued consent
+message against an older link generation. Network transmission runs afterward.
 An entry exceeding the nearby wire budget remains saved locally with a useful
 sharing error; unchanged failed entries are not automatically regenerated.
 
