@@ -44,6 +44,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
@@ -81,7 +82,7 @@ internal data class NearbyReply(
     val proof: String? = null,
     val waitingForApproval: Boolean = false,
 )
-private data class WifiLink(val network: Network, val addresses: List<LinkAddress>)
+private data class WifiLink(val network: Network, val addresses: List<LinkAddress>, val interfaceName: String?)
 private data class Candidate(val serviceName: String, val address: InetAddress, val port: Int)
 
 /**
@@ -205,8 +206,9 @@ class NearbySharingNetwork @Inject constructor(
             val network = connectivity.allNetworks.firstOrNull {
                 it != excluded && connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
             } ?: return null
-            val addresses = connectivity.getLinkProperties(network)?.linkAddresses.orEmpty()
-            return if (addresses.isEmpty()) null else WifiLink(network, addresses)
+            val properties = connectivity.getLinkProperties(network)
+            val addresses = properties?.linkAddresses.orEmpty()
+            return if (addresses.isEmpty()) null else WifiLink(network, addresses, properties?.interfaceName)
         }
         trySend(snapshot())
         val callback = object : ConnectivityManager.NetworkCallback() {
@@ -220,6 +222,7 @@ class NearbySharingNetwork @Inject constructor(
 
     private suspend fun session(link: WifiLink, local: NearbyProfile): Unit = coroutineScope {
         local.validate()
+        val wifiInterfaceIndex = link.interfaceName?.let { NetworkInterface.getByName(it)?.index }
         val sessionScope = this
         val server = ServerSocket(0)
         val sockets = ConcurrentHashMap.newKeySet<Socket>()
@@ -234,8 +237,11 @@ class NearbySharingNetwork @Inject constructor(
         val outbound = Semaphore(4)
         val multicast = context.applicationContext.getSystemService(WifiManager::class.java)
             .createMulticastLock("petu-nearby-sharing").apply { setReferenceCounted(false) }
-        fun allowed(address: InetAddress): Boolean = !address.isLoopbackAddress && !address.isAnyLocalAddress && !address.isMulticastAddress &&
-            link.addresses.any { sameSubnet(address.address, it.address.address, it.prefixLength) }
+        fun localAddresses(): List<InetAddress> = checkNotNull(NetworkInterface.getNetworkInterfaces()) {
+            "Local interfaces unavailable."
+        }.toList().flatMap { it.inetAddresses.toList() }
+        fun allowed(address: InetAddress): Boolean =
+            allowedNearbyEndpoint(address, link.addresses, wifiInterfaceIndex, localAddresses())
         fun queue(info: NsdServiceInfo) {
             if (!closed.get() && failures.canProbe(info.serviceName) && queued.add(info.serviceName) && resolutions.trySend(info).isFailure) queued.remove(info.serviceName)
         }
@@ -338,12 +344,18 @@ class NearbySharingNetwork @Inject constructor(
                 serviceName = "Petu-${local.deviceId}"
                 serviceType = SERVICE_TYPE
                 port = server.localPort
+                advertisedNearbyEndpoint(link.addresses)?.let { setAttribute(WIFI_ENDPOINT_TXT, it) }
             }, NsdManager.PROTOCOL_DNS_SD, registration)
             nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discovery)
             launch {
                 while (isActive) {
                     val socket = try { server.accept() } catch (_: Exception) { break }
-                    if (!allowed(socket.inetAddress) || !inbound.tryAcquire()) { socket.close(); continue }
+                    val admitted = try { allowed(socket.inetAddress) && inbound.tryAcquire() }
+                    catch (error: Exception) {
+                        runCatching { socket.close() }
+                        throw error
+                    }
+                    if (!admitted) { socket.close(); continue }
                     sockets.add(socket)
                     launch {
                         try { socket.use { handleIncoming(it, local) } }
@@ -364,8 +376,11 @@ class NearbySharingNetwork @Inject constructor(
                             connectionStatus.value = nearbyConnectionStatus(nearby.value.size, failures.failedServiceCount)
                             continue
                         }
-                        @Suppress("DEPRECATION") val address = resolved.host ?: continue
-                        if (!allowed(address) || resolved.port !in 1..65535) continue
+                        stage = "probe_endpoint"
+                        @Suppress("DEPRECATION") val address = selectNearbyEndpoint(
+                            resolved.attributes, resolved.host, resolved.port, link.addresses,
+                            wifiInterfaceIndex, localAddresses(),
+                        )
                         stage = "probe_state"
                         val profile = stateGate.withStableState {
                             val current = profiles.snapshot()

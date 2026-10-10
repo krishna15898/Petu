@@ -485,6 +485,17 @@ contexts retain their original strings; new domains bind the domain type into
 those contexts. Unknown domains are refused. Connections must be on the current
 Wi-Fi subnet; this is local device pairing rather than Internet account login.
 
+DNS-SD advertises one optional `wifi-addr` TXT numeric endpoint from the current
+Wi-Fi link, preferring IPv4 and otherwise non-link-local IPv6. The receiver selects
+that endpoint before one connection attempt; only an absent attribute permits the
+legacy resolved host. A present malformed, scoped or off-subnet hint is rejected
+without DNS lookup or another address attempt. Endpoint admission rejects the
+device's own Wi-Fi address and non-link-local aliases on every local interface.
+Legacy IPv6 link-local resolution remains eligible only with the selected local
+Wi-Fi interface scope, excluding that interface's own address. TXT metadata does
+not approve an identity or key; normal peer validation and pinned-key consent still
+apply. Endpoint errors use the existing failed-probe gate and explicit Retry.
+
 Identity keys remain in `nearby_device_identity`; session/probe failure gates keep
 their legacy `finance_nearby_failures` preference namespace. Starting, foregrounding,
 Wi-Fi changes and periodic work do not clear failures. Only the user's Retry
