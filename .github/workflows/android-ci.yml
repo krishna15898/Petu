@@ -460,7 +460,7 @@ jobs:
           key: ${{ steps.robolectric.outputs.cache-primary-key }}
 
       - name: Save refreshed main Gradle state
-        if: success() && steps.plan.outputs.build_required == 'true' && steps.android.outputs.cache-hit != 'true'
+        if: success() && steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true' && steps.android.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
