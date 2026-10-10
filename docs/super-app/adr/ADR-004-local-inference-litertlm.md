@@ -34,9 +34,22 @@ generation and decode errors stop immediately; no unconstrained fallback, repair
 inference or provider fallback.
 LiteRT-LM 0.17.1 requires aligned coroutines 1.11.0 at runtime. Stream Ktor response
 channels directly rather than using its blocking input-stream bridge, which exposed
-an internal coroutine ABI mismatch. Catch LinkageError as a useful failed state.
+an internal coroutine ABI mismatch. The shared task boundary catches exceptions and
+LinkageError during provider construction and generation as failed tasks, without
+retry or replacement. Cancellation still propagates. This cannot recover a native
+SIGABRT/SIGSEGV or an OS memory kill; phone crash evidence is required for those.
 Inspect runtime/ABI dependencies on future bumps; compilation alone is insufficient.
 The vendor AAR uses Java 21 bytecode; JDK 17 tests exercise pure conversion seams.
+It also omits consumer R8 rules. `:core:ai` supplies a keep rule for the small
+`com.google.ai.edge.litertlm` wrapper package because native code looks up its
+configuration getters, input types, constructors and callbacks by name. Removing
+`ThinkingConfig.getEnableThinking()` produces an uncatchable JNI `mid == null`
+SIGABRT during conversation creation, even though debug inference can work.
+The release gate reads defined methods and signatures in every packaged APK DEX,
+including thinking/sampler accessors and native callbacks; mapping files or string
+references alone do not prove these methods survived. Keep this check aligned with
+the pinned JNI implementation when upgrading LiteRT-LM. Do not remove thinking or
+JSON constraints to conceal a packaging failure.
 
 The [pinned response-format API](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/kotlin/java/com/google/ai/edge/litertlm/ResponseFormat.kt)
 and [conversation configuration](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/kotlin/java/com/google/ai/edge/litertlm/Config.kt)

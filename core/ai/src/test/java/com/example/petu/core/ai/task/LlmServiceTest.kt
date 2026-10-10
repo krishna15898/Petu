@@ -11,12 +11,15 @@ import com.example.petu.core.ai.settings.AiSettings
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.any
@@ -218,5 +221,75 @@ class LlmServiceTest {
         assertEquals(AppResult.Failure(AppError.Unexpected(error)), result)
         assertEquals(1, selectedCreations)
         assertEquals(0, replacementCreations)
+    }
+
+    private fun serviceWithThrowingLocalProvider(error: Throwable, duringConstruction: Boolean): LlmService {
+        var creations = 0
+        var calls = 0
+        val selected = Provider<LlmProvider> {
+            if (++creations > 1) throw AssertionError("Must not retry provider construction")
+            if (duringConstruction) throw error
+            object : LlmProvider {
+                override val id = ProviderId.LOCAL
+                override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> {
+                    if (++calls > 1) throw AssertionError("Must not retry generation")
+                    throw error
+                }
+            }
+        }
+        val replacement = Provider<LlmProvider> { throw AssertionError("Must not initialize a replacement") }
+        return LlmService(mock<LlmRouter>(), mapOf(ProviderId.LOCAL to selected, ProviderId.GEMINI to replacement))
+    }
+
+    @Test
+    fun `local runtime linkage failure during creation or generation is a failed task`() = runBlocking {
+        for (duringConstruction in listOf(true, false)) {
+            val error = UnsatisfiedLinkError("Synthetic missing runtime symbol")
+            val service = serviceWithThrowingLocalProvider(error, duringConstruction)
+            val result = service.executeWithModelId(
+                "local-qwen3-0.6b-direct", task(), parts = listOf(LlmPart.Text("Synthetic retained input")),
+            )
+            assertEquals(AppResult.Failure(AppError.Unexpected(error)), result)
+        }
+    }
+
+    @Test
+    fun `exception thrown by generation is surfaced as a failed task`() = runBlocking {
+        val error = IllegalStateException("Synthetic generation failure")
+        val service = serviceWithThrowingLocalProvider(error, duringConstruction = false)
+        val result = service.executeWithModelId(
+            "local-qwen3-0.6b-direct", task(), parts = listOf(LlmPart.Text("Synthetic retained input")),
+        )
+        assertEquals(AppResult.Failure(AppError.Unexpected(error)), result)
+    }
+
+    @Test
+    fun `cancellation during provider creation or generation propagates unchanged`() {
+        for (duringConstruction in listOf(true, false)) {
+            val cancelled = CancellationException("Synthetic cancellation")
+            val service = serviceWithThrowingLocalProvider(cancelled, duringConstruction)
+            val thrown = assertThrows(CancellationException::class.java) {
+                runBlocking {
+                    service.executeWithModelId(
+                        "local-qwen3-0.6b-direct", task(), parts = listOf(LlmPart.Text("Synthetic input")),
+                    )
+                }
+            }
+            assertSame(cancelled, thrown)
+        }
+    }
+
+    @Test
+    fun `VM failures are not disguised as recoverable task failures`() {
+        val fatal = OutOfMemoryError("Synthetic VM failure")
+        val service = serviceWithThrowingLocalProvider(fatal, duringConstruction = false)
+        val thrown = assertThrows(OutOfMemoryError::class.java) {
+            runBlocking {
+                service.executeWithModelId(
+                    "local-qwen3-0.6b-direct", task(), parts = listOf(LlmPart.Text("Synthetic input")),
+                )
+            }
+        }
+        assertSame(fatal, thrown)
     }
 }

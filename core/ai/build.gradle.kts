@@ -6,6 +6,9 @@ plugins {
 
 android {
     namespace = "com.example.petu.core.ai"
+    defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
+    }
 }
 
 dependencies {
