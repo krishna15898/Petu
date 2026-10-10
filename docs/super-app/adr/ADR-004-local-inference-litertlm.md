@@ -34,7 +34,10 @@ generation and decode errors stop immediately; no unconstrained fallback, repair
 inference or provider fallback.
 LiteRT-LM 0.17.1 requires aligned coroutines 1.11.0 at runtime. Stream Ktor response
 channels directly rather than using its blocking input-stream bridge, which exposed
-an internal coroutine ABI mismatch. Catch LinkageError as a useful failed state.
+an internal coroutine ABI mismatch. The shared task boundary catches exceptions and
+LinkageError during provider construction and generation as failed tasks, without
+retry or replacement. Cancellation still propagates. This cannot recover a native
+SIGABRT/SIGSEGV or an OS memory kill; phone crash evidence is required for those.
 Inspect runtime/ABI dependencies on future bumps; compilation alone is insufficient.
 The vendor AAR uses Java 21 bytecode; JDK 17 tests exercise pure conversion seams.
 
