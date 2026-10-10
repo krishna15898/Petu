@@ -18,6 +18,7 @@ class PeriodMiniAppTest {
         assertEquals("period", app.manifest.id)
         assertNotNull(app.dashboardCard)
         assertEquals(1, app.settingsEntries.size)
+        assertNotNull(app.settingsEntries.single().content)
         assertEquals(0, app.notificationChannels.size)
         assertEquals(0, app.workers.size)
         assertEquals(0, requests)

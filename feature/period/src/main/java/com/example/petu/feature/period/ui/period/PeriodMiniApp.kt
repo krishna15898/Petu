@@ -21,6 +21,7 @@ import com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
 import com.example.petu.feature.period.ui.navigation.PeriodPartnerRoute
 import com.example.petu.feature.period.ui.sharing.PeriodPartnerScreen
 import com.example.petu.core.sharing.ui.PeopleRoute
+import com.example.petu.feature.period.ui.settings.PeriodSettingsContent
 import com.example.petu.feature.period.ui.settings.PeriodSettingsScreen
 import com.example.petu.feature.period.ui.symptom.SymptomLogScreen
 import javax.inject.Inject
@@ -49,6 +50,11 @@ class PeriodMiniApp @Inject constructor(
             "Cycle preferences and partner sharing",
             Icons.Filled.CalendarMonth,
             PeriodSettingsRoute,
+            content = { navigate ->
+                PeriodSettingsContent(
+                    onNavigateToPartner = { navigate(PeriodPartnerRoute) },
+                )
+            },
         ),
     )
 

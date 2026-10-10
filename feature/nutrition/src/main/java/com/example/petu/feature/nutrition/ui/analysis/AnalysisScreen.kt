@@ -174,9 +174,10 @@ fun AnalysisScreen(
 
     val terminalError = (state.error ?: loadError).takeIf { !busy && draft == null }
     val configuration = LocalConfiguration.current
-    // A short landscape window or large accessibility font needs page scrolling, not a zero-height inner list.
-    val pageScroll = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.fontScale >= 1.4f
+    // Editing scrolls the whole page so the keyboard cannot squeeze nutrients below the photo/title.
+    val pageScroll = editing || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.fontScale >= 1.4f
     val listState = rememberLazyListState()
+    val pageListState = rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize().imePadding().padding(horizontal = 18.dp).padding(top = 4.dp, bottom = 8.dp)) {
         val photoHeight = minOf(180.dp, maxHeight * 0.22f)
         val header: @Composable () -> Unit = {
@@ -296,22 +297,30 @@ fun AnalysisScreen(
             if (index != draft.rows.lastIndex) PetuListDivider()
         }
         if (pageScroll) {
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                item { header() }
-                if (draft != null) {
-                    items(draft.rows.size) { row(it) }
-                } else if (!busy && (state.error != null || loadError != null)) {
-                    item {
-                        AnalysisErrorState(
-                            message = state.error ?: loadError.orEmpty(),
-                            imageInput = imageUriToAnalyze != null,
-                            onGoBack = onNavigateBack,
-                            modifier = Modifier.padding(vertical = 24.dp),
-                        )
+            val pinEditFooter = state.isEditingLoggedMeal && editing &&
+                configuration.orientation != Configuration.ORIENTATION_LANDSCAPE && configuration.fontScale < 1.4f
+            val scrollPage: @Composable (Modifier) -> Unit = { modifier ->
+                LazyColumn(state = pageListState, modifier = modifier) {
+                    item { header() }
+                    if (draft != null) {
+                        items(draft.rows.size) { row(it) }
+                    } else if (!busy && (state.error != null || loadError != null)) {
+                        item {
+                            AnalysisErrorState(
+                                message = state.error ?: loadError.orEmpty(),
+                                imageInput = imageUriToAnalyze != null,
+                                onGoBack = onNavigateBack,
+                                modifier = Modifier.padding(vertical = 24.dp),
+                            )
+                        }
                     }
+                    if (!pinEditFooter) item { footer() }
                 }
-                item { footer() }
             }
+            if (pinEditFooter) Column(Modifier.fillMaxSize()) {
+                scrollPage(Modifier.weight(1f).fillMaxWidth())
+                footer()
+            } else scrollPage(Modifier.fillMaxSize())
         } else {
             Column(Modifier.fillMaxSize()) {
                 header()

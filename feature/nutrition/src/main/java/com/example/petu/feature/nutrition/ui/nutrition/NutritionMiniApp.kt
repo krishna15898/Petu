@@ -38,6 +38,7 @@ import com.example.petu.feature.nutrition.ui.navigation.TargetSettingRoute
 import com.example.petu.feature.nutrition.ui.navigation.TextInputRoute
 import com.example.petu.feature.nutrition.ui.saved_meals.SavedMealsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionSettingsScreen
+import com.example.petu.feature.nutrition.ui.settings.NutritionSettingsContent
 import com.example.petu.feature.nutrition.ui.settings.NutritionTargetsScreen
 import javax.inject.Inject
 import javax.inject.Provider
@@ -65,6 +66,12 @@ class NutritionMiniApp @Inject constructor(
             "Targets, favourite meals and Fitbit",
             Icons.Filled.Restaurant,
             NutritionSettingsRoute,
+            content = { navigate ->
+                NutritionSettingsContent(
+                    onNavigateToTargets = { navigate(NutritionTargetsRoute) },
+                    onNavigateToSavedMeals = { navigate(SavedMealsRoute) },
+                )
+            },
         ),
     )
 

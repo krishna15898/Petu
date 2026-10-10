@@ -11,6 +11,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,6 +54,46 @@ class PeriodSettingsViewModelTest {
 
     @After
     fun close() = store.clear()
+
+    @Test
+    fun `no history displays effective defaults without persisting an override`() = runBlocking {
+        val viewModel = model()
+        assertTrue(viewModel.state.value.isLoaded)
+        assertEquals("28", viewModel.state.value.cycleLengthSavedText)
+        assertEquals("5", viewModel.state.value.periodLengthSavedText)
+        assertFalse(viewModel.state.value.canSaveCycleLength)
+        assertFalse(viewModel.state.value.canSavePeriodLength)
+        verify(repository, never()).setAverageCycleLengthOverrideDays(any())
+        verify(repository, never()).setAveragePeriodLengthOverrideDays(any())
+    }
+
+    @Test
+    fun `modal close signal follows successful persistence and identifies the edited length`() = runBlocking {
+        whenever(repository.setAverageCycleLengthOverrideDays(30)).thenThrow(IllegalStateException("disk unavailable"))
+        val viewModel = model()
+        val signals = mutableListOf<PeriodLengthSaved>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { viewModel.effects.collect { signals += it } }
+        try {
+            viewModel.onCycleLengthTextChanged("30")
+            viewModel.onSaveCycleLength()
+            shadowOf(Looper.getMainLooper()).idle()
+            yield()
+            assertTrue(signals.isEmpty())
+            assertNotNull(viewModel.state.value.cycleLengthError)
+
+            viewModel.onPeriodLengthTextChanged("7")
+            viewModel.onSavePeriodLength()
+            shadowOf(Looper.getMainLooper()).idle()
+            yield()
+            verify(repository).setAveragePeriodLengthOverrideDays(7)
+            assertEquals(listOf(PeriodLengthSaved(isCycle = false)), signals)
+            assertEquals("7", viewModel.state.value.periodLengthSavedText)
+            assertFalse(viewModel.state.value.canSavePeriodLength)
+            assertEquals("30", viewModel.state.value.cycleLengthText)
+        } finally {
+            collector.cancel()
+        }
+    }
 
     @Test
     fun `saving one override retains the other fields unsaved draft`() = runBlocking {
