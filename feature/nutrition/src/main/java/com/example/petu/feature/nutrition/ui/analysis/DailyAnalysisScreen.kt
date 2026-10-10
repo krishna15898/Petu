@@ -362,6 +362,7 @@ fun NutrientProgressBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, onDelete: () -> Unit = {}) {
     val context = LocalContext.current
@@ -446,9 +447,10 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                         }
                     }
                     else -> {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             val cal = meal.nutrients.find { it.name.equals("Calories", true) }?.amount?.roundToInt() ?: 0
                             val protein = meal.nutrients.find { it.name.equals("Protein", true) }?.amount?.roundToInt() ?: 0
@@ -480,6 +482,7 @@ fun NutrientDisplay(value: String, color: Color) {
         Spacer(Modifier.width(4.dp))
         Text(
             text = value,
+            maxLines = 1,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
             color = PetuInkMuted,

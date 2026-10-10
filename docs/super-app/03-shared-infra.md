@@ -503,7 +503,17 @@ clears gates. A feature's Retry asks only its own domain adapter to retry failed
 queue items; the common People screen's Retry nearby sharing asks all adapters.
 Probe diagnostics record stable failure stages and exception class names, numeric
 NSD refusal codes, and resolution timeout events. They exclude peer identities,
-addresses, profiles, payloads and exception messages.
+addresses, profiles, payloads, exception messages and stack traces. Debuggable
+builds also record incoming accept/admission, handler, frame header/body, decode,
+stable-state admission, profile/remember, dispatch and reply stages before their
+potentially stalled calls. A process-local numeric counter correlates one handler's
+stages and failure; it is unrelated to peer identity or content. Successful stage
+chatter is disabled in release builds; class-only failures remain available.
+Socket read errors caused by local handler cancellation do not report a peer
+failure; an active handler still records a remote read failure.
+Outgoing reply reads distinguish header and body while retaining the outer read
+transition. These observations do not change timeouts, retries or malformed-peer
+isolation.
 
 The common periodic registration is `sharing.nearby-sync`. Initialization cancels
 `finance.shared-expense-sync`. Old Finance worker/service class names remain thin compatibility

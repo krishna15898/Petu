@@ -249,8 +249,10 @@ private fun PersonRow(person: SavedPerson, online: Boolean, onClick: () -> Unit,
             onClick = onClick,
             leading = { PetuAvatar(person.displayName, person.photoBase64) },
             trailing = {
-                if (onRemove != null) PetuActionButton(onClick = onRemove, style = PetuActionStyle.Destructive) { Text("Remove") }
-                else Text("Save", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                Box(Modifier.padding(start = 12.dp)) {
+                    if (onRemove != null) PetuActionButton(onClick = onRemove, style = PetuActionStyle.Destructive) { Text("Remove") }
+                    else PetuActionButton(onClick = onClick) { Text("Save") }
+                }
             },
         )
     }

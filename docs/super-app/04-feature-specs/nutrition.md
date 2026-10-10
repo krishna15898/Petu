@@ -74,6 +74,8 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
   target.
 - Text-created meals render as text-only cards. A missing/nonexistent image file
   never reserves an empty 72dp thumbnail slot.
+- Meal-card macro summaries wrap complete icon/value groups on narrow layouts or
+  larger text, keeping each amount and unit on one line.
 
 
 ## Voice meal entry
