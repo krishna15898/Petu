@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -194,7 +196,6 @@ fun PeopleScreen(
                         enabled = !state.busy,
                     )
                 }
-                if (state.profile.nearbyEnabled) PetuActionButton(onClick = viewModel::retryNearby) { Text("Retry nearby sharing") }
                 Text(
                     "Pair once while both phones are on the same Wi-Fi. Saved people are available across Petu apps. You choose what to share in each app.",
                     style = MaterialTheme.typography.bodySmall,
@@ -210,7 +211,24 @@ fun PeopleScreen(
 
         state.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
 
-        item { SectionLabel("Saved people") }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("Saved people", modifier = Modifier.weight(1f))
+                if (state.profile.nearbyEnabled) {
+                    FilledTonalIconButton(
+                        onClick = viewModel::refreshNearby,
+                        enabled = !state.busy,
+                        modifier = Modifier.size(48.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Search for nearby people")
+                    }
+                }
+            }
+        }
         val saved = state.people.filter { it.isSaved }.sortedBy { it.displayName.lowercase() }
         if (saved.isEmpty()) {
             item {

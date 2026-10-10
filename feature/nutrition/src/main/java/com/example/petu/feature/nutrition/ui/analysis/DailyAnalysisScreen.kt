@@ -91,20 +91,13 @@ fun DailyAnalysisScreen(
         // insets again here double-counts space the shell already cleared, showing up
         // as a gap between this screen's content and the shell's bottom bar.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        // A floating overlay can cover a meal's Retry/Delete controls. A bottom
-        // action area keeps the same button placement and reserves list clearance.
-        bottomBar = {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.End,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { onNavigateToCapture(uiState.selectedDate) },
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
-                FloatingActionButton(
-                    onClick = { onNavigateToCapture(uiState.selectedDate) },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add New Meal")
-                }
+                Icon(Icons.Default.Add, contentDescription = "Add New Meal")
             }
         },
     ) { padding ->
@@ -113,9 +106,9 @@ fun DailyAnalysisScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 18.dp),
-            // Scaffold reserves the bottom action area; keep a small gap below
-            // the final meal without counting shell/system insets again.
-            contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
+            // Scroll the final meal above the 56dp FAB and its 16dp margins,
+            // while earlier meals remain visible behind the floating action.
+            contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
         ) {
             item {
                 PetuTopBar(

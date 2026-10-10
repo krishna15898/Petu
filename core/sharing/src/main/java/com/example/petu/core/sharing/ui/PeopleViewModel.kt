@@ -61,7 +61,7 @@ class PeopleViewModel @Inject constructor(
         feedback.show(if (enabled) "Nearby sharing enabled" else "Nearby sharing paused")
     }
 
-    fun retryNearby() = network.syncNow()
+    fun refreshNearby() { network.refreshDiscovery() }
 
     fun onPersonEditorOpened() = setState { copy(error = null) }
 

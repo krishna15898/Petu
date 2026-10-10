@@ -106,9 +106,14 @@ control until the deferred roadmap follow-up is picked up.
 
 ## Shared controls and layout
 
-Reserve space for interactive rows around overlay controls. Scaffold padding clears
-its bottom bar, not a floating action button; use a reserved action area when an
-overlay can cover Retry/Delete. Verify the final scroll extent on a narrow viewport.
+Keep floating actions above scrollable content rather than placing them in an
+opaque full-width action bar. Scaffold padding clears its bottom bar, not a floating
+action button; reserve enough trailing list padding to scroll final Retry/Delete
+controls above the button. Verify the final scroll extent on a narrow viewport.
+
+Back navigation has no page transition, including predictive Back. Set both ordinary
+and predictive pop transitions explicitly so Navigation defaults cannot shrink the
+outgoing screen. Forward navigation keeps its existing transitions.
 
 Primary clickable controls inside Petu mini-apps (filled/outlined pill CTAs,
 date/action pills, and floating action buttons) use the current theme accent rather
