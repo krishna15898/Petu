@@ -150,7 +150,7 @@ class NearbySharingNetwork @Inject constructor(
     fun acquire(owner: String) {
         owners.add(owner)
         if (failures.sessionFailed) {
-            connectionStatus.value = "Nearby connection failed. Tap Retry to reconnect."
+            connectionStatus.value = "Nearby connection failed. Tap refresh in People & sharing to search again."
             return
         }
         if (engine?.isActive == true) return
@@ -163,7 +163,7 @@ class NearbySharingNetwork @Inject constructor(
                     when {
                         !stability.isStable -> connectionStatus.value = stability.message ?: "Restore in progress · nearby sharing paused"
                         !profile.nearbyEnabled -> connectionStatus.value = "Nearby sharing is off"
-                        failures.sessionFailed -> connectionStatus.value = "Nearby connection failed. Tap Retry to reconnect."
+                        failures.sessionFailed -> connectionStatus.value = "Nearby connection failed. Tap refresh in People & sharing to search again."
                         link == null -> connectionStatus.value = if (failures.failedServiceCount > 0)
                             nearbyConnectionStatus(0, failures.failedServiceCount)
                         else "Waiting for Wi-Fi · queued shares are safe"
@@ -172,7 +172,7 @@ class NearbySharingNetwork @Inject constructor(
                             catch (cancelled: CancellationException) { throw cancelled }
                             catch (_: Exception) {
                                 failures.markSessionFailed()
-                                connectionStatus.value = "Nearby connection failed. Tap Retry to reconnect."
+                                connectionStatus.value = "Nearby connection failed. Tap refresh in People & sharing to search again."
                             }
                         }
                     }
@@ -180,7 +180,7 @@ class NearbySharingNetwork @Inject constructor(
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 failures.markSessionFailed()
-                connectionStatus.value = "Nearby connection failed. Tap Retry to reconnect."
+                connectionStatus.value = "Nearby connection failed. Tap refresh in People & sharing to search again."
             }
         }
     }
@@ -195,18 +195,25 @@ class NearbySharingNetwork @Inject constructor(
     /** Wake never-attempted deliveries without clearing any failure. */
     fun wakePending() { wake.trySend(Unit) }
 
-    /** Feature Retry targets its own deliveries; common People Retry targets all. */
+    /** Search again without unpausing failed expense or Period deliveries. */
+    fun refreshDiscovery(): Job? = restartSession(retryDeliveries = false)
+
+    /** Explicit delivery Retry targets its domain, or all domains when omitted. */
     fun syncNow(domainType: String? = null) {
+        restartSession(retryDeliveries = true, domainType = domainType)
+    }
+
+    private fun restartSession(retryDeliveries: Boolean, domainType: String? = null): Job? {
         val generation = try { stateGate.captureCommandGeneration() }
         catch (blocked: BackupStateException) {
             connectionStatus.value = blocked.message.orEmpty()
             feedback.show(blocked.message.orEmpty())
-            return
+            return null
         }
-        scope.launch {
+        return scope.launch {
             try {
                 stateGate.withStableState(expectedGeneration = generation) {
-                    retryFailedDomains(domainType)
+                    if (retryDeliveries) retryFailedDomains(domainType)
                     failures.clearForExplicitRetry()
                     retryGeneration.update { it + 1 }
                     synchronized(this@NearbySharingNetwork) { owners.firstOrNull()?.let(::acquire) }
@@ -652,7 +659,7 @@ internal fun sameSubnet(address: ByteArray, network: ByteArray, prefixLength: In
 }
 
 internal fun nearbyConnectionStatus(peerCount: Int, failedProbeCount: Int): String = when {
-    failedProbeCount > 0 -> "Couldn't connect to some nearby people. Tap Retry to reconnect."
+    failedProbeCount > 0 -> "Couldn't connect to some nearby people. Tap refresh in People & sharing to search again."
     peerCount == 0 -> "Ready on Wi-Fi · looking for people"
     peerCount == 1 -> "1 person nearby · shares sync automatically"
     else -> "$peerCount people nearby · shares sync automatically"

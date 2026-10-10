@@ -3,6 +3,8 @@ package com.example.petu.ui.navigation
 
 import android.content.Intent
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -156,7 +158,15 @@ fun AppNavHost(
             )
         },
     ) { shellPadding ->
-        NavHost(navController = navController, startDestination = HomeRoute, modifier = Modifier.padding(shellPadding).consumeWindowInsets(shellPadding)) {
+        NavHost(
+            navController = navController,
+            startDestination = HomeRoute,
+            modifier = Modifier.padding(shellPadding).consumeWindowInsets(shellPadding),
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = { ExitTransition.None },
+            predictivePopEnterTransition = { EnterTransition.None },
+            predictivePopExitTransition = { ExitTransition.None },
+        ) {
             registry.apps.forEach { app -> with(app) { registerNavGraph(navController) } }
 
             composable<HomeRoute> {

@@ -61,9 +61,9 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
   Single-delete confirmation names the chosen favourite; bulk confirmation states
   the selected count.
 
-- Add meal occupies a reserved Scaffold bottom action area. The list must clear
-  that area so Retry/Delete controls cannot sit behind the button; do not count
-  shell/system insets twice.
+- Add meal floats above the meal list without a full-width blank action strip.
+  Trailing list padding lets the final meal and Retry/Delete controls scroll above
+  the button; do not count shell/system insets twice.
 
 - Nutrient detail/read and manual-edit modes use the same row geometry and number
   formatting; editing only adds a subtle inline highlight.
