@@ -30,10 +30,11 @@ that repository-relative path in Codex's security-review settings.
 GitHub Actions is the authoritative build oracle for agent-driven work because many
 agent sandboxes do not have an Android SDK. PR CI also builds the unsigned release
 candidate/R8 output that is promoted after merge when the verified Git tree is
-identical to final `main`. Unit tests and APK/R8 builds run in parallel; the unit
-runner also permits two test JVMs within its two-worker limit, with TestKit serial. The
-required `verify-pr` check passes only when both jobs pass. Hosted CI does not run
-lint, including release lintVital. Local `lintLocal` checks every Android module.
+identical to final `main`. PR review builds debug and minified release APKs;
+`verify-pr` requires the APK job to succeed and the unit job to be intentionally skipped.
+Run the full unit suite locally before pushing. Manual verification still runs both
+jobs, and main runs unit tests before publishing even when promoting an existing APK.
+Hosted CI does not run lint, including release lintVital. Local `lintLocal` checks every Android module.
 
 Gradle configuration caching is enabled with strict compatibility checks. Its
 verification tasks still validate current source and module dependencies. CI

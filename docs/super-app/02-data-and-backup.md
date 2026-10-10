@@ -178,8 +178,8 @@ of that generation, reading at most the eight-byte encryption marker. A second
 generation check precedes confirmation. Provider open/read/close holds no managed
 data lease, so a slow or cancelled provider cannot block an independent restore.
 Every selected file
-requires replacement confirmation. Encrypted files also require a password of at
-least eight characters; historical plaintext ZIP/JSON files have no password field.
+requires replacement confirmation. Encrypted files also require a non-empty
+password with no minimum or maximum character count; historical plaintext ZIP/JSON files have no password field.
 The probe does not validate the complete archive; validation and replacement start
 only after explicit confirmation. Picker or confirmation cancellation imports nothing.
 Repeated import taps keep the active picker/probe/confirmation ticket. Cancellation
@@ -360,7 +360,9 @@ debounced automatic backup of the remaining apps.
 
 ### Import password affordance
 
-Encrypted-file confirmation requires at least eight password characters before
-enabling replacement, matching encrypted exports. Historical plaintext ZIP/JSON
+Encrypted-file confirmation requires a non-empty password before enabling
+replacement, matching encrypted exports. Passwords are preserved exactly, including
+spaces and Unicode; there is no character-count limit. The AES-256-GCM format and
+PBKDF2 settings remain compatible with historical encrypted backups. Historical plaintext ZIP/JSON
 confirmation has no password field. Failed import preserves current data and shows
 the existing error; there is no automatic retry.

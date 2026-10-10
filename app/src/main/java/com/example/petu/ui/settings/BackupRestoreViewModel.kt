@@ -289,11 +289,11 @@ class BackupRestoreViewModel @Inject constructor(
     fun enableAutoBackup(passphrase: String) {
         viewModelScope.launch {
             try {
-                if (passphrase.isNotBlank()) {
+                if (passphrase.isNotEmpty()) {
                     BackupCrypto.validatePassphrase(passphrase)
                     passphraseStore.setPassphrase(passphrase)
                 }
-                if (passphraseStore.getPassphrase().isNullOrBlank()) {
+                if (passphraseStore.getPassphrase().isNullOrEmpty()) {
                     return@launch fail("Set a backup password first.")
                 }
                 autoBackupPreferences.setEnabled(true)

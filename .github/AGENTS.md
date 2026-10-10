@@ -9,12 +9,16 @@ Historical measurements live in the [Notion project](https://app.notion.com/p/3f
   reactivate a phone runner. Existing Codespaces/Termux scripts are manual fallback
   tooling, not active CI routing. Do not use paid larger runners or a paid cache
   provider without explicit owner approval. The owner wants no paid overage.
-- Keep unit tests and APK/R8 builds in parallel, with `verify-pr` requiring both
-  jobs to succeed (failure, cancellation or unexpected skip must fail the gate).
+- PR review runs debug and release APK builds only, including minified contract
+  checks. Run the complete unit gate locally before pushing app changes.
+  `verify-pr` requires APK success and an intentionally skipped unit job on PRs;
+  manual verification requires both jobs to succeed. Unexpected skips fail the gate.
+  Main runs unit tests before signing/publishing, including candidate promotion.
   Lint is local only: `bash scripts/lint.sh`; no hosted lintDebug or implicit release
   lintVital. All shipped-module tests and production/androidTest compilation remain
-  covered. Avoid redundant serial preflight/configuration and measure both elapsed
-  time and total runner minutes when adding more jobs.
+  covered locally; manual CI and main fallback also compile androidTest sources.
+  Avoid redundant serial preflight/configuration and measure both elapsed time and
+  total runner minutes when adding more jobs.
 - Keep the unit gate on one runner/compile graph. `petu.unitTestForks=2` permits
   two Android test JVMs within the existing two-worker budget; local default and
   included-build TestKit stay at one fork. The XML summary is reporting only, not
@@ -29,11 +33,12 @@ Historical measurements live in the [Notion project](https://app.notion.com/p/3f
   to start verification. Return to draft before more planned development.
   Do not create paid runs for status polling or every local edit.
 - PR runs are cancellable. Only a `labeled` event adding `ci:run` to a ready PR
-  starts Android jobs, after Codex review fixes are complete. Readiness, synchronization
+  starts the APK job, after Codex review fixes are complete. Readiness, synchronization
   and draft conversion cancel older runs without Android jobs. Unrelated labels
   neither allocate Android jobs nor cancel active verification.
   Keeping `ci:run` on a PR does not enable CI on every push; remove/re-add it for
-  explicit final verification. Skipped jobs never establish latest-head success.
+  explicit final verification. The intentional PR unit skip is policy; a skipped APK
+  job never establishes latest-head success.
   A documentation-only PR still completes the required check cheaply; unknown impact means full checking.
   Do not use a global `**/*.md` ignore: Markdown may be a packaged application asset.
 - `push: main` alone owns post-merge promotion and direct-push verification. Do not

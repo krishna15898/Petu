@@ -51,14 +51,14 @@ import org.robolectric.annotation.Config
 class BackupPickerPasswordTest {
     @Test fun retainedPickerTicketExportsUsingItsOwnPasswordAfterDraftClears() {
         fixture { vm, file ->
-            vm.onPasswordChanged("export123")
+            vm.onPasswordChanged("x")
             assertTrue(vm.prepareExport(vm.passwordDraft.value))
             assertEquals("", vm.passwordDraft.value)
             vm.onExportDocumentSelected(Uri.fromFile(file))
             awaitTerminal(vm)
             assertTrue(vm.uiState.value.toString(), vm.uiState.value is BackupRestoreUiState.Success)
             file.inputStream().use { raw ->
-                BackupCrypto().decryptingOrPlain(raw, "export123").use { decoded ->
+                BackupCrypto().decryptingOrPlain(raw, "x").use { decoded ->
                     ZipInputStream(decoded).use { zip ->
                         assertEquals("backup.json", zip.nextEntry.name)
                         assertTrue(zip.readBytes().toString(Charsets.UTF_8).contains("\"formatVersion\": 2"))
@@ -118,20 +118,22 @@ class BackupPickerPasswordTest {
 
     @Test fun encryptedSelectionRetainsUriPasswordDraftAndEpochUntilExplicitConfirmation() {
         fixtureState { fixture ->
-            fixture.writeArchive(encrypted = true)
+            fixture.writeArchive(encrypted = true, password = "x")
             val vm = fixture.vm
             assertTrue(vm.prepareImport())
             vm.onImportDocumentSelected(Uri.fromFile(fixture.file))
             awaitTerminal(vm)
             assertEquals(BackupImportConfirmation(true), vm.importConfirmation.value)
             assertFalse(vm.prepareImport())
-            vm.onPasswordChanged("short")
-            assertTrue(vm.onImportFlowRestored())
-            assertEquals("short", vm.passwordDraft.value)
+            vm.onPasswordChanged("")
             assertFalse(vm.confirmImport())
             assertEquals(0, fixture.contributor.imports)
             assertEquals(BackupImportConfirmation(true), vm.importConfirmation.value)
-            vm.onPasswordChanged("import123")
+            vm.onPasswordChanged("x")
+            assertTrue(vm.onImportFlowRestored())
+            assertEquals("x", vm.passwordDraft.value)
+            assertEquals(0, fixture.contributor.imports)
+            assertEquals(BackupImportConfirmation(true), vm.importConfirmation.value)
             assertTrue(vm.confirmImport())
             awaitTerminal(vm)
             assertEquals("replacement", fixture.contributor.value)
@@ -295,12 +297,12 @@ class BackupPickerPasswordTest {
         val contributor: RecordingContributor,
         val scheduler: AutoBackupScheduler,
     ) {
-        fun writeArchive(encrypted: Boolean): ByteArray = runBlocking {
+        fun writeArchive(encrypted: Boolean, password: String = "import123"): ByteArray = runBlocking {
             val plain = ByteArrayOutputStream().also {
                 assertTrue(engine.export(it, listOf(RecordingContributor("replacement")), 1) is AppResult.Success)
             }.toByteArray()
             file.writeBytes(if (encrypted) ByteArrayOutputStream().also { output ->
-                BackupCrypto().encryptingStream(output, "import123").use { it.write(plain) }
+                BackupCrypto().encryptingStream(output, password).use { it.write(plain) }
             }.toByteArray() else plain)
             plain
         }
