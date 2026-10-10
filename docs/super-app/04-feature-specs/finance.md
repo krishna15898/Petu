@@ -106,6 +106,9 @@ the device for conversion. `Txn.amountMinor`/`currency` remain INR for summaries
 and splitting, while `sourceCurrency` + `sourceAmountMinor` preserve what the
 notification actually said. If the rate lookup fails, the transaction stays in
 review with the original foreign amount visible so the user can enter INR manually.
+The editor labels the retained foreign amount **Original:** and keeps **enter the
+INR amount** guidance until a positive INR value is supplied, including during
+manual entry.
 
 ### Remembered corrections and Analysis Rules
 

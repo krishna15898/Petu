@@ -1,6 +1,7 @@
 package com.example.petu.core.sharing.domain
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.net.ConnectivityManager
 import android.net.LinkAddress
 import android.net.LinkProperties
@@ -28,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.isActive
@@ -49,6 +51,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -85,6 +88,26 @@ internal data class NearbyReply(
 private data class WifiLink(val network: Network, val addresses: List<LinkAddress>, val interfaceName: String?)
 private data class Candidate(val serviceName: String, val address: InetAddress, val port: Int)
 
+internal enum class NearbyIncomingStage(val event: String) {
+    ACCEPT("incoming_accept"), ADMISSION("incoming_admission"), ADMITTED("incoming_admitted"),
+    REJECTED("incoming_rejected"), HANDLER("incoming_handler_start"),
+    READ_HEADER("incoming_read_header"), READ_BODY("incoming_read_body"), DECODE("incoming_decode"),
+    STABLE_ADMISSION("incoming_stable_admission"), PROFILE("incoming_profile"),
+    VALIDATE("incoming_validate"), REMEMBER("incoming_remember"), DISPATCH("incoming_dispatch"),
+    REPLY_ENCODE("incoming_reply_encode"), REPLY_WRITE("incoming_reply_write"),
+    COMPLETE("incoming_complete"), CANCELLED("incoming_cancelled"),
+}
+
+/** Process-local counter only; no peer or request content enters diagnostics. */
+internal class NearbyIncomingTrace(private val counter: Int, private val verbose: Boolean) {
+    private var stage = NearbyIncomingStage.ACCEPT
+    fun enter(next: NearbyIncomingStage) {
+        stage = next
+        if (verbose) PetuDiagnostics.status("nearby", next.event, counter)
+    }
+    fun failure(error: Exception) = PetuDiagnostics.failure("nearby", "${stage.event}_$counter", error)
+}
+
 /**
  * Local, opt-in Wi-Fi sharing. Saved UUIDs are app identities, not verified accounts.
  * Domain data, outboxes and receipts stay with their owning mini-apps.
@@ -107,6 +130,8 @@ class NearbySharingNetwork @Inject constructor(
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val verboseDiagnostics = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    private val incomingSequence = AtomicInteger()
     private val owners = linkedSetOf<String>()
     private var engine: Job? = null
     private val retryGeneration = MutableStateFlow(0L)
@@ -266,7 +291,18 @@ class NearbySharingNetwork @Inject constructor(
                     onStage("probe_write")
                     writeFrame(socket, frame)
                     onStage("probe_read")
-                    val replyFrame = readFrame(socket)
+                    var readStage = "probe_read_header"
+                    val replyFrame = try {
+                        readFrame(socket) {
+                            readStage = if (it == FrameReadStage.HEADER) "probe_read_header" else "probe_read_body"
+                            if (verboseDiagnostics) PetuDiagnostics.event("nearby", readStage)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        PetuDiagnostics.failure("nearby", readStage, error)
+                        throw error // Preserve the caller's outer probe_read failure stage.
+                    }
                     onStage("probe_decode")
                     nearbyJson.decodeFromString(NearbyReply.serializer(), replyFrame).also {
                         onStage("probe_validate")
@@ -349,18 +385,29 @@ class NearbySharingNetwork @Inject constructor(
             nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discovery)
             launch {
                 while (isActive) {
-                    val socket = try { server.accept() } catch (_: Exception) { break }
+                    if (verboseDiagnostics) PetuDiagnostics.event("nearby", "incoming_accept_wait")
+                    val socket = try { server.accept() } catch (error: Exception) {
+                        if (!closed.get() && isActive) PetuDiagnostics.failure("nearby", "incoming_accept_wait", error)
+                        break
+                    }
+                    val trace = incomingTrace()
+                    trace.enter(NearbyIncomingStage.ACCEPT)
+                    trace.enter(NearbyIncomingStage.ADMISSION)
                     val admitted = try { allowed(socket.inetAddress) && inbound.tryAcquire() }
                     catch (error: Exception) {
+                        trace.failure(error)
                         runCatching { socket.close() }
                         throw error
                     }
-                    if (!admitted) { socket.close(); continue }
+                    if (!admitted) {
+                        trace.enter(NearbyIncomingStage.REJECTED)
+                        socket.close()
+                        continue
+                    }
+                    trace.enter(NearbyIncomingStage.ADMITTED)
                     sockets.add(socket)
                     launch {
-                        try { socket.use { handleIncoming(it, local) } }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { /* A malformed peer cannot terminate the server or another delivery. */ }
+                        try { handleIncoming(socket, local, trace) }
                         finally { sockets.remove(socket); inbound.release() }
                     }
                 }
@@ -455,40 +502,78 @@ class NearbySharingNetwork @Inject constructor(
         } else domain.markFailed(item.transferId, reply.waitingForApproval)
     }
 
-    private suspend fun handleIncoming(socket: Socket, local: NearbyProfile) {
-        socket.soTimeout = 6_000
-        val request = nearbyJson.decodeFromString(NearbyRequest.serializer(), readFrame(socket))
-        writeFrame(socket, nearbyJson.encodeToString(NearbyReply.serializer(), receiveRequest(request, local)))
+    private fun incomingTrace() = NearbyIncomingTrace(incomingSequence.incrementAndGet(), verboseDiagnostics)
+
+    internal suspend fun handleIncoming(
+        socket: Socket,
+        local: NearbyProfile,
+        trace: NearbyIncomingTrace = incomingTrace(),
+    ) {
+        trace.enter(NearbyIncomingStage.HANDLER)
+        try {
+            socket.use {
+                it.soTimeout = 6_000
+                val frame = readFrame(it) { stage ->
+                    trace.enter(if (stage == FrameReadStage.HEADER) NearbyIncomingStage.READ_HEADER else NearbyIncomingStage.READ_BODY)
+                }
+                trace.enter(NearbyIncomingStage.DECODE)
+                val request = nearbyJson.decodeFromString(NearbyRequest.serializer(), frame)
+                val reply = receiveRequest(request, local, trace::enter)
+                trace.enter(NearbyIncomingStage.REPLY_ENCODE)
+                val encoded = nearbyJson.encodeToString(NearbyReply.serializer(), reply)
+                trace.enter(NearbyIncomingStage.REPLY_WRITE)
+                writeFrame(it, encoded)
+            }
+            trace.enter(NearbyIncomingStage.COMPLETE)
+        } catch (cancelled: CancellationException) {
+            trace.enter(NearbyIncomingStage.CANCELLED)
+            throw cancelled
+        } catch (error: Exception) {
+            // Local shutdown may close a blocking read as SocketException after cancellation.
+            if (currentCoroutineContext().isActive) trace.failure(error)
+            // A malformed peer cannot terminate the server or another delivery.
+        }
     }
 
-    internal suspend fun receiveRequest(request: NearbyRequest, local: NearbyProfile): NearbyReply = stateGate.withStableState {
-        val current = profiles.snapshot()
-        require(current.nearbyEnabled)
-        val stableLocal = current.toNearbyProfile(local.publicKey)
-        require(request.protocolVersion == 3 && request.sender.deviceId != stableLocal.deviceId)
-        request.sender.validate()
-        people.remember(request.sender)
-        if (request.type == "hello") NearbyReply(ok = true, profile = stableLocal) else {
-            val domain = domains[request.type]
-            if (domain == null) NearbyReply(ok = false, profile = stableLocal) else {
-                val transferId = checkNotNull(request.transferId)
-                val approved = people.savedPerson(request.sender.deviceId)
-                if (approved?.publicKey == null || approved.publicKey != request.sender.publicKey) {
-                    NearbyReply(ok = false, profile = stableLocal, transferId = transferId, waitingForApproval = true)
-                } else {
-                    val plaintext = crypto.open(request.sender.publicKey, SealedPayload(
-                        nonceBase64 = checkNotNull(request.nonceBase64),
-                        ciphertextBase64 = checkNotNull(request.payloadBase64),
-                    ), payloadAad(domain.type, request.sender.deviceId, stableLocal.deviceId, transferId)).toString(Charsets.UTF_8)
-                    val result = domain.receive(request.sender, transferId, plaintext)
-                    require(result.transferId == transferId)
-                    result.userMessage?.takeIf { result.acknowledged }?.let(feedback::show)
-                    NearbyReply(
-                        ok = result.acknowledged, profile = stableLocal, transferId = result.transferId, digest = result.digest,
-                        proof = if (result.acknowledged) crypto.proof(request.sender.publicKey,
-                            ackValue(domain.type, result.transferId, result.digest)) else null,
-                        waitingForApproval = !result.acknowledged,
-                    )
+    internal suspend fun receiveRequest(
+        request: NearbyRequest,
+        local: NearbyProfile,
+        onStage: (NearbyIncomingStage) -> Unit = {},
+    ): NearbyReply {
+        onStage(NearbyIncomingStage.STABLE_ADMISSION)
+        return stateGate.withStableState {
+            onStage(NearbyIncomingStage.PROFILE)
+            val current = profiles.snapshot()
+            require(current.nearbyEnabled)
+            val stableLocal = current.toNearbyProfile(local.publicKey)
+            onStage(NearbyIncomingStage.VALIDATE)
+            require(request.protocolVersion == 3 && request.sender.deviceId != stableLocal.deviceId)
+            request.sender.validate()
+            onStage(NearbyIncomingStage.REMEMBER)
+            people.remember(request.sender)
+            onStage(NearbyIncomingStage.DISPATCH)
+            if (request.type == "hello") NearbyReply(ok = true, profile = stableLocal) else {
+                val domain = domains[request.type]
+                if (domain == null) NearbyReply(ok = false, profile = stableLocal) else {
+                    val transferId = checkNotNull(request.transferId)
+                    val approved = people.savedPerson(request.sender.deviceId)
+                    if (approved?.publicKey == null || approved.publicKey != request.sender.publicKey) {
+                        NearbyReply(ok = false, profile = stableLocal, transferId = transferId, waitingForApproval = true)
+                    } else {
+                        val plaintext = crypto.open(request.sender.publicKey, SealedPayload(
+                            nonceBase64 = checkNotNull(request.nonceBase64),
+                            ciphertextBase64 = checkNotNull(request.payloadBase64),
+                        ), payloadAad(domain.type, request.sender.deviceId, stableLocal.deviceId, transferId)).toString(Charsets.UTF_8)
+                        val result = domain.receive(request.sender, transferId, plaintext)
+                        require(result.transferId == transferId)
+                        result.userMessage?.takeIf { result.acknowledged }?.let(feedback::show)
+                        NearbyReply(
+                            ok = result.acknowledged, profile = stableLocal, transferId = result.transferId, digest = result.digest,
+                            proof = if (result.acknowledged) crypto.proof(request.sender.publicKey,
+                                ackValue(domain.type, result.transferId, result.digest)) else null,
+                            waitingForApproval = !result.acknowledged,
+                        )
+                    }
                 }
             }
         }
@@ -527,10 +612,13 @@ class NearbySharingNetwork @Inject constructor(
         if (!completed.get()) PetuDiagnostics.event("nearby", "probe_resolve_timeout")
         return resolved
     }
-    private fun readFrame(socket: Socket): String {
+    private enum class FrameReadStage { HEADER, BODY }
+    private fun readFrame(socket: Socket, onStage: (FrameReadStage) -> Unit = {}): String {
         val input = DataInputStream(socket.getInputStream())
+        onStage(FrameReadStage.HEADER)
         val size = input.readInt()
         require(size in 1..MAX_FRAME_BYTES)
+        onStage(FrameReadStage.BODY)
         return String(ByteArray(size).also(input::readFully), Charsets.UTF_8)
     }
     private fun writeFrame(socket: Socket, value: String) {

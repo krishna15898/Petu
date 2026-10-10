@@ -337,7 +337,7 @@ fun FinanceTxnEditorScreen(
                 }.orEmpty()
                 Text(
                     text = if (state.parsedAmountMinor != null) {
-                        "Converted from $sourceCurrency $sourceAmount"
+                        "Original: $sourceCurrency $sourceAmount"
                     } else {
                         "Original: $sourceCurrency $sourceAmount · enter the INR amount"
                     },
