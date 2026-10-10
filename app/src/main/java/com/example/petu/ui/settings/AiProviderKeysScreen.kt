@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.WindowInsets
 
 import com.example.petu.core.designsystem.components.PetuActionButton
-import com.example.petu.core.designsystem.components.PetuActionStyle
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -109,7 +108,7 @@ fun AiProviderKeysScreen(
                     onValueChange = viewModel::onAnthropicKeyChange,
                 )
                 if (uiState.anthropicHasOverride) {
-                    PetuActionButton(onClick = viewModel::clearAnthropicKey, style = PetuActionStyle.Destructive) { Text("Remove Anthropic key") }
+                    PetuActionButton(onClick = viewModel::clearAnthropicOverride) { Text("Use built-in Anthropic key") }
                 }
 
                 Spacer(Modifier.height(8.dp))
