@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.example.petu.core.ai.keys.ApiKeyStore
 import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.common.LocalDateSource
 import com.example.petu.core.designsystem.theme.PetuTheme
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
 import com.example.petu.core.miniapp.MiniAppRegistry
@@ -36,11 +37,13 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var actionFeedback: ActionFeedback
     @Inject lateinit var miniAppRegistry: MiniAppRegistry
     @Inject lateinit var nearbySharingRuntime: NearbySharingRuntime
+    @Inject lateinit var localDateSource: LocalDateSource
     private val themeViewModel: ThemeViewModel by viewModels()
     private var pendingDeepLinkIntent by mutableStateOf<Intent?>(null)
 
     override fun onStart() {
         super.onStart()
+        localDateSource.refresh()
         miniAppRegistry.apps.forEach { it.onAppForegroundChanged(true) }
         nearbySharingRuntime.onAppForegroundChanged(true)
     }

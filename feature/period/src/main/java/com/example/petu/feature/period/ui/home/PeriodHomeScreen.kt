@@ -51,12 +51,16 @@ fun PeriodHomeScreen(
     viewModel: PeriodHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
-    val today = LocalDate.now()
+    val today = uiState.today
     // Store epoch days rather than LocalDate objects so an open dialog survives rotation.
     var selectedDateEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var periodEditorEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var periodEditorEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    CollectEffects(viewModel) { periodEditorEpochDay = null }
+    CollectEffects(viewModel) {
+        periodEditorEpochDay = null
+        periodEditorEntryId = null
+    }
 
     selectedDateEpochDay?.takeIf { uiState.isLoaded }?.let { epochDay ->
         val date = LocalDate.ofEpochDay(epochDay)
@@ -72,6 +76,7 @@ fun PeriodHomeScreen(
                             selectedDateEpochDay = null
                             viewModel.onCycleEditorOpened()
                             periodEditorEpochDay = epochDay
+                            periodEditorEntryId = existing?.id
                         },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = existing != null || !date.isAfter(today),
@@ -100,15 +105,21 @@ fun PeriodHomeScreen(
     // rememberSaveable dates when the existing row arrives.
     periodEditorEpochDay?.takeIf { uiState.isLoaded }?.let { epochDay ->
         val date = LocalDate.ofEpochDay(epochDay)
-        val existing = periodEntryForDate(uiState.entries, date, today)
+        // Retain the chosen row even if a time-zone change moves today before the
+        // selected day of an ongoing period. Relative shading must not reset its draft.
+        val existing = periodEditorEntryId?.let { id -> uiState.entries.firstOrNull { it.id == id } }
         CycleEditDialog(
             existing = existing,
             initialStartDate = date,
+            today = today,
             defaultPeriodLengthDays = uiState.stats.averagePeriodLengthDays ?: CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS,
             isSaving = uiState.isSavingCycle,
             saveError = uiState.cycleSaveError,
             onDatesChanged = viewModel::onCycleEditorOpened,
-            onDismiss = { periodEditorEpochDay = null },
+            onDismiss = {
+                periodEditorEpochDay = null
+                periodEditorEntryId = null
+            },
             onSave = { startDate, endDate ->
                 viewModel.onLogPeriod(existing?.id, startDate, endDate)
             },
@@ -139,7 +150,7 @@ fun PeriodHomeScreen(
             },
         )
 
-        CycleSummary(stats = uiState.stats)
+        CycleSummary(stats = uiState.stats, today = today)
 
         MonthCalendar(
             month = uiState.month,
@@ -159,12 +170,12 @@ fun PeriodHomeScreen(
 }
 
 @Composable
-private fun CycleSummary(stats: CycleStats, modifier: Modifier = Modifier) {
+private fun CycleSummary(stats: CycleStats, today: LocalDate, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         if (stats.currentDayOfCycle == null) {
             Text(
                 text = stats.futureLoggedPeriodStart?.let {
-                    "A period is logged for ${formatCycleHistoryDate(it)}. Edit its start date to continue tracking."
+                    "A period is logged for ${formatCycleHistoryDate(it, today.year)}. Edit its start date to continue tracking."
                 } ?: "No periods logged yet. Tap a date on the calendar to begin.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = PetuInkMuted,
@@ -176,7 +187,7 @@ private fun CycleSummary(stats: CycleStats, modifier: Modifier = Modifier) {
             )
             stats.nextPeriodEstimate?.let { estimate ->
                 Text(
-                    text = nextPeriodLabel(estimate),
+                    text = nextPeriodLabel(estimate, today),
                     style = MaterialTheme.typography.bodyMedium,
                     color = PetuInkMuted,
                     modifier = Modifier.padding(top = 4.dp),
@@ -199,7 +210,7 @@ private val FERTILE_WINDOW_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.of
 private fun fertileWindowLabel(start: LocalDate, end: LocalDate): String =
     "Estimated fertile window: ${FERTILE_WINDOW_DATE_FORMAT.format(start)} – ${FERTILE_WINDOW_DATE_FORMAT.format(end)}"
 
-private fun nextPeriodLabel(estimate: LocalDate): String {
-    val daysUntil = ChronoUnit.DAYS.between(LocalDate.now(), estimate)
+private fun nextPeriodLabel(estimate: LocalDate, today: LocalDate): String {
+    val daysUntil = ChronoUnit.DAYS.between(today, estimate)
     return periodEstimateLabel(daysUntil)
 }

@@ -47,7 +47,7 @@ fun PeriodDashboardCard(
         val dayOfCycle = summary.currentDayOfCycle
         if (dayOfCycle == null) {
             Text(
-                text = summary.futureLoggedPeriodStart?.let { "Period logged for ${formatCycleHistoryDate(it)}" }
+                text = summary.futureLoggedPeriodStart?.let { "Period logged for ${formatCycleHistoryDate(it, summary.today.year)}" }
                     ?: "No cycles logged yet",
                 style = MaterialTheme.typography.bodySmall,
                 color = PetuInkMuted,

@@ -58,6 +58,7 @@ fun SymptomLogScreen(
     viewModel: SymptomLogViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
+    val localDay by viewModel.localDay.collectAsStateWithLifecycle()
     var showDatePicker by remember { mutableStateOf(false) }
 
     if (uiState.editorOpen) {
@@ -101,6 +102,7 @@ fun SymptomLogScreen(
                 uiState.historyDeleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 SymptomHistoryList(
                     history = uiState.history,
+                    currentYear = localDay.date.year,
                     deletingDates = uiState.deletingDates,
                     onDayClick = viewModel::onOpenEditor,
                     onDayDeleted = viewModel::onHistoryDayDeleted,
@@ -179,6 +181,7 @@ private fun SymptomLogDialog(
 @Composable
 private fun SymptomHistoryList(
     history: List<SymptomLog>,
+    currentYear: Int,
     deletingDates: Set<LocalDate>,
     onDayClick: (LocalDate) -> Unit,
     onDayDeleted: (LocalDate) -> Unit,
@@ -197,7 +200,7 @@ private fun SymptomHistoryList(
         val days = byDate.entries.toList()
         days.forEachIndexed { index, (date, logs) ->
             PetuListRow(
-                title = formatCycleHistoryDate(date),
+                title = formatCycleHistoryDate(date, currentYear),
                 subtitle = formatSymptomHistorySubtitle(logs),
                 onClick = { onDayClick(date) },
                 trailing = {

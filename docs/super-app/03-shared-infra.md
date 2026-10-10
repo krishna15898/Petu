@@ -388,9 +388,18 @@ Plus mapping helpers (`map`, `onSuccess`, `onFailure`, `getOrElse`) and a single
 `AppError → user-facing string` mapper in `:core:ui`. `kotlin.Result` stays fine
 *inside* a module; `AppResult` is the cross-boundary currency.
 
-Also here: dispatcher qualifiers (`@IoDispatcher`, `@DefaultDispatcher`), `Clock`
-abstraction for testability, currency/date formatting (retained mini-apps need
-locale-aware formatting; INR by default for finance).
+Also here: dispatcher qualifiers (`@IoDispatcher`, `@DefaultDispatcher`) and
+currency/date formatting (retained mini-apps need locale-aware formatting; INR by
+default for finance).
+
+`LocalDateSource` exposes one current local date and zone snapshot. It samples the
+actual clock at the next local midnight and when `MainActivity` starts; scheduling
+uses the next local day's start rather than assuming every day has 24 hours.
+Current-day summaries rebind their date queries from this snapshot without writing
+records or restarting failed work. Chosen historical dates, browsed months and
+editor drafts remain absolute. A timezone change can rebind query bounds even
+when the date stays the same. The clock, zone supplier and coroutine scope are
+injectable internally for deterministic midnight and daylight-saving tests.
 
 ---
 
@@ -434,6 +443,12 @@ repository, Wi-Fi DNS-SD/TCP transport, notification service and bounded periodi
 discovery. The shell starts `NearbySharingRuntime` once and supplies Activity
 foreground state. Finance and Period register `NearbyDomainAdapter` implementations
 through Hilt set bindings; the common module has no feature dependencies.
+
+Saving a person's private nickname keeps the editor open until persistence succeeds.
+A failed Save retains the draft and shows its error inside the editor; only another
+explicit Save retries it. Opening an editor clears an older save error. While a Save
+is pending the nickname cannot be changed and another editor cannot open; Cancel
+still dismisses the draft, and the pending result cannot close a reopened editor.
 
 The runtime holds a `Provider<NearbySharingNetwork>` and materializes that singleton
 once on the supplied IO dispatcher during process initialization. Domain trust

@@ -1,15 +1,26 @@
 package com.example.petu.ui.dashboard
 
+import androidx.lifecycle.viewModelScope
+import com.example.petu.core.common.LocalDateSource
 import com.example.petu.core.ui.mvi.PetuViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 data class DashboardUiState(
-    val today: LocalDate = LocalDate.now(),
+    val today: LocalDate,
 )
 
 sealed interface DashboardEffect
 
 @HiltViewModel
-class DashboardViewModel @Inject constructor() : PetuViewModel<DashboardUiState, DashboardEffect>(DashboardUiState())
+class DashboardViewModel @Inject constructor(
+    dates: LocalDateSource,
+) : PetuViewModel<DashboardUiState, DashboardEffect>(DashboardUiState(today = dates.current.value.date)) {
+    init {
+        viewModelScope.launch {
+            dates.current.collect { day -> setState { copy(today = day.date) } }
+        }
+    }
+}

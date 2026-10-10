@@ -40,6 +40,7 @@ fun PeriodPartnerScreen(
     viewModel: PeriodPartnerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val localDay by viewModel.localDay.collectAsStateWithLifecycle()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 4.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -107,11 +108,11 @@ fun PeriodPartnerScreen(
                     records.forEachIndexed { index, record ->
                         when (record) {
                             is PeriodSharedRecord.Cycle -> PetuListRow(
-                                title = "${formatCycleHistoryDate(record.startDate)} – ${record.endDate?.let(::formatCycleHistoryDate) ?: "end not logged"}",
+                                title = "${formatCycleHistoryDate(record.startDate, localDay.date.year)} – ${record.endDate?.let { formatCycleHistoryDate(it, localDay.date.year) } ?: "end not logged"}",
                                 subtitle = "Period",
                             )
                             is PeriodSharedRecord.Symptoms -> PetuListRow(
-                                title = formatCycleHistoryDate(record.date),
+                                title = formatCycleHistoryDate(record.date, localDay.date.year),
                                 subtitle = (listOf(record.tags.joinToString { it.displayLabel() }) + listOfNotNull(record.note) + record.additionalNotes).joinToString("\n"),
                             )
                         }

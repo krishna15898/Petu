@@ -3,6 +3,7 @@ package com.example.petu.feature.period.ui.settings
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.common.LocalDateSource
 import com.example.petu.feature.period.ui.PeriodCommandToken
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
@@ -45,6 +46,7 @@ private fun lengthInputError(text: String): String? =
 class PeriodSettingsViewModel @Inject constructor(
     private val repository: PeriodRepository,
     private val feedback: ActionFeedback,
+    private val localDateSource: LocalDateSource,
     private val stability: BackupStateGate? = null,
 ) : PetuViewModel<PeriodSettingsUiState, Nothing>(PeriodSettingsUiState()) {
 
@@ -54,8 +56,9 @@ class PeriodSettingsViewModel @Inject constructor(
                 repository.getAllCycleEntries(),
                 repository.averageCycleLengthOverrideDays,
                 repository.averagePeriodLengthOverrideDays,
-            ) { entries, cycleOverride, periodOverride ->
-                val raw = CycleCalculator.computeStats(entries)
+                localDateSource.current,
+            ) { entries, cycleOverride, periodOverride, day ->
+                val raw = CycleCalculator.computeStats(entries, day.date)
                 // The field always shows the effective value - an explicit override when
                 // one is set, otherwise the computed default - so there's always something
                 // sensible to edit rather than a blank field next to a separate hint text.

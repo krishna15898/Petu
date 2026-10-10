@@ -3,6 +3,7 @@ package com.example.petu.feature.period.ui.history
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.common.LocalDateSource
 import com.example.petu.feature.period.ui.PeriodCommandToken
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
@@ -12,12 +13,15 @@ import com.example.petu.feature.period.domain.repository.PeriodRepository
 import com.example.petu.feature.period.domain.repository.DuplicateCycleStartException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import javax.inject.Inject
 
 data class PeriodHistoryUiState(
+    val today: LocalDate = LocalDate.now(),
     val entries: List<CycleEntry> = emptyList(),
     val defaultPeriodLengthDays: Int = CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS,
     val isSavingCycle: Boolean = false,
@@ -31,18 +35,26 @@ sealed interface CycleEditorEffect {
 }
 
 @HiltViewModel
+@OptIn(ExperimentalCoroutinesApi::class)
 class PeriodHistoryViewModel @Inject constructor(
     private val repository: PeriodRepository,
     private val feedback: ActionFeedback,
+    private val localDateSource: LocalDateSource,
     private val stability: BackupStateGate? = null,
-) : PetuViewModel<PeriodHistoryUiState, CycleEditorEffect>(PeriodHistoryUiState()) {
+) : PetuViewModel<PeriodHistoryUiState, CycleEditorEffect>(PeriodHistoryUiState(today = localDateSource.current.value.date)) {
 
     init {
         viewModelScope.launch {
-            combine(repository.getAllCycleEntries(), repository.getCycleStats()) { entries, stats ->
-                entries to (stats.averagePeriodLengthDays ?: CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS)
-            }.collect { (entries, defaultPeriodLengthDays) ->
-                setState { copy(entries = entries, defaultPeriodLengthDays = defaultPeriodLengthDays) }
+            localDateSource.current.flatMapLatest { day ->
+                combine(repository.getAllCycleEntries(), repository.getCycleStats(day.date)) { entries, stats ->
+                    PeriodHistoryUiState(
+                        today = day.date,
+                        entries = entries,
+                        defaultPeriodLengthDays = stats.averagePeriodLengthDays ?: CycleCalculator.DEFAULT_PERIOD_LENGTH_DAYS,
+                    )
+                }
+            }.collect { data ->
+                setState { copy(today = data.today, entries = data.entries, defaultPeriodLengthDays = data.defaultPeriodLengthDays) }
             }
         }
     }

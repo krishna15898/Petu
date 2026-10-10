@@ -36,11 +36,11 @@ interface PeriodRepository {
      * kept in the repository (not computed ad hoc by a ViewModel from raw entries) so the
      * calendar's predicted/ovulation/fertile-window highlighting can never drift from what
      * the text summary above it says. */
-    fun getCycleProjections(cyclesAhead: Int = 6): Flow<List<CycleProjection>>
+    fun getCycleProjections(cyclesAhead: Int = 6, today: LocalDate = LocalDate.now()): Flow<List<CycleProjection>>
 
     /** Ovulation windows for already-completed cycle gaps - real history, not a projection,
      * so no override overlay applies (see CycleCalculator.retrospectiveOvulations). */
-    fun getRetrospectiveOvulations(): Flow<List<OvulationWindow>>
+    fun getRetrospectiveOvulations(today: LocalDate = LocalDate.now()): Flow<List<OvulationWindow>>
 
     /** User overrides for the computed averages - see Period Settings. Null = use the computed value. */
     val averageCycleLengthOverrideDays: Flow<Int?>

@@ -76,17 +76,17 @@ class RoomPeriodRepositoryImpl @Inject constructor(
             CycleCalculator.computeStats(entries, today, cycleOverride, periodOverride)
         }
 
-    override fun getCycleProjections(cyclesAhead: Int): Flow<List<CycleProjection>> =
+    override fun getCycleProjections(cyclesAhead: Int, today: LocalDate): Flow<List<CycleProjection>> =
         combine(
             cycleEntryDao.getAll(),
             preferences.averageCycleLengthOverrideDays,
             preferences.averagePeriodLengthOverrideDays,
         ) { entries, cycleOverride, periodOverride ->
-            CycleCalculator.projectFutureCycles(entries, cyclesAhead, cycleOverride, periodOverride)
+            CycleCalculator.projectFutureCycles(entries, cyclesAhead, cycleOverride, periodOverride, today)
         }
 
-    override fun getRetrospectiveOvulations(): Flow<List<OvulationWindow>> =
-        cycleEntryDao.getAll().map { CycleCalculator.retrospectiveOvulations(it) }
+    override fun getRetrospectiveOvulations(today: LocalDate): Flow<List<OvulationWindow>> =
+        cycleEntryDao.getAll().map { CycleCalculator.retrospectiveOvulations(it, today) }
 
     override val averageCycleLengthOverrideDays: Flow<Int?> = preferences.averageCycleLengthOverrideDays
     override val averagePeriodLengthOverrideDays: Flow<Int?> = preferences.averagePeriodLengthOverrideDays

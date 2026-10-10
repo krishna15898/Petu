@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.common.LocalDateSource
 import com.example.petu.feature.period.ui.PeriodCommandToken
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
@@ -17,6 +18,8 @@ import com.example.petu.feature.period.domain.repository.DuplicateCycleStartExce
 import com.example.petu.feature.period.ui.history.CycleEditorEffect
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
@@ -25,6 +28,7 @@ import javax.inject.Inject
 
 data class PeriodHomeUiState(
     val isLoaded: Boolean = false,
+    val today: LocalDate = LocalDate.now(),
     val month: YearMonth = YearMonth.now(),
     val periodDatesInMonth: Set<LocalDate> = emptySet(),
     val predictedPeriodDatesInMonth: Set<LocalDate> = emptySet(),
@@ -44,6 +48,7 @@ data class PeriodHomeUiState(
  * onPreviousMonth/onNextMonth can re-slice into a different month without a fresh
  * round-trip through every flow just to change which window of it is visible. */
 private data class LoadedData(
+    val today: LocalDate,
     val entries: List<CycleEntry> = emptyList(),
     val stats: CycleStats = CycleStats(),
     val projections: List<CycleProjection> = emptyList(),
@@ -52,27 +57,29 @@ private data class LoadedData(
 )
 
 @HiltViewModel
+@OptIn(ExperimentalCoroutinesApi::class)
 class PeriodHomeViewModel @Inject constructor(
     private val repository: PeriodRepository,
     private val feedback: ActionFeedback,
     private val savedStateHandle: SavedStateHandle,
+    private val localDateSource: LocalDateSource,
     private val stability: BackupStateGate? = null,
-) : PetuViewModel<PeriodHomeUiState, CycleEditorEffect>(PeriodHomeUiState(
-    month = savedStateHandle.get<String>(BROWSED_MONTH_KEY)?.let(YearMonth::parse) ?: YearMonth.now(),
-)) {
+) : PetuViewModel<PeriodHomeUiState, CycleEditorEffect>(initialState(savedStateHandle, localDateSource.current.value.date)) {
 
-    private var loaded = LoadedData()
+    private var loaded = LoadedData(state.value.today)
 
     init {
         viewModelScope.launch {
-            combine(
-                repository.getAllCycleEntries(),
-                repository.getCycleStats(),
-                repository.getCycleProjections(),
-                repository.getRetrospectiveOvulations(),
-                repository.getAllSymptomLogs(),
-            ) { entries, stats, projections, retrospective, symptomLogs ->
-                LoadedData(entries, stats, projections, retrospective, symptomLogs)
+            localDateSource.current.flatMapLatest { day ->
+                combine(
+                    repository.getAllCycleEntries(),
+                    repository.getCycleStats(day.date),
+                    repository.getCycleProjections(today = day.date),
+                    repository.getRetrospectiveOvulations(day.date),
+                    repository.getAllSymptomLogs(),
+                ) { entries, stats, projections, retrospective, symptomLogs ->
+                    LoadedData(day.date, entries, stats, projections, retrospective, symptomLogs)
+                }
             }.collect { data ->
                 loaded = data
                 setState { recomputeForMonth(month, data) }
@@ -116,13 +123,14 @@ class PeriodHomeViewModel @Inject constructor(
     fun onCycleEditorOpened() = setState { copy(cycleSaveError = null) }
 
     private fun PeriodHomeUiState.recomputeForMonth(newMonth: YearMonth, data: LoadedData): PeriodHomeUiState {
-        val today = LocalDate.now()
+        val today = data.today
         val monthStart = newMonth.atDay(1)
         val monthEnd = newMonth.atEndOfMonth()
         val symptomDates = data.symptomLogs.map { it.date }.toSet()
 
         return copy(
             isLoaded = true,
+            today = today,
             month = newMonth,
             periodDatesInMonth = periodDatesForMonth(data.entries, monthStart, monthEnd, today),
             predictedPeriodDatesInMonth = predictedPeriodDatesForMonth(data.projections, monthStart, monthEnd),
@@ -183,5 +191,10 @@ class PeriodHomeViewModel @Inject constructor(
 
     private companion object {
         const val BROWSED_MONTH_KEY = "period.browsedMonth"
+
+        fun initialState(handle: SavedStateHandle, today: LocalDate) = PeriodHomeUiState(
+            today = today,
+            month = handle.get<String>(BROWSED_MONTH_KEY)?.let(YearMonth::parse) ?: YearMonth.from(today),
+        )
     }
 }

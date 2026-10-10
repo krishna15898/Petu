@@ -168,6 +168,12 @@ calendar surface white, title/accent interactions theme-colored, and month/year 
 separate directly-scrollable selectors; do not fork mini-app-specific calendar
 dialogs for normal date picking.
 
+An open date picker retains its absolute selected date and browsed month through
+rotation, process recreation and live limit changes. Limits must not reset an
+unconfirmed draft. If tighter limits disallow the selected date, keep it visible
+and disable OK until the user chooses an allowed date. Callers retain the initial
+picker date when opening it instead of recomputing it from a changing current day.
+
 Treat hardware/media permissions as capability-specific, not as gates for the whole
 screen. When a feature has a meaningful permissionless path (text entry, system file
 or gallery picker, saved data), keep that path usable and ask for the permission only
