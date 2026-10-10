@@ -2,7 +2,6 @@ package com.example.petu.feature.nutrition.ui.capture
 
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.example.petu.core.ai.catalog.ModelInfo
@@ -21,28 +20,32 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.annotation.LooperMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
-@LooperMode(LooperMode.Mode.LEGACY)
+@OptIn(ExperimentalCoroutinesApi::class)
 class TextInputDateTest {
     private val store = ViewModelStore()
     private val meals = mock<MealLogger>()
@@ -50,7 +53,12 @@ class TextInputDateTest {
     private val images = mock<ImagePersistor>()
     private val selected = LocalDate.of(2026, 10, 8)
 
-    @After fun close() = store.clear()
+    @Before fun prepare() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After fun close() {
+        store.clear()
+        Dispatchers.resetMain()
+    }
 
     private suspend fun model(state: SavedStateHandle): TextInputViewModel {
         val router = mock<LlmRouter>()
@@ -77,7 +85,6 @@ class TextInputDateTest {
         val model = model(restoredTextState())
         val queued = async(start = CoroutineStart.UNDISPATCHED) { model.navigationEvent.first() }
         model.performTextAnalysis("Two eggs")
-        shadowOf(Looper.getMainLooper()).idle()
         assertEquals(TextInputNavigationEvent.Queued(91), queued.await())
         val meal = argumentCaptor<LoggedMeal>()
         verify(meals, times(1)).logMeal(meal.capture())
@@ -93,7 +100,6 @@ class TextInputDateTest {
         val explicit = Instant.parse("2026-10-09T15:23:45.789Z").toEpochMilli()
         val queued = async(start = CoroutineStart.UNDISPATCHED) { model.navigationEvent.first() }
         model.performTextAnalysis("Rice bowl", timestamp = explicit)
-        shadowOf(Looper.getMainLooper()).idle()
         queued.await()
         val meal = argumentCaptor<LoggedMeal>()
         verify(meals).logMeal(meal.capture())
@@ -112,8 +118,6 @@ class TextInputDateTest {
             val queued = async(start = CoroutineStart.UNDISPATCHED) { model.navigationEvent.first() }
             val failed = async(start = CoroutineStart.UNDISPATCHED) { model.uiState.first { it.error != null } }
             try {
-                // Legacy's unpaused main scheduler executes the IO completion without polling.
-                shadowOf(Looper.getMainLooper()).unPause()
                 model.performImageAnalysis(Uri.fromFile(file))
                 val event = select {
                     queued.onAwait { it }
