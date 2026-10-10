@@ -97,7 +97,9 @@ class PlanningTest(unittest.TestCase):
                 patch.object(CI, "output") as output:
             CI.prepare_inputs()
             output.assert_called_once_with("candidate_ready", False)
-            self.assertEqual(len(Path("local.properties").read_text().splitlines()), 3)
+            self.assertEqual(set(Path("local.properties").read_text().splitlines()), {
+                "FITBIT_CLIENT_ID=", "GEMINI_API_KEY=", "OPENAI_API_KEY=", "CLAUDE_API_KEY=",
+            })
 
     def test_plan_skips_docs_but_not_manual_verification(self):
         with tempfile.TemporaryDirectory() as root:

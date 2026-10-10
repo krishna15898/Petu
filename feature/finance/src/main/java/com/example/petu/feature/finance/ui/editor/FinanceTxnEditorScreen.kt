@@ -272,14 +272,14 @@ fun FinanceTxnEditorScreen(
                         Text(
                             when (status) {
                                 "RUNNING" -> "Analyzing transaction…"
-                                "FAILED" -> "Couldn't finish AI analysis"
+                                "FAILED" -> state.aiAnalysisError?.takeIf { it.isNotBlank() } ?: "Couldn't finish AI analysis"
                                 else -> "AI analysis queued"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             color = if (status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         )
                         val detail = if (status == "FAILED")
-                            "${state.aiAnalysisError ?: "Try again or edit the transaction yourself."}\nExisting transaction details have been kept."
+                            "Existing transaction details have been kept. You can retry or edit them yourself."
                         else "You can leave this screen. Petu will update the transaction when analysis finishes."
                         Text(
                             detail,

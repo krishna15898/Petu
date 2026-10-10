@@ -24,7 +24,9 @@ Shared AI and Fitbit adapters live in core; feature prompts and data stay here.
 AI models use the global selection and pinned meal-analysis queue. ChatGPT in
 settings uses API keys; account sign-in was removed from UI (ADR-011). Existing or
 restored account selections require an explicit change, never automatic API billing.
-All errors fail immediately and retain saved input/error for user Retry. Import
+All errors fail immediately and retain saved input/error for user Retry. Daily Nutrition
+renders the saved specific failure on the meal row beside its Retry icon; AI edits
+and target calculation use the same safe provider guidance. Import
 preserves failed state while assigning fresh generations; only pending/interrupted
 jobs resume automatically. Photo input requires a model with implemented image support.
 Fitbit errors keep local meal changes and show sync guidance; expiry is checked

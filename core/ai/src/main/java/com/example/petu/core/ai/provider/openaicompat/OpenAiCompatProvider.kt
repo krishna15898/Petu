@@ -8,6 +8,9 @@ import com.example.petu.core.ai.provider.LlmProvider
 import com.example.petu.core.ai.provider.LlmRequest
 import com.example.petu.core.ai.provider.LlmResponse
 import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.ai.provider.toAiError
+import com.example.petu.core.ai.provider.aiProviderException
+import com.example.petu.core.common.ApiFailureReason
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import io.ktor.client.HttpClient
@@ -15,6 +18,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.http.isSuccess
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import javax.inject.Inject
@@ -51,18 +55,28 @@ class OpenAiCompatProvider @Inject constructor(
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
+            if (!httpResponse.status.isSuccess()) {
+                return AppResult.Failure(httpResponse.toAiError())
+            }
             val response: ChatCompletionResponse = httpResponse.body()
             if (response.error != null) {
-                return AppResult.Failure(AppError.Api(httpResponse.status.value, response.error.message))
+                return AppResult.Failure(httpResponse.toAiError())
             }
-            val text = response.choices?.firstOrNull()?.message?.content
-            if (text != null) {
+            val choice = response.choices?.firstOrNull()
+            if (choice?.finishReason == "content_filter" || choice?.message?.refusal != null) {
+                return AppResult.Failure(AppError.Api(200, null, ApiFailureReason.CONTENT_BLOCKED))
+            }
+            if (choice?.finishReason != null && choice.finishReason != "stop") {
+                return AppResult.Failure(AppError.Parsing(null))
+            }
+            val text = choice?.message?.content
+            if (!text.isNullOrBlank()) {
                 AppResult.Success(LlmResponse(text = text, usage = null))
             } else {
-                AppResult.Failure(AppError.Api(httpResponse.status.value, "No content in response"))
+                AppResult.Failure(AppError.Parsing(null))
             }
         } catch (e: Exception) {
-            AppResult.Failure(AppError.Network(e))
+            AppResult.Failure(aiProviderException(e))
         }
     }
 

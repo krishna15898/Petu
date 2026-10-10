@@ -9,17 +9,11 @@ codebase.
 
 ## 1. `:core:ai` — the provider-pluggable LLM module (ADR-003, ADR-004)
 
-### What exists today (and what generalizes)
+### Provider module
 
-The nutrition analyzer stack is ~90% generic transport: `GeminiAnalyzerImpl` and
-`OpenAiAnalyzerImpl` are Ktor request/response plumbing whose only nutrition coupling
-is the fixed `ParsedNutritionResponse` decode and prompts hardcoded in four
-ViewModels. `LocalLlmAnalyzerImpl` is a stub (MediaPipe was intended — the dependency
-is present but commented out). `AnalyzerFactory` selects engines via a hardcoded
-`when` whose model ids don't match the `AvailableModels` catalog (everything silently
-falls back to Gemini). API keys are compile-time `BuildConfig` fields.
-
-`:core:ai` replaces all of it with four layers:
+`:core:ai` owns provider transport, the model catalog, credential access, routing
+and structured execution. Features own task prompts and typed results. Online
+adapters and native local inference implement the same provider interface:
 
 ```
 LlmTask (feature-defined)  →  LlmService  →  LlmRouter  →  LlmProvider (one of N)
@@ -54,9 +48,19 @@ Providers (all thin Ktor adapters over one shared `HttpClient` from `:core:netwo
 | `GeminiProvider` | port of `GeminiAnalyzerImpl` | Add native structured output via `generationConfig.responseSchema` + `responseMimeType: application/json` instead of today's fence-stripping. Key moves from URL query param to `x-goog-api-key` header. |
 | `OpenAiProvider` | port of `OpenAiAnalyzerImpl` | Keeps the Responses API two-step flow; adds `text.format` JSON-schema structured output (the request DTO already has the unused fields). |
 | `ChatGptProvider` | native account adapter | System-browser ChatGPT login; eligible account-granted models use streaming Responses with `store:false`. Keystore credentials, scope checks, refresh and quota guidance are separate from API keys; see ADR-011. |
-| `AnthropicProvider` | new | `POST https://api.anthropic.com/v1/messages`, headers `x-api-key` + `anthropic-version: 2023-06-01`. Structured output via `output_config: {format: {type: "json_schema", schema: ...}}`. Vision via base64 image content blocks. Catalog models: `claude-opus-4-8` (most capable), `claude-sonnet-5`, `claude-haiku-4-5` (cheap/fast — good default for extraction & classification tasks). |
+| `AnthropicProvider` | new | `POST https://api.anthropic.com/v1/messages`, headers `x-api-key` + `anthropic-version: 2023-06-01`. Structured output via `output_config: {format: {type: "json_schema", schema: ...}}`. Vision via base64 image content blocks. Model IDs are owned by `ModelCatalog`; live availability requires integration acceptance. |
 | `OpenAiCompatProvider` | new | Chat-Completions shape against a **user-configured base URL + key**. This satisfies "any API": DeepSeek, Groq, Together, an Ollama/llama.cpp server on the LAN, etc., without app changes. |
 | `LocalLlmProvider` | new | See below. |
+
+Online adapters inspect HTTP status before decoding success DTOs. Safe typed failure
+reasons distinguish missing/rejected/expired keys, access denial, credits/daily quota,
+request limits, busy/unavailable servers, missing models and refusals. Gemini minute
+and daily limits share a generic message; inspect structured quota violations before
+calling a failure exhausted quota. Ambiguous HTTP 429 replies use request-limit guidance.
+No raw provider body or credential enters user-facing errors. Empty, malformed and
+explicitly truncated replies fail as incomplete output, even when partial text is
+valid JSON. Cancellation propagates; no adapter repeats a failed call. OpenAI's
+existing create/retrieve flow checks both HTTP boundaries independently.
 
 ### Layer 2 — Local inference (`LocalLlmProvider` + `ModelManager`)
 
@@ -69,7 +73,8 @@ LiteRT-LM as the recommended successor, and the swap happened before any
 Earlier Gemma 2/3 bundles were gated. The current catalog includes the ungated
 **native Gemma 4 E2B** bundle with text/image support; this does not apply to its
 separate text-only web bundle. Other local entries support text only. AI Models
-shows capability alongside state/size; a light theme-tinted row fills horizontally
+groups both dropdown choices and download cards into **Text only** and **Text and picture**,
+and shows capability alongside state/size; a light theme-tinted row fills horizontally
 with download progress and exposes Download/Cancel/Retry/Delete icon actions.
 Ready rows are selectable; deletion retains a selected local model without billing
 fallback. Catalog/download handling remains keyed by model id:
@@ -142,8 +147,8 @@ class LlmTask<T>(
     val id: String,                     // "nutrition.analyze_image", "finance.categorize"
     val routing: RoutingPolicy,         // DEFAULT | LOCAL_ONLY | ONLINE_ONLY
     val serializer: KSerializer<T>,
-    val jsonSchema: JsonObject?,        // omit for enum-label tasks
-    val outputLabels: List<String>? = null, // enum-label mode for local classification
+    val jsonSchema: JsonObject? = null,
+    val requiredCapabilities: Set<LlmCapability> = emptySet(),
 )
 
 class LlmService @Inject constructor(
@@ -241,10 +246,14 @@ Recognized legacy `chatgpt/` IDs retain their account-provider boundary and exis
 explicit-replacement guidance; a known local ID whose weights are absent likewise
 remains selected until the user downloads it or chooses another model.
 
-API keys move from `BuildConfig` to the `KeyVault` (`:core:security`,
-`EncryptedSharedPreferences` — the pattern already proven by
-`FitbitAuthRepositoryImpl`). Settings > AI gains per-provider key entry, plus base
-URL for `OPENAI_COMPAT`. `BuildConfig` keys remain as a debug-build seed only.
+API keys are stored through `KeyVault` (`:core:security`,
+`EncryptedSharedPreferences`). Provider Keys supplies per-device overrides;
+the internal OpenAI-compatible adapter also supports a configured base URL.
+Owner-produced APKs seed Gemini, OpenAI and Claude defaults from `BuildConfig`
+(the matching CI secrets are `GEMINI_API_KEY`, `OPENAI_API_KEY` and
+`CLAUDE_API_KEY`). These embedded keys are extractable from an APK; this remains an
+explicit owner choice. Per-device overrides win and removing one returns to the
+current build seed. Fork/Dependabot builds receive no seeds.
 
 Settings > AI Models is provider-first: one dropdown selects Google Gemini, OpenAI,
 Anthropic, or Local, and a second dropdown is populated only with models for that
@@ -262,7 +271,7 @@ because those are the online providers surfaced by the selector.
 | `nutrition.analyze_image` | nutrition | DEFAULT | vision → JSON (`ParsedNutritionResponse`) |
 | `nutrition.analyze_text` | nutrition | DEFAULT | text → JSON |
 | `nutrition.edit_with_ai` | nutrition | DEFAULT | text → JSON |
-| `nutrition.compute_targets` | nutrition | DEFAULT | text → JSON (`NutritionTargetsResponse` — fixes today's foodName-smuggling hack) |
+| `nutrition.compute_targets` | nutrition | DEFAULT | text → JSON (`NutritionTargetsResponse`) |
 | `finance.extract_title` | finance | DEFAULT | text → JSON (human-readable title only - amount/direction/merchant-candidate/account tail stay regex-only; see `04-feature-specs/finance.md`) |
 | `finance.categorize` | finance | DEFAULT | text → enum label (food_delivery, restaurants, rent, subscriptions, shopping, cabs_transport, …) |
 
@@ -374,7 +383,7 @@ sealed interface AppResult<out T> {
 
 sealed interface AppError {
     data class Network(val cause: Throwable?) : AppError
-    data class Api(val status: Int, val message: String?) : AppError
+    data class Api(val status: Int, val message: String?, val reason: ApiFailureReason? = null) : AppError
     data class Parsing(val message: String?) : AppError
     sealed interface Llm : AppError {
         data object LocalModelUnavailable : Llm
@@ -385,7 +394,9 @@ sealed interface AppError {
 ```
 
 Plus mapping helpers (`map`, `onSuccess`, `onFailure`, `getOrElse`) and a single
-`AppError → user-facing string` mapper in `:core:ui`. `kotlin.Result` stays fine
+`AppError.toUserMessage()` mapper in `:core:common`. Typed provider reasons take
+precedence over status-only guidance; provider payloads and raw model output are
+never displayed. `kotlin.Result` stays fine
 *inside* a module; `AppResult` is the cross-boundary currency.
 
 Also here: dispatcher qualifiers (`@IoDispatcher`, `@DefaultDispatcher`) and

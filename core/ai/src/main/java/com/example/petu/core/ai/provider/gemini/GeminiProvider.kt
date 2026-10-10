@@ -8,6 +8,9 @@ import com.example.petu.core.ai.provider.LlmProvider
 import com.example.petu.core.ai.provider.LlmRequest
 import com.example.petu.core.ai.provider.LlmResponse
 import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.ai.provider.toAiError
+import com.example.petu.core.ai.provider.aiProviderException
+import com.example.petu.core.common.ApiFailureReason
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
 import io.ktor.client.HttpClient
@@ -15,7 +18,6 @@ import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -32,7 +34,7 @@ class GeminiProvider @Inject constructor(
 
     override suspend fun generate(request: LlmRequest): AppResult<LlmResponse> {
         val apiKey = apiKeyStore.getKey(ProviderId.GEMINI)
-            ?: return AppResult.Failure(AppError.Api(401, "No Gemini API key configured"))
+            ?: return AppResult.Failure(AppError.Api(401, null, ApiFailureReason.KEY_MISSING))
 
         // Systeminstruction-only turns (with no text alongside inline image data in
         // `contents`) are rejected by the API with a 400 - fold the system prompt into
@@ -55,18 +57,24 @@ class GeminiProvider @Inject constructor(
                 setBody(body)
             }
             if (!httpResponse.status.isSuccess()) {
-                return AppResult.Failure(AppError.Api(httpResponse.status.value, httpResponse.bodyAsText()))
+                return AppResult.Failure(httpResponse.toAiError())
             }
             val response: GeminiResponse = httpResponse.body()
-            val text = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-            if (text != null) {
+            val candidate = response.candidates?.firstOrNull()
+            val blocked = response.promptFeedback?.blockReason != null ||
+                candidate?.finishReason in setOf("SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION", "SPII")
+            if (blocked) return AppResult.Failure(AppError.Api(200, null, ApiFailureReason.CONTENT_BLOCKED))
+            if (candidate?.finishReason != null && candidate.finishReason != "STOP") {
+                return AppResult.Failure(AppError.Parsing(null))
+            }
+            val text = candidate?.content?.parts?.mapNotNull { it.text }?.joinToString("")
+            if (!text.isNullOrBlank()) {
                 AppResult.Success(LlmResponse(text = text, usage = null))
             } else {
-                val reason = response.promptFeedback?.blockReason ?: "no content in response"
-                AppResult.Failure(AppError.Api(httpResponse.status.value, reason))
+                AppResult.Failure(AppError.Parsing(null))
             }
         } catch (e: Exception) {
-            AppResult.Failure(AppError.Network(e))
+            AppResult.Failure(aiProviderException(e))
         }
     }
 

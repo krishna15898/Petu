@@ -47,7 +47,7 @@ class ApiKeyStore @Inject constructor(
         prefs.getBoolean(overrideFlag(provider), false)
 
     /**
-     * Owner-produced builds still seed Gemini/OpenAI credentials by explicit owner
+     * Owner-produced builds still seed Gemini/OpenAI/Claude credentials by explicit owner
      * decision. Store the seed separately from a user override so removing an override
      * falls back immediately instead of requiring an app restart.
      */

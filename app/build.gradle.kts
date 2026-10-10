@@ -39,6 +39,11 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
             "OPENAI_API_KEY",
             "\"${localProperties.getProperty("OPENAI_API_KEY") ?: ""}\""
         )
+        buildConfigField(
+            "String",
+            "CLAUDE_API_KEY",
+            "\"${localProperties.getProperty("CLAUDE_API_KEY") ?: ""}\""
+        )
     }
 
     signingConfigs {

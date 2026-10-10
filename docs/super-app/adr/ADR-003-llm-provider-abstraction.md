@@ -26,7 +26,7 @@ current selection with a fresh generation. Restored pending jobs retain their sa
 model; stale workers cannot overwrite a newer generation.
 
 API-key overrides are encrypted and device-bound. Owner-produced builds retain
-explicitly authorized baked Gemini/OpenAI keys until the owner revisits that choice.
+explicitly authorized baked Gemini/OpenAI/Claude keys until the owner revisits that choice.
 Do not silently select API billing when losing another model. ChatGPT account
 sign-in is not offered; ADR-011 describes retained account-state boundaries.
 

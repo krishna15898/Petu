@@ -64,9 +64,10 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             actionFeedback.messages.collect { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
         }
-        // Intentionally unchanged in this PR per owner decision.
+        // Owner-produced builds seed all three API providers; per-device overrides win.
         apiKeyStore.seedFromBuild(ProviderId.GEMINI, BuildConfig.GEMINI_API_KEY)
         apiKeyStore.seedFromBuild(ProviderId.OPENAI, BuildConfig.OPENAI_API_KEY)
+        apiKeyStore.seedFromBuild(ProviderId.ANTHROPIC, BuildConfig.CLAUDE_API_KEY)
         setContent {
             val theme by themeViewModel.state.collectAsStateWithLifecycle()
             PetuTheme(accentColor = theme.accentColor) {
