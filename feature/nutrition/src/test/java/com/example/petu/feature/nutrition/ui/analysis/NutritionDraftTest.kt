@@ -7,6 +7,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NutritionDraftTest {
+    @Test fun `manual AI and date drafts require saving against the original meal`() {
+        val saved = NutritionDraft("Meal", listOf(NutritionDraftRow("Calories", "200", "kcal")))
+        assertFalse(hasUnsavedNutritionChanges(saved, saved, null, 1000L))
+        assertFalse(hasUnsavedNutritionChanges(saved, saved, 1000L, 1000L))
+        assertTrue(hasUnsavedNutritionChanges(saved, saved, 2000L, 1000L))
+        val changed = saved.copy(rows = listOf(saved.rows.single().copy(text = "500")))
+        assertTrue(hasUnsavedNutritionChanges(changed, saved, null, 1000L))
+        val recreated = Json.decodeFromString(NutritionDraft.serializer(), Json.encodeToString(NutritionDraft.serializer(), changed))
+        assertTrue(hasUnsavedNutritionChanges(recreated, saved, null, 1000L))
+        // An invalid cleared amount remains a changed draft; validation, rather
+        // than the old saved value, controls whether Save is enabled.
+        val cleared = saved.copy(rows = listOf(saved.rows.single().copy(text = "")))
+        assertTrue(hasUnsavedNutritionChanges(cleared, saved, null, 1000L))
+        assertNull(cleared.parsedOrNull())
+    }
+
     @Test fun `decimal editing keeps trailing dot and zeroes until saved`() {
         val draft = NutritionDraft("Buttermilk", listOf(NutritionDraftRow("Protein", "8.50", "g")))
         val restored = Json.decodeFromString(NutritionDraft.serializer(), Json.encodeToString(NutritionDraft.serializer(), draft))

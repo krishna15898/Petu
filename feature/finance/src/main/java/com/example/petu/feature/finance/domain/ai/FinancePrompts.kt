@@ -21,8 +21,9 @@ object FinancePrompts {
 
     fun categorizeSystem(): String =
         "You categorize bank/UPI transactions into exactly one spend category for a " +
-            "personal finance app. Respond with the single best-fitting category name " +
-            "from this exact list: ${Category.entries.joinToString(", ") { it.name }}. " +
+            "personal finance app. Respond only with a JSON object containing the key \"category\" " +
+            "and the single best-fitting category name from this exact list: ${Category.entries.joinToString(", ") { it.name }}. " +
+            "For example: {\"category\":\"FOOD_DELIVERY\"}. " +
             "You'll be given a regex-guessed merchant/description plus the full original " +
             "message - the guessed merchant is sometimes just a wallet or account " +
             "descriptor with no real signal (e.g. \"your paytm wallet\", \"hdfc account " +
@@ -40,8 +41,9 @@ object FinancePrompts {
 
     fun extractTitleSystem(): String =
         "You extract a short, human-readable title for one bank/UPI transaction message, " +
-            "for a personal finance app's transaction list. Respond with just the title text " +
-            "(2-5 words, title case, no quotes, no trailing punctuation). Prefer the specific " +
+            "for a personal finance app's transaction list. Respond only with a JSON object " +
+            "containing the key \"title\", for example: {\"title\":\"Swiggy\"}. The title value " +
+            "should be 2-5 words, title case, with no trailing punctuation. Prefer the specific " +
             "merchant, business, or person the money moved to/from (e.g. \"Swiggy\", \"Uber\", " +
             "\"John Doe\"). If the message names a specific item, purpose, or event - a " +
             "product, a movie, a bill type - prefer that over a generic merchant name (e.g. " +
