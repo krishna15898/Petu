@@ -1,5 +1,6 @@
 package com.example.petu.feature.finance.ui.list
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
@@ -8,12 +9,20 @@ import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.categoryLabel
 import com.example.petu.feature.finance.data.model.label
-import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.core.sharing.data.model.SavedPerson
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.split.SharingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.feature.finance.ui.FINANCE_HISTORY_MONTH_KEY
+import com.example.petu.feature.finance.ui.FINANCE_HISTORY_SEARCH_KEY
+import com.example.petu.feature.finance.ui.isInFinanceHistoryMonth
+import com.example.petu.feature.finance.ui.restoreFinanceHistoryMonth
+import java.time.YearMonth
 import javax.inject.Inject
 
 sealed interface TransactionAccountFilter {
@@ -22,7 +31,28 @@ sealed interface TransactionAccountFilter {
     data class Assigned(val accountId: Long) : TransactionAccountFilter
 }
 
+private const val CATEGORY_FILTER_KEY = "transaction_category_filter"
+private const val ACCOUNT_FILTER_KIND_KEY = "transaction_account_filter_kind"
+private const val ACCOUNT_FILTER_ID_KEY = "transaction_account_filter_id"
+
+private fun restoreCategoryFilter(savedState: SavedStateHandle): String? {
+    // A present null is a cleared filter; the route seed must not reapply it.
+    if (savedState.contains(CATEGORY_FILTER_KEY)) return savedState.get<String>(CATEGORY_FILTER_KEY)
+    return savedState.get<String>("category")?.let { raw ->
+        Category.entries.firstOrNull { it.name == raw }?.label ?: raw
+    }.also { savedState[CATEGORY_FILTER_KEY] = it }
+}
+
+private fun restoreAccountFilter(savedState: SavedStateHandle): TransactionAccountFilter =
+    when (savedState.get<String>(ACCOUNT_FILTER_KIND_KEY)) {
+        null, "ALL" -> TransactionAccountFilter.All
+        "UNASSIGNED" -> TransactionAccountFilter.Unassigned
+        "ASSIGNED" -> TransactionAccountFilter.Assigned(checkNotNull(savedState.get<Long>(ACCOUNT_FILTER_ID_KEY)))
+        else -> error("Unknown transaction account filter.")
+    }
+
 data class FinanceTransactionsUiState(
+    val selectedMonth: YearMonth = YearMonth.now(),
     val allTxns: List<Txn> = emptyList(),
     val searchQuery: String = "",
     val categoryFilter: String? = null,
@@ -31,8 +61,11 @@ data class FinanceTransactionsUiState(
     val selectedIds: Set<Long> = emptySet(),
     val people: List<SavedPerson> = emptyList(),
 ) {
+    val monthTxns: List<Txn>
+        get() = allTxns.filter { it.occurredAt.isInFinanceHistoryMonth(selectedMonth) }
+
     val visibleTxns: List<Txn>
-        get() = allTxns
+        get() = monthTxns
             .filter { categoryFilter == null || it.categoryLabel.equals(categoryFilter, ignoreCase = true) }
             .filter { txn ->
                 when (val filter = accountFilter) {
@@ -60,7 +93,16 @@ class FinanceTransactionsViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val feedback: ActionFeedback,
     private val sharing: SharingRepository,
-) : PetuViewModel<FinanceTransactionsUiState, Nothing>(FinanceTransactionsUiState()) {
+    private val backupGate: BackupStateGate,
+    private val savedState: SavedStateHandle,
+) : PetuViewModel<FinanceTransactionsUiState, Nothing>(
+    FinanceTransactionsUiState(
+        selectedMonth = restoreFinanceHistoryMonth(savedState, savedState.get<String>("month")),
+        searchQuery = savedState.get<String>(FINANCE_HISTORY_SEARCH_KEY).orEmpty(),
+        categoryFilter = restoreCategoryFilter(savedState),
+        accountFilter = restoreAccountFilter(savedState),
+    ),
+) {
 
     init {
         viewModelScope.launch {
@@ -72,9 +114,40 @@ class FinanceTransactionsViewModel @Inject constructor(
         }
     }
 
-    fun onSearchQueryChanged(query: String) = setState { copy(searchQuery = query) }
-    fun onCategoryFilterSelected(category: String?) = setState { copy(categoryFilter = category) }
-    fun onAccountFilterSelected(account: TransactionAccountFilter) = setState { copy(accountFilter = account) }
+    fun onSearchQueryChanged(query: String) {
+        savedState[FINANCE_HISTORY_SEARCH_KEY] = query
+        setState { copy(searchQuery = query) }
+    }
+    fun onCategoryFilterSelected(category: String?) {
+        savedState[CATEGORY_FILTER_KEY] = category
+        setState { copy(categoryFilter = category) }
+    }
+    fun onAccountFilterSelected(account: TransactionAccountFilter) {
+        val kind = when (account) {
+            TransactionAccountFilter.All -> {
+                savedState.remove<Long>(ACCOUNT_FILTER_ID_KEY)
+                "ALL"
+            }
+            TransactionAccountFilter.Unassigned -> {
+                savedState.remove<Long>(ACCOUNT_FILTER_ID_KEY)
+                "UNASSIGNED"
+            }
+            is TransactionAccountFilter.Assigned -> {
+                savedState[ACCOUNT_FILTER_ID_KEY] = account.accountId
+                "ASSIGNED"
+            }
+        }
+        savedState[ACCOUNT_FILTER_KIND_KEY] = kind
+        setState { copy(accountFilter = account) }
+    }
+
+    fun onPreviousMonth() = selectMonth(state.value.selectedMonth.minusMonths(1))
+    fun onNextMonth() = selectMonth(state.value.selectedMonth.plusMonths(1))
+
+    private fun selectMonth(month: YearMonth) {
+        savedState[FINANCE_HISTORY_MONTH_KEY] = month.toString()
+        setState { copy(selectedMonth = month, selectedIds = emptySet()) }
+    }
 
     fun onSelectionStarted(txnId: Long) = setState { copy(selectedIds = selectedIds + txnId) }
     fun onSelectionToggled(txnId: Long) = setState {
@@ -84,10 +157,16 @@ class FinanceTransactionsViewModel @Inject constructor(
 
     fun onDeleteSelectedClicked() {
         val ids = state.value.selectedIds
+        if (ids.isEmpty()) return
+        val generation = try { backupGate.captureCommandGeneration() }
+        catch (error: BackupStateException) { feedback.show(error.message.orEmpty()); return }
         viewModelScope.launch {
-            ids.forEach { repository.deleteTxn(it) }
-            feedback.show("${ids.size} transaction${if (ids.size == 1) "" else "s"} deleted")
+            try {
+                backupGate.withStableState(generation) { ids.forEach { repository.deleteTxn(it) } }
+                feedback.show("${ids.size} transaction${if (ids.size == 1) "" else "s"} deleted")
+                setState { copy(selectedIds = emptySet()) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
         }
-        setState { copy(selectedIds = emptySet()) }
     }
 }

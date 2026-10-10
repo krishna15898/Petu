@@ -7,6 +7,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.example.petu.core.backup.BackupStateGate
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,6 +16,7 @@ import javax.inject.Singleton
 class NutritionLocalAnalysisScheduler @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val mealLogger: MealLogger,
+    private val backupStateGate: BackupStateGate,
 ) {
     fun newJobId(): String = UUID.randomUUID().toString()
 
@@ -35,10 +37,12 @@ class NutritionLocalAnalysisScheduler @Inject constructor(
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(mealId, jobId))
     }
 
-    suspend fun resumeRestoredPending() {
+    suspend fun resumeRestoredPending() = backupStateGate.withStableState {
         mealLogger.getPendingAnalysisMealsSnapshot()
             .filter { it.analysisStatus in setOf(STATUS_PENDING, STATUS_RUNNING) }
-            .forEach { meal ->
+            .forEach { snapshot ->
+                val meal = mealLogger.getMealById(snapshot.id) ?: return@forEach
+                if (meal.analysisStatus !in setOf(STATUS_PENDING, STATUS_RUNNING)) return@forEach
                 val jobId = meal.analysisJobId ?: newJobId().also { fresh ->
                     mealLogger.updateMeal(meal.copy(analysisJobId = fresh, analysisStatus = STATUS_PENDING))
                 }

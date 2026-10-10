@@ -19,7 +19,8 @@ The durable #97 split model remains, but transport/pairing is hardened:
   `:core:security`;
 - discovery advertises the public key; saving a person pins that key, and a later
   device-id/name collision cannot silently replace it;
-- users can compare a short security fingerprint while pairing;
+- the pairing UI identifies nearby profiles by name and photo; it does not display
+  a security fingerprint;
 - split payloads are AES-GCM encrypted with an ECDH-derived key and bind sender,
   recipient and transfer id as authenticated associated data;
 - successful acknowledgements carry an HMAC proof derived from the same peer secret;
@@ -105,6 +106,9 @@ the device for conversion. `Txn.amountMinor`/`currency` remain INR for summaries
 and splitting, while `sourceCurrency` + `sourceAmountMinor` preserve what the
 notification actually said. If the rate lookup fails, the transaction stays in
 review with the original foreign amount visible so the user can enter INR manually.
+The editor labels the retained foreign amount **Original:** and keeps **enter the
+INR amount** guidance until a positive INR value is supplied, including during
+manual entry.
 
 ### Remembered corrections and Analysis Rules
 
@@ -117,6 +121,8 @@ clears focus and closes the keyboard, keeping the rule editor open. Notes, accou
 manual entries and shared ledger edits are one-off; an amount correction is
 learnable only when it uniquely identifies a currency amount in the source message.
 Category edits no longer silently update the merchant cache.
+
+The rule editor keeps validation feedback with its Save and Cancel actions; fields and version history scroll separately so an invalid Save explains the error without losing the draft.
 
 **Spends settings → Analysis Rules** supports creating, reviewing, editing,
 enabling/disabling and deleting rules, as well as reviewing a previous version
@@ -141,7 +147,13 @@ Priority resolves overlaps per field, followed by literal-format/merchant and
 sender/source specificity,
 so a format's amount correction can coexist with a merchant's category preference.
 An enabled duplicate with the same conditions/priority is rejected for review.
-The existing relevance filter still rejects OTP-only notifications.
+The relevance filter rejects OTP-only notifications and authorization/payment
+requests. If an OTP-bearing notification also confirms exactly one completed
+debit or credit with an explicit positive currency amount, it tracks that event.
+Its completed amount and direction take precedence over a separate OTP/request
+amount; the full original message and applied rule snapshot are retained. Negated,
+future, conditional and multiple completed events remain conservative in the
+capture audit, where explicit Track as transaction still bypasses relevance.
 
 The prompt is user-owned. Recognized lines such as `Title: Swiggy order`,
 `Category: Office lunches`, `Amount field: 2` and `Direction: DEBIT` apply
@@ -254,22 +266,19 @@ Transactions also retain an immutable original capture/creation timestamp separa
 from the user-editable transaction date. The editor shows both the current Date and
 the Original timestamp.
 
-Networking is DNS-SD/TCP on Wi-Fi; foreground app sessions
-send new, never-failed shares immediately, with a periodic WorkManager discovery
-window while backgrounded. Failed deliveries retain their payload and error until
-explicit Retry. Periodic work, reconnects, new shares and saved-person edits never
-clear another delivery's failure. Failed discovery/probes also require Retry, which
-is available on People even without an outgoing share. Session/probe failures
-persist across process restarts in device-local preferences; only Retry clears
-these gates. New peers remain eligible. These local network-service identities and
-pause/error state are deliberately excluded from portable backups. Android may defer background work, so same-Wi-Fi delivery
-is eventual rather than real-time when both apps are closed.
+Spends registers its `split` adapter with the common
+[nearby transport](../03-shared-infra.md#shared-people-and-nearby-transport).
+Finance retains its atomic ledger/outbox/receipt operations and unchanged v3 wire
+compatibility. Failed split deliveries retain their exact payload and error until
+explicit Retry; new shares and saved-person edits do not clear that failure.
+Android may defer background discovery, so delivery is eventual when both apps
+are closed. People & sharing is common to all mini-apps.
 
 ## 2. Parsing pipeline (deterministic first, LLM fallback)
 
 ```
 RawMessage
-  → Relevance filter      (cheap keyword/sender heuristics: drop OTPs, promos)
+  → Relevance filter      (drop OTP-only/request messages and promos)
   → Dedupe                (hash + fuzzy)
   → TemplateParser        (regex template bank)      ─ hit → ParsedTxn(confidence=HIGH)
   → LlmExtractor          (task finance.extract_txn, ─ ok  → ParsedTxn(confidence=MEDIUM)
@@ -329,7 +338,7 @@ Pipeline per transaction:
 `Transaction.categorySource ∈ {RULE, LLM, USER}` is kept for transparency and for a
 "re-categorize LLM-tagged items with a better model" bulk action later.
 
-## 4. Data model (`finance.db`)
+## 4. Data model (`finance_database`)
 
 ```kotlin
 @Entity data class Account(              // detected from accountTail or user-created
@@ -367,6 +376,15 @@ Spends settings > Capture & notifications > Captured notifications lists every b
 received from enabled bank/UPI/default-SMS notification sources, including messages
 rejected by the detector. It shows source, time, body and tracking status, with Track
 as transaction for unprocessed captures and Open transaction for tracked captures.
+Deleting a tracked transaction keeps its captured source body and old link as a
+replay tombstone. Backups retain the original stored audit status and link; the
+audit derives **Deleted** when the linked transaction is absent. It offers **Track again**, without an
+Open action; repeated automatic delivery does not recreate the transaction.
+Only explicit Track again runs the normal parser and current rule selection to
+create or match a transaction and replace the link. A new transaction pins the
+current matching rule versions; retracking does not rewrite existing applied
+snapshots or rule history. A stale notification or direct link to a missing
+transaction shows a terminal Deleted transaction view with Back.
 Explicit tracking bypasses relevance filtering while preserving parser/dedupe/local-AI
 behavior. Grouped MessagingStyle/InboxStyle bodies are captured separately. Android
 notification access provides no historical SMS inbox backfill.
@@ -375,8 +393,8 @@ notification access provides no historical SMS inbox backfill.
 | Screen | Contents |
 |---|---|
 | Finance home (entry route) | Selected-month spend total + category breakdown, up to five recent transactions from that same month with day/month shown on each row, pending shared-expense sync |
-| Transactions | Reverse-chronological searchable list; Category dropdown on the left and Account dropdown on the right, usable independently or together; day/month shown at the left of every row |
-| Captured notifications | Full capture audit, manual Track as transaction, open tracked transaction, clear-history action with count/confirmation |
+| Transactions | One selected month of reverse-chronological history; searchable list with Category on the left and Account on the right, usable independently or together; day/month shown at the left of every row |
+| Captured notifications | One selected month of the retained capture audit; manual Track as transaction and open tracked transaction; no Clear history action |
 | Accounts | Detected bank/card accounts; rename from Spends settings |
 | Analysis Rules | Read-only format with Edit format, editable AI prompt, all-field defaults, enable/disable/delete, version review |
 | People & sharing | Profile, saved people and nearby pairing |
@@ -386,15 +404,39 @@ Current Spends home intentionally exposes **monthly aggregation only**. The sele
 month can be changed with arrows or a horizontal swipe. Category rows are drill-down
 controls into the transaction list with that category preselected, and the Recent
 transactions card is scoped to the selected month rather than leaking newer/older
-rows from another month.
+rows from another month. Both category drill-down and **View all** open history at
+the month currently displayed on Home.
+
+History entered without a month starts at the current month. A Home drill-down seeds
+Transactions with its absolute month; an already restored history month takes
+precedence over that entry seed. Transactions and Captured notifications retain
+their absolute selected month and search input in navigation saved state through
+rotation and process recreation. Transactions also retain the chosen category and
+account filters, including an explicitly cleared category and **No account**.
+Transaction selection is not restored. Their month headers share the calendar month
+control and accessible arrows. A physical swipe left opens the previous, older
+month; right opens the next, including in RTL. Spends home uses the same swipe direction while retaining its
+current-month navigation boundary. Each history page stops at that month's start
+rather than continuing into older months. Transactions use their occurrence time;
+captures use their posting time. Month boundaries follow the device time zone, with
+the first instant included and the following month's first instant excluded.
+Changing the page retains search and filter inputs, resets the page scroll position,
+and clears transaction selection so an off-page row cannot be deleted accidentally.
+Search, category and account filters apply only within the selected month; matching
+records from another month stay on that month's page.
+Captured records remain available for source review and explicit retracking; the UI
+does not offer to clear their history. Import still replaces the audit with the
+archive's audit records.
 
 Recent and all transactions share one row layout: the title has its own line, the
 category and signed amount sit beneath it, and review/analysis status and split
 details have separate lines with space between them. Category, account and search
 filters intersect without resetting one another. Account choices use saved names
 and tails, include archived accounts for historical spends, and offer **No account**
-for unassigned spends. Filters are screen state only; they never alter transactions
-or create backup preferences.
+for unassigned spends. Category route arguments initialize a new history entry once;
+returning from an editor keeps any filter the user subsequently chose. Filter fields
+wrap into separate rows when the viewport or text size cannot fit both. Filters are
+screen state only; they never alter transactions or create backup preferences.
 
 The existing weekly range capability is dormant until roadmap P14; do not show a
 Week/Month selector before that follow-up. Pending shared-expense delivery belongs on
@@ -405,13 +447,13 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 
 ## 6. MiniApp wiring
 
-- `workers`: `finance.shared-expense-sync` is a bounded periodic fallback for
-  queued same-Wi-Fi deliveries; notification capture itself remains push-driven.
+- Nearby discovery and bounded periodic work belong to `:core:sharing`;
+  notification capture remains push-driven.
 - `settingsEntries`: contributes an **Open Spends settings** row in the shell
   Settings page. It opens the feature-owned hub for notification capture,
   captured-message review, Analysis Rules, Accounts and People & sharing.
-- `onAppForegroundChanged`: owns nearby discovery/foreground-service coordination;
-  `:app` does not inject Finance network services.
+- Finance supplies a `NearbyDomainAdapter` for splits; the shell supplies
+  foreground state to the common runtime without injecting Finance services.
 - Runtime notification-listener access is requested/explained by Finance's own
   Sources UI. The unused speculative `MiniApp.requiredPermissions` contract was
   removed in PR #99.

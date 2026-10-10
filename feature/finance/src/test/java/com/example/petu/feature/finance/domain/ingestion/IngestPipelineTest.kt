@@ -13,6 +13,9 @@ import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.feature.finance.domain.ai.FinanceCategorizer
 import com.example.petu.core.ai.task.LocalAiExecutionPolicy
+import com.example.petu.core.ai.task.InvalidModelSelectionException
+import com.example.petu.core.backup.BackupStaleCommandException
+import kotlinx.coroutines.CancellationException
 import com.example.petu.feature.finance.domain.ai.FinanceTitleExtractor
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.currency.CurrencyConverter
@@ -87,7 +90,8 @@ private class FakeFinanceRepository : FinanceRepository {
             merchantNormalized.isNotBlank() && it.merchantNormalized.isNotBlank() &&
                 (it.merchantNormalized.contains(merchantNormalized) || merchantNormalized.contains(it.merchantNormalized))
         }
-        it.direction == direction && it.amountMinor == amountMinor && identityMatches &&
+        it.source != TxnSource.NEARBY_SPLIT && it.direction == direction &&
+            (it.originalAmountMinor ?: it.amountMinor) == amountMinor && identityMatches &&
             !it.occurredAt.isBefore(start) && !it.occurredAt.isAfter(end)
     }
 
@@ -173,9 +177,13 @@ class IngestPipelineTest {
         scheduler: FinanceLocalAiScheduler = mock(),
         currencyConverter: CurrencyConverter = mock(),
         rules: List<AnalysisRule> = emptyList(),
+        policyFailure: Exception? = null,
     ): IngestPipeline {
         val policy = mock<LocalAiExecutionPolicy>()
-        runBlocking { whenever(policy.readyModelId(any())).thenReturn(localModelId) }
+        runBlocking {
+            if (policyFailure != null) whenever(policy.readyModelId(any())).thenThrow(policyFailure)
+            else whenever(policy.readyModelId(any())).thenReturn(localModelId)
+        }
         if (localModelId != null) whenever(scheduler.newJobId()).thenReturn("job-1")
         val ruleRepository = mock<AnalysisRuleRepository>()
         runBlocking { whenever(ruleRepository.snapshot()).thenReturn(rules) }
@@ -184,6 +192,109 @@ class IngestPipelineTest {
 
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
+
+    @Test fun deletedCaptureSuppressesAutomaticReplayAndExplicitTrackPinsCurrentRuleToFreshRow() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val body = "Rs.4.12 debited from A/c XX8888 to QA DELETE TEST. Available balance Rs.817.99."
+        val input = sms(body)
+        val originalRule = AnalysisRule(id = "remembered", name = "Remembered title", revision = 1,
+            matchText = AnalysisRules.fingerprint(body), fields = "title",
+            prompt = "Title: Original saved title", exampleMessage = body)
+        val originalPipeline = pipeline(repo, localModelId = "selected-model", rules = listOf(originalRule))
+        val originalId = (originalPipeline.process(input) as IngestOutcome.Created).txnId
+        val originalTxn = repo.txns.single()
+        val originalAudit = repo.rawMessages.single()
+        repo.deleteTxn(originalId)
+        val currentRule = originalRule.copy(revision = 2, prompt = "Title: Current remembered title")
+        val currentPipeline = pipeline(repo, localModelId = "selected-model", rules = listOf(currentRule))
+
+        // Legacy AUTO_MATCHED dangling links and projected DELETED tombstones both
+        // keep automatic redeliveries from recreating an intentionally deleted row.
+        assertEquals(IngestOutcome.Duplicate, currentPipeline.process(input))
+        assertTrue(repo.txns.isEmpty())
+        repo.rawMessages[0] = originalAudit.copy(status = RawMessageStatus.DELETED)
+        assertEquals(IngestOutcome.Duplicate, currentPipeline.process(input))
+        assertTrue(repo.txns.isEmpty())
+
+        val freshId = (currentPipeline.trackCaptured(originalAudit.id) as IngestOutcome.Created).txnId
+        assertTrue(freshId != originalId)
+        val fresh = repo.txns.single()
+        assertEquals(412L, fresh.amountMinor)
+        assertEquals("Current remembered title", fresh.merchant)
+        assertEquals(body, fresh.sourceMessageBody)
+        assertEquals(originalAudit.contentHash, fresh.rawMessageHash)
+        assertEquals(currentRule, AnalysisRules.decode(fresh.analysisRuleJson))
+        assertEquals(originalRule, AnalysisRules.decode(originalTxn.analysisRuleJson))
+        assertEquals(body, originalTxn.sourceMessageBody)
+        assertEquals(originalAudit.copy(status = RawMessageStatus.AUTO_MATCHED, resultingTxnId = freshId),
+            repo.rawMessages.single())
+        assertEquals(IngestOutcome.MatchedExisting(freshId), currentPipeline.trackCaptured(originalAudit.id))
+        assertEquals(IngestOutcome.Duplicate, currentPipeline.process(input))
+        assertEquals(1, repo.txns.size)
+    }
+
+    @Test fun legacyDanglingCaptureCanBeExplicitlyTrackedWithoutFirstReceivingAnotherNotification() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val input = sms("INR 420 debited from A/c XX1234 to SWIGGY.")
+        val ingest = pipeline(repo)
+        val originalId = (ingest.process(input) as IngestOutcome.Created).txnId
+        val audit = repo.rawMessages.single()
+        repo.deleteTxn(originalId)
+        assertEquals(RawMessageStatus.AUTO_MATCHED, audit.status)
+        val newId = (ingest.trackCaptured(audit.id) as IngestOutcome.Created).txnId
+        assertTrue(newId != originalId)
+        assertEquals(newId, repo.rawMessages.single().resultingTxnId)
+        assertEquals(1, repo.txns.size)
+    }
+
+    @Test fun cancellationDoesNotBecomeRetryableDomainFailure() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val cancelled = CancellationException("Stopped")
+        val error = runCatching { pipeline(repo, policyFailure = cancelled).process(sms("INR 420 debited from A/c XX1234 to SWIGGY.")) }.exceptionOrNull()
+        assertEquals(cancelled, error)
+        assertEquals(RawMessageStatus.PROCESSING, repo.rawMessages.single().status)
+        assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test fun staleRestoreCommandDoesNotWriteRetryableStatus() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val stale = BackupStaleCommandException()
+        val error = runCatching { pipeline(repo, policyFailure = stale).process(sms("INR 420 debited from A/c XX1234 to SWIGGY.")) }.exceptionOrNull()
+        assertEquals(stale, error)
+        assertEquals(RawMessageStatus.PROCESSING, repo.rawMessages.single().status)
+        assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test fun invalidSelectedModelKeepsAuditWithoutCallingAlternateEnrichment() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val title = FakeFinanceTitleExtractor()
+        val category = FakeFinanceCategorizer()
+        val invalid = InvalidModelSelectionException()
+        val error = runCatching { pipeline(repo, category, title, policyFailure = invalid).process(sms("INR 420 debited from A/c XX1234 to SWIGGY.")) }.exceptionOrNull()
+        assertEquals(invalid, error)
+        assertEquals(RawMessageStatus.FAILED_RETRYABLE, repo.rawMessages.single().status)
+        assertTrue(repo.txns.isEmpty())
+        assertEquals(0, title.callCount)
+        assertEquals(0, category.callCount)
+    }
+
+    @Test fun smsNotificationPrefixDoesNotReuseExampleAmountInTitleCorrectionRule() = runBlocking {
+        val example = "+15550101001: Rs.37.43 debited from A/c XX8888 to QA LIVE STORE. Available balance Rs.900.00."
+        val rule = AnalysisRule(id = "live", name = "QA Live Purchases messages",
+            matchText = AnalysisRules.fingerprint(example), fields = AnalysisRules.availableFields.joinToString(","),
+            prompt = "When the message matches this format:\nTitle: QA Live Purchases\nCategory: Other\nDirection: DEBIT",
+            exampleMessage = example, revision = 1)
+        val next = "+15550101001: Rs.38.44 debited from A/c XX8888 to QA LIVE STORE. Available balance Rs.861.56."
+        val repo = FakeFinanceRepository()
+        pipeline(repo, localModelId = "selected-model", rules = listOf(rule)).process(sms(next, sender = "com.example.sms"))
+        val stored = repo.txns.single()
+        assertEquals(3844L, stored.amountMinor)
+        assertEquals("QA Live Purchases", stored.merchant)
+        assertEquals("8888", repo.accounts.single().accountTail)
+        assertEquals(86156L, repo.accounts.single().balanceMinor)
+        assertEquals(rule, AnalysisRules.decode(stored.analysisRuleJson))
+        assertEquals(RawMessageStatus.AUTO_MATCHED, repo.rawMessages.single().status)
+    }
 
     @Test
     fun rememberedFormatUsesEachNewPaymentAmountAndCustomCategory() = runBlocking {
@@ -208,13 +319,86 @@ class IngestPipelineTest {
     }
 
     @Test
-    fun savedRuleCannotTurnOtpIntoSpend() = runBlocking {
+    fun savedRuleCannotTurnOtpAuthorizationIntoSpend() = runBlocking {
         val body = "OTP 123456 for a purchase of INR 420 at SWIGGY."
         val rule = AnalysisRule(id = "otp", name = "Example", matchText = AnalysisRules.fingerprint(body),
             fields = "title", prompt = "Title: Swiggy", exampleMessage = body)
         val repo = FakeFinanceRepository()
         assertEquals(IngestOutcome.NotRelevant, pipeline(repo, rules = listOf(rule)).process(sms(body)))
+        assertEquals(RawMessageStatus.IGNORED_NOT_TRANSACTION, repo.rawMessages.single().status)
         assertTrue(repo.txns.isEmpty())
+    }
+
+    @Test
+    fun mixedOtpCompletedCreditPinsFullSourceAndDoesNotReplayFailedEnrichment() = runBlocking {
+        val body = "OTP 864219 to authorize INR900 purchase from A/c XX1111 at REQUEST STORE. " +
+            "INR61.83 credited to A/c XX8888 from QA REFUND STORE. Never share OTP."
+        val rule = AnalysisRule(id = "mixed-otp", name = "Completed credit", revision = 2,
+            matchText = AnalysisRules.fingerprint(body), fields = "title",
+            prompt = "Title: Completed refund", exampleMessage = body)
+        val repo = FakeFinanceRepository()
+        val scheduler = mock<FinanceLocalAiScheduler>()
+        val ingest = pipeline(repo, localModelId = "selected-model", scheduler = scheduler, rules = listOf(rule))
+        val input = sms(body)
+
+        assertTrue(ingest.process(input) is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(6_183L, txn.amountMinor)
+        assertEquals(Direction.CREDIT, txn.direction)
+        assertEquals("Completed refund", txn.merchant)
+        assertEquals("8888", repo.accounts.single().accountTail)
+        assertEquals(body, txn.sourceMessageBody)
+        assertEquals(body, repo.rawMessages.single().body)
+        assertEquals(MessageHasher.hash(input), txn.rawMessageHash)
+        assertEquals(rule, AnalysisRules.decode(txn.analysisRuleJson))
+        assertEquals(txn.id, repo.rawMessages.single().resultingTxnId)
+        assertEquals(RawMessageStatus.AUTO_MATCHED, repo.rawMessages.single().status)
+
+        val failed = txn.copy(aiAnalysisStatus = "FAILED", aiAnalysisError = "Provider unavailable")
+        repo.txns[0] = failed
+        assertEquals(IngestOutcome.Duplicate, ingest.process(input))
+        assertEquals(listOf(failed), repo.txns)
+        assertEquals(1, repo.rawMessages.size)
+        verify(scheduler).enqueue(txn.id, "job-1")
+    }
+
+    @Test
+    fun mixedOtpCompletedDebitUsesItsAmountInsteadOfAuthorizationAmount() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val body = "OTP 864219 for INR900 purchase. Rs. 61.83 debited from A/c XX8888 to QA STORE. Do not share OTP."
+
+        assertTrue(pipeline(repo).process(sms(body)) is IngestOutcome.Created)
+        assertEquals(6_183L, repo.txns.single().amountMinor)
+        assertEquals(Direction.DEBIT, repo.txns.single().direction)
+        assertEquals(body, repo.txns.single().sourceMessageBody)
+        assertEquals(RawMessageStatus.AUTO_MATCHED, repo.rawMessages.single().status)
+    }
+
+    @Test
+    fun multipleCompletedOtpEventsStayInCapturedAuditWithoutGuessingTransaction() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val ingest = pipeline(repo)
+        val input = sms("OTP 864219. INR61.83 debited from A/c XX8888. INR62.84 credited to A/c XX8888.")
+
+        assertEquals(IngestOutcome.NotRelevant, ingest.process(input))
+        assertTrue(repo.txns.isEmpty())
+        assertEquals(input.body, repo.rawMessages.single().body)
+        assertEquals(RawMessageStatus.IGNORED_NOT_TRANSACTION, repo.rawMessages.single().status)
+        assertEquals(IngestOutcome.Duplicate, ingest.process(input))
+        assertEquals(1, repo.rawMessages.size)
+    }
+
+    @Test
+    fun ignoredOtpAuthorizationStillAllowsExplicitManualTrack() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val ingest = pipeline(repo)
+        val input = sms("OTP 864219 for a purchase of INR900 at REQUEST STORE.")
+        assertEquals(IngestOutcome.NotRelevant, ingest.process(input))
+
+        assertTrue(ingest.trackCaptured(repo.rawMessages.single().id) is IngestOutcome.Created)
+        assertEquals(90_000L, repo.txns.single().amountMinor)
+        assertEquals(input.body, repo.txns.single().sourceMessageBody)
+        assertEquals(repo.txns.single().id, repo.rawMessages.single().resultingTxnId)
     }
 
     @Test

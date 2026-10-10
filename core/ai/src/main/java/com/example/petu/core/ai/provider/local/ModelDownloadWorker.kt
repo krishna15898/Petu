@@ -34,6 +34,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import java.io.File
 import java.io.IOException
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -120,10 +121,12 @@ class ModelDownloadWorker @AssistedInject constructor(
                 modelInfo.displayName,
             )
         } catch (e: Exception) {
-            failure(
-                "Download paused. Retry will resume it. ${e.message ?: "Network error"}",
-                modelInfo.displayName,
-            )
+            val message = if (generateSequence<Throwable>(e) { it.cause }.take(8).any { it is SSLException }) {
+                "Couldn’t establish a secure connection to the model host. Check your connection, then Retry. Any partial download was kept."
+            } else {
+                "Download failed. ${e.message?.takeIf { it.isNotBlank() } ?: "Check your connection, then Retry."}"
+            }
+            failure(message, modelInfo.displayName)
         }
     }
 

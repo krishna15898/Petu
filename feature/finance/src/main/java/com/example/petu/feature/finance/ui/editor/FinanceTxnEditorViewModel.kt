@@ -1,11 +1,16 @@
 package com.example.petu.feature.finance.ui.editor
 
 import com.example.petu.core.ai.task.LocalAiExecutionPolicy
+import com.example.petu.core.ai.task.InvalidModelSelectionException
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
 import com.example.petu.feature.finance.domain.ai.FinanceTasks
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
+import com.example.petu.core.sharing.data.model.SavedPerson
+import com.example.petu.core.sharing.domain.NearbySharingNetwork
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.model.*
@@ -36,7 +41,7 @@ data class FinanceTxnEditorUiState(
     val accountId: Long? = null, val accounts: List<Account> = emptyList(), val occurredAt: Instant = Instant.now(),
     val recentCategoryLabels: List<String> = emptyList(), val customCategoryLabels: List<String> = emptyList(),
     val originalOccurredAtEpochMs: Long? = Instant.now().toEpochMilli(), val note: String = "",
-    val isLoaded: Boolean = false, val isSaving: Boolean = false, val needsReview: Boolean = false, val categoryEdited: Boolean = false,
+    val isLoaded: Boolean = false, val isDeleted: Boolean = false, val isSaving: Boolean = false, val needsReview: Boolean = false, val categoryEdited: Boolean = false,
     val source: TxnSource = TxnSource.MANUAL, val sourceApp: String? = null, val categorySource: CategorySource = CategorySource.USER,
     val rawMessageHash: String? = null, val sourceMessageBody: String? = null, val currency: String = "INR",
     val sourceCurrency: String? = null, val sourceAmountMinor: Long? = null,
@@ -60,6 +65,7 @@ data class FinanceTxnEditorUiState(
     }.getOrNull()
     val canSave get() =
         isLoaded &&
+            !isDeleted &&
             !isSaving &&
             ruleProposal == null &&
             (isIncomingShared || (merchant.isNotBlank() && parsedAmountMinor != null))
@@ -111,10 +117,11 @@ private data class SharingSnapshot(val profile: LocalProfile, val people: List<S
 @HiltViewModel
 class FinanceTxnEditorViewModel @Inject constructor(
     private val repository: FinanceRepository, private val feedback: ActionFeedback,
-    private val network: FinanceSplitNetwork, private val sharing: SharingRepository,
+    private val network: NearbySharingNetwork, private val sharing: SharingRepository,
     private val profiles: ProfileStore, private val localAiScheduler: FinanceLocalAiScheduler,
     private val aiPolicy: LocalAiExecutionPolicy,
     private val analysisRules: AnalysisRuleRepository,
+    private val backupGate: BackupStateGate,
     savedStateHandle: SavedStateHandle,
 ) : PetuViewModel<FinanceTxnEditorUiState, FinanceTxnEditorEffect>(FinanceTxnEditorUiState()) {
     private val operationId = savedStateHandle.get<String>("split.operationId") ?: UUID.randomUUID().toString().also {
@@ -146,10 +153,17 @@ class FinanceTxnEditorViewModel @Inject constructor(
         loading = true
         viewModelScope.launch {
             try {
-                val accounts = repository.getActiveAccounts().first()
+                val allAccounts = repository.getAllAccounts().first()
                 // Recover a manual split committed before a process death/navigation acknowledgement.
-                val existing = if (txnId != null) checkNotNull(repository.getTxnById(txnId)) { "This transaction was deleted." }
-                    else sharing.findSplit(operationId)
+                val existing = if (txnId != null) repository.getTxnById(txnId) else sharing.findSplit(operationId)
+                if (txnId != null && existing == null) {
+                    setState { copy(txnId = txnId, isLoaded = true, isDeleted = true,
+                        error = "This transaction was deleted from this device.") }
+                    return@launch
+                }
+                // Keep the existing assignment visible without offering unrelated
+                // archived accounts when adding or editing a spend.
+                val accounts = allAccounts.filter { !it.isArchived || it.id == existing?.accountId }
                 val raw = existing?.rawMessageHash?.let { repository.getRawMessageByHash(it) }
                 original = existing?.copy(
                     sourceId = existing.sourceId ?: raw?.sourceId,
@@ -237,11 +251,23 @@ class FinanceTxnEditorViewModel @Inject constructor(
     fun startSplitDiscovery() = network.startDiscovery()
     fun stopSplitDiscovery() = network.stopDiscovery()
 
+    private fun captureGeneration(): Long? = try {
+        backupGate.captureCommandGeneration()
+    } catch (error: BackupStateException) {
+        setState { copy(error = error.message) }
+        null
+    }
+
+    private fun launchCommand(generation: Long, block: suspend () -> Unit) = viewModelScope.launch {
+        backupGate.withCommandGeneration(generation) { block() }
+    }
+
     fun onSave() {
         val current = state.value
         if (!current.canSave) return
+        val generation = captureGeneration() ?: return
         setState { copy(isSaving = true, error = null) }
-        viewModelScope.launch {
+        launchCommand(generation) {
             try {
                 var proposal: AnalysisRule? = null
                 if (current.isIncomingShared) {
@@ -264,6 +290,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                             val currentOwner = owner?.let { analysisRules.get(it.id) }
                             proposal = AnalysisRules.propose(before, txn, message, currentOwner)
                         } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (changed: BackupStateException) { throw changed }
                         catch (_: Exception) { feedback.show("Spend saved. Couldn't suggest a rule this time.") }
                     }
                 }
@@ -275,6 +302,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                 if (proposal != null) setState { copy(ruleProposal = proposal) }
                 else sendEffect(FinanceTxnEditorEffect.NavigateBack)
             } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(error = error.message) } }
             catch (_: Exception) { setState { copy(error = "Couldn't save this transaction. Please try again.") } }
             finally { setState { copy(isSaving = false) } }
         }
@@ -286,8 +314,9 @@ class FinanceTxnEditorViewModel @Inject constructor(
     ) {
         val current = state.value
         if (!current.canSplit || recipientIds.isEmpty()) return
+        val generation = captureGeneration() ?: return
         setState { copy(isSaving = true, error = null) }
-        viewModelScope.launch {
+        launchCommand(generation) {
             try {
                 val txn = buildTxn(current)
                 sharing.queueSplit(
@@ -301,6 +330,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                 feedback.show("Split saved · your share is recorded and delivery is queued")
                 sendEffect(FinanceTxnEditorEffect.NavigateBack)
             } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(error = error.message) } }
             catch (_: Exception) { setState { copy(error = "Couldn't save this split. Check the people and shares, then retry.") } }
             finally { setState { copy(isSaving = false) } }
         }
@@ -308,8 +338,9 @@ class FinanceTxnEditorViewModel @Inject constructor(
     fun onEditSplitConfirmed(percentages: List<Int>?, amountsMinor: List<Long>?) {
         val current = state.value
         if (!current.canEditSplit) return
+        val generation = captureGeneration() ?: return
         setState { copy(isSaving = true, error = null) }
-        viewModelScope.launch {
+        launchCommand(generation) {
             try {
                 val txn = buildTxn(current)
                 val result = sharing.editSplit(
@@ -331,6 +362,8 @@ class FinanceTxnEditorViewModel @Inject constructor(
                 feedback.show("Split updated · changes are queued for the other device")
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (error: BackupStateException) {
+                setState { copy(isSaving = false, error = error.message) }
             } catch (e: Exception) {
                 setState {
                     copy(
@@ -345,43 +378,47 @@ class FinanceTxnEditorViewModel @Inject constructor(
 
     fun onRetryLocalAnalysis() {
         val id = state.value.txnId ?: return
-        viewModelScope.launch {
-            val latest = repository.getTxnById(id) ?: return@launch
-            if (latest.sourceMessageBody.isNullOrBlank()) return@launch
-            val modelId = aiPolicy.readyModelId(FinanceTasks.extractTitle)
-            if (modelId == null) {
-                feedback.show("Download the selected local model before retrying")
-                return@launch
-            }
-            val jobId = localAiScheduler.newJobId()
-            repository.upsertTxn(
-                latest.copy(
+        if (state.value.isSaving) return
+        val generation = captureGeneration() ?: return
+        setState { copy(isSaving = true, error = null) }
+        launchCommand(generation) {
+            try {
+                val latest = repository.getTxnById(id) ?: return@launchCommand
+                if (latest.sourceMessageBody.isNullOrBlank()) return@launchCommand
+                val modelId = aiPolicy.readyModelId(FinanceTasks.extractTitle)
+                if (modelId == null) {
+                    feedback.show("Download the selected local model before retrying")
+                    return@launchCommand
+                }
+                val jobId = localAiScheduler.newJobId()
+                backupGate.withStableState {
+                    repository.upsertTxn(latest.copy(
+                        aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
+                        aiModelId = modelId, aiJobId = jobId, aiAnalysisError = null,
+                    ))
+                    localAiScheduler.enqueue(id, jobId)
+                }
+                setState { copy(
                     aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
-                    aiModelId = modelId,
-                    aiJobId = jobId,
-                    aiAnalysisError = null,
-                ),
-            )
-            setState {
-                copy(
-                    aiAnalysisStatus = FinanceLocalAiScheduler.STATUS_PENDING,
-                    aiModelId = modelId,
-                    aiJobId = jobId,
-                    aiAnalysisError = null,
-                )
-            }
-            localAiScheduler.enqueue(id, jobId)
-            feedback.show("Transaction analysis queued")
+                    aiModelId = modelId, aiJobId = jobId, aiAnalysisError = null,
+                ) }
+                feedback.show("Transaction analysis queued")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(error = error.message) } }
+            catch (error: InvalidModelSelectionException) { setState { copy(error = error.message) } }
+            finally { setState { copy(isSaving = false) } }
         }
     }
 
     fun onDeleteClicked() {
         val id = state.value.txnId ?: return
-        if (state.value.isSaving) return
+        if (state.value.isSaving || state.value.isDeleted) return
+        val generation = captureGeneration() ?: return
         setState { copy(isSaving = true) }
-        viewModelScope.launch {
+        launchCommand(generation) {
             try { repository.deleteTxn(id); feedback.show("Transaction deleted from this device"); sendEffect(FinanceTxnEditorEffect.NavigateBack) }
             catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(error = error.message) } }
             catch (_: Exception) { setState { copy(error = "Couldn't delete this transaction.") } }
             finally { setState { copy(isSaving = false) } }
         }

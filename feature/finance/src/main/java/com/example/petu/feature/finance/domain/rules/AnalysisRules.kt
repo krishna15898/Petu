@@ -208,11 +208,11 @@ object AnalysisRules {
     private fun renderTitle(template: String, body: String, merchant: String?): String? {
         val numbers = number.findAll(body).map { it.value }.toList()
         val references = reference.findAll(body).map { it.groupValues[2] }.toList()
-        val value = Regex("""\{(number|reference):(\d+)}""").replace(template) { match ->
+        val value = Regex("""\{(number|reference):(\d+)\}""").replace(template) { match ->
             val index = match.groupValues[2].toIntOrNull()?.minus(1) ?: -1
             (if (match.groupValues[1] == "number") numbers else references).getOrNull(index) ?: match.value
         }.replace("{merchant}", merchant.orEmpty())
-        return value.trim().take(120).takeIf { it.isNotBlank() && !Regex("""\{(?:number|reference):\d+}""").containsMatchIn(it) }
+        return value.trim().take(120).takeIf { it.isNotBlank() && !Regex("""\{(?:number|reference):\d+\}""").containsMatchIn(it) }
     }
 
     fun fixedResult(rule: AnalysisRule, message: String, merchant: String?): RuleAnalysisResult {

@@ -24,6 +24,8 @@ fun AppError.toUserMessage(): String = when (this) {
     }
 
     is AppError.Parsing -> "The AI returned an unexpected response. Please try again."
+    AppError.Llm.InvalidModelSelection ->
+        "The selected AI model is no longer available. Choose a model in Settings → AI Model Settings."
     AppError.Llm.LocalModelUnavailable ->
         "The selected on-device model isn't available here. Choose another model in Settings."
     is AppError.Llm.UnsupportedCapability ->

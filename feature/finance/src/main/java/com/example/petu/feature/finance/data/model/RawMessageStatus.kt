@@ -14,6 +14,9 @@ enum class RawMessageStatus {
     /** Parsed and turned into (or matched to) a [Txn]. */
     AUTO_MATCHED,
 
+    /** The linked transaction was deleted; only explicit Track again may recreate it. */
+    DELETED,
+
     /** Relevance filter or user determined this isn't a transaction. */
     IGNORED_NOT_TRANSACTION,
 

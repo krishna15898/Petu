@@ -31,9 +31,15 @@ class AiSettings @Inject constructor(
 
     private suspend fun seedDefaultModelId(): String {
         val legacyId = legacySettingsStore.data.first()[LEGACY_SELECTED_MODEL_ID]
-        val seeded = legacyId?.let { ModelCatalog.find(it)?.id } ?: ModelCatalog.default.id
-        setDefaultModelId(seeded)
-        return seeded
+        // Preserve an unavailable legacy choice too, so routing can ask the user
+        // to replace it instead of silently choosing a different provider.
+        val seeded = legacyId ?: ModelCatalog.default.id
+        val preferences = store.edit {
+            // Import or a user choice may have populated this key while the legacy
+            // store was being read. Never overwrite that newer explicit choice.
+            if (it[Keys.DEFAULT_MODEL_ID] == null) it[Keys.DEFAULT_MODEL_ID] = seeded
+        }
+        return checkNotNull(preferences[Keys.DEFAULT_MODEL_ID])
     }
 
     suspend fun setDefaultModelId(modelId: String) {

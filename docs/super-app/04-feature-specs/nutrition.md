@@ -5,15 +5,14 @@ Shared AI and Fitbit adapters live in core; feature prompts and data stay here.
 
 ## Mini-app integration
 
-- `manifest`: id `nutrition`, entry route `NutritionHomeRoute` (the capture/log hub —
-  the meal-input hub).
+- `manifest`: id `nutrition`, entry route `DailyAnalysisRoute` (daily totals and meals).
 - `dashboardCard`: daily calories vs. target + "Log a meal" action (data from
   `LoggedMealDao.getMealsForDay` + targets).
 - `settingsEntries`: "Nutrition settings" links from the shell Settings page to
   `NutritionSettingsScreen`. Daily Nutrition Targets, Favourite meals, and Connect
   to Fitbit live on that separate page, also reached via the gear icon on
   `DailyAnalysisScreen`.
-- `backupContributor`: domain `nutrition` v1 — meals, **saved meals**, targets,
+- `backupContributor`: domain `nutrition` v2 — meals, **saved meals**, targets,
   profile prefs, plus meal images via `BackupWriteContext.putFile`.
 - Nav graph: `capture → analysis ⇄ dailyLog`, `savedMeals`, `textInput`, targets
   screens — converted to `@Serializable` routes; the URL-encoded-JSON argument
@@ -37,12 +36,30 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 
 - **`compute_targets` returns its own typed schema** instead of smuggling a JSON
   string through `ParsedNutritionResponse.foodName`.
+- Target generation accepts valid partial results: returned goals update the current
+  saved goals, while every omitted custom goal stays unchanged. Unset goals keep the
+  app defaults. Empty, unknown, duplicate, nonfinite or negative target results are
+  rejected as a whole, preserving all current goals and offering manual editing.
 - Nutrient standardization against `Nutrients.allNutrients` stays, as a pure
   function in the nutrition domain layer.
 - Online providers switch to native structured output (schema-enforced JSON) —
   schema-constrained JSON where supported.
 
 ## Layout and daily totals
+
+- The dashboard and Daily Nutrition share default goals: 2000 kcal, 300 g carbs,
+  50 g protein and 70 g fat. Manual target saving validates the entire draft before
+  replacing custom goals; malformed numbers never produce a partial save. Leaving
+  a target blank removes its custom goal, so daily totals return to the app default.
+  Other nutrients remain unset until a custom goal is entered. Cleared targets stay
+  cleared through backup and restore. Unsaved target drafts survive activity/process
+  recreation; landscape and very large text use page scrolling so all fields remain
+  reachable.
+- Date shortcuts wrap as whole buttons on narrow screens and at larger font sizes.
+- In favourite-meal selection mode, both system Back and the top-bar Back clear
+  selection while keeping the favourite list open; another Back leaves the screen.
+  Single-delete confirmation names the chosen favourite; bulk confirmation states
+  the selected count.
 
 - Add meal occupies a reserved Scaffold bottom action area. The list must clear
   that area so Retry/Delete controls cannot sit behind the button; do not count
@@ -55,8 +72,13 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 - Daily-target overflow keeps each nutrient's semantic color: the normal target
   bar remains in that color and a darker secondary bar visualizes the amount over
   target.
+- A saved calorie target of zero remains zero. Home and Daily Nutrition show an
+  empty calorie bar for zero intake and a full bar for any positive intake,
+  including fractional calories; they do not divide by zero.
 - Text-created meals render as text-only cards. A missing/nonexistent image file
   never reserves an empty 72dp thumbnail slot.
+- Meal-card macro summaries wrap complete icon/value groups on narrow layouts or
+  larger text, keeping each amount and unit on one line.
 
 
 ## Voice meal entry
@@ -126,3 +148,31 @@ Favourite meals are structured data and bypass AI entirely.
   placeholder-like round values.
 - The meal detail footer keeps **Change date** and **Save/Update meal** as equal,
   adjacent centered pill actions.
+
+AI target profile controls wait for the first persisted preference read before
+allowing edits or calculation. A failed initial read keeps the saved profile
+unchanged, shows useful guidance, and requires an explicit Retry; the app never
+retries that failed read automatically.
+
+Unsent typed meal descriptions survive activity and process recreation in both
+the inline capture form and the separate text-input screen.
+
+Adding a new text, voice or photo meal from Daily Nutrition defaults to its selected
+calendar day, including a past day. That absolute day survives capture/text-input
+navigation and recreation; the submission supplies the current local time of day.
+Queued captures return to the existing Daily entry and its selected day.
+Capture entries without a selected day keep the current-date default. Explicit
+timestamps and manual meal-date changes retain their existing behavior.
+
+The global Home Nutrition summary follows the current local day and timezone,
+including midnight while its entry remains open. Daily Nutrition refreshes its
+Today/Yesterday labels, calendar bounds and local meal-date mapping from the same
+day snapshot while retaining the selected absolute date. The selected date restores
+with its Daily screen entry after process recreation; a new entry starts on the
+current day. Day queries include the
+local start and exclude the next local start, including daylight-saving changes;
+they do not change saved meals or targets.
+
+Manual targets keep unsaved edits when returning from AI target setting. Each returned AI goal replaces that nutrient's draft; unsaved drafts for other nutrients remain, including validation errors. Reloading a logged meal after process recreation retains its unsaved manual nutrient draft and picked date. The date draft belongs to that meal-detail entry; opening another meal or favourite does not inherit it. Picking a date preserves the logged meal's time of day and changes no saved record until explicit **Update meal**. A new successful explicit AI edit replaces the draft once; loading or failed AI requests do not.
+
+Nutrition mutations participate in the shared backup state gate. Commands capture the restore generation at the UI event, and durable commits reject stale commands after import or incomplete recovery. Provider and Fitbit calls run outside short stable state leases; failed or stale commits keep local drafts and show actionable feedback.

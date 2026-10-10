@@ -6,6 +6,7 @@ import android.net.Uri
 data class AnalysisUiState(
     val isLoading: Boolean = false,
     val analysisResult: ParsedNutritionResponse? = null,
+    val aiResultRevision: String? = null,
     val error: String? = null,
     val isEditingLoggedMeal: Boolean = false,
     val imageUri: Uri? = null,

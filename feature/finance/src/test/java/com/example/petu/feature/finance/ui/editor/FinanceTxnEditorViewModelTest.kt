@@ -4,16 +4,20 @@ import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.example.petu.core.ai.task.LocalAiExecutionPolicy
+import com.example.petu.core.backup.BackupStateGate
+import org.robolectric.RuntimeEnvironment
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.feature.finance.data.model.Category
+import com.example.petu.feature.finance.data.model.Account
+import com.example.petu.feature.finance.data.model.AccountType
 import com.example.petu.feature.finance.data.model.Direction
 import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
-import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
+import com.example.petu.core.sharing.domain.NearbySharingNetwork
 import com.example.petu.feature.finance.domain.split.SharingRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -23,6 +27,11 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.any
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import com.example.petu.core.ai.task.InvalidModelSelectionException
+import android.content.Context
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -37,25 +46,45 @@ class FinanceTxnEditorViewModelTest {
         needsReview = true, aiAnalysisStatus = "RUNNING", aiJobId = "job")
     private val txns = MutableStateFlow(listOf(txn))
     private val store = ViewModelStore()
+    private lateinit var lastRepository: FinanceRepository
+    private lateinit var lastPolicy: LocalAiExecutionPolicy
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     @After fun close() = store.clear()
 
-    private fun model() = runBlocking {
-        val repository = mock<FinanceRepository>()
+    private fun model(accounts: List<Account> = emptyList(), selectedTxn: Txn? = txn, gate: BackupStateGate = BackupStateGate(RuntimeEnvironment.getApplication()), requestedId: Long? = selectedTxn?.id) = runBlocking {
+        val repository = mock<FinanceRepository>().also { lastRepository = it }
+        val policy = mock<LocalAiExecutionPolicy>().also { lastPolicy = it }
         val profiles = mock<ProfileStore>()
         val sharing = mock<SharingRepository>()
-        val network = mock<FinanceSplitNetwork>()
+        val network = mock<NearbySharingNetwork>()
         whenever(repository.getAllTxns()).thenReturn(txns)
-        whenever(repository.getActiveAccounts()).thenReturn(flowOf(emptyList()))
-        whenever(repository.getTxnById(txn.id)).thenReturn(txn)
+        whenever(repository.getAllAccounts()).thenReturn(flowOf(accounts))
+        selectedTxn?.let { whenever(repository.getTxnById(it.id)).thenReturn(it) }
         whenever(profiles.ensureDeviceId()).thenReturn("device")
         whenever(profiles.profile).thenReturn(flowOf(LocalProfile()))
         whenever(sharing.people).thenReturn(flowOf(emptyList()))
         whenever(sharing.outbox).thenReturn(flowOf(emptyList()))
         whenever(network.nearbyPeers).thenReturn(MutableStateFlow(emptyList()))
         FinanceTxnEditorViewModel(repository, mock<ActionFeedback>(), network, sharing, profiles,
-            mock<FinanceLocalAiScheduler>(), mock<LocalAiExecutionPolicy>(), mock<AnalysisRuleRepository>(), SavedStateHandle())
-            .also { store.put("editor", it); it.load(txn.id); idle() }
+            mock<FinanceLocalAiScheduler>(), policy, mock<AnalysisRuleRepository>(), gate, SavedStateHandle())
+            .also { store.put("editor", it); it.load(requestedId); idle() }
+    }
+
+    @Test fun missingRequestedTransactionIsTerminalDeletedAndCannotCreateOrDeleteAnotherRow() = runBlocking {
+        val viewModel = model(selectedTxn = null, requestedId = 999L)
+        val state = viewModel.state.value
+        assertTrue(state.isLoaded)
+        assertTrue(state.isDeleted)
+        assertEquals(999L, state.txnId)
+        assertEquals("This transaction was deleted from this device.", state.error)
+        assertFalse(state.canSave)
+        assertFalse(state.canSplit)
+        viewModel.onSave()
+        viewModel.onDeleteClicked()
+        idle()
+        verify(lastRepository, never()).upsertTxn(any())
+        verify(lastRepository, never()).deleteTxn(any())
+        Unit
     }
 
     @Test fun openEditorFollowsFailureAndSuccessWithoutNavigationOrReload() {
@@ -84,4 +113,65 @@ class FinanceTxnEditorViewModelTest {
         assertEquals("125", viewModel.state.value.amountText)
         assertNull(viewModel.state.value.aiAnalysisStatus)
     }
+
+    @Test fun existingArchivedAssignmentStaysVisibleAndOtherArchivedAccountsAreExcluded() {
+        val active = Account(id = 1, name = "Everyday", type = AccountType.BANK)
+        val assigned = Account(id = 2, name = "Old card", type = AccountType.CARD, isArchived = true)
+        val unrelated = assigned.copy(id = 3, name = "Other old card")
+        val viewModel = model(listOf(active, assigned, unrelated), txn.copy(accountId = assigned.id))
+        assertTrue(viewModel.state.value.isLoaded)
+        assertEquals(assigned.id, viewModel.state.value.accountId)
+        assertEquals(listOf(active, assigned), viewModel.state.value.accounts)
+    }
+
+    @Test fun newSpendDefaultsToFirstActiveAccount() {
+        val archived = Account(id = 1, name = "Old card", type = AccountType.CARD, isArchived = true)
+        val active = Account(id = 2, name = "Everyday", type = AccountType.BANK)
+        val viewModel = model(listOf(archived, active), null)
+        assertTrue(viewModel.state.value.isLoaded)
+        assertFalse(viewModel.state.value.isDeleted)
+        assertEquals(listOf(active), viewModel.state.value.accounts)
+        assertEquals(active.id, viewModel.state.value.accountId)
+    }
+
+    @Test fun newSpendHasNoDefaultWhenAllAccountsAreArchived() {
+        val archived = Account(id = 1, name = "Old card", type = AccountType.CARD, isArchived = true)
+        val viewModel = model(listOf(archived), null)
+        assertTrue(viewModel.state.value.isLoaded)
+        assertTrue(viewModel.state.value.accounts.isEmpty())
+        assertNull(viewModel.state.value.accountId)
+    }
+    @Test fun retryWithUnknownModelRetainsSavedFieldsAndShowsActionableError() = runBlocking {
+        val captured = txn.copy(sourceMessageBody = "Rs.150.00 debited to SWIGGY.", aiAnalysisStatus = "FAILED")
+        txns.value = listOf(captured)
+        val viewModel = model(selectedTxn = captured)
+        val error = InvalidModelSelectionException()
+        whenever(lastPolicy.readyModelId(any())).thenThrow(error)
+        viewModel.onRetryLocalAnalysis()
+        idle()
+        assertEquals(error.message, viewModel.state.value.error)
+        assertEquals(captured.merchant, viewModel.state.value.merchant)
+        assertEquals("150", viewModel.state.value.amountText)
+        assertEquals("FAILED", viewModel.state.value.aiAnalysisStatus)
+        assertFalse(viewModel.state.value.isSaving)
+        verify(lastRepository, never()).upsertTxn(any())
+        Unit
+    }
+
+    @Test fun recoveryRequiredKeepsEditorDraftAndDoesNotStartSave() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("backup_restore_state", Context.MODE_PRIVATE).edit()
+            .putBoolean("recovery_required", true).commit()
+        val viewModel = model(gate = BackupStateGate(context))
+        viewModel.onMerchantChanged("Typed draft")
+        viewModel.onSave()
+        idle()
+        assertEquals("Typed draft", viewModel.state.value.merchant)
+        assertTrue(viewModel.state.value.error.orEmpty().contains("recovery"))
+        assertFalse(viewModel.state.value.isSaving)
+        verify(lastRepository, never()).upsertTxn(any())
+        context.getSharedPreferences("backup_restore_state", Context.MODE_PRIVATE).edit().clear().commit()
+        Unit
+    }
+
 }

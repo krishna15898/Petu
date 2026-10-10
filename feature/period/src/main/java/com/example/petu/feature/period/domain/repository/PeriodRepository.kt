@@ -9,6 +9,8 @@ import com.example.petu.feature.period.domain.model.OvulationWindow
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
+class DuplicateCycleStartException : IllegalArgumentException("A period is already logged for this start date.")
+
 interface PeriodRepository {
     fun getAllCycleEntries(): Flow<List<CycleEntry>>
     suspend fun getCycleEntryById(id: Long): CycleEntry?
@@ -21,7 +23,7 @@ interface PeriodRepository {
     suspend fun upsertSymptomLog(log: SymptomLog): Long
     suspend fun deleteSymptomLog(id: Long)
 
-    /** Commits the complete symptom selection and shared note for one day atomically. */
+    /** Commits a day's complete selection and note edits atomically, retaining untouched legacy per-tag notes. */
     suspend fun saveSymptomLogsForDate(date: LocalDate, tags: Set<SymptomTag>, note: String?)
 
     /**
@@ -34,11 +36,11 @@ interface PeriodRepository {
      * kept in the repository (not computed ad hoc by a ViewModel from raw entries) so the
      * calendar's predicted/ovulation/fertile-window highlighting can never drift from what
      * the text summary above it says. */
-    fun getCycleProjections(cyclesAhead: Int = 6): Flow<List<CycleProjection>>
+    fun getCycleProjections(cyclesAhead: Int = 6, today: LocalDate = LocalDate.now()): Flow<List<CycleProjection>>
 
     /** Ovulation windows for already-completed cycle gaps - real history, not a projection,
      * so no override overlay applies (see CycleCalculator.retrospectiveOvulations). */
-    fun getRetrospectiveOvulations(): Flow<List<OvulationWindow>>
+    fun getRetrospectiveOvulations(today: LocalDate = LocalDate.now()): Flow<List<OvulationWindow>>
 
     /** User overrides for the computed averages - see Period Settings. Null = use the computed value. */
     val averageCycleLengthOverrideDays: Flow<Int?>
@@ -53,4 +55,9 @@ interface PeriodRepository {
     /** Used by backup import to restore a full snapshot. */
     suspend fun replaceAllCycleEntries(entries: List<CycleEntry>)
     suspend fun replaceAllSymptomLogs(logs: List<SymptomLog>)
+    /** Import already holds the global exclusive backup gate. */
+    suspend fun restoreLengthOverrides(cycleDays: Int?, periodDays: Int?) {
+        setAverageCycleLengthOverrideDays(cycleDays)
+        setAveragePeriodLengthOverrideDays(periodDays)
+    }
 }

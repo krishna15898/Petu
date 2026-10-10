@@ -104,9 +104,11 @@ bundle SHA under the same filename. `ModelCatalogTest` enforces immutable revisi
   routinely exceeds WorkManager's ~10-minute background-execution window),
   progress via `WorkInfo`, SHA-256 verify before the file is considered usable,
   delete;
-- exposes `Flow<ModelDownloadState>` (`NotDownloaded / Downloading(pct) / Downloaded
+- exposes `Flow<ModelDownloadState>` (`NotDownloaded / Downloading(pct, isQueued) / Downloaded
   / Failed`), consumed by the "Local models (offline)" section of
-  `ModelSelectionScreen`;
+  `ModelSelectionScreen`. Enqueued or blocked work shows "Queued" with Cancel;
+  only running work shows percentage progress, so a waiting network constraint
+  is not presented as an active transfer;
 - `LocalLlmProvider` lazily creates and caches one LiteRT-LM `Engine`/`Conversation`
   per loaded model (reload cost is real at this file size); inference runs on a
   dedicated single-thread dispatcher, per ADR-004's stated risk mitigation.
@@ -146,7 +148,7 @@ class LlmTask<T>(
 
 class LlmService @Inject constructor(
     private val router: LlmRouter,
-    private val providers: Map<ProviderId, @JvmSuppressWildcards LlmProvider>,
+    private val providers: Map<ProviderId, @JvmSuppressWildcards Provider<LlmProvider>>,
 ) {
     suspend fun <T> execute(
         task: LlmTask<T>,
@@ -156,10 +158,24 @@ class LlmService @Inject constructor(
 }
 ```
 
+`LlmService` keeps provider factories rather than constructing every adapter when
+the service is injected. After model and capability validation, it resolves only
+the selected provider. Unselected account providers and their secure stores are
+not initialized by this path; construction failure is reported for that attempt,
+without retrying or choosing another provider.
+
+The notification listener likewise holds an ingestion-pipeline factory. It resolves
+that graph inside the existing IO coroutine and captured-generation lease, after
+notification filtering, so service creation does not construct Finance's database
+or AI dependencies on the main thread.
+
 ### Layer 4 — Routing (`LlmRouter`)
 
 Resolution is tried exactly once; there is no cross-provider retry. Routing policy
 is a hard provider-class boundary:
+
+Validate the saved global selection before applying any task policy or override.
+An unknown selection blocks routing until the user explicitly selects another model.
 
 1. Read a per-task override, but only honor it when it is compatible with the task's
    `RoutingPolicy`.
@@ -215,8 +231,15 @@ data class ModelInfo(
 )
 ```
 
-Unknown/stale persisted model ids resolve to the catalog default **with a surfaced
-warning** — never a silent Gemini fallback like today.
+Unknown or retired model IDs remain stored after migration or restore. AI Models
+shows an actionable warning, image capture is disabled for an unknown selection,
+and new or pinned requests fail before calling a provider. Only an explicit valid
+model selection replaces the saved ID; there is no automatic catalog-default or
+provider fallback. A new install with no earlier choice uses the catalog default,
+and initial seeding atomically preserves a choice made while legacy storage is read.
+Recognized legacy `chatgpt/` IDs retain their account-provider boundary and existing
+explicit-replacement guidance; a known local ID whose weights are absent likewise
+remains selected until the user downloads it or chooses another model.
 
 API keys move from `BuildConfig` to the `KeyVault` (`:core:security`,
 `EncryptedSharedPreferences` — the pattern already proven by
@@ -261,8 +284,10 @@ Moves in: `FitbitAuthRepository(+Impl)`, `FitbitAuthActivity/ViewModel`, the
 
 - **PKCE** on the authorization-code flow (today: none, and the client secret ships
   in the APK — with PKCE the secret can be dropped for this public-client flow);
-- token refresh moves off the raw `CoroutineScope(Dispatchers.IO)` in
-  `MainActivity.onCreate` into a lifecycle-aware startup task;
+- Activity startup resolves Fitbit authentication through a provider in a
+  lifecycle-owned IO task, then performs the existing token refresh. Opening its
+  encrypted preferences must not block Activity injection or contend with
+  background encryption initialization on the main thread;
 - `SavedMealsViewModel`'s direct `fitbitAuthRepository.logFood(...)` call (which
   loses the returned `fitbitLogId`) is rerouted through `FitbitLogService`.
 
@@ -289,8 +314,10 @@ and Period. Extend an existing primitive before adding a feature-local variation
 |---|---|
 | Primary, secondary, destructive actions | `PetuPillButton`, `PetuOutlinedPillButton`, or slot-based `PetuActionButton` with semantic style; visible themed surface/border and minimum 48dp height |
 | Selection fields, filters and inline selectors | `PetuSelectField` or `PetuSelectMenu` + `PetuSelectOption`; read-only anchor, field-width popup, shared typography/white surface/selected tint |
-| Inline amount/title/nutrient editing | `PetuEditableRow`; whole row focuses the value, 56dp field hit area, select-all on initial focus, normal cursor editing after that |
+| Detail headings with actions | `PetuTopBar`; retain 48dp icon targets and move actions below the heading when the remaining width would split a title word |
+| Inline amount/title/nutrient editing | `PetuEditableRow`; give labels 60% of the row, whole row focuses the value, 56dp field hit area, select-all on initial focus, normal cursor editing after that |
 | Date picking | `PetuDatePickerDialog`; feature-specific state/date restrictions stay in the caller; header groups wrap on narrow/large-font layouts |
+| Month browsing | `PetuMonthHeader` with a centered month label and balanced 48dp previous/next arrows; a null callback disables that arrow. Use `petuMonthSwipe` on the chosen month surface: physical left opens the previous month and right opens the next, including RTL; vertical scroll, taps and cancelled gestures do not change months |
 | Enabled state | Theme-default `Switch` in a center-aligned row, label weighted to fill remaining width |
 | Compact independent actions | `IconButton` with an explicit content description and 48dp target; use Download, Cancel, Retry and Delete icons for local models |
 
@@ -303,7 +330,8 @@ white/cream surfaces so sheets/menus/dialogs do not retain a stock unrelated tin
 
 Root shell padding is consumed before the navigation child. Embedded Scaffolds
 use zero content insets; editable page content applies residual `imePadding()` once,
-before scrolling. Modal dialogs/sheets own their window insets. Do not add extra
+before scrolling. MainActivity uses `adjustResize` so edge-to-edge Compose receives
+IME insets on older Android versions. Modal dialogs/sheets own their window insets. Do not add extra
 navigation-bar or IME spacers to compensate for a double-inset bug. Check popup
 width, field selection, keyboard gap, enabled/action alignment, theme accents,
 large text and RTL on a physical device; compilation does not prove geometry.
@@ -360,9 +388,18 @@ Plus mapping helpers (`map`, `onSuccess`, `onFailure`, `getOrElse`) and a single
 `AppError → user-facing string` mapper in `:core:ui`. `kotlin.Result` stays fine
 *inside* a module; `AppResult` is the cross-boundary currency.
 
-Also here: dispatcher qualifiers (`@IoDispatcher`, `@DefaultDispatcher`), `Clock`
-abstraction for testability, currency/date formatting (retained mini-apps need
-locale-aware formatting; INR by default for finance).
+Also here: dispatcher qualifiers (`@IoDispatcher`, `@DefaultDispatcher`) and
+currency/date formatting (retained mini-apps need locale-aware formatting; INR by
+default for finance).
+
+`LocalDateSource` exposes one current local date and zone snapshot. It samples the
+actual clock at the next local midnight and when `MainActivity` starts; scheduling
+uses the next local day's start rather than assuming every day has 24 hours.
+Current-day summaries rebind their date queries from this snapshot without writing
+records or restarting failed work. Chosen historical dates, browsed months and
+editor drafts remain absolute. A timezone change can rebind query bounds even
+when the date stays the same. The clock, zone supplier and coroutine scope are
+injectable internally for deterministic midnight and daylight-saving tests.
 
 ---
 
@@ -371,6 +408,13 @@ locale-aware formatting; INR by default for finance).
 **Background work** — Hilt-WorkManager (`androidx.hilt:hilt-work`) added once in
 `:app`; features contribute `WorkerRegistration`s via the contract. Users: finance
 capture coordination, auto-backup and local-model downloads.
+
+Application initialization runs once in a process-owned supervised IO scope,
+without making Activity startup wait. It preserves the order: retire old jobs and
+stores, register channels, enqueue retained workers, then initialize nearby sharing.
+Deleting retired state requests automatic backup only after successful deletion.
+A startup failure emits a privacy-safe diagnostic and one buffered restart message;
+it does not automatically reattempt initialization.
 
 **Notifications** — channels registered from the contract
 (`ChannelSpec(id = "nutrition.analysis", ...)`); a small `Notifier` helper in `:core:ui`
@@ -387,9 +431,103 @@ access) get a guided settings-redirect flow.
 | App | Leaves the device |
 |---|---|
 | Nutrition | Meal photos/descriptions to the *user-selected* online LLM; food logs to Fitbit if connected |
-| Finance | Durable ledger/capture data stays local. AI title/category request text goes to the user-selected online provider when one is selected; a downloaded local model keeps inference on-device |
-| Shell | Nothing (no analytics; API calls only to user-configured providers) |
+| Finance | Explicit nearby expense shares go to saved peers. AI title/category request text goes to the user-selected online provider when one is selected; a downloaded local model keeps inference on-device |
+| Period | Dates, symptoms and notes go to an accepted nearby partner after each person opts in to sharing their own stream |
+| Shell | Profile name/photo visible to nearby Petu peers while sharing is enabled; no analytics |
 
+
+## Shared People and nearby transport
+
+`:core:sharing` owns the common People & sharing screen, saved/pinned peer
+repository, Wi-Fi DNS-SD/TCP transport, notification service and bounded periodic
+discovery. The shell starts `NearbySharingRuntime` once and supplies Activity
+foreground state. Finance and Period register `NearbyDomainAdapter` implementations
+through Hilt set bindings; the common module has no feature dependencies.
+
+Saving a person's private nickname keeps the editor open until persistence succeeds.
+A failed Save retains the draft and shows its error inside the editor; only another
+explicit Save retries it. Opening an editor clears an older save error. While a Save
+is pending the nickname cannot be changed and another editor cannot open; Cancel
+still dismisses the draft, and the pending result cannot close a reopened editor.
+
+The runtime holds a `Provider<NearbySharingNetwork>` and materializes that singleton
+once on the supplied IO dispatcher during process initialization. Domain trust
+observers still start early, including while no sharing screen is open; Application
+and service initialization do not synchronously construct the domain database graph.
+After construction, a serialized foreground state controls the common session and
+visible-Activity profile observer. Leaving foreground while construction is pending
+must not start a late foreground session or service. Repeated initialization keeps
+one periodic schedule and one network instance; initialization failure surfaces
+feedback without automatically attempting another construction.
+
+Adapters supply exact payload JSON, stable transfer IDs, sender/recipient identity
+and digest; they own validation, consent, durable outboxes and replay receipts.
+The transport requires a saved peer with the advertised pinned key, encrypts to
+that key and verifies a proof binding the transfer ID and digest before marking
+delivery. A transport ACK records a domain message; it does not accept a Period
+partner invitation. Each domain keeps its own failed delivery paused until an
+explicit Retry; unrelated new messages remain eligible.
+
+Nearby sessions observe the backup stability boundary. Import or recovery pauses
+discovery and cancels active sessions; resuming a stable generation does not clear
+transport or domain failure gates. Each outgoing item and incoming domain receipt
+holds a stable lease, re-reading current profile, consent, peer pin and domain data
+inside that lease. Stable leases may coexist so simultaneous outgoing messages
+can receive acknowledgements without waiting on each other's connection. An
+exclusive import waits for all admitted leases and completes rollback before new
+messages can enter. Successful acknowledgements require the digest and proof;
+an approval refusal before decryption can omit those fields and pauses the
+owning delivery with its explicit approval state.
+
+The existing Finance v3 envelope/defaults and v2 split payload/digest are unchanged.
+DNS-SD remains `_petu-split3._tcp.` for installed peers. Split encryption and ACK
+contexts retain their original strings; new domains bind the domain type into
+those contexts. Unknown domains are refused. Connections must be on the current
+Wi-Fi subnet; this is local device pairing rather than Internet account login.
+
+DNS-SD advertises one optional `wifi-addr` TXT numeric endpoint from the current
+Wi-Fi link, preferring IPv4 and otherwise non-link-local IPv6. The receiver selects
+that endpoint before one connection attempt; only an absent attribute permits the
+legacy resolved host. A present malformed, scoped or off-subnet hint is rejected
+without DNS lookup or another address attempt. Endpoint admission rejects the
+device's own Wi-Fi address and non-link-local aliases on every local interface.
+Legacy IPv6 link-local resolution remains eligible only with the selected local
+Wi-Fi interface scope, excluding that interface's own address. TXT metadata does
+not approve an identity or key; normal peer validation and pinned-key consent still
+apply. Endpoint errors use the existing failed-probe gate and explicit Retry.
+
+Identity keys remain in `nearby_device_identity`; session/probe failure gates keep
+their legacy `finance_nearby_failures` preference namespace. Starting, foregrounding,
+Wi-Fi changes and periodic work do not clear failures. Only the user's Retry
+clears gates. A feature's Retry asks only its own domain adapter to retry failed
+queue items; the common People screen's Retry nearby sharing asks all adapters.
+Probe diagnostics record stable failure stages and exception class names, numeric
+NSD refusal codes, and resolution timeout events. They exclude peer identities,
+addresses, profiles, payloads, exception messages and stack traces. Debuggable
+builds also record incoming accept/admission, handler, frame header/body, decode,
+stable-state admission, profile/remember, dispatch and reply stages before their
+potentially stalled calls. A process-local numeric counter correlates one handler's
+stages and failure; it is unrelated to peer identity or content. Successful stage
+chatter is disabled in release builds; class-only failures remain available.
+Socket read errors caused by local handler cancellation do not report a peer
+failure; an active handler still records a remote read failure.
+Outgoing reply reads distinguish header and body while retaining the outer read
+transition. These observations do not change timeouts, retries or malformed-peer
+isolation.
+
+The common periodic registration is `sharing.nearby-sync`. Initialization cancels
+`finance.shared-expense-sync`. Old Finance worker/service class names remain thin compatibility
+wrappers for persisted jobs and notification actions. The old service handles only
+Pause as a regular service, without a foreground-service type, and otherwise stops,
+so it cannot release the common network owner or remove
+its notification. The notification channel
+`petu.nearby.sharing`, Pause action and identity keys are preserved; Pause disables
+nearby consent and requests automatic backup. People changes, nearby Retry and
+both current and legacy notification Pause commands capture the backup generation
+before launching and reject a stale or unstable command. New notifications open the common
+`petu://settings/people` route; `petu://finance/people` still opens the same screen.
+Saved peer storage and archive ownership are described in
+[Data and backup](02-data-and-backup.md).
 
 ## Current infrastructure invariants
 

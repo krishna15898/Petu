@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.domain.rules
 
 import androidx.room.withTransaction
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.feature.finance.data.db.FinanceDatabase
 import com.example.petu.feature.finance.data.model.AnalysisRule
 import com.example.petu.feature.finance.data.model.AnalysisRuleVersion
@@ -12,13 +13,14 @@ import javax.inject.Singleton
 class AnalysisRuleRepository @Inject constructor(
     private val db: FinanceDatabase,
     private val backups: AutoBackupScheduler,
+    private val backupGate: BackupStateGate,
 ) {
     val rules get() = db.analysisRuleDao().observeAll()
-    suspend fun snapshot(): List<AnalysisRule> = db.analysisRuleDao().snapshot()
-    suspend fun get(id: String): AnalysisRule? = db.analysisRuleDao().get(id)
-    suspend fun versions(id: String): List<AnalysisRuleVersion> = db.analysisRuleDao().versions(id)
+    suspend fun snapshot(): List<AnalysisRule> = backupGate.withStableState { db.analysisRuleDao().snapshot() }
+    suspend fun get(id: String): AnalysisRule? = backupGate.withStableState { db.analysisRuleDao().get(id) }
+    suspend fun versions(id: String): List<AnalysisRuleVersion> = backupGate.withStableState { db.analysisRuleDao().versions(id) }
 
-    suspend fun save(input: AnalysisRule): AnalysisRule {
+    suspend fun save(input: AnalysisRule): AnalysisRule = backupGate.withStableState {
         AnalysisRules.validate(input)
         val saved = db.withTransaction {
             val dao = db.analysisRuleDao()
@@ -46,10 +48,10 @@ class AnalysisRuleRepository @Inject constructor(
             }
         }
         backups.requestBackup()
-        return saved
+        saved
     }
 
-    suspend fun delete(id: String) {
+    suspend fun delete(id: String) = backupGate.withStableState {
         db.analysisRuleDao().delete(id)
         backups.requestBackup()
     }

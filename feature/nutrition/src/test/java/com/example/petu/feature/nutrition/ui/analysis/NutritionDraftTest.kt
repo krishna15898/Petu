@@ -43,4 +43,17 @@ class NutritionDraftTest {
         assertEquals(response, draft.parsedOrNull())
         assertEquals("", formatNutrientAmount(Double.NaN))
     }
+    @Test fun `process reloading source and failed AI keep manual draft while new AI success replaces it once`() {
+        val source = ParsedNutritionResponse("Rice bowl", listOf(NutrientDetail("Calories", 420.5, "kcal")))
+        val edited = NutritionDraft.from(source).copy(rows = listOf(NutritionDraftRow("Calories", "600", "kcal")))
+        val recreated = Json.decodeFromString(NutritionDraft.serializer(), Json.encodeToString(NutritionDraft.serializer(), edited))
+        assertEquals(edited, adoptNutritionResult(recreated, source, null, null))
+        assertEquals(edited, adoptNutritionResult(recreated, source, null, "previous-ai"))
+        // An explicit successful edit may legitimately return identical numeric values.
+        val successful = adoptNutritionResult(recreated, source, "new-ai", "previous-ai")
+        assertEquals("420.5", successful.rows.single().text)
+        val editedAgain = successful.copy(rows = listOf(NutritionDraftRow("Calories", "610", "kcal")))
+        assertEquals(editedAgain, adoptNutritionResult(editedAgain, source, "new-ai", "new-ai"))
+    }
+
 }

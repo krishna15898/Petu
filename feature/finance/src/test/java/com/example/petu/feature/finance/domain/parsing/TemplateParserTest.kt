@@ -116,6 +116,54 @@ class TemplateParserTest {
     }
 
     @Test
+    fun `mixed OTP credit uses completed amount direction and metadata instead of request`() {
+        val parsed = requireNotNull(TemplateParser.parse(msg(
+            "OTP 864219 to authorize INR900 purchase from A/c XX1111 at REQUEST STORE. " +
+                "INR61.83 credited to A/c XX8888 on 22-Jul-26 from QA REFUND STORE. " +
+                "Avl Bal INR9000. Do not disclose verification code.",
+        )))
+        assertEquals(6_183L, parsed.amountMinor)
+        assertEquals("INR", parsed.currency)
+        assertEquals(Direction.CREDIT, parsed.direction)
+        assertEquals("QA REFUND STORE", parsed.merchantRaw)
+        assertEquals("8888", parsed.accountTail)
+        assertEquals(900_000L, parsed.balanceMinor)
+        assertEquals(LocalDate.of(2026, 7, 22), parsed.statedDate)
+    }
+
+    @Test
+    fun `mixed OTP debit preserves rupee abbreviation decimal and completed amount`() {
+        val parsed = requireNotNull(TemplateParser.parse(msg(
+            "OTP 864219 for INR900 purchase. Rs. 61.83 has been debited from A/c XX8888 to QA STORE. Never share OTP.",
+        )))
+        assertEquals(6_183L, parsed.amountMinor)
+        assertEquals(Direction.DEBIT, parsed.direction)
+        assertEquals("QA STORE", parsed.merchantRaw)
+    }
+
+    @Test
+    fun `a future debit does not override the single completed OTP credit`() {
+        val parsed = requireNotNull(TemplateParser.parse(msg(
+            "OTP 864219. INR900 will be debited after authorization. " +
+                "Your account has been credited with INR61.83 from QA REFUND STORE.",
+        )))
+        assertEquals(6_183L, parsed.amountMinor)
+        assertEquals(Direction.CREDIT, parsed.direction)
+        assertEquals("QA REFUND STORE", parsed.merchantRaw)
+    }
+
+    @Test
+    fun `comma separated OTP request metadata cannot become the completed credit`() {
+        val parsed = requireNotNull(TemplateParser.parse(msg(
+            "OTP864219 for INR900 purchase from A/c XX1111, INR61.83 credited to A/c XX8888 from QA REFUND STORE.",
+        )))
+        assertEquals(6_183L, parsed.amountMinor)
+        assertEquals(Direction.CREDIT, parsed.direction)
+        assertEquals("8888", parsed.accountTail)
+        assertEquals("QA REFUND STORE", parsed.merchantRaw)
+    }
+
+    @Test
     fun `extracts a numeric DD-MM-YYYY stated date`() {
         val parsed = TemplateParser.parse(
             msg("Rs. 56 debited from your paytm wallet on 14-07-2025 for irctc train booking"),

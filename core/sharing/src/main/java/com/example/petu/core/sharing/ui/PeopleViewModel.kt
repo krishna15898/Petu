@@ -1,14 +1,16 @@
-package com.example.petu.feature.finance.ui.sharing
+package com.example.petu.core.sharing.ui
 
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
-import com.example.petu.feature.finance.data.model.SavedPerson
-import com.example.petu.feature.finance.domain.split.FinanceSplitNetwork
-import com.example.petu.feature.finance.domain.split.SharingRepository
+import com.example.petu.core.sharing.data.model.SavedPerson
+import com.example.petu.core.sharing.domain.NearbySharingNetwork
+import com.example.petu.core.sharing.domain.PeopleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
@@ -24,14 +26,19 @@ data class PeopleUiState(
     val error: String? = null,
 )
 
+sealed interface PeopleEffect {
+    data class PersonSaved(val deviceId: String) : PeopleEffect
+}
+
 @HiltViewModel
 class PeopleViewModel @Inject constructor(
     private val profiles: ProfileStore,
-    private val sharing: SharingRepository,
-    private val network: FinanceSplitNetwork,
+    private val sharing: PeopleRepository,
+    private val network: NearbySharingNetwork,
     private val autoBackupScheduler: AutoBackupScheduler,
     private val feedback: ActionFeedback,
-) : PetuViewModel<PeopleUiState, Nothing>(PeopleUiState()) {
+    private val stateGate: BackupStateGate,
+) : PetuViewModel<PeopleUiState, PeopleEffect>(PeopleUiState()) {
     init {
         viewModelScope.launch {
             profiles.ensureDeviceId()
@@ -56,8 +63,11 @@ class PeopleViewModel @Inject constructor(
 
     fun retryNearby() = network.syncNow()
 
+    fun onPersonEditorOpened() = setState { copy(error = null) }
+
     fun savePerson(deviceId: String, nickname: String) = action {
         sharing.savePerson(deviceId, nickname)
+        sendEffect(PeopleEffect.PersonSaved(deviceId))
         feedback.show("Person saved")
         network.wakePending()
     }
@@ -69,12 +79,16 @@ class PeopleViewModel @Inject constructor(
 
     private fun action(block: suspend () -> Unit) {
         if (state.value.busy) return
+        val generation = try { stateGate.captureCommandGeneration() }
+        catch (blocked: BackupStateException) { setState { copy(error = blocked.message) }; return }
         setState { copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
-                block()
+                stateGate.withStableState(expectedGeneration = generation) { block() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (blocked: BackupStateException) {
+                setState { copy(error = blocked.message) }
             } catch (_: Exception) {
                 setState { copy(error = "Couldn't save that change. Please try again.") }
             } finally {

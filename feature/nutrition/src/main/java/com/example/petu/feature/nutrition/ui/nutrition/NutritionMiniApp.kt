@@ -5,6 +5,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -38,9 +40,10 @@ import com.example.petu.feature.nutrition.ui.saved_meals.SavedMealsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionSettingsScreen
 import com.example.petu.feature.nutrition.ui.settings.NutritionTargetsScreen
 import javax.inject.Inject
+import javax.inject.Provider
 
 class NutritionMiniApp @Inject constructor(
-    private val nutritionBackupContributor: NutritionBackupContributor,
+    private val nutritionBackupContributor: Provider<NutritionBackupContributor>,
 ) : MiniApp {
 
     override val manifest = MiniAppManifest(
@@ -65,7 +68,8 @@ class NutritionMiniApp @Inject constructor(
         ),
     )
 
-    override val backupContributor: BackupContributor = nutritionBackupContributor
+    override val backupContributor: BackupContributor
+        get() = nutritionBackupContributor.get()
     override val notificationChannels = listOf(
         ChannelSpec(
             NutritionLocalAnalysisScheduler.CHANNEL_ID,
@@ -74,6 +78,8 @@ class NutritionMiniApp @Inject constructor(
             "Completion and failure notifications for background meal analysis",
         ),
     )
+
+    private companion object { const val GENERATED_TARGETS_RESULT = "nutrition_generated_target_goals" }
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<AnalysisRoute>(
@@ -113,16 +119,17 @@ class NutritionMiniApp @Inject constructor(
             )
         }
 
-        composable<CaptureRoute> {
+        composable<CaptureRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<CaptureRoute>()
             CaptureScreen(
                 onNavigateBack = {
                     navController.navigate(DailyAnalysisRoute) {
-                        popUpTo(CaptureRoute) { inclusive = true }
+                        popUpTo(CaptureRoute::class) { inclusive = true }
                         launchSingleTop = true
                     }
                 },
                 onNavigateToTextInput = {
-                    navController.navigate(TextInputRoute)
+                    navController.navigate(TextInputRoute(route.selectedDateEpochDay))
                 },
                 onNavigateToSavedMeals = {
                     navController.navigate(SavedMealsRoute)
@@ -143,8 +150,8 @@ class NutritionMiniApp @Inject constructor(
 
         composable<DailyAnalysisRoute> {
             DailyAnalysisScreen(
-                onNavigateToCapture = {
-                    navController.navigate(CaptureRoute) {
+                onNavigateToCapture = { selectedDate ->
+                    navController.navigate(CaptureRoute(selectedDate.toEpochDay())) {
                         popUpTo(CaptureRoute::class) { inclusive = true }
                     }
                 },
@@ -169,8 +176,10 @@ class NutritionMiniApp @Inject constructor(
                     }
                 },
                 onAnalysisQueued = {
+                    val hasDailyEntry = runCatching { navController.getBackStackEntry(DailyAnalysisRoute) }.isSuccess
                     navController.navigate(DailyAnalysisRoute) {
-                        popUpTo(TextInputRoute::class) { inclusive = true }
+                        if (hasDailyEntry) popUpTo(DailyAnalysisRoute) { inclusive = false }
+                        else popUpTo(TextInputRoute::class) { inclusive = true }
                         launchSingleTop = true
                     }
                 },
@@ -193,8 +202,12 @@ class NutritionMiniApp @Inject constructor(
             )
         }
 
-        composable<NutritionTargetsRoute> {
+        composable<NutritionTargetsRoute> { entry ->
+            val generatedTargetsJson by entry.savedStateHandle
+                .getStateFlow<String?>(GENERATED_TARGETS_RESULT, null).collectAsStateWithLifecycle()
             NutritionTargetsScreen(
+                generatedTargetsJson = generatedTargetsJson,
+                onGeneratedTargetsApplied = { entry.savedStateHandle[GENERATED_TARGETS_RESULT] = null },
                 onNavigateBack = {
                     navController.popBackStack()
                 },
@@ -206,6 +219,10 @@ class NutritionMiniApp @Inject constructor(
 
         composable<TargetSettingRoute> {
             TargetSettingScreen(
+                onGeneratedTargets = { returned ->
+                    navController.previousBackStackEntry?.savedStateHandle?.set(GENERATED_TARGETS_RESULT, returned)
+                    navController.popBackStack()
+                },
                 onNavigateBack = {
                     navController.popBackStack()
                 }

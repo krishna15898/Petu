@@ -1,6 +1,5 @@
 package com.example.petu.core.backup
 
-import java.io.BufferedInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.PushbackInputStream
@@ -29,6 +28,9 @@ class BackupPasswordRequiredException : IllegalArgumentException(
 class BackupCrypto @Inject constructor() {
     private val random = SecureRandom()
 
+    /** Reads at most eight bytes; callers close this probe and reopen for import. */
+    fun isEncryptedBackup(source: InputStream): Boolean = source.readBackupPrefix(MAGIC.size).contentEquals(MAGIC)
+
     fun encryptingStream(destination: OutputStream, passphrase: String): OutputStream {
         validatePassphrase(passphrase)
         val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
@@ -44,11 +46,10 @@ class BackupCrypto @Inject constructor() {
     }
 
     fun decryptingOrPlain(source: InputStream, passphrase: String?): InputStream {
-        val input = PushbackInputStream(BufferedInputStream(source), MAGIC.size)
-        val prefix = ByteArray(MAGIC.size)
-        val count = input.read(prefix)
-        if (count != MAGIC.size || !prefix.contentEquals(MAGIC)) {
-            if (count > 0) input.unread(prefix, 0, count)
+        val input = PushbackInputStream(source.bufferedForBackup(), MAGIC.size)
+        val prefix = input.readBackupPrefix(MAGIC.size)
+        if (!prefix.contentEquals(MAGIC)) {
+            if (prefix.isNotEmpty()) input.unread(prefix)
             return input
         }
 

@@ -6,6 +6,13 @@ package com.example.petu.feature.nutrition.domain.model
  */
 object Nutrients {
 
+    val defaultDailyTargets = mapOf(
+        "Calories" to 2000.0,
+        "Carbohydrates" to 300.0,
+        "Protein" to 50.0,
+        "Fat" to 70.0,
+    )
+
     /**
      * A map of nutrient names to their default units.
      * This is used as a fallback if the API does not provide a nutrient.

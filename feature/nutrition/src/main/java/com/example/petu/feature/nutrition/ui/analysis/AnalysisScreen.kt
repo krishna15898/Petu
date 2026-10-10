@@ -70,6 +70,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AnalysisScreen(
     imageUriToAnalyze: Uri?, onNavigateToLog: () -> Unit, textAnalysisResultJson: String?,
@@ -81,8 +82,7 @@ fun AnalysisScreen(
     val focus = LocalFocusManager.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var draftJson by rememberSaveable { mutableStateOf<String?>(null) }
-    var sourceStamp by rememberSaveable { mutableStateOf<String?>(null) }
-    var wasLoading by rememberSaveable { mutableStateOf(false) }
+    var adoptedAiRevision by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var showAi by rememberSaveable { mutableStateOf(false) }
     var showFavourite by rememberSaveable { mutableStateOf(false) }
@@ -97,13 +97,13 @@ fun AnalysisScreen(
     val busy = state.isLoading || readingImage
     fun updateDraft(value: NutritionDraft) { draftJson = Json.encodeToString(NutritionDraft.serializer(), value) }
 
-    LaunchedEffect(state.analysisResult, state.isLoading) {
+    LaunchedEffect(state.analysisResult, state.isLoading, state.error, state.aiResultRevision) {
         val result = state.analysisResult
-        if (!state.isLoading && result != null) {
-            val stamp = Json.encodeToString(ParsedNutritionResponse.serializer(), result)
-            if (stamp != sourceStamp || wasLoading) { updateDraft(NutritionDraft.from(result)); sourceStamp = stamp }
+        if (!state.isLoading && state.error == null && result != null) {
+            val adopted = adoptNutritionResult(draft, result, state.aiResultRevision, adoptedAiRevision)
+            if (adopted != draft) updateDraft(adopted)
+            if (state.aiResultRevision != null) adoptedAiRevision = state.aiResultRevision
         }
-        wasLoading = state.isLoading
     }
     LaunchedEffect(imageUriToAnalyze, textAnalysisResultJson) {
         if (imageUriToAnalyze != null) {
@@ -192,7 +192,11 @@ fun AnalysisScreen(
                     maxLines = 3, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                         .background(if (editing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.background,
                             RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp).semantics { contentDescription = "Meal name" })
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     PetuActionButton(onClick = { prompt = ""; showAi = true }, enabled = !editing && parsed != null && !busy) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp)); Text("Edit with AI")

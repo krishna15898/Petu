@@ -27,12 +27,17 @@ import com.example.petu.core.designsystem.components.PetuBottomNavBar
 import com.example.petu.core.designsystem.components.PetuNavTab
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.ProfileRoute
+import com.example.petu.core.sharing.ui.PeopleRoute
+import com.example.petu.core.sharing.ui.PeopleScreen
 import com.example.petu.ui.dashboard.DashboardScreen
 import com.example.petu.ui.profile.ProfileScreen
 import com.example.petu.ui.settings.AiProviderKeysScreen
 import com.example.petu.ui.settings.BackupRestoreScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
 import com.example.petu.ui.settings.SettingsScreen
+import com.example.petu.ui.settings.RestoreViewModel
+import com.example.petu.ui.settings.RestoreEffect
+import com.example.petu.ui.settings.RestoreStateDialog
 
 @Composable
 fun AppNavHost(
@@ -41,6 +46,8 @@ fun AppNavHost(
 ) {
     val navController = rememberNavController()
     val registry = hiltViewModel<MiniAppRegistryHolder>().registry
+    val restoreViewModel = hiltViewModel<RestoreViewModel>()
+    val restoreUiState by restoreViewModel.state.collectAsStateWithLifecycle()
     val visibleApps = registry.apps.filter { it.manifest.visibleInShell }
 
     var activeMiniAppId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -60,6 +67,22 @@ fun AppNavHost(
         navController.navigate(HomeRoute) {
             popUpTo(HomeRoute) { inclusive = true }
             launchSingleTop = true
+        }
+    }
+
+    LaunchedEffect(restoreViewModel) {
+        restoreViewModel.effects.collect { effect ->
+            when (effect) {
+                RestoreEffect.DataReplaced -> {
+                    activeMiniAppId = null
+                    activeTab = PetuNavTab.Home
+                    navController.navigate(HomeRoute) {
+                        // Old editors must not retain snapshots of replaced rows.
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
         }
     }
 
@@ -148,7 +171,20 @@ fun AppNavHost(
             }
             composable<AppsRoute> { LaunchedEffect(Unit) { goHome() } }
             composable<ProfileRoute> { ProfileScreen(onNavigateBack = { navController.popBackStack() }) }
-            composable<BackupRestoreRoute> { BackupRestoreScreen(onNavigateBack = { navController.popBackStack() }) }
+            composable<PeopleRoute>(
+                deepLinks = listOf(navDeepLink<PeopleRoute>(basePath = "petu://settings/people")),
+            ) {
+                PeopleScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onEditProfile = { navController.navigate(ProfileRoute) },
+                )
+            }
+            composable<BackupRestoreRoute> {
+                BackupRestoreScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onDataReplaced = restoreViewModel::onDataReplaced,
+                )
+            }
             composable<ModelSelectionRoute>(
                 deepLinks = listOf(navDeepLink<ModelSelectionRoute>(basePath = "petu://settings/ai-models")),
             ) { ModelSelectionScreen(onNavigateBack = { navController.popBackStack() }) }
@@ -159,6 +195,7 @@ fun AppNavHost(
                     onNavigateToModelSelection = { navController.navigate(ModelSelectionRoute) },
                     onNavigateToAiProviderKeys = { navController.navigate(AiProviderKeysRoute) },
                     onNavigateToBackupRestore = { navController.navigate(BackupRestoreRoute) },
+                    onNavigateToPeople = { navController.navigate(PeopleRoute) },
                     miniAppSettingsEntries = visibleApps.flatMap { it.settingsEntries },
                     onNavigateToEntry = { route -> navController.navigate(route) },
                     onNavigateToProfile = { navController.navigate(ProfileRoute) },
@@ -166,4 +203,5 @@ fun AppNavHost(
             }
         }
     }
+    RestoreStateDialog(restoreUiState, onRecover = restoreViewModel::recoverPreviousData)
 }

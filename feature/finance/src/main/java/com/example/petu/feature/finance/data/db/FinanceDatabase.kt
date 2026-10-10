@@ -5,11 +5,12 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.petu.core.sharing.data.db.PeopleDao
 import com.example.petu.feature.finance.data.model.Account
 import com.example.petu.feature.finance.data.model.CategoryRule
 import com.example.petu.feature.finance.data.model.RawMessageRecord
 import com.example.petu.feature.finance.data.model.Txn
-import com.example.petu.feature.finance.data.model.SavedPerson
+import com.example.petu.core.sharing.data.model.SavedPerson
 import com.example.petu.feature.finance.data.model.PendingSplit
 import com.example.petu.feature.finance.data.model.ReceivedSplit
 import com.example.petu.feature.finance.data.model.AnalysisRule
@@ -26,6 +27,7 @@ abstract class FinanceDatabase : RoomDatabase() {
     abstract fun rawMessageDao(): RawMessageDao
     abstract fun categoryRuleDao(): CategoryRuleDao
     abstract fun sharingDao(): SharingDao
+    abstract fun peopleDao(): PeopleDao
     abstract fun analysisRuleDao(): AnalysisRuleDao
     companion object {
         val onCreateCallback: Callback = object : Callback() {

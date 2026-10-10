@@ -3,6 +3,9 @@ package com.example.petu.feature.finance.domain.service
 import android.content.Context
 import androidx.room.Room
 import com.example.petu.core.backup.AutoBackupScheduler
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.sharing.data.model.NearbyProfile
+import com.example.petu.core.sharing.domain.PeopleRepository
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.miniapp.BackupReadContext
@@ -45,10 +48,11 @@ class FinanceSharingBackupTest {
     private val receiver = "00000000-0000-0000-0000-000000000002"
     private val readContext = object : BackupReadContext { override suspend fun getFile(relativePath: String): File? = null }
     private val writeContext = object : BackupWriteContext { override suspend fun putFile(relativePath: String, source: File) = Unit }
-    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor)
+    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate)
 
     private suspend fun fixture(id: String): Fixture {
         val context: Context = RuntimeEnvironment.getApplication()
+        val gate = BackupStateGate(context)
         val db = Room.inMemoryDatabaseBuilder(context, FinanceDatabase::class.java).allowMainThreadQueries().build()
         databases.add(db)
         val profiles = mock<ProfileStore>()
@@ -63,17 +67,20 @@ class FinanceSharingBackupTest {
             db.rawMessageDao(),
             db.categoryRuleDao(),
             scheduler,
+            gate,
         )
+        val people = PeopleRepository(db.peopleDao(), profiles, scheduler, gate)
         return Fixture(
             db,
-            SharingRepository(db, profiles, scheduler),
-            FinanceBackupContributor(repo, consent, db, profiles, mock()),
+            SharingRepository(db, profiles, scheduler, people, gate),
+            FinanceBackupContributor(repo, consent, db, profiles, mock(), people),
+            gate,
         )
     }
 
     @Test fun analysisRulesPromptsVersionsAndPinnedSpendsSurviveFullRestore() = runBlocking {
         val from = fixture(sender)
-        val ruleRepository = AnalysisRuleRepository(from.db, mock())
+        val ruleRepository = AnalysisRuleRepository(from.db, mock(), from.gate)
         val first = ruleRepository.save(AnalysisRule(
             id = "swiggy-rule", name = "Swiggy purchases", matchText = "Paid INR {number} to SWIGGY.",
             fields = "title,category", prompt = "Title: Swiggy order\nCategory: Office lunches",
@@ -131,12 +138,15 @@ class FinanceSharingBackupTest {
         val exported = from.backup.export(writeContext)
         from.db.txnDao().deleteAll()
         from.db.sharingDao().clearOutbox()
+        from.db.peopleDao().deleteAllPeople()
         from.backup.import(exported, from.backup.version, readContext)
         assertEquals(16_960L, from.db.txnDao().getAllSnapshot().single().amountMinor)
         val delivery = from.db.sharingDao().outboxSnapshot().single()
         assertEquals(transfer.transferId, delivery.transferId)
         assertEquals("PENDING", delivery.status)
-        assertEquals("My private nickname", from.db.sharingDao().person(receiver)!!.nickname)
+        assertEquals("My private nickname", from.db.peopleDao().person(receiver)!!.nickname)
+        assertEquals(testPublicKey(2), from.db.peopleDao().person(receiver)!!.publicKey)
+        assertTrue(from.db.peopleDao().person(receiver)!!.isSaved)
     }
 
     @Test fun `backup preserves pending local AI enrichment state`() = runBlocking {
@@ -285,6 +295,46 @@ class FinanceSharingBackupTest {
         assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
     }
 
+    @Test fun `restoring an older sender backup keeps delivered status`() = runBlocking {
+        val from = fixture(sender)
+        val transfer = queued(from)
+        val before = from.backup.export(writeContext)
+        from.db.sharingDao().markDelivered(transfer.transferId)
+
+        from.backup.import(before, from.backup.version, readContext)
+
+        assertEquals("DELIVERED", from.db.sharingDao().pending(transfer.transferId)!!.status)
+        assertTrue(from.splits.dueFor(receiver).isEmpty())
+    }
+
+    @Test fun `rollback restores staged pending delivery and exact receipts`() = runBlocking {
+        val from = fixture(sender)
+        val transfer = queued(from)
+        val stagedPending = from.db.sharingDao().pending(transfer.transferId)!!.copy(
+            attempts = 2, nextAttemptAt = 1234L, lastError = "Previous explicit attempt failed",
+        )
+        from.db.sharingDao().upsertPending(stagedPending)
+        val stagedReceipt = ReceivedSplit("staged-receipt", 99L, 100L, null)
+        from.db.sharingDao().insertReceipt(stagedReceipt)
+        val before = from.backup.export(writeContext)
+
+        // A later contributor fails after Finance has installed attempted-import state.
+        from.db.sharingDao().markDelivered(transfer.transferId)
+        from.db.sharingDao().updateReceipt(stagedReceipt.copy(payloadDigest = "attempted-import-digest"))
+        from.db.sharingDao().insertReceipt(ReceivedSplit("attempted-import-only", 100L, 200L, "new-digest"))
+        val rollback = object : BackupReadContext {
+            override val isRollback = true
+            override suspend fun getFile(relativePath: String): File? = null
+        }
+        from.backup.import(before, from.backup.version, rollback)
+
+        assertEquals(stagedPending, from.db.sharingDao().pending(transfer.transferId))
+        assertEquals(listOf(stagedReceipt), from.db.sharingDao().receiptSnapshot())
+        assertTrue(from.splits.dueFor(receiver).isEmpty())
+        from.splits.retryPending()
+        assertEquals(transfer.transferId, from.splits.dueFor(receiver).single().transferId)
+    }
+
     @Test fun `failed import rolls back ledger and queue as one transaction`() = runBlocking {
         val from = fixture(sender)
         queued(from)
@@ -295,7 +345,7 @@ class FinanceSharingBackupTest {
         assertTrue(runCatching { from.backup.import(Json.encodeToJsonElement(changed), from.backup.version, readContext) }.isFailure)
         assertEquals("Dinner", from.db.txnDao().getAllSnapshot().single().merchant)
         assertEquals(1, from.db.sharingDao().outboxSnapshot().size)
-        assertNotNull(from.db.sharingDao().person(receiver))
+        assertNotNull(from.db.peopleDao().person(receiver))
     }
 
     @Test fun `backup restores custom category use order and untracked captures`() = runBlocking {

@@ -78,6 +78,10 @@ fun ModelSelectionScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item { PetuTopBar(title = "AI Models", onNavigateBack = onNavigateBack) }
+            if (selectedModelId != null && persistedModel == null) item {
+                Text("Your saved AI model is no longer available. Choose a provider and model to continue. Petu will keep your saved choice until you select another model.",
+                    color = MaterialTheme.colorScheme.error)
+            }
             if (persistedModel?.provider == ProviderId.CHATGPT) item {
                 Text("ChatGPT account sign-in is no longer available. Choose a model to continue; API-key use is billed separately.",
                     color = MaterialTheme.colorScheme.error)
@@ -215,7 +219,7 @@ private fun localModelMenuSubtitle(
     return when (state) {
         ModelDownloadState.NotDownloaded -> listOfNotNull("Download first", size).joinToString(" · ")
         is ModelDownloadState.Downloading ->
-            listOfNotNull("Downloading ${state.progressPercent}%", size).joinToString(" · ")
+            listOfNotNull(if (state.isQueued) "Queued" else "Downloading ${state.progressPercent}%", size).joinToString(" · ")
         ModelDownloadState.Downloaded -> listOfNotNull("Downloaded", size).joinToString(" · ")
         is ModelDownloadState.Failed -> listOfNotNull("Download failed", size).joinToString(" · ")
     }
@@ -262,7 +266,8 @@ private fun LocalModelRow(
             .background(colors.primaryContainer.copy(alpha = 0.25f))
             .then(if (ready) Modifier.selectable(isSelected, role = Role.RadioButton, onClick = onSelect) else Modifier)
             .semantics {
-                if (downloadState is ModelDownloadState.Downloading) progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                if (downloadState is ModelDownloadState.Downloading && !downloadState.isQueued)
+                    progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
             },
     ) {
         Canvas(Modifier.matchParentSize()) {

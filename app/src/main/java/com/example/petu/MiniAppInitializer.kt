@@ -10,6 +10,7 @@ import androidx.core.content.getSystemService
 import androidx.work.WorkManager
 import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.miniapp.MiniAppRegistry
+import com.example.petu.core.sharing.domain.NearbySharingRuntime
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,11 +24,13 @@ class MiniAppInitializer @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val miniAppRegistry: MiniAppRegistry,
     private val autoBackupScheduler: AutoBackupScheduler,
+    private val nearbySharingRuntime: NearbySharingRuntime,
 ) {
     fun initialize() {
         cleanupRetiredFeatures()
         registerNotificationChannels()
         enqueueWorkers()
+        nearbySharingRuntime.initialize()
     }
 
     /** Upgrade cleanup only: no retired feature classes or databases are loaded. */

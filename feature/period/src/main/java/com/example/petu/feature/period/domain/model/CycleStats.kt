@@ -14,6 +14,8 @@ data class CycleStats(
     val ovulationEstimate: LocalDate? = null,
     val fertileWindowStart: LocalDate? = null,
     val fertileWindowEnd: LocalDate? = null,
+    /** Existing future rows are retained, but do not describe a cycle that has started. */
+    val futureLoggedPeriodStart: LocalDate? = null,
 )
 
 /** An ovulation day plus its surrounding fertile window, either projected forward from
@@ -55,14 +57,24 @@ object CycleCalculator {
         cycleLengthOverrideDays: Int? = null,
         periodLengthOverrideDays: Int? = null,
     ): CycleStats {
-        if (entries.isEmpty()) return CycleStats()
+        val validCycleOverride = cycleLengthOverrideDays?.takeIf { it > 0 }
+        val validPeriodOverride = periodLengthOverrideDays?.takeIf { it > 0 }
+        if (entries.isEmpty()) return CycleStats(
+            averageCycleLengthDays = validCycleOverride,
+            averagePeriodLengthDays = validPeriodOverride,
+        )
 
-        val sorted = entries.sortedBy { it.startDate }
+        val sorted = entries.filter { !it.startDate.isAfter(today) }.sortedBy { it.startDate }
+        if (sorted.isEmpty()) return CycleStats(
+            averageCycleLengthDays = validCycleOverride,
+            averagePeriodLengthDays = validPeriodOverride,
+            futureLoggedPeriodStart = entries.minOf { it.startDate },
+        )
         val mostRecent = sorted.last()
 
         val averageCycleLength = averageCycleLengthDays(sorted)
         val averagePeriodLength = averagePeriodLengthDays(sorted)
-        val cycleLengthForEstimate = cycleLengthOverrideDays ?: averageCycleLength ?: DEFAULT_CYCLE_LENGTH_DAYS
+        val cycleLengthForEstimate = validCycleOverride ?: averageCycleLength ?: DEFAULT_CYCLE_LENGTH_DAYS
         // Always anchored on the most recently logged period's own start date - this
         // already IS "based on last period dates"; what previously drifted from it was
         // callers (e.g. calendar projections) not applying the same override this does.
@@ -72,8 +84,8 @@ object CycleCalculator {
         return CycleStats(
             currentDayOfCycle = (ChronoUnit.DAYS.between(mostRecent.startDate, today).toInt() + 1)
                 .takeIf { !mostRecent.startDate.isAfter(today) },
-            averageCycleLengthDays = cycleLengthOverrideDays ?: averageCycleLength,
-            averagePeriodLengthDays = periodLengthOverrideDays ?: averagePeriodLength,
+            averageCycleLengthDays = validCycleOverride ?: averageCycleLength,
+            averagePeriodLengthDays = validPeriodOverride ?: averagePeriodLength,
             nextPeriodEstimate = nextPeriodEstimate,
             isOnPeriod = mostRecent.endDate == null,
             ovulationEstimate = ovulationWindow.ovulationDate,
@@ -96,12 +108,14 @@ object CycleCalculator {
         cyclesAhead: Int = 6,
         cycleLengthOverrideDays: Int? = null,
         periodLengthOverrideDays: Int? = null,
+        today: LocalDate = LocalDate.now(),
     ): List<CycleProjection> {
         if (entries.isEmpty()) return emptyList()
-        val sorted = entries.sortedBy { it.startDate }
+        val sorted = entries.filter { !it.startDate.isAfter(today) }.sortedBy { it.startDate }
+        if (sorted.isEmpty()) return emptyList()
         val mostRecent = sorted.last()
-        val cycleLength = (cycleLengthOverrideDays ?: averageCycleLengthDays(sorted) ?: DEFAULT_CYCLE_LENGTH_DAYS).toLong()
-        val periodLength = (periodLengthOverrideDays ?: averagePeriodLengthDays(sorted) ?: DEFAULT_PERIOD_LENGTH_DAYS).toLong()
+        val cycleLength = (cycleLengthOverrideDays?.takeIf { it > 0 } ?: averageCycleLengthDays(sorted) ?: DEFAULT_CYCLE_LENGTH_DAYS).toLong()
+        val periodLength = (periodLengthOverrideDays?.takeIf { it > 0 } ?: averagePeriodLengthDays(sorted) ?: DEFAULT_PERIOD_LENGTH_DAYS).toLong()
 
         var periodStart = mostRecent.startDate.plusDays(cycleLength)
         return (0 until cyclesAhead).map {
@@ -117,8 +131,9 @@ object CycleCalculator {
 
     /** Ovulation windows for already-completed cycle gaps - reconstructed from two real
      * logged starts, not a projection, since that cycle has already fully happened. */
-    fun retrospectiveOvulations(entries: List<CycleEntry>): List<OvulationWindow> =
-        entries.sortedBy { it.startDate }.zipWithNext { _, next -> ovulationWindowBeforePeriod(next.startDate) }
+    fun retrospectiveOvulations(entries: List<CycleEntry>, today: LocalDate = LocalDate.now()): List<OvulationWindow> =
+        entries.filter { !it.startDate.isAfter(today) }.sortedBy { it.startDate }
+            .zipWithNext { _, next -> ovulationWindowBeforePeriod(next.startDate) }
 
     /** The calendar-method ovulation window (ovulation date + fertile window) ending
      * LUTEAL_PHASE_DAYS before the given period start. Public so callers that need to
@@ -135,12 +150,13 @@ object CycleCalculator {
 
     private fun averageCycleLengthDays(sortedByStartDateAsc: List<CycleEntry>): Int? {
         if (sortedByStartDateAsc.size < 2) return null
-        val gaps = sortedByStartDateAsc.zipWithNext { a, b -> ChronoUnit.DAYS.between(a.startDate, b.startDate) }
+        val gaps = sortedByStartDateAsc.zipWithNext { a, b -> ChronoUnit.DAYS.between(a.startDate, b.startDate) }.filter { it > 0 }
+        if (gaps.isEmpty()) return null
         return gaps.average().toInt()
     }
 
     private fun averagePeriodLengthDays(entries: List<CycleEntry>): Int? {
-        val completed = entries.filter { it.endDate != null }
+        val completed = entries.filter { it.endDate != null && !it.endDate.isBefore(it.startDate) }
         if (completed.isEmpty()) return null
         val lengths = completed.map { ChronoUnit.DAYS.between(it.startDate, it.endDate) + 1 }
         return lengths.average().toInt()

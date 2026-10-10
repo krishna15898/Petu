@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,6 +38,7 @@ import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.period.data.model.CycleEntry
+import com.example.petu.core.ui.mvi.CollectEffects
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -50,21 +50,27 @@ fun PeriodHistoryScreen(
     viewModel: PeriodHistoryViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
-    var editingEntry by remember { mutableStateOf<CycleEntry?>(null) }
-    var showNewEntryDialog by remember { mutableStateOf(false) }
+    var editingEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val editingEntry = uiState.entries.firstOrNull { it.id == editingEntryId }
 
-    if (showNewEntryDialog || editingEntry != null) {
+    CollectEffects(viewModel) {
+        editingEntryId = null
+    }
+
+    if (editingEntry != null) {
         CycleEditDialog(
             existing = editingEntry,
+            initialStartDate = editingEntry.startDate,
+            today = uiState.today,
             defaultPeriodLengthDays = uiState.defaultPeriodLengthDays,
+            isSaving = uiState.isSavingCycle,
+            saveError = uiState.cycleSaveError,
+            onDatesChanged = viewModel::onCycleEditorOpened,
             onDismiss = {
-                showNewEntryDialog = false
-                editingEntry = null
+                editingEntryId = null
             },
             onSave = { startDate, endDate ->
-                viewModel.onSaveCycle(editingEntry?.id, startDate, endDate)
-                showNewEntryDialog = false
-                editingEntry = null
+                viewModel.onSaveCycle(editingEntry.id, startDate, endDate)
             },
         )
     }
@@ -83,12 +89,11 @@ fun PeriodHistoryScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PetuTopBar(title = "Cycle history", onNavigateBack = onNavigateBack)
-
-            PetuPillButton(text = "Add past cycle", onClick = { showNewEntryDialog = true })
+            uiState.deleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
             if (uiState.entries.isEmpty()) {
                 Text(
-                    text = "No cycles logged yet.",
+                    text = "No periods logged yet. Tap a date on the Period calendar to add one.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = PetuInkMuted,
                     modifier = Modifier.padding(top = 8.dp),
@@ -99,11 +104,17 @@ fun PeriodHistoryScreen(
                     sorted.forEachIndexed { index, entry ->
                         val end = entry.endDate
                         PetuListRow(
-                            title = formatCycleRange(entry.startDate, end),
-                            subtitle = end?.let { "${ChronoUnit.DAYS.between(entry.startDate, it) + 1} days" },
-                            onClick = { editingEntry = entry },
+                            title = formatCycleRange(entry.startDate, end, uiState.today.year),
+                            subtitle = end?.let {
+                                val days = ChronoUnit.DAYS.between(entry.startDate, it) + 1
+                                "$days day${if (days == 1L) "" else "s"}"
+                            },
+                            onClick = {
+                                viewModel.onCycleEditorOpened()
+                                editingEntryId = entry.id
+                            },
                             trailing = {
-                                IconButton(onClick = { viewModel.onDelete(entry.id) }) {
+                                IconButton(onClick = { viewModel.onDelete(entry.id) }, enabled = entry.id !in uiState.deletingCycleIds) {
                                     Icon(Icons.Filled.Delete, contentDescription = "Delete cycle", tint = MaterialTheme.colorScheme.error)
                                 }
                             },
@@ -118,15 +129,12 @@ fun PeriodHistoryScreen(
 
 /**
  * Not private - also reused by [com.example.petu.feature.period.ui.home.PeriodHomeScreen]
- * as the single "Log period" entry point. [initialStartDate] prefills a newly logged
+ * for the calendar's "Log period" action. [initialStartDate] prefills a newly logged
  * period from a calendar tap; an existing entry retains its own recorded start date.
  *
- * Takes only a start date as real input - the end date is always derived from it
- * automatically, never asked for separately: [defaultPeriodLengthDays] (the user's own
- * average, from Period Settings/history, falling back to CycleCalculator's default) for a
- * fresh log, or - when editing a cycle that already has a real recorded end date - that
- * cycle's own actual length, so nudging its start date preserves how long it actually
- * lasted instead of silently resetting it to the population average.
+ * A new log starts with the configured/history period length. Both endpoints remain
+ * editable drafts until Save. Moving the start preserves the current draft duration,
+ * including a manually adjusted end; existing entries begin with their recorded end.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -135,55 +143,83 @@ fun CycleEditDialog(
     defaultPeriodLengthDays: Int,
     onDismiss: () -> Unit,
     onSave: (startDate: LocalDate, endDate: LocalDate?) -> Unit,
-    initialStartDate: LocalDate = LocalDate.now(),
+    today: LocalDate,
+    initialStartDate: LocalDate = existing?.startDate ?: today,
+    isSaving: Boolean = false,
+    saveError: String? = null,
+    onDatesChanged: () -> Unit = {},
 ) {
     var startDateEpochDay by rememberSaveable(existing?.id, initialStartDate.toEpochDay()) {
         mutableStateOf((existing?.startDate ?: initialStartDate).toEpochDay())
     }
     val startDate = LocalDate.ofEpochDay(startDateEpochDay)
     var showStartPicker by rememberSaveable { mutableStateOf(false) }
+    var showEndPicker by rememberSaveable { mutableStateOf(false) }
 
-    val periodLengthDays = remember(existing, defaultPeriodLengthDays) {
-        val existingEnd = existing?.endDate
-        if (existing != null && existingEnd != null) {
-            (ChronoUnit.DAYS.between(existing.startDate, existingEnd) + 1).toInt()
-        } else {
-            defaultPeriodLengthDays
-        }
+    var endDateEpochDay by rememberSaveable(existing?.id, initialStartDate.toEpochDay()) {
+        val recordedEnd = existing?.endDate?.takeIf { !it.isBefore(startDate) }
+        mutableStateOf((recordedEnd ?: startDate.plusDays(defaultPeriodLengthDays.coerceAtLeast(1).toLong() - 1)).toEpochDay())
     }
-    val endDate = startDate.plusDays((periodLengthDays - 1).toLong())
+    val endDate = LocalDate.ofEpochDay(endDateEpochDay)
+    val periodLengthDays = ChronoUnit.DAYS.between(startDate, endDate) + 1
+    val dateError = if (startDate.isAfter(today)) "Choose today or an earlier start date." else null
 
     if (showStartPicker) {
         PetuDatePickerDialog(
             initialDate = startDate,
+            maxDate = today,
             onDismiss = { showStartPicker = false },
             onDateSelected = {
+                // Preserve the current draft duration, including a manually edited end.
+                endDateEpochDay = it.plusDays(periodLengthDays - 1).toEpochDay()
                 startDateEpochDay = it.toEpochDay()
                 showStartPicker = false
+                onDatesChanged()
+            },
+        )
+    }
+
+    if (showEndPicker) {
+        PetuDatePickerDialog(
+            initialDate = endDate,
+            minDate = startDate,
+            onDismiss = { showEndPicker = false },
+            onDateSelected = {
+                endDateEpochDay = it.toEpochDay()
+                showEndPicker = false
+                onDatesChanged()
             },
         )
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
         title = { Text(if (existing == null) "Log period" else "Edit period") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Start date", style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
-                    PetuPillButton(text = formatFullPeriodDate(startDate), onClick = { showStartPicker = true })
+                    PetuPillButton(text = formatFullPeriodDate(startDate), onClick = { showStartPicker = true }, enabled = !isSaving)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("End date", style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
+                    PetuPillButton(text = formatFullPeriodDate(endDate), onClick = { showEndPicker = true }, enabled = !isSaving)
                 }
                 Text(
-                    text = "Expected to end ${formatFullPeriodDate(endDate)} ($periodLengthDays day${if (periodLengthDays == 1) "" else "s"})",
+                    text = "$periodLengthDays day${if (periodLengthDays == 1L) "" else "s"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = PetuInkMuted,
                 )
+                (dateError ?: saveError)?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
-            PetuActionButton(onClick = { onSave(startDate, endDate) }, style = PetuActionStyle.Primary) { Text("Save") }
+            PetuActionButton(onClick = { onSave(startDate, endDate) }, enabled = !isSaving && dateError == null, style = PetuActionStyle.Primary) { Text(if (isSaving) "Saving…" else "Save") }
         },
-        dismissButton = { PetuActionButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { PetuActionButton(onClick = onDismiss, enabled = !isSaving) { Text("Cancel") } },
     )
 }
 
@@ -195,8 +231,8 @@ internal fun formatCycleHistoryDate(date: LocalDate, currentYear: Int = LocalDat
         ),
     )
 
-private fun formatCycleRange(start: LocalDate, end: LocalDate?): String =
-    "${formatCycleHistoryDate(start)} – ${end?.let(::formatCycleHistoryDate) ?: "ongoing"}"
+private fun formatCycleRange(start: LocalDate, end: LocalDate?, currentYear: Int): String =
+    "${formatCycleHistoryDate(start, currentYear)} – ${end?.let { formatCycleHistoryDate(it, currentYear) } ?: "ongoing"}"
 
-private fun formatFullPeriodDate(date: LocalDate): String =
+internal fun formatFullPeriodDate(date: LocalDate): String =
     date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
