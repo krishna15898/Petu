@@ -90,7 +90,7 @@ fun SavedMealsScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirmationDialog = false },
             title = { Text("Delete favourite meal") },
-            text = { Text("Are you sure you want to permanently delete this favourite meal?") },
+            text = { Text("Permanently delete \"${selectedMeal?.name.orEmpty()}\" from your favourite meals? This can't be undone.") },
             confirmButton = {
                 PetuActionButton(
                     onClick = {
