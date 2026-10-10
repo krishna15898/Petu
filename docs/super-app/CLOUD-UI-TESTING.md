@@ -45,6 +45,13 @@ browser/Appium is optional. Locate controls from the hierarchy, act once, wait f
 visible state, then inspect screenshots and saved values. The functional guide
 owns reusable commands and the smoke matrix. Never use production data in fixtures.
 
+For SDK emulator gRPC text input, set `KeyboardEvent.eventType` to `keypress`
+explicitly; its default `keydown` can acknowledge text without entering it. A
+visually empty Compose field can appear as a single space in a hierarchy. Inspect
+the screen and require the complete exact typed value before blurring or saving.
+Keep input-transport failures separate from app failures; correct the current
+unsaved draft without replaying Save, Send or another durable action.
+
 Trace the production storage factory before injecting a fault. Preferences DataStore
 uses OkioStorage, which deletes an existing `.tmp` before writing; restricting that
 scratch file does not deny the write. On an isolated synthetic fixture, permission
