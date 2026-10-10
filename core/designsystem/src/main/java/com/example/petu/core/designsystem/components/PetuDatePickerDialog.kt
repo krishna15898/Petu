@@ -33,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +53,15 @@ import java.time.format.TextStyle
 
 private const val DEFAULT_MIN_YEAR = 1900
 private const val DEFAULT_MAX_YEAR = 2100
+
+private val DateSaver = Saver<LocalDate, Long>(
+    save = { it.toEpochDay() },
+    restore = { LocalDate.ofEpochDay(it) },
+)
+private val MonthSaver = Saver<YearMonth, String>(
+    save = { it.toString() },
+    restore = { YearMonth.parse(it) },
+)
 
 /**
  * Compact, reusable date picker used by every mini-app.
@@ -82,8 +93,9 @@ fun PetuDatePickerDialog(
         .let { date -> if (minDate != null && date.isBefore(minDate)) minDate else date }
         .let { date -> if (maxDate != null && date.isAfter(maxDate)) maxDate else date }
 
-    var selectedDate by remember(initialDate, minDate, maxDate) { mutableStateOf(boundedInitial) }
-    var displayedMonth by remember(initialDate, minDate, maxDate) {
+    // Live bounds update policy, not the user's unconfirmed date or browsed month.
+    var selectedDate by rememberSaveable(initialDate, stateSaver = DateSaver) { mutableStateOf(boundedInitial) }
+    var displayedMonth by rememberSaveable(initialDate, stateSaver = MonthSaver) {
         mutableStateOf(YearMonth.from(boundedInitial))
     }
     var monthExpanded by remember { mutableStateOf(false) }
@@ -91,6 +103,9 @@ fun PetuDatePickerDialog(
 
     val minimumMonth = minDate?.let(YearMonth::from) ?: YearMonth.of(effectiveYearRange.first, 1)
     val maximumMonth = maxDate?.let(YearMonth::from) ?: YearMonth.of(effectiveYearRange.last, 12)
+    val selectionInBounds = selectedDate.year in effectiveYearRange &&
+        (minDate == null || !selectedDate.isBefore(minDate)) &&
+        (maxDate == null || !selectedDate.isAfter(maxDate))
 
     fun showMonth(candidate: YearMonth) {
         displayedMonth = when {
@@ -223,7 +238,7 @@ fun PetuDatePickerDialog(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     PetuActionButton(onClick = onDismiss) { Text("Cancel") }
-                    PetuActionButton(onClick = { onDateSelected(selectedDate) }, style = PetuActionStyle.Primary) { Text("OK") }
+                    PetuActionButton(onClick = { onDateSelected(selectedDate) }, enabled = selectionInBounds, style = PetuActionStyle.Primary) { Text("OK") }
                 }
             }
         }

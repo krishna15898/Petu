@@ -5,11 +5,14 @@ import androidx.lifecycle.ViewModelStore
 import com.example.petu.core.ai.task.InvalidModelSelectionException
 import com.example.petu.core.ai.task.LlmRouter
 import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.common.LocalDateSource
+import com.example.petu.core.common.LocalDay
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -21,6 +24,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
@@ -37,7 +42,9 @@ class NutritionRetryModelTest {
         val scheduler = mock<NutritionLocalAnalysisScheduler>()
         val router = mock<LlmRouter>()
         whenever(router.resolve(NutritionTasks.analyzeText)).thenThrow(InvalidModelSelectionException())
-        val model = DailyAnalysisViewModel(meals, mock(), scheduler, router, BackupStateGate(RuntimeEnvironment.getApplication()))
+        val dates = mock<LocalDateSource>()
+        whenever(dates.current).thenReturn(MutableStateFlow(LocalDay(LocalDate.of(2026, 10, 9), ZoneId.of("UTC"))))
+        val model = DailyAnalysisViewModel(meals, mock(), scheduler, router, BackupStateGate(RuntimeEnvironment.getApplication()), dates)
         store.put("daily", model)
         model.retryAnalysis(7)
         shadowOf(Looper.getMainLooper()).idle()

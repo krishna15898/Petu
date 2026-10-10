@@ -60,6 +60,8 @@ fun PeriodHistoryScreen(
     if (editingEntry != null) {
         CycleEditDialog(
             existing = editingEntry,
+            initialStartDate = editingEntry.startDate,
+            today = uiState.today,
             defaultPeriodLengthDays = uiState.defaultPeriodLengthDays,
             isSaving = uiState.isSavingCycle,
             saveError = uiState.cycleSaveError,
@@ -102,7 +104,7 @@ fun PeriodHistoryScreen(
                     sorted.forEachIndexed { index, entry ->
                         val end = entry.endDate
                         PetuListRow(
-                            title = formatCycleRange(entry.startDate, end),
+                            title = formatCycleRange(entry.startDate, end, uiState.today.year),
                             subtitle = end?.let {
                                 val days = ChronoUnit.DAYS.between(entry.startDate, it) + 1
                                 "$days day${if (days == 1L) "" else "s"}"
@@ -141,7 +143,8 @@ fun CycleEditDialog(
     defaultPeriodLengthDays: Int,
     onDismiss: () -> Unit,
     onSave: (startDate: LocalDate, endDate: LocalDate?) -> Unit,
-    initialStartDate: LocalDate = LocalDate.now(),
+    today: LocalDate,
+    initialStartDate: LocalDate = existing?.startDate ?: today,
     isSaving: Boolean = false,
     saveError: String? = null,
     onDatesChanged: () -> Unit = {},
@@ -159,12 +162,12 @@ fun CycleEditDialog(
     }
     val endDate = LocalDate.ofEpochDay(endDateEpochDay)
     val periodLengthDays = ChronoUnit.DAYS.between(startDate, endDate) + 1
-    val dateError = if (startDate.isAfter(LocalDate.now())) "Choose today or an earlier start date." else null
+    val dateError = if (startDate.isAfter(today)) "Choose today or an earlier start date." else null
 
     if (showStartPicker) {
         PetuDatePickerDialog(
             initialDate = startDate,
-            maxDate = LocalDate.now(),
+            maxDate = today,
             onDismiss = { showStartPicker = false },
             onDateSelected = {
                 // Preserve the current draft duration, including a manually edited end.
@@ -228,8 +231,8 @@ internal fun formatCycleHistoryDate(date: LocalDate, currentYear: Int = LocalDat
         ),
     )
 
-private fun formatCycleRange(start: LocalDate, end: LocalDate?): String =
-    "${formatCycleHistoryDate(start)} – ${end?.let(::formatCycleHistoryDate) ?: "ongoing"}"
+private fun formatCycleRange(start: LocalDate, end: LocalDate?, currentYear: Int): String =
+    "${formatCycleHistoryDate(start, currentYear)} – ${end?.let { formatCycleHistoryDate(it, currentYear) } ?: "ongoing"}"
 
 internal fun formatFullPeriodDate(date: LocalDate): String =
     date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))

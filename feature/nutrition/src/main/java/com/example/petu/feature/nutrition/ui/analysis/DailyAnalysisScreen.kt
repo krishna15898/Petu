@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,6 +133,7 @@ fun DailyAnalysisScreen(
             item {
                 DateSelector(
                     selectedDate = uiState.selectedDate,
+                    today = uiState.today,
                     loggedDates = uiState.loggedDates,
                     onDateSelected = { viewModel.selectDate(it) }
                 )
@@ -176,20 +178,19 @@ fun DailyAnalysisScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DateSelector(selectedDate: LocalDate, loggedDates: Set<LocalDate>, onDateSelected: (LocalDate) -> Unit) {
+fun DateSelector(selectedDate: LocalDate, today: LocalDate, loggedDates: Set<LocalDate>, onDateSelected: (LocalDate) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
-    var showDatePicker by remember { mutableStateOf(false) }
-    val today = LocalDate.now()
+    var pickerInitialEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     val yesterday = today.minusDays(1)
 
-    if (showDatePicker) {
+    pickerInitialEpochDay?.let { epochDay ->
         PetuDatePickerDialog(
-            initialDate = if (selectedDate.isBefore(today)) selectedDate else yesterday,
+            initialDate = LocalDate.ofEpochDay(epochDay),
             maxDate = yesterday,
             highlightedDates = loggedDates,
-            onDismiss = { showDatePicker = false },
+            onDismiss = { pickerInitialEpochDay = null },
             onDateSelected = { date ->
-                showDatePicker = false
+                pickerInitialEpochDay = null
                 onDateSelected(date)
             },
         )
@@ -218,7 +219,9 @@ fun DateSelector(selectedDate: LocalDate, loggedDates: Set<LocalDate>, onDateSel
                 "Past date"
             },
             selected = pastDateSelected,
-            onClick = { showDatePicker = true },
+            onClick = {
+                pickerInitialEpochDay = (if (selectedDate.isBefore(today)) selectedDate else yesterday).toEpochDay()
+            },
         )
     }
 }

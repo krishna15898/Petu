@@ -3,6 +3,7 @@ package com.example.petu.feature.period.ui.sharing
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.common.LocalDateSource
 import com.example.petu.feature.period.ui.PeriodCommandToken
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.sharing.data.model.SavedPerson
@@ -42,7 +43,10 @@ class PeriodPartnerViewModel @Inject constructor(
     private val profiles: ProfileStore,
     people: PeopleRepository,
     private val stability: BackupStateGate,
+    localDateSource: LocalDateSource,
 ) : PetuViewModel<PeriodPartnerUiState, Nothing>(PeriodPartnerUiState()) {
+    val localDay = localDateSource.current
+
     init {
         viewModelScope.launch {
             val ownDeviceId = profiles.ensureDeviceId()

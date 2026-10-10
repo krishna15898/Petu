@@ -2,6 +2,7 @@ package com.example.petu.feature.nutrition.ui.nutrition
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.common.LocalDateSource
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
 import com.example.petu.feature.nutrition.domain.model.Nutrients
@@ -9,8 +10,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -23,9 +25,11 @@ data class NutritionSummary(
 }
 
 @HiltViewModel
+@OptIn(ExperimentalCoroutinesApi::class)
 class NutritionDashboardViewModel @Inject constructor(
     mealLogger: MealLogger,
     targetRepository: NutritionTargetRepository,
+    localDateSource: LocalDateSource,
 ) : ViewModel() {
 
     private val _summary = MutableStateFlow(NutritionSummary())
@@ -34,7 +38,9 @@ class NutritionDashboardViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             combine(
-                mealLogger.getMealsForDate(LocalDate.now()),
+                localDateSource.current.flatMapLatest { day ->
+                    mealLogger.getMealsForDate(day.date, day.zone)
+                },
                 targetRepository.getAllTargets(),
             ) { meals, targets ->
                 val consumed = meals.sumOf { meal ->

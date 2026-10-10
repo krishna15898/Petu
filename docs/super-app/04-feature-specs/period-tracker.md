@@ -40,6 +40,10 @@ Current interaction rules from device feedback:
   right opens one next month, including in RTL. Vertical gestures still scroll and
   date taps keep their logging actions. Previous/Next arrows remain available.
   The browsed month survives rotation and process recreation.
+- Relative cycle days, countdowns, today's calendar highlight, ongoing-period
+  shading and start-date limits follow the shared local date at midnight and on
+  foregrounding. A day or time-zone change keeps the absolute browsed month and
+  selected dates, open editor drafts and unsaved settings fields intact.
 - A new period starts with the configured or history-based period length. The
   start and end dates are editable with the shared date picker. The start must be
   today or earlier and the end cannot precede it. Moving the start preserves the

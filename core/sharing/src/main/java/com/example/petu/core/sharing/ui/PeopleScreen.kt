@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.*
 import com.example.petu.core.sharing.data.model.SavedPerson
+import com.example.petu.core.ui.mvi.CollectEffects
 
 @Composable
 fun PeopleScreen(
@@ -26,9 +27,31 @@ fun PeopleScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var submittedEditorId by rememberSaveable { mutableStateOf<String?>(null) }
     var removingId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSharingConsent by rememberSaveable { mutableStateOf(false) }
     var showPairingHelp by rememberSaveable { mutableStateOf(false) }
+
+    CollectEffects(viewModel) { effect ->
+        when (effect) {
+            is PeopleEffect.PersonSaved -> {
+                if (editingId == effect.deviceId && submittedEditorId == effect.deviceId) editingId = null
+                if (submittedEditorId == effect.deviceId) submittedEditorId = null
+            }
+        }
+    }
+
+    fun dismissPersonEditor() {
+        editingId = null
+        submittedEditorId = null
+    }
+
+    fun openPersonEditor(deviceId: String) {
+        if (state.busy) return
+        submittedEditorId = null
+        viewModel.onPersonEditorOpened()
+        editingId = deviceId
+    }
 
     if (showSharingConsent) {
         AlertDialog(
@@ -68,7 +91,7 @@ fun PeopleScreen(
     state.people.firstOrNull { it.deviceId == editingId }?.let { person ->
         var nickname by rememberSaveable(person.deviceId) { mutableStateOf(person.nickname) }
         AlertDialog(
-            onDismissRequest = { editingId = null },
+            onDismissRequest = ::dismissPersonEditor,
             title = { Text(if (person.isSaved) "Edit saved person" else "Save person") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -82,23 +105,25 @@ fun PeopleScreen(
                         label = { Text("Name on your device") },
                         placeholder = { Text("e.g. Alex's phone") },
                         singleLine = true,
+                        enabled = !state.busy,
                         supportingText = { Text("This nickname is private to you.") },
                     )
                     Text(
                         "Saving this person approves their device for nearby sharing. Each app asks separately before sharing personal data. Make sure you recognize their profile.",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
                 PetuActionButton(
                     enabled = !state.busy,
                     onClick = {
+                        submittedEditorId = person.deviceId
                         viewModel.savePerson(person.deviceId, nickname)
-                        editingId = null
                     }, style = PetuActionStyle.Primary) { Text("Save person") }
             },
-            dismissButton = { PetuActionButton(onClick = { editingId = null }) { Text("Cancel") } },
+            dismissButton = { PetuActionButton(onClick = ::dismissPersonEditor) { Text("Cancel") } },
         )
     }
 
@@ -200,7 +225,7 @@ fun PeopleScreen(
             PersonRow(
                 person,
                 person.deviceId in state.onlineIds,
-                onClick = { editingId = person.deviceId },
+                onClick = { openPersonEditor(person.deviceId) },
                 onRemove = { removingId = person.deviceId },
             )
         }
@@ -209,7 +234,7 @@ fun PeopleScreen(
         if (seen.isNotEmpty()) {
             item { SectionLabel("Seen nearby") }
             items(seen, key = { "seen:${it.deviceId}" }) { person ->
-                PersonRow(person, person.deviceId in state.onlineIds, onClick = { editingId = person.deviceId })
+                PersonRow(person, person.deviceId in state.onlineIds, onClick = { openPersonEditor(person.deviceId) })
             }
         }
     }

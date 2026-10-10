@@ -26,6 +26,10 @@ data class PeopleUiState(
     val error: String? = null,
 )
 
+sealed interface PeopleEffect {
+    data class PersonSaved(val deviceId: String) : PeopleEffect
+}
+
 @HiltViewModel
 class PeopleViewModel @Inject constructor(
     private val profiles: ProfileStore,
@@ -34,7 +38,7 @@ class PeopleViewModel @Inject constructor(
     private val autoBackupScheduler: AutoBackupScheduler,
     private val feedback: ActionFeedback,
     private val stateGate: BackupStateGate,
-) : PetuViewModel<PeopleUiState, Nothing>(PeopleUiState()) {
+) : PetuViewModel<PeopleUiState, PeopleEffect>(PeopleUiState()) {
     init {
         viewModelScope.launch {
             profiles.ensureDeviceId()
@@ -59,8 +63,11 @@ class PeopleViewModel @Inject constructor(
 
     fun retryNearby() = network.syncNow()
 
+    fun onPersonEditorOpened() = setState { copy(error = null) }
+
     fun savePerson(deviceId: String, nickname: String) = action {
         sharing.savePerson(deviceId, nickname)
+        sendEffect(PeopleEffect.PersonSaved(deviceId))
         feedback.show("Person saved")
         network.wakePending()
     }

@@ -2,12 +2,15 @@ package com.example.petu.feature.period.ui.history
 
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
+import com.example.petu.core.common.LocalDateSource
+import com.example.petu.core.common.LocalDay
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.feature.period.data.model.CycleEntry
 import com.example.petu.feature.period.domain.model.CycleStats
 import com.example.petu.feature.period.domain.repository.DuplicateCycleStartException
 import com.example.petu.feature.period.domain.repository.PeriodRepository
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -23,11 +26,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class PeriodHistoryViewModelTest {
     private val store = ViewModelStore()
+    private val localDateSource = mock<LocalDateSource>().also {
+        whenever(it.current).thenReturn(MutableStateFlow(LocalDay(LocalDate.of(2026, 10, 9), ZoneId.of("UTC"))))
+    }
 
     @After
     fun close() = store.clear()
@@ -38,7 +45,7 @@ class PeriodHistoryViewModelTest {
         whenever(repository.getAllCycleEntries()).thenReturn(flowOf(emptyList<CycleEntry>()))
         whenever(repository.getCycleStats(any())).thenReturn(flowOf(CycleStats()))
         whenever(repository.upsertCycleEntry(any())).thenThrow(DuplicateCycleStartException())
-        val viewModel = PeriodHistoryViewModel(repository, ActionFeedback())
+        val viewModel = PeriodHistoryViewModel(repository, ActionFeedback(), localDateSource)
         store.put("history", viewModel)
         shadowOf(Looper.getMainLooper()).idle()
         val date = LocalDate.of(2026, 10, 9)
@@ -68,7 +75,7 @@ class PeriodHistoryViewModelTest {
                 throw IllegalStateException("Synthetic storage failure")
             }
         }
-        val viewModel = PeriodHistoryViewModel(repository, ActionFeedback())
+        val viewModel = PeriodHistoryViewModel(repository, ActionFeedback(), localDateSource)
         store.put("history", viewModel)
         shadowOf(Looper.getMainLooper()).idle()
         viewModel.onDelete(7)

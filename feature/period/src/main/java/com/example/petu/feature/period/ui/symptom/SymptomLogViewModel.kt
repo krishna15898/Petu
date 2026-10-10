@@ -3,6 +3,7 @@ package com.example.petu.feature.period.ui.symptom
 import androidx.lifecycle.SavedStateHandle
 import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.common.LocalDateSource
 import com.example.petu.feature.period.ui.PeriodCommandToken
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
@@ -43,15 +44,18 @@ class SymptomLogViewModel @Inject constructor(
     private val repository: PeriodRepository,
     private val savedStateHandle: SavedStateHandle,
     private val feedback: ActionFeedback,
+    private val localDateSource: LocalDateSource,
     private val stability: BackupStateGate? = null,
-) : PetuViewModel<SymptomLogUiState, Nothing>(SymptomLogUiState()) {
+) : PetuViewModel<SymptomLogUiState, Nothing>(SymptomLogUiState(date = localDateSource.current.value.date)) {
+
+    val localDay = localDateSource.current
 
     private var loadJob: Job? = null
     private var restoredDraft: Pair<Set<SymptomTag>, String>? = null
 
     init {
         val route = savedStateHandle.toRoute<PeriodSymptomLogRoute>()
-        val date = route.initialDate(savedStateHandle[SELECTED_DATE_KEY])
+        val date = route.initialDate(savedStateHandle[SELECTED_DATE_KEY], localDay.value.date)
         val editorOpen = savedStateHandle.get<Boolean>(EDITOR_OPEN_KEY) ?: route.openEditor
         if (editorOpen && savedStateHandle.get<Long>(DRAFT_DATE_KEY) == date.toEpochDay()) {
             val restoredNames = savedStateHandle.get<ArrayList<String>>(DRAFT_TAGS_KEY).orEmpty()
@@ -65,7 +69,7 @@ class SymptomLogViewModel @Inject constructor(
         }
     }
 
-    fun onOpenEditor(date: LocalDate = LocalDate.now()) {
+    fun onOpenEditor(date: LocalDate = localDay.value.date) {
         if (state.value.isSaving) return
         savedStateHandle[EDITOR_OPEN_KEY] = true
         setState { copy(editorOpen = true) }

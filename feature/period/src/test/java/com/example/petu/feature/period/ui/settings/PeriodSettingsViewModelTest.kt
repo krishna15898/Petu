@@ -2,9 +2,13 @@ package com.example.petu.feature.period.ui.settings
 
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
+import com.example.petu.core.common.LocalDateSource
+import com.example.petu.core.common.LocalDay
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.feature.period.data.model.CycleEntry
 import com.example.petu.feature.period.domain.repository.PeriodRepository
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -31,12 +35,15 @@ class PeriodSettingsViewModelTest {
     private val cycleOverride = MutableStateFlow<Int?>(null)
     private val periodOverride = MutableStateFlow<Int?>(null)
     private val store = ViewModelStore()
+    private val entries = MutableStateFlow(emptyList<CycleEntry>())
+    private val days = MutableStateFlow(LocalDay(LocalDate.of(2025, 12, 31), ZoneId.of("UTC")))
+    private val localDateSource = mock<LocalDateSource>().also { whenever(it.current).thenReturn(days) }
 
     private fun model(): PeriodSettingsViewModel {
-        whenever(repository.getAllCycleEntries()).thenReturn(MutableStateFlow(emptyList<CycleEntry>()))
+        whenever(repository.getAllCycleEntries()).thenReturn(entries)
         whenever(repository.averageCycleLengthOverrideDays).thenReturn(cycleOverride)
         whenever(repository.averagePeriodLengthOverrideDays).thenReturn(periodOverride)
-        return PeriodSettingsViewModel(repository, ActionFeedback()).also {
+        return PeriodSettingsViewModel(repository, ActionFeedback(), localDateSource).also {
             store.put("settings", it)
             shadowOf(Looper.getMainLooper()).idle()
         }
@@ -103,5 +110,31 @@ class PeriodSettingsViewModelTest {
         viewModel.onSaveCycleLength()
         shadowOf(Looper.getMainLooper()).idle()
         verify(repository, times(2)).setAverageCycleLengthOverrideDays(30)
+    }
+
+    @Test
+    fun `local day refreshes computed hints without replacing either unsaved settings field`() = runBlocking {
+        val december = LocalDate.of(2025, 12, 30)
+        val january = LocalDate.of(2026, 1, 1)
+        entries.value = listOf(
+            CycleEntry(1, december, december.plusDays(1)),
+            CycleEntry(2, january, january.plusDays(5)),
+        )
+        val viewModel = model()
+        assertEquals(2, viewModel.state.value.computedPeriodLengthDays)
+        viewModel.onCycleLengthTextChanged("35")
+        viewModel.onPeriodLengthTextChanged("9")
+
+        days.value = LocalDay(january, ZoneId.of("UTC"))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(2, viewModel.state.value.computedCycleLengthDays)
+        assertEquals(4, viewModel.state.value.computedPeriodLengthDays)
+        assertEquals("35", viewModel.state.value.cycleLengthText)
+        assertEquals("9", viewModel.state.value.periodLengthText)
+        assertEquals("2", viewModel.state.value.cycleLengthSavedText)
+        assertEquals("4", viewModel.state.value.periodLengthSavedText)
+        verify(repository, never()).setAverageCycleLengthOverrideDays(any())
+        verify(repository, never()).setAveragePeriodLengthOverrideDays(any())
     }
 }

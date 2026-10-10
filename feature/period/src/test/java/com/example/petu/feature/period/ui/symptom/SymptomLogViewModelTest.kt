@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModelStore
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.backup.BackupRecoveryRequiredException
 import com.example.petu.core.backup.BackupStaleCommandException
+import com.example.petu.core.common.LocalDateSource
+import com.example.petu.core.common.LocalDay
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.feature.period.data.model.SymptomLog
 import com.example.petu.feature.period.data.model.SymptomTag
@@ -31,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
@@ -40,6 +43,8 @@ class SymptomLogViewModelTest {
     private val persisted = MutableStateFlow(existing)
     private val repository = mock<PeriodRepository>()
     private val store = ViewModelStore()
+    private val days = MutableStateFlow(LocalDay(LocalDate.of(2026, 10, 9), ZoneId.of("UTC")))
+    private val localDateSource = mock<LocalDateSource>().also { whenever(it.current).thenReturn(days) }
     private lateinit var lastHandle: SavedStateHandle
 
     private fun model(openEditor: Boolean = true, restoredEditorOpen: Boolean? = null, stability: BackupStateGate? = null, persistence: PeriodRepository = repository): SymptomLogViewModel {
@@ -50,7 +55,7 @@ class SymptomLogViewModelTest {
                 (restoredEditorOpen?.let { mapOf("symptom.editorOpen" to it) } ?: emptyMap()),
         )
         lastHandle = handle
-        return SymptomLogViewModel(persistence, handle, ActionFeedback(), stability).also {
+        return SymptomLogViewModel(persistence, handle, ActionFeedback(), localDateSource, stability).also {
             store.put("symptom", it)
             shadowOf(Looper.getMainLooper()).idle()
         }
@@ -223,7 +228,7 @@ class SymptomLogViewModelTest {
         original.onTagToggled(SymptomTag.HEADACHE)
         original.onNoteChanged("Unsaved draft note")
         val restoredHandle = SavedStateHandle(lastHandle.keys().associateWith { lastHandle.get<Any>(it) })
-        val restored = SymptomLogViewModel(repository, restoredHandle, ActionFeedback())
+        val restored = SymptomLogViewModel(repository, restoredHandle, ActionFeedback(), localDateSource)
         store.put("symptom", restored)
         shadowOf(Looper.getMainLooper()).idle()
 
@@ -236,6 +241,24 @@ class SymptomLogViewModelTest {
         restored.onOpenEditor(date)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("Saved note", restored.state.value.note)
+    }
+
+    @Test
+    fun `local day changes keep the absolute symptom editor date tags and note draft`() {
+        val retained = model()
+        retained.onTagToggled(SymptomTag.HEADACHE)
+        retained.onNoteChanged("Unsaved midnight draft")
+        val savedDraft = lastHandle.keys().associateWith { lastHandle.get<Any>(it) }
+
+        days.value = LocalDay(LocalDate.of(2026, 10, 10), ZoneId.of("Pacific/Auckland"))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(days.value, retained.localDay.value)
+        assertEquals(date, retained.state.value.date)
+        assertTrue(retained.state.value.editorOpen)
+        assertEquals(setOf(SymptomTag.FATIGUE, SymptomTag.HEADACHE), retained.state.value.selectedTags)
+        assertEquals("Unsaved midnight draft", retained.state.value.note)
+        assertEquals(savedDraft, lastHandle.keys().associateWith { lastHandle.get<Any>(it) })
     }
 
     @Test
