@@ -11,6 +11,8 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import zipfile
+import xml.etree.ElementTree as ET
 
 import ci_support as ci
 from summarize_tests import summarize
@@ -23,6 +25,7 @@ HASH = re.compile(r"^[a-f0-9]{64}$")
 UNSIGNED = "petu-release-unsigned.apk"
 SIGNED = "petu-release.apk"
 MANIFEST = "local-build.json"
+UNIT_REPORTS = "local-unit-reports.zip"
 
 
 def run(*args, **kwargs):
@@ -103,6 +106,33 @@ def source_guard(m):
         raise ValueError("Unmerged source may only be published as a labelled prerelease")
 
 
+def unit_reports_guard(path, m):
+    if digest(path) != m["unit_reports_sha256"]:
+        raise ValueError("Local unit evidence checksum mismatch")
+    owners = {":" + ":".join(p.parents[2].relative_to(Path.cwd()).parts)
+              for p in Path.cwd().glob("**/src/test/java") if any(p.rglob("*.kt"))}
+    owners.add(":build-logic")
+    totals = dict(tests=0, failures=0, errors=0, skipped=0); found = set()
+    with zipfile.ZipFile(path) as z:
+        if len(set(z.namelist())) != len(z.namelist()):
+            raise ValueError("Duplicate unit evidence entries")
+        for info in z.infolist():
+            parts = Path(info.filename).parts
+            if info.file_size > 2 * 1024 * 1024 or not parts or ".." in parts or Path(info.filename).is_absolute():
+                raise ValueError("Invalid unit evidence entry")
+            if "build" not in parts or not parts[-1].startswith("TEST-") or not parts[-1].endswith(".xml"):
+                raise ValueError("Unexpected unit evidence file")
+            module = ":" + ":".join(parts[:parts.index("build")])
+            if module not in owners:
+                raise ValueError("Unretained module in unit evidence")
+            found.add(module)
+            suite = ET.fromstring(z.read(info))
+            for key in totals:
+                totals[key] += int(suite.attrib[key])
+    if found != owners or totals != m["verification"]["unit_totals"]:
+        raise ValueError("Unit evidence does not match retained modules/totals")
+
+
 def baseline_guard(m, directory):
     # Verify published baseline bytes and certificate again on the signing host.
     b = m["baseline"]
@@ -164,6 +194,7 @@ def seal(args):
     if m["version_name"] != args.tag[1:]:
         raise ValueError("APK version/tag mismatch")
     validate_manifest(m)
+    unit_reports_guard(out / UNIT_REPORTS, m)
     (out / MANIFEST).write_text(json.dumps(m, indent=2) + "\n")
     print("Sealed exact local build", m["source_sha"], "manifest SHA256", digest(out / MANIFEST))
 
@@ -173,11 +204,12 @@ def draft(args):
     m = json.loads((directory / MANIFEST).read_text()); validate_manifest(m); source_guard(m)
     if digest(directory / UNSIGNED) != m["unsigned_sha256"]:
         raise ValueError("Unsigned APK changed")
+    unit_reports_guard(directory / UNIT_REPORTS, m)
     # A failed lookup must be a real 404, never an authentication/connection error.
     lookup = subprocess.run(["gh", "api", f"repos/{REPO}/releases/tags/{m['tag']}"], capture_output=True, text=True)
     if lookup.returncode == 0 or "HTTP 404" not in lookup.stderr:
         raise ValueError("Release exists or its absence could not be established")
-    command = ["gh", "release", "create", m["tag"], str(directory / UNSIGNED), str(directory / MANIFEST),
+    command = ["gh", "release", "create", m["tag"], str(directory / UNSIGNED), str(directory / MANIFEST), str(directory / UNIT_REPORTS),
                "--repo", REPO, "--target", m["source_sha"], "--title", f"Petu {m['tag']} (local verification)",
                "--notes-file", args.notes_file, "--draft"]
     if m["prerelease"]:
@@ -187,8 +219,8 @@ def draft(args):
     if not release["draft"] or release["target_commitish"] != m["source_sha"]:
         raise ValueError("Draft source readback failed")
     with tempfile.TemporaryDirectory() as d:
-        run("gh", "release", "download", m["tag"], "--repo", REPO, "--pattern", MANIFEST, "--pattern", UNSIGNED, "--dir", d)
-        if digest(Path(d) / MANIFEST) != digest(directory / MANIFEST) or digest(Path(d) / UNSIGNED) != m["unsigned_sha256"]:
+        run("gh", "release", "download", m["tag"], "--repo", REPO, "--pattern", MANIFEST, "--pattern", UNSIGNED, "--pattern", UNIT_REPORTS, "--dir", d)
+        if digest(Path(d) / MANIFEST) != digest(directory / MANIFEST) or digest(Path(d) / UNSIGNED) != m["unsigned_sha256"] or digest(Path(d) / UNIT_REPORTS) != m["unit_reports_sha256"]:
             raise ValueError("Draft asset readback mismatch")
     print("Verified draft Release", m["tag"], "manifest SHA256", digest(directory / MANIFEST))
 
@@ -203,7 +235,7 @@ def sign(args):
     if not release["draft"] or release["target_commitish"] != args.source:
         raise ValueError("Signing requires the exact source draft Release")
     names = {a["name"] for a in release["assets"]}
-    if names != {UNSIGNED, MANIFEST}:
+    if names != {UNSIGNED, MANIFEST, UNIT_REPORTS}:
         raise ValueError("Unexpected or already signed draft assets; nothing is overwritten")
     with tempfile.TemporaryDirectory() as d:
         directory = Path(d)
@@ -214,6 +246,7 @@ def sign(args):
         if m["tag"] != args.tag or m["source_sha"] != args.source:
             raise ValueError("Manifest differs from dispatch inputs")
         source_guard(m)
+        unit_reports_guard(directory / UNIT_REPORTS, m)
         unsigned = directory / UNSIGNED
         if digest(unsigned) != m["unsigned_sha256"] or apk_info(unsigned) != {k: m[k] for k in ("package", "version_code", "version_name")}:
             raise ValueError("APK checksum/package/version mismatch")
