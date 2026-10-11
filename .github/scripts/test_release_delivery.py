@@ -24,6 +24,10 @@ def manifest():
 
 
 class ReleaseGuards(unittest.TestCase):
+    def test_blocked_upload_host_fails_before_staging(self):
+        with patch.object(delivery.urllib.request,'urlopen',side_effect=OSError('blocked')):
+            with self.assertRaisesRegex(ValueError,'no draft created'):delivery.upload_host_guard()
+
     def test_drafts_are_found_and_block_recreation(self):
         draft=dict(tag_name='petu-staging-v2.19.0-rc.136.1',draft=True,id=7)
         with patch.object(delivery,'api',return_value=[draft]):

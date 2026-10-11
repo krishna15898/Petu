@@ -13,6 +13,8 @@ import re
 import subprocess
 import tempfile
 from urllib.parse import quote
+import urllib.request
+import urllib.error
 import zipfile
 import xml.etree.ElementTree as ET
 
@@ -84,6 +86,20 @@ def create_draft(tag, m, notes):
     if not release["draft"] or release["target_commitish"] != m["source_sha"] or release["tag_name"] != tag:
         raise ValueError("Created draft metadata mismatch")
     return release
+
+
+def upload_host_guard():
+    # Probe the required official upload host through inherited proxy/TLS policy
+    # before creating any draft. Never route around a blocked CONNECT.
+    request = urllib.request.Request("https://uploads.github.com", method="HEAD")
+    try:
+        with urllib.request.urlopen(request, timeout=15):
+            pass
+    except urllib.error.HTTPError as error:
+        if error.code not in (404, 405):
+            raise ValueError("Official upload host denied the probe; no draft created") from None
+    except Exception:
+        raise ValueError("Official uploads.github.com host is blocked/unavailable through configured proxy/TLS; no draft created") from None
 
 
 def upload_assets(release, paths):
@@ -318,6 +334,7 @@ def draft(args):
     # Authenticated draft-aware listing must establish absence, not a tag 404.
     stage = staging_tag(m["tag"])
     require_absent_release(m["tag"]); require_absent_release(stage)
+    upload_host_guard()
     release = create_draft(stage, m, Path(args.notes_file).read_text())
     upload_assets(release, [directory / UNSIGNED, directory / MANIFEST, directory / UNIT_REPORTS])
     release = require_release(stage)
