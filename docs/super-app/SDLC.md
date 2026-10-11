@@ -107,14 +107,15 @@ retrieve GitHub secret values, delete old artifacts or overwrite a release.
    `android-ci.yml` on that exact source branch/ref with `release_tag`,
    `source_sha` and `manifest_sha256`. This uses an Actions runner for signing only,
    the existing four GitHub signing secrets, and no Actions artifact storage.
-   Configure `production-apk-signing` in repository Settings → Environments first:
-   require review by `krishna15898`, disable administrator bypass, permit only the
-   explicit source branch (and main for future stable releases). Keep self-review
-   allowed so the owner may approve an owner-initiated dispatch. A read-only policy
-   job verifies this configuration before any production-secret job can start.
-   Review the exact commit/manifest in the pending deployment before approving it.
-   Missing/unprotected configuration fails closed; integration tokens may lack
-   permission to administer environments. Do not merge or expose keys to bypass it.
+   The owner-only workflow executes signer/verifier code from its literal reviewed
+   immutable commit pin, and checks out candidate source separately as evidence.
+   Candidate helpers never execute with production secrets. Review pin updates
+   before dispatch and retain `signer_source_sha` in the signed manifest. This also
+   works before merge without introducing branch-controlled secret execution.
+   The helper's optional protected-environment mode instead requires configured
+   `production-apk-signing`: owner reviewer, no admin bypass and exact allowed
+   branch. Environment names alone are not protection; integration tokens may lack
+   administration permission. Never weaken its checks or merge to bypass a blocker.
 6. The signer revalidates source/draft/baseline/versions, checks actual APK JNI
    contracts, signs, verifies the production certificate and uploads directly to
    Releases. It downloads and checks signed bytes/checksum manifest before publishing.

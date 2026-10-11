@@ -1,7 +1,7 @@
 name: Sign locally verified APK
 
-# Existing workflow path remains dispatchable from a reviewed branch before merge.
-# App builds/tests and Release staging are local. No Actions artifact storage.
+# Production secrets reach only the immutable, reviewed signer checkout.
+# Candidate source is checked out separately and never executed on this runner.
 on:
   workflow_dispatch:
     inputs:
@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       source_sha:
-        description: Exact locally verified source; dispatch ref must match
+        description: Exact locally verified candidate source
         required: true
         type: string
       manifest_sha256:
@@ -20,44 +20,39 @@ on:
 
 permissions:
   contents: write
-  actions: read
 
 concurrency:
   group: petu-release-signing
   cancel-in-progress: false
 
 jobs:
-  validate-signing-policy:
-    if: github.repository == 'krishna15898/Petu'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - name: Checkout policy checker without production secrets
-        uses: actions/checkout@v7
-      - name: Require configured owner approval and allowed dispatch branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/release_delivery.py check-signing-policy
-
   sign-and-publish:
-    needs: validate-signing-policy
-    if: github.repository == 'krishna15898/Petu'
-    environment: production-apk-signing
+    if: >-
+      github.repository == 'krishna15898/Petu' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Checkout exact dispatch source
+      - name: Checkout immutable reviewed signer code
         uses: actions/checkout@v7
         with:
+          ref: aafc0b96809af5518474a825f09580b83f3a0105
+          path: signer
           fetch-depth: 0
 
-      - name: Require exact source ref
+      - name: Checkout candidate source as read-only evidence
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Require exact candidate source
         env:
           EXPECTED_SOURCE: ${{ inputs.source_sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+        run: test "$(git -C candidate rev-parse HEAD)" = "$EXPECTED_SOURCE"
 
       - name: Set up signing JDK
         uses: actions/setup-java@v5
@@ -74,11 +69,14 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
           EXPECTED_SOURCE: ${{ inputs.source_sha }}
           MANIFEST_SHA: ${{ inputs.manifest_sha256 }}
+          TRUSTED_SIGNER_SHA: aafc0b96809af5518474a825f09580b83f3a0105
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: >-
-          python3 .github/scripts/release_delivery.py sign
+          python3 signer/.github/scripts/release_delivery.py sign
           --tag "$RELEASE_TAG" --source "$EXPECTED_SOURCE"
           --manifest-sha "$MANIFEST_SHA"
+          --trusted-signer-sha "$TRUSTED_SIGNER_SHA"
+          --candidate-directory candidate

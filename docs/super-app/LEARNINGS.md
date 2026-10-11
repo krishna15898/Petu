@@ -122,9 +122,10 @@ Release delivery keeps app verification local and uses existing-key signing only
 when secure local credentials are absent. Preserve exact source/version/checksum
 and certificate gates; signing-run success does not establish hosted app tests. PR Release notes
 are release source material, so describe concrete user impact/runtime upgrades.
-Manual dispatch on an unmerged branch does not make its script trusted. Gate the
-production-secret job with owner-reviewed environment protection, and check that
-the protection exists using a separate read-only job. An environment name in YAML
-alone can create an unprotected environment; repository settings must be verified.
+Manual dispatch on an unmerged branch does not make its script trusted. Execute
+signer/verifier code from a reviewed immutable pin, separate from the candidate
+checkout, or gate branch execution with configured owner-reviewed environment
+protection. Record the signer-code SHA. An environment name in YAML alone can
+create an unprotected environment; repository settings must be verified.
 Topic-owned docs and a short root task router avoid contradictory dated updates
 and repeated context loading. [Documentation guide](DOCUMENTATION.md) owns upkeep.

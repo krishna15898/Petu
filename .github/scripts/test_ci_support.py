@@ -316,15 +316,14 @@ class WorkflowContractTest(unittest.TestCase):
 
     def test_signing_only_workflow_has_no_app_builds_or_artifact_storage(self):
         text = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
-        self.assertEqual(text.count("runs-on: ubuntu-24.04"), 2)
+        self.assertEqual(text.count("runs-on: ubuntu-24.04"), 1)
         for forbidden in ("./gradlew", "verify-pr:", "pull_request:", "  push:", "actions/upload-artifact", "actions/download-artifact", "vars.PETU_RUNNER"):
             self.assertNotIn(forbidden, text)
-        for required in ("workflow_dispatch:", "release_delivery.py sign", "manifest_sha256:", "source_sha:", "cancel-in-progress: false", "needs: validate-signing-policy", "environment: production-apk-signing"):
+        for required in ("workflow_dispatch:", "release_delivery.py sign", "manifest_sha256:", "source_sha:", "cancel-in-progress: false", "path: signer", "path: candidate", "persist-credentials: false", "github.triggering_actor == github.repository_owner", "--trusted-signer-sha", "--candidate-directory candidate"):
             self.assertIn(required, text)
-        policy_job = text.split('  validate-signing-policy:')[1].split('  sign-and-publish:')[0]
-        self.assertIn('contents: read', policy_job)
-        self.assertIn('check-signing-policy', policy_job)
-        self.assertNotIn('secrets.', policy_job)
+        self.assertRegex(text, r'ref: [a-f0-9]{40}\n')
+        self.assertIn('python3 signer/.github/scripts/release_delivery.py sign', text)
+        self.assertNotIn('python3 candidate/', text)
 
     def test_required_check_enforces_event_specific_results(self):
         workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"
