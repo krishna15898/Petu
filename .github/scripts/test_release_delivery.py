@@ -24,6 +24,23 @@ def manifest():
 
 
 class ReleaseGuards(unittest.TestCase):
+    def test_drafts_are_found_and_block_recreation(self):
+        draft=dict(tag_name='petu-staging-v2.19.0-rc.136.1',draft=True,id=7)
+        with patch.object(delivery,'api',return_value=[draft]):
+            self.assertEqual(delivery.find_release(draft['tag_name']),draft)
+            with self.assertRaises(ValueError):delivery.require_absent_release(draft['tag_name'])
+        with patch.object(delivery,'api',return_value=[draft,draft]):
+            with self.assertRaisesRegex(ValueError,'duplicate'):delivery.find_release(draft['tag_name'])
+        with patch.object(delivery,'api',side_effect=RuntimeError('auth failure')):
+            with self.assertRaises(RuntimeError):delivery.require_absent_release(draft['tag_name'])
+
+    def test_draft_lookup_includes_later_pages(self):
+        first=[dict(tag_name='other') for _ in range(100)]
+        draft=dict(tag_name='desired',draft=True,id=9)
+        with patch.object(delivery,'api',side_effect=[first,[draft]]) as api:
+            self.assertEqual(delivery.find_release('desired'),draft)
+            self.assertIn('page=2',api.call_args.args[0])
+
     def test_private_staging_and_final_assets_cannot_be_confused(self):
         tag='v2.19.0-rc.136.1'
         self.assertEqual(delivery.staging_tag(tag),'petu-staging-'+tag)
