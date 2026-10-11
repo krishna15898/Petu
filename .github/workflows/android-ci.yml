@@ -20,14 +20,32 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: petu-release-signing
   cancel-in-progress: false
 
 jobs:
-  sign-and-publish:
+  validate-signing-policy:
     if: github.repository == 'krishna15898/Petu'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout policy checker without production secrets
+        uses: actions/checkout@v7
+      - name: Require configured owner approval and allowed dispatch branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release_delivery.py check-signing-policy
+
+  sign-and-publish:
+    needs: validate-signing-policy
+    if: github.repository == 'krishna15898/Petu'
+    environment: production-apk-signing
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

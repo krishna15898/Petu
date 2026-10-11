@@ -23,6 +23,25 @@ def manifest():
 
 
 class ReleaseGuards(unittest.TestCase):
+    def test_signing_requires_owner_approval_and_exact_allowed_branch(self):
+        environment=dict(can_admins_bypass=False,
+            protection_rules=[dict(type='required_reviewers',reviewers=[dict(reviewer=dict(id=delivery.OWNER_ID))])],
+            deployment_branch_policy=dict(protected_branches=False,custom_branch_policies=True))
+        policies=dict(branch_policies=[dict(name='main',type='branch')])
+        with patch.object(delivery,'api',side_effect=[environment,policies]):
+            delivery.signing_policy('main')
+        for changes in (dict(can_admins_bypass=True),dict(protection_rules=[]),dict(deployment_branch_policy=None)):
+            with self.subTest(changes=changes),patch.object(delivery,'api',return_value=dict(environment,**changes)):
+                with self.assertRaises(ValueError):delivery.signing_policy('main')
+        for policies in (dict(branch_policies=[]),dict(branch_policies=[dict(name='*',type='branch')]),
+                         dict(branch_policies=[dict(name='main',type='tag')])):
+            with self.subTest(policies=policies),patch.object(delivery,'api',side_effect=[environment,policies]):
+                with self.assertRaises(ValueError):delivery.signing_policy('main')
+
+    def test_missing_environment_fails_before_signing(self):
+        with patch.object(delivery,'api',side_effect=RuntimeError('environment absent')):
+            with self.assertRaises(RuntimeError):delivery.signing_policy('main')
+
     def test_unit_evidence_requires_every_owner_and_exact_totals(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

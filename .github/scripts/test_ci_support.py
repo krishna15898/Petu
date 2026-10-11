@@ -316,11 +316,15 @@ class WorkflowContractTest(unittest.TestCase):
 
     def test_signing_only_workflow_has_no_app_builds_or_artifact_storage(self):
         text = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
-        self.assertEqual(text.count("runs-on: ubuntu-24.04"), 1)
+        self.assertEqual(text.count("runs-on: ubuntu-24.04"), 2)
         for forbidden in ("./gradlew", "verify-pr:", "pull_request:", "  push:", "actions/upload-artifact", "actions/download-artifact", "vars.PETU_RUNNER"):
             self.assertNotIn(forbidden, text)
-        for required in ("workflow_dispatch:", "release_delivery.py sign", "manifest_sha256:", "source_sha:", "cancel-in-progress: false"):
+        for required in ("workflow_dispatch:", "release_delivery.py sign", "manifest_sha256:", "source_sha:", "cancel-in-progress: false", "needs: validate-signing-policy", "environment: production-apk-signing"):
             self.assertIn(required, text)
+        policy_job = text.split('  validate-signing-policy:')[1].split('  sign-and-publish:')[0]
+        self.assertIn('contents: read', policy_job)
+        self.assertIn('check-signing-policy', policy_job)
+        self.assertNotIn('secrets.', policy_job)
 
     def test_required_check_enforces_event_specific_results(self):
         workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"
