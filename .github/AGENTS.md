@@ -25,7 +25,9 @@ and Actions artifact promotion with local verification and direct Releases.
 - Unmerged source must remain explicitly labelled as a prerelease. Stable source
   must already be merged main. Do not merge or manufacture `verify-pr` success.
   Existing branch-protection settings are a separate owner/admin operation.
-- Do not overwrite Releases/assets or delete prior artifacts/history to solve quota.
+- Preserve the derived `petu-staging-TAG` unsigned draft privately. Create a separate
+  final Release containing one signed APK and verification files; do not publish
+  unsigned staging bytes. Do not overwrite Releases/assets or delete artifacts.
   Signing still uses an Actions runner when local secure bindings are unavailable;
   report that scope honestly. Never describe signing success as hosted app tests.
 - Retain all shipped-module unit tests locally, preflight, debug/androidTest source
