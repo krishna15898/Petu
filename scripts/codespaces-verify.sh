@@ -16,7 +16,10 @@ if ! command -v java >/dev/null 2>&1; then
   exit 1
 fi
 
-if ! java -version 2>&1 | head -n 1 | grep -q '"17\.'; then
+JAVA_VERSION_OUTPUT="$(java -version 2>&1)"
+# JAVA_TOOL_OPTIONS may print configured proxy/TLS options before the version.
+# Read complete output; a first-line check falsely rejects the correct JDK.
+if [[ "$JAVA_VERSION_OUTPUT" != *'version "17.'* ]]; then
   echo "Petu verification must use JDK 17 to match Android CI." >&2
   echo "Current Java:" >&2
   java -version >&2 || true
