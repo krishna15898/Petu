@@ -118,15 +118,17 @@ fallback with separate core-hour allowance and limited admin permissions.
 
 Actions artifact quota can fail publication after successful APK compilation.
 A successful assembly is not hosted CI success or a downloadable artifact. Direct
-Release delivery keeps app verification local and uses existing-key signing only
-when secure local credentials are absent. Preserve exact source/version/checksum
-and certificate gates; signing-run success does not establish hosted app tests. PR Release notes
-are release source material, so describe concrete user impact/runtime upgrades.
-Manual dispatch on an unmerged branch does not make its script trusted. Execute
-signer/verifier code from a reviewed immutable pin, separate from the candidate
-checkout, or gate branch execution with configured owner-reviewed environment
-protection. Record the signer-code SHA. An environment name in YAML alone can
-create an unprotected environment; repository settings must be verified.
+Release delivery keeps app verification local. When secure local signing credentials
+are absent, dispatch existing-key signing from the reviewed default-branch workflow.
+Pinning signer scripts does not protect candidate-controlled workflow YAML; pass
+candidate SHAs as data and merge reviewed workflow changes before signing. Execute
+signer/verifier code from a reviewed immutable pin, separately from candidate evidence,
+and record its SHA. The alternative needs configured owner-reviewed environment
+protection; a YAML environment name alone may create an unprotected environment.
+Verify repository settings. Install SDK command-line/signing tools explicitly rather
+than assuming `sdkmanager` is on the hosted runner's PATH. Preserve exact
+source/version/checksum and certificate gates; signing success does not establish
+hosted app tests. PR Release notes describe concrete user impact/runtime upgrades.
 Unpublished drafts are absent from the tag lookup endpoint. Use authenticated
 paginated release listings and IDs; reject duplicate draft tags and choose a new
 tag while preserving partial drafts. Probe uploads.github.com through configured

@@ -1,7 +1,8 @@
 name: Sign locally verified APK
 
 # Production secrets reach only the immutable, reviewed signer checkout.
-# Candidate source is checked out separately and never executed on this runner.
+# Dispatch only the reviewed default-branch workflow. Candidate source is separate
+# read-only evidence; its workflow YAML must never be selected for signing.
 on:
   workflow_dispatch:
     inputs:
@@ -29,6 +30,7 @@ jobs:
   sign-and-publish:
     if: >-
       github.repository == 'krishna15898/Petu' &&
+      github.ref == 'refs/heads/main' &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner
     runs-on: ubuntu-24.04
