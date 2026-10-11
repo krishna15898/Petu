@@ -119,12 +119,14 @@ def validate_manifest(m):
         raise ValueError("Required owner build inputs absent")
 
 
-def source_guard(m):
+def source_guard(m, trusted_root=None):
     if run("git", "rev-parse", "HEAD") != m["source_sha"] or ci.source_fingerprint() != m["source_fingerprint"]:
         raise ValueError("Build provenance does not match checked out exact source")
     main = api(f"repos/{REPO}/git/ref/heads/main")["object"]["sha"]
-    run("git", "fetch", "origin", main)
-    merged = subprocess.run(["git", "merge-base", "--is-ancestor", m["source_sha"], main]).returncode == 0
+    run("git", "fetch", "origin", main, cwd=trusted_root)
+    if trusted_root:
+        run("git", "fetch", "origin", m["source_sha"], cwd=trusted_root)
+    merged = subprocess.run(["git", "merge-base", "--is-ancestor", m["source_sha"], main], cwd=trusted_root).returncode == 0
     if not merged and not m["prerelease"]:
         raise ValueError("Unmerged source may only be published as a labelled prerelease")
 
@@ -252,7 +254,22 @@ def sign(args):
     local = args.command == "publish-local"
     if not local and (os.environ.get("GITHUB_REPOSITORY") != REPO or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"):
         raise ValueError("Signing is manual and restricted to the owner repository")
-    if not local:
+    trusted_root = None
+    # This ref is a literal reviewed workflow pin, never a dispatch input. Candidate
+    # files are read as evidence only; no helper/verifier is executed from them.
+    if not local and args.trusted_signer_sha:
+        trusted_root = Path(__file__).resolve().parents[2]
+        if not ci.SHA.fullmatch(args.trusted_signer_sha) or run("git", "rev-parse", "HEAD", cwd=trusted_root) != args.trusted_signer_sha:
+            raise ValueError("Signer code differs from the reviewed immutable pin")
+        if os.environ.get("GITHUB_ACTOR") != REPO.split('/')[0] or os.environ.get("GITHUB_TRIGGERING_ACTOR") != REPO.split('/')[0]:
+            raise ValueError("Pinned signing requires an owner-initiated dispatch")
+        if not args.candidate_directory:
+            raise ValueError("Separate candidate checkout is required")
+        candidate = Path(args.candidate_directory).resolve()
+        if candidate == trusted_root or trusted_root in candidate.parents or candidate in trusted_root.parents:
+            raise ValueError("Candidate and trusted signer checkouts must be separate")
+        os.chdir(candidate)
+    elif not local:
         signing_policy()
     if not TAG.fullmatch(args.tag) or not HASH.fullmatch(args.manifest_sha) or not ci.SHA.fullmatch(args.source):
         raise ValueError("Invalid signing inputs")
@@ -270,7 +287,7 @@ def sign(args):
         m = json.loads((directory / MANIFEST).read_text()); validate_manifest(m)
         if m["tag"] != args.tag or m["source_sha"] != args.source:
             raise ValueError("Manifest differs from dispatch inputs")
-        source_guard(m)
+        source_guard(m, trusted_root)
         unit_reports_guard(directory / UNIT_REPORTS, m)
         unsigned = directory / UNSIGNED
         if digest(unsigned) != m["unsigned_sha256"] or apk_info(unsigned) != {k: m[k] for k in ("package", "version_code", "version_name")}:
@@ -278,7 +295,8 @@ def sign(args):
         if subprocess.run([str(tools() / "apksigner"), "verify", str(unsigned)], stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL).returncode == 0:
             raise ValueError("Input is signed; refusing re-signing")
-        run("python3", ".github/scripts/verify_litertlm_apk.py", unsigned)
+        verifier = Path(__file__).resolve().with_name("verify_litertlm_apk.py")
+        run("python3", verifier, unsigned)
         baseline_dir = directory / "baseline"; baseline_dir.mkdir()
         baseline_guard(m, baseline_dir)
         keystore = directory / "signing.keystore"
@@ -296,10 +314,12 @@ def sign(args):
         run(tools() / "zipalign", "-c", "-P", "16", "4", signed)
         if apk_info(signed) != apk_info(unsigned):
             raise ValueError("Signed APK identity/version changed")
-        run("python3", ".github/scripts/verify_litertlm_apk.py", signed)
+        run("python3", verifier, signed)
         m.update(signed_sha256=digest(signed),
                  signing_scope="local build/tests/signing" if local else "GitHub Actions signing only; local app build/tests",
                  signing_run_id=None if local else os.environ["GITHUB_RUN_ID"])
+        if trusted_root:
+            m["signer_source_sha"] = args.trusted_signer_sha
         signed_manifest = directory / "signed-build.json"; signed_manifest.write_text(json.dumps(m, indent=2) + "\n")
         sums = directory / "SHA256SUMS"; sums.write_text(f"{digest(signed)}  {SIGNED}\n{digest(signed_manifest)}  signed-build.json\n")
         run("gh", "release", "upload", args.tag, signed, signed_manifest, sums, "--repo", REPO)
@@ -311,7 +331,7 @@ def sign(args):
                     raise ValueError("Signed asset readback mismatch; draft retained")
             certificate(Path(back) / SIGNED)
         # Revalidate mutable remote state immediately before visibility changes.
-        source_guard(m)
+        source_guard(m, trusted_root)
         current = api(f"repos/{REPO}/releases/tags/{args.tag}")
         if not current["draft"] or current["target_commitish"] != args.source:
             raise ValueError("Draft changed while signing; refusing publication")
@@ -333,6 +353,7 @@ def main():
     policy = commands.add_parser("check-signing-policy"); policy.add_argument("--branch")
     for name in ("sign", "publish-local"):
         s = commands.add_parser(name); s.add_argument("--tag", required=True); s.add_argument("--manifest-sha", required=True); s.add_argument("--source", required=True)
+        s.add_argument("--trusted-signer-sha"); s.add_argument("--candidate-directory")
     a = p.parse_args()
     if a.command == "check-signing-policy":
         signing_policy(a.branch)

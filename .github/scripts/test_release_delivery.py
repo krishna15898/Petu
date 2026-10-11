@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import tempfile
 import zipfile
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import release_delivery as delivery
@@ -23,6 +24,24 @@ def manifest():
 
 
 class ReleaseGuards(unittest.TestCase):
+    def test_pinned_signer_rejects_changed_code_nonowner_or_shared_checkout(self):
+        args=SimpleNamespace(command='sign',trusted_signer_sha='a'*40,candidate_directory='/tmp/candidate',
+                             tag='v2.19.0-rc.136.1',source='b'*40,manifest_sha='c'*64)
+        env=dict(GITHUB_REPOSITORY=delivery.REPO,GITHUB_EVENT_NAME='workflow_dispatch',
+                 GITHUB_ACTOR='krishna15898',GITHUB_TRIGGERING_ACTOR='krishna15898')
+        with patch.dict(os.environ,env),patch.object(delivery,'run',return_value='d'*40),patch.object(delivery,'api') as api:
+            with self.assertRaisesRegex(ValueError,'immutable pin'):delivery.sign(args)
+            api.assert_not_called()
+        for key in ('GITHUB_ACTOR','GITHUB_TRIGGERING_ACTOR'):
+            with self.subTest(key=key),patch.dict(os.environ,dict(env,**{key:'collaborator'})), \
+                 patch.object(delivery,'run',return_value='a'*40),patch.object(delivery,'api') as api:
+                with self.assertRaisesRegex(ValueError,'owner-initiated'):delivery.sign(args)
+                api.assert_not_called()
+        args.candidate_directory=str(Path(delivery.__file__).resolve().parents[2])
+        with patch.dict(os.environ,env),patch.object(delivery,'run',return_value='a'*40),patch.object(delivery,'api') as api:
+            with self.assertRaisesRegex(ValueError,'separate'):delivery.sign(args)
+            api.assert_not_called()
+
     def test_signing_requires_owner_approval_and_exact_allowed_branch(self):
         environment=dict(can_admins_bypass=False,
             protection_rules=[dict(type='required_reviewers',reviewers=[dict(reviewer=dict(id=delivery.OWNER_ID))])],
