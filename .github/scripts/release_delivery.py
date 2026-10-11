@@ -79,7 +79,7 @@ def validate_manifest(m):
     if m["version_code"] <= baseline.get("version_code", 0) or baseline.get("certificate_sha256") != CERT:
         raise ValueError("Non-monotonic version or incompatible baseline")
     for value in (m.get("source_fingerprint"), m.get("unsigned_sha256"),
-                  m.get("build_inputs_sha256"), m.get("baseline", {}).get("apk_sha256")):
+                  m.get("build_inputs_sha256"), m.get("unit_reports_sha256"), m.get("baseline", {}).get("apk_sha256")):
         if not HASH.fullmatch(value or ""):
             raise ValueError("Invalid provenance checksum")
     checks = m.get("verification", {})
@@ -155,6 +155,7 @@ def seal(args):
              source_fingerprint=ci.source_fingerprint(), tag=args.tag, prerelease="-rc." in args.tag,
              **info, certificate_sha256=CERT, unsigned_sha256=digest(out / UNSIGNED),
              build_inputs_sha256=digest(root / "local.properties"),
+             unit_reports_sha256=digest(out / "local-unit-reports.zip"),
              baseline=dict(tag=args.baseline_tag, apk_sha256=digest(baseline),
                            certificate_sha256=certificate(baseline), version_code=apk_info(baseline)["version_code"]),
              baked_inputs_present=all(re.search(rf"(?m)^{n}=\S+", (root / "local.properties").read_text()) for n in ci.INPUT_NAMES),

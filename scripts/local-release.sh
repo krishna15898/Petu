@@ -50,5 +50,15 @@ mapfile -t APK < <(find app/build/outputs/apk/release -maxdepth 1 -name '*-unsig
 cp "${APK[0]}" "$OUTPUT/petu-release-unsigned.apk"
 cp app/build/outputs/apk/debug/app-debug.apk "$OUTPUT/petu-debug.apk"
 cp app/build/outputs/mapping/release/mapping.txt "$OUTPUT/mapping.txt"
+# Retain exact XML evidence outside the disposable worktree, not just totals.
+python3 - "$OUTPUT" <<'PY_REPORTS'
+from pathlib import Path
+import sys,zipfile
+root=Path.cwd();destination=Path(sys.argv[1])
+reports=sorted(root.glob('**/build/test-results/testDebugUnitTest/TEST-*.xml'))
+reports+=sorted((root/'build-logic').glob('build/test-results/test/TEST-*.xml'))
+with zipfile.ZipFile(destination/'local-unit-reports.zip','w',zipfile.ZIP_DEFLATED) as z:
+    for p in reports:z.write(p,p.relative_to(root))
+PY_REPORTS
 python3 .github/scripts/release_delivery.py seal --directory "$OUTPUT" --tag "$TAG" --baseline-apk "$BASELINE_APK" --baseline-tag "$BASELINE_TAG"
 echo 'Local verification completed. Stage explicitly with release_delivery.py draft.'

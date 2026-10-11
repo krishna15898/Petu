@@ -10,7 +10,7 @@ def manifest():
                 source_fingerprint="b"*64, tag="v2.19.0-rc.136.1", prerelease=True,
                 version_name="2.19.0-rc.136.1", version_code=719,
                 package=delivery.PACKAGE, certificate_sha256=delivery.CERT,
-                unsigned_sha256="c"*64, build_inputs_sha256="f"*64, baked_inputs_present=True,
+                unsigned_sha256="c"*64, build_inputs_sha256="f"*64, unit_reports_sha256="9"*64, baked_inputs_present=True,
                 baseline=dict(tag="v2.18.3", apk_sha256="d"*64,
                               certificate_sha256=delivery.CERT, version_code=706),
                 verification=dict(scope="local", unit_totals=dict(tests=622,failures=0,errors=0,skipped=0),
