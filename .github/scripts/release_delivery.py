@@ -26,6 +26,8 @@ UNSIGNED = "petu-release-unsigned.apk"
 SIGNED = "petu-release.apk"
 MANIFEST = "local-build.json"
 UNIT_REPORTS = "local-unit-reports.zip"
+SIGNING_ENVIRONMENT = "production-apk-signing"
+OWNER_ID = 38860507
 
 
 def run(*args, **kwargs):
@@ -38,6 +40,27 @@ def run(*args, **kwargs):
 
 def api(endpoint):
     return json.loads(run("gh", "api", endpoint))
+
+
+def signing_policy(branch=None):
+    """Fail before the secret-bearing job if owner approval is not configured."""
+    if branch is None:
+        ref = os.environ.get("GITHUB_REF", "")
+        if not ref.startswith("refs/heads/"):
+            raise ValueError("Signing requires an explicitly allowed branch ref")
+        branch = ref[len("refs/heads/"):]
+    environment = api(f"repos/{REPO}/environments/{SIGNING_ENVIRONMENT}")
+    rules = [r for r in environment.get("protection_rules", []) if r.get("type") == "required_reviewers"]
+    reviewers = [r.get("reviewer", {}).get("id") for rule in rules for r in rule.get("reviewers", [])]
+    if reviewers != [OWNER_ID] or environment.get("can_admins_bypass") is not False:
+        raise ValueError("Signing environment must require the repository owner's approval without admin bypass")
+    policy = environment.get("deployment_branch_policy") or {}
+    if policy.get("protected_branches") is not False or policy.get("custom_branch_policies") is not True:
+        raise ValueError("Signing environment must allow only explicitly selected branches")
+    policies = api(f"repos/{REPO}/environments/{SIGNING_ENVIRONMENT}/deployment-branch-policies?per_page=100")["branch_policies"]
+    if any(any(c in p.get("name", "") for c in "*?[") for p in policies) or not any(
+            p.get("name") == branch and p.get("type") == "branch" for p in policies):
+        raise ValueError("Dispatch branch is not explicitly allowed by the protected signing environment")
 
 
 def digest(path):
@@ -229,6 +252,8 @@ def sign(args):
     local = args.command == "publish-local"
     if not local and (os.environ.get("GITHUB_REPOSITORY") != REPO or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"):
         raise ValueError("Signing is manual and restricted to the owner repository")
+    if not local:
+        signing_policy()
     if not TAG.fullmatch(args.tag) or not HASH.fullmatch(args.manifest_sha) or not ci.SHA.fullmatch(args.source):
         raise ValueError("Invalid signing inputs")
     release = api(f"repos/{REPO}/releases/tags/{args.tag}")
@@ -305,9 +330,15 @@ def main():
     s = commands.add_parser("seal"); s.add_argument("--directory", required=True); s.add_argument("--tag", required=True)
     s.add_argument("--baseline-apk", required=True); s.add_argument("--baseline-tag", required=True)
     d = commands.add_parser("draft"); d.add_argument("--directory", required=True); d.add_argument("--notes-file", required=True)
+    policy = commands.add_parser("check-signing-policy"); policy.add_argument("--branch")
     for name in ("sign", "publish-local"):
         s = commands.add_parser(name); s.add_argument("--tag", required=True); s.add_argument("--manifest-sha", required=True); s.add_argument("--source", required=True)
-    a = p.parse_args(); {"seal": seal, "draft": draft, "sign": sign, "publish-local": sign}[a.command](a)
+    a = p.parse_args()
+    if a.command == "check-signing-policy":
+        signing_policy(a.branch)
+        print("Owner-protected signing environment verified")
+    else:
+        {"seal": seal, "draft": draft, "sign": sign, "publish-local": sign}[a.command](a)
 
 
 if __name__ == "__main__":

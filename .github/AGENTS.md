@@ -11,6 +11,12 @@ and Actions artifact promotion with local verification and direct Releases.
 - Preserve existing production signing identity. Read signing secrets only through
   configured environment bindings; never print them, retrieve them through GitHub's
   API, commit them or generate a replacement key to work around missing values.
+- Before the secret-bearing signing job, verify `production-apk-signing` requires
+  the repository owner's review, disables administrator bypass and permits the exact
+  dispatch branch. A separate read-only policy job fails if this protection is absent.
+  The signing job uses that environment; branch code receives production secrets
+  only after owner approval. Environment administration is an owner/settings task,
+  not something YAML creates or proves. Never weaken this gate to enable a dispatch.
 - Require an exact source SHA, draft Release, approved manifest checksum, matching
   unsigned APK checksum/package/version, all retained local verification, production
   certificate match and a version code above already published deliveries.
