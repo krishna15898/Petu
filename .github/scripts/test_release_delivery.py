@@ -1,0 +1,94 @@
+"""Release rejection boundaries; synthetic metadata, no keys or network."""
+import unittest
+from unittest.mock import patch
+
+import release_delivery as delivery
+
+
+def manifest():
+    return dict(schema=1, repository=delivery.REPO, source_sha="a"*40,
+                source_fingerprint="b"*64, tag="v2.19.0-rc.136.1", prerelease=True,
+                version_name="2.19.0-rc.136.1", version_code=719,
+                package=delivery.PACKAGE, certificate_sha256=delivery.CERT,
+                unsigned_sha256="c"*64, build_inputs_sha256="f"*64, baked_inputs_present=True,
+                baseline=dict(tag="v2.18.3", apk_sha256="d"*64,
+                              certificate_sha256=delivery.CERT, version_code=706),
+                verification=dict(scope="local", unit_totals=dict(tests=622,failures=0,errors=0,skipped=0),
+                                  **dict.fromkeys(["preflight","units","helpers","lint","debug",
+                                      "android_test_sources","release","jni","routes","versions"],"passed")))
+
+
+class ReleaseGuards(unittest.TestCase):
+    def test_valid_prerelease_and_stable_metadata(self):
+        delivery.validate_manifest(manifest())
+        m=manifest();m.update(tag="v2.19.0",version_name="2.19.0",prerelease=False)
+        delivery.validate_manifest(m)
+
+    def test_prerelease_cannot_be_mislabeled_stable(self):
+        m=manifest();m["prerelease"]=False
+        with self.assertRaises(ValueError):delivery.validate_manifest(m)
+
+    def test_nonmonotonic_code_and_new_certificate_rejected(self):
+        for changes in ({"version_code":706},{"version_code":True},{"certificate_sha256":"e"*64},
+                        {"package":"other.app"},{"version_name":"2.18.3"}):
+            with self.subTest(changes=changes),self.assertRaises(ValueError):
+                delivery.validate_manifest(dict(manifest(),**changes))
+        m=manifest();m["baseline"]["version_code"]=719
+        with self.assertRaises(ValueError):delivery.validate_manifest(m)
+
+    def test_unknown_provenance_or_missing_inputs_rejected(self):
+        for k,v in (("schema",2),("source_sha","main"),("tag","--help"),
+                    ("unsigned_sha256","bad"),("repository","someone/fork"),("baked_inputs_present",False)):
+            with self.subTest(k=k),self.assertRaises(ValueError):
+                delivery.validate_manifest(dict(manifest(),**{k:v}))
+
+    def test_skipped_or_failed_local_checks_rejected(self):
+        for key in ("preflight","units","helpers","lint","debug","android_test_sources","release","jni","routes","versions"):
+            m=manifest();m["verification"][key]="skipped"
+            with self.subTest(key=key),self.assertRaises(ValueError):delivery.validate_manifest(m)
+        m=manifest();m["verification"]["scope"]="hosted"
+        with self.assertRaises(ValueError):delivery.validate_manifest(m)
+
+    def test_failed_skipped_or_missing_retained_units_rejected(self):
+        for key,value in (("tests",621),("failures",1),("errors",1),("skipped",1)):
+            m=manifest();m["verification"]["unit_totals"][key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):delivery.validate_manifest(m)
+
+    def test_stable_source_must_be_merged_main(self):
+        m=manifest();m.update(tag="v2.19.0",version_name="2.19.0",prerelease=False)
+        with patch.object(delivery,"run",side_effect=[m["source_sha"],""]), \
+             patch.object(delivery.ci,"source_fingerprint",return_value=m["source_fingerprint"]), \
+             patch.object(delivery,"api",return_value={"object":{"sha":"e"*40}}), \
+             patch.object(delivery.subprocess,"run") as process:
+            process.return_value.returncode=1
+            with self.assertRaises(ValueError):delivery.source_guard(m)
+
+    def test_changed_checkout_never_signs(self):
+        with patch.object(delivery,"run",return_value="e"*40),patch.object(delivery,"api") as api:
+            with self.assertRaises(ValueError):delivery.source_guard(manifest())
+            api.assert_not_called()
+
+    def test_changed_fingerprint_never_signs(self):
+        m=manifest()
+        with patch.object(delivery,"run",return_value=m["source_sha"]), \
+             patch.object(delivery.ci,"source_fingerprint",return_value="e"*64),patch.object(delivery,"api") as api:
+            with self.assertRaises(ValueError):delivery.source_guard(m)
+            api.assert_not_called()
+
+    def test_unmerged_prerelease_can_proceed(self):
+        m=manifest()
+        with patch.object(delivery,"run",side_effect=[m["source_sha"],""]), \
+             patch.object(delivery.ci,"source_fingerprint",return_value=m["source_fingerprint"]), \
+             patch.object(delivery,"api",return_value={"object":{"sha":"e"*40}}), \
+             patch.object(delivery.subprocess,"run") as process:
+            process.return_value.returncode=1
+            delivery.source_guard(m)
+
+    def test_signing_certificate_rejects_multiple_or_debug_signers(self):
+        for text in ("Signer #1 certificate SHA-256 digest: "+"e"*64,
+                     "\n".join(["certificate SHA-256 digest: "+delivery.CERT]*2)):
+            with patch.object(delivery,"run",return_value=text),patch.object(delivery,"tools"):
+                with self.assertRaises(ValueError):delivery.certificate("synthetic.apk")
+
+
+if __name__ == "__main__":unittest.main()

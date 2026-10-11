@@ -4,7 +4,8 @@ Keep one regression per distinct behavior at the lowest layer that can prove it.
 Reuse an existing case before adding another. Cover success, invalid input and
 failure/recovery boundaries; do not duplicate the same assertions across layers.
 Run affected checks while developing, then the complete unit gate locally before
-pushing app changes. PR CI builds APKs only; main and manual CI retain the unit gate.
+pushing app changes. App compilation, the full retained unit gate and APK/R8 builds
+run locally; the manual Actions workflow signs a verified staged APK only.
 Use controllable schedulers/executors for asynchronous framework tests; a short
 wall-clock deadline should not decide correctness on a cold runner. Fix timing
 flakiness rather than adding test retries.
@@ -20,10 +21,9 @@ flakiness rather than adding test retries.
 | Local lint only | `bash scripts/lint.sh` (or the changed module's `lintDebug`) |
 | Minified local-runtime JNI contracts | `python3 .github/scripts/ci_support.py check-jni` after `:app:assembleRelease` |
 
-The compile-only `bash scripts/preflight.sh` hook is early feedback, not another
-CI job. Unit tests already compile their dependencies; do not run them again inside
-the APK job. Android test sources compile in local preflight, manual verification
-and main fallback; PR CI builds only debug and release APKs. Device UI tests and
+The compile-only `bash scripts/preflight.sh` hook is early feedback, early
+feedback. Unit tests already compile their dependencies. Android test sources
+compile in local preflight and complete local delivery verification. Device UI tests and
 Markdown link checks stay local.
 
 ## Minimum automated coverage
@@ -82,13 +82,18 @@ and the distinction between fixtures and a running Android app.
   disconnect/restart and explicit Retry. For Period UI changes, check date selection
   and saved symptoms. Record unavailable device checks as unverified.
 
-## CI budget
+## Build budget
 
-One unit runner runs modules concurrently and permits two Android test JVMs within
-the shared two-worker budget. Local default is one fork; TestKit remains serial.
-Manual verification uses a separate APK runner. PR review allocates only the APK
-runner; main checks units before signing a promoted candidate or building a fallback.
-Test reports print counts and suite durations; summed suite time is not elapsed time. Compare both elapsed and total runner-minutes before
-adding Actions shards: each extra runner repeats setup and dependency compilation.
+The complete local delivery gate retains every shipped module's unit tests,
+debug/androidTest compilation, release R8, JNI/navigation/version checks and local
+lint. Use `bash scripts/codespaces-verify.sh` with the SDK/JDK environment configured,
+or `scripts/local-release.sh` for isolated exact-source staging. Do not run native
+model engines concurrently with memory-heavy Gradle work.
+
+Actions performs manually requested signing only. It does not compile/test the app
+or use Actions artifact storage. Local passes establish local verification; signing
+runner success does not establish hosted app verification. Preserve strict Gradle
+configuration caching and build caching. Compare elapsed time and resource use
+before adding parallel processes.
 
 Security-review context: [docs/threat-model.md](docs/threat-model.md).

@@ -295,9 +295,8 @@ class WorkflowContractTest(unittest.TestCase):
     def test_encrypted_configuration_state_never_shares_the_default_decryption_keystore(self):
         root = Path(__file__).parents[2]
         workflow = (root / ".github/workflows/android-ci.yml").read_text()
-        self.assertEqual(workflow.count("!~/.gradle/caches/**/cc-keystore/**"), 2)
-        self.assertEqual(workflow.count(".gradle/configuration-cache"), 3)
-        self.assertEqual(workflow.count("configuration-cache-enabled == 'true'"), 3)
+        self.assertNotIn("actions/cache", workflow)
+        self.assertNotIn(".gradle/configuration-cache", workflow)
         setup = (root / ".github/actions/setup-android/action.yml").read_text()
         self.assertIn("if: steps.configuration.outputs.enabled == 'true'", setup)
         self.assertIn("${{ github.job }}", setup)
@@ -315,42 +314,18 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("cache-provider: external", text)
         self.assertNotIn("cache/save", text)
 
-    def test_hosted_checks_and_no_old_dispatch_switch(self):
-        workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"
-        text = workflow.read_text()
-        self.assertEqual(text.count("runs-on: ubuntu-24.04"), 4)
-        self.assertNotIn("vars.PETU_RUNNER", text)
-        self.assertNotIn("--no-build-cache", text)
-        self.assertNotIn("types: [opened, synchronize, reopened, closed]", text)
-        self.assertIn("  verify-pr:", text)
-        self.assertIn("needs: [unit-tests, build-apks]", text)
-        self.assertIn("./gradlew ciUnitTest", text)
-        self.assertIn("./gradlew ciBuild :app:assembleRelease", text)
-        self.assertIn("./gradlew verify :app:assembleRelease", text)
-        self.assertNotIn("./gradlew preflight", text)
-        self.assertNotIn("lintDebug", text)
-        self.assertNotIn("cache-provider: enhanced", text)
-        self.assertNotIn("-x test", text)
-        self.assertNotIn("paths-ignore:", text)
-        # All expensive PR jobs share the explicit post-review trigger, including
-        # the aggregate gate. A retained label must not enable synchronize runs.
-        trigger = "github.event.action == 'labeled' && github.event.label.name == 'ci:run'"
-        self.assertEqual(text.count(trigger), 2)
-        units = text.split("  unit-tests:\n", 1)[1].split("    runs-on:", 1)[0]
-        self.assertEqual(units.strip(), "if: github.event_name == 'workflow_dispatch'")
-        self.assertIn("converted_to_draft, labeled]", text)
-        self.assertIn("github.event.action != 'labeled' || github.event.label.name == 'ci:run'", text)
-        setup = (workflow.parents[1] / "actions/setup-android/action.yml").read_text()
-        self.assertEqual(setup.count("cache-provider: external"), 1)
-        self.assertIn("if: inputs.restore-gradle == 'true'", setup)
+    def test_signing_only_workflow_has_no_app_builds_or_artifact_storage(self):
+        text = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
+        self.assertEqual(text.count("runs-on: ubuntu-24.04"), 1)
+        for forbidden in ("./gradlew", "verify-pr:", "pull_request:", "  push:", "actions/upload-artifact", "actions/download-artifact", "vars.PETU_RUNNER"):
+            self.assertNotIn(forbidden, text)
+        for required in ("workflow_dispatch:", "release_delivery.py sign", "manifest_sha256:", "source_sha:", "cancel-in-progress: false"):
+            self.assertIn(required, text)
 
     def test_required_check_enforces_event_specific_results(self):
         workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"
-        gate = workflow.read_text().split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
-        self.assertIn("if: always()", gate)
-        self.assertIn("github.event.pull_request.draft != true", gate)
-        self.assertIn("uses: actions/checkout@v7", gate)
-        self.assertIn("run: python3 .github/scripts/ci_support.py require-checks", gate)
+        # Retain legacy helper rejection coverage without reporting it as current CI.
+        self.assertNotIn("require-checks", workflow.read_text())
         for event in ("pull_request", "workflow_dispatch", "push"):
             for tests in ("success", "failure", "cancelled", "skipped", ""):
                 for build in ("success", "failure", "cancelled", "skipped", ""):

@@ -13,7 +13,7 @@ If useful, group bullets under ### Added / ### Fixed / ### Changed.
 
 ## Release impact
 
-Semantic versioning is automatic from the PR title:
+Choose the semantic release impact from the PR title:
 - `feat:` → minor
 - `type!:` / `BREAKING CHANGE:` → major
 - fixes/refactors/docs/tests/build/dependency work → patch
@@ -28,7 +28,7 @@ override line below.
 
 ## Verification
 
-- [ ] Complete retained unit tests and module/source guards passed locally; latest-head required APK/R8 builds are green in PR CI.
+- [ ] Complete retained unit tests, module/source guards and latest exact-source APK/R8/JNI/navigation/version checks passed locally; Release provenance/checksums verified.
 - [ ] Affected checks from `TESTING.md` passed; lint/link checks stay local.
 - [ ] Current debug APK was installed and affected flows exercised in a local Android emulator (or app-unaffected changes are marked N/A).
 - [ ] UI changes include actual, comparable before/after screenshots below using synthetic data.
@@ -39,7 +39,7 @@ override line below.
 
 ## Device checks
 
-<!-- List only checks CI cannot perform; write "None" when not needed. -->
+<!-- List physical/live checks local verification cannot establish; write "None" when not needed. -->
 
 ## UI screenshots
 

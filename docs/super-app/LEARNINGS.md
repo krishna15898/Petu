@@ -116,8 +116,11 @@ GitHub state. Read the actual error step: a zero-runner/zero-step Actions failur
 an external allocation condition, not a compiler failure. Codespaces is a manual
 fallback with separate core-hour allowance and limited admin permissions.
 
-CI promotes a verified exact candidate only after source/version/input/checksum
-checks; do not restore duplicate unconditional post-merge builds. PR Release notes
+Actions artifact quota can fail publication after successful APK compilation.
+A successful assembly is not hosted CI success or a downloadable artifact. Direct
+Release delivery keeps app verification local and uses existing-key signing only
+when secure local credentials are absent. Preserve exact source/version/checksum
+and certificate gates; signing-run success does not establish hosted app tests. PR Release notes
 are release source material, so describe concrete user impact/runtime upgrades.
 Topic-owned docs and a short root task router avoid contradictory dated updates
 and repeated context loading. [Documentation guide](DOCUMENTATION.md) owns upkeep.

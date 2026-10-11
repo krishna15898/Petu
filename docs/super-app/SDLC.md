@@ -35,25 +35,18 @@ PR ready for review. Readiness starts Codex review, not expensive Android CI.
 Poll its comments, address actionable findings locally and push compatible fixes
 together. Resolve satisfied threads and check for further findings before CI.
 
-After review fixes and affected local checks are complete, add `ci:run` to the ready
-PR to start Android CI on the latest head. For another verification, remove and
-re-add that label after finishing the new review batch. Merely keeping the label on
-a PR does not run CI on pushes. Readiness and pushes cancel older PR runs without
-allocating Android runners; unrelated labels do neither. Return to draft before
-further planned development; always mark ready after the batch. Never cancel main publication
-midway. Poll comments without creating CI runs. A skipped workflow is not completed
-verification: require an actual successful latest-head APK job before landing and
-record the complete local unit-test result for that source.
+After review fixes, run the complete retained local verification and exact-source
+APK/R8 delivery gate. The owner chooses local builds and direct Releases; historical
+mandatory `ci:run`, hosted app jobs and artifact promotion are superseded. Return
+to draft before further planned development and mark the completed batch ready.
+Preserve the review loop. Do not forge hosted checks or drop unit coverage.
 
-[CI rules](../../.github/AGENTS.md) own triggers, cache ownership and exact candidate
-promotion. PR review builds APKs only; aggregate `verify-pr` requires successful
-APK verification and an intentionally skipped unit job. Full units run locally before
-push, in manual verification, and on main before release publication, including
-candidate promotion. Manual verification requires both hosted jobs.
-Lint/link checking stays local. Preserve all shipped-module coverage. Measure both
-elapsed time and summed runner-minutes before adding test shards. Strict Gradle
-configuration caching must fail on incompatibility, not warn it away. The owner
-chooses per-job caching for now; do not ask again for an encryption secret.
+[Workflow rules](../../.github/AGENTS.md) own the signing-only Actions implementation.
+Lint/link checks and app tests/builds stay local. Strict Gradle configuration caching
+must fail on incompatibility. Keep build caching; do not run memory-heavy native
+model engines and Gradle concurrently. Existing branch protection may still require
+a historical check; only the owner/admin can reconcile that setting. No merge is
+authorized by local verification or release publication.
 
 Poll review comments/unresolved threads after pushes and while review/CI runs. Fix
 relevant findings, verify and resolve satisfied threads; repeat until no actionable
@@ -64,18 +57,15 @@ continue independent work while waiting.
 ## Failure diagnosis and environment limits
 
 Own routine compilation/test/lint/R8 failures: inspect the actual failing report and
-fix the root cause. Latest-head CI is the final hosted gate; an older green run does
-not verify a newer head. Local compilation is valid local evidence, not "CI green."
+fix the root cause. Exact-source local verification is the current build gate; an
+older green run does not verify newer source. Local passes are not "hosted CI green."
 A seconds-long job with no steps, runner_id 0 and no logs did not execute the repo;
 investigate Actions/account/runner allocation rather than changing app code.
 
-Standard hosted ubuntu-24.04 x64 is active. PETU_RUNNER no longer selects a runner.
-Codespaces/Oracle helpers are manual fallbacks. Codespaces core-hours and hosted
+Signing-only Actions uses standard ubuntu-24.04 x64. Codespaces core-hours and hosted
 minutes are separate allowances; stop idle resources and retain writable SDK/Gradle
-caches. Integration tokens may not change repository admin/billing settings; never
-print secrets or claim YAML changed a managed workflow setting. Owner approval to
-disable old managed dependency submission exists, but its API returned 422; that
-owner-only UI setting remains outstanding.
+caches. Integration tokens may not change admin/billing settings. Never print
+secrets or claim YAML changed a managed workflow setting.
 
 ## PR evidence and landing
 
@@ -92,11 +82,40 @@ a request for autonomous merge-on-green is a scoped override for that run only.
 
 ## Release procedure
 
-Normal non-documentation merges to main create releases. CI builds the planned
-semantic version on the synthetic merge and promotes exact candidate bytes only
-when producer/head, build-source/version/baked-input fingerprints and APK checksum
-match; otherwise perform the full cached fallback. Never execute artifact content
-or overwrite a published release on retry. Only main receives signing credentials.
+App builds/tests run locally and APKs publish directly to GitHub Releases.
+Use the existing production key/certificate so updates preserve installed app data.
+Never uninstall/clear data to overcome a signature conflict, generate a new key,
+retrieve GitHub secret values, delete old artifacts or overwrite a release.
+
+1. Inspect live main/PR/releases, preserve existing changes and commit the coherent
+   source. Choose an explicit tag/version code above all published deliveries.
+   Unmerged source uses `vX.Y.Z-rc.PR.N`; stable tags use already merged main.
+2. Securely supply the existing owner build inputs through ignored `0600`
+   `local.properties`, including Fitbit/Gemini/OpenAI/Claude. No paid live calls are
+   part of verification. Signing credentials are separate and never baked.
+3. Verify/download the current stable APK as a certificate/version baseline. Run
+   `bash scripts/local-release.sh SOURCE_SHA TAG VERSION_CODE BASELINE_TAG BASELINE_APK OUTPUT_DIRECTORY`.
+   It creates an owned detached worktree and performs all helpers, preflight,
+   retained units, debug/androidTest compilation, release/R8, lint, JNI/navigation
+   and version checks. Output stays outside the source checkout.
+4. From the exact source checkout, stage with
+   `python3 .github/scripts/release_delivery.py draft --directory OUTPUT_DIRECTORY --notes-file NOTES_FILE`.
+   The helper creates a draft with the unsigned APK and `local-build.json`, then
+   downloads them again and verifies hashes. Preserve the printed manifest SHA256.
+5. With local secure signing bindings, use `release_delivery.py publish-local`
+   with `--tag`, `--source` and `--manifest-sha`. Otherwise manually dispatch
+   `android-ci.yml` on that exact source branch/ref with `release_tag`,
+   `source_sha` and `manifest_sha256`. This uses an Actions runner for signing only,
+   the existing four GitHub signing secrets, and no Actions artifact storage.
+6. The signer revalidates source/draft/baseline/versions, checks actual APK JNI
+   contracts, signs, verifies the production certificate and uploads directly to
+   Releases. It downloads and checks signed bytes/checksum manifest before publishing.
+   A failed or partially uploaded draft stays draft; inspect rather than overwrite.
+   Deliver `petu-release.apk`, `SHA256SUMS` and `signed-build.json`.
+
+The old `codespaces-release.sh` now forwards to the explicit local staging helper;
+it has no stale default version/PR. Releases distinguish local app verification from
+signing-run success and physical acceptance. Dependency submission remains separate.
 
 Version order: release:major/minor/patch labels; then Release-Bump body override;
 then breaking conventional title/body (major), feat title (minor), otherwise patch.
