@@ -105,12 +105,16 @@ retrieve GitHub secret values, delete old artifacts or overwrite a release.
    This staging draft is preserved and never published or deleted. Preserve the printed manifest SHA256.
 5. With local secure signing bindings, use `release_delivery.py publish-local`
    with the final `--tag`, `--source` and `--manifest-sha`. Otherwise manually dispatch
-   `android-ci.yml` on that exact source branch/ref with `release_tag`,
+   the reviewed `android-ci.yml` from `main` with `release_tag`,
    `source_sha` and `manifest_sha256`. This uses an Actions runner for signing only,
    the existing four GitHub signing secrets, and no Actions artifact storage.
    The owner-only workflow executes signer/verifier code from its literal reviewed
    immutable commit pin, and checks out candidate source separately as evidence.
-   Candidate helpers never execute with production secrets. Review pin updates
+   Candidate helpers never execute with production secrets. Candidate branch/tag
+   workflow YAML is not trusted by the signer pin: never dispatch it for signing.
+   Workflow changes must be reviewed and merged before future signing; source
+   SHA inputs may still identify unmerged candidates. Do not merge without owner
+   authorization or dispatch candidate YAML to bypass this requirement. Review pin updates
    before dispatch and retain `signer_source_sha` in the signed manifest. This also
    works before merge without introducing branch-controlled secret execution.
    The helper's optional protected-environment mode instead requires configured

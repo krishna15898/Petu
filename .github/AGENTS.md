@@ -13,6 +13,10 @@ and Actions artifact promotion with local verification and direct Releases.
   API, commit them or generate a replacement key to work around missing values.
 - Execute the signer/verifier from the literal immutable reviewed commit pinned in
   the workflow, with candidate source checked out separately as read-only evidence.
+  Dispatch the reviewed workflow from `main` only, passing candidate `source_sha`
+  as data. A signer pin does not protect branch-controlled workflow YAML. Merge
+  reviewed workflow changes before using them for future signing; never dispatch
+  from a candidate branch/tag to work around an unavailable default-branch signer.
   Candidate code never runs with production secrets. Require owner dispatch/re-run;
   record the signer-code SHA in signed provenance. Updating the pin requires review
   of that exact code before dispatch. The protected-environment branch-code mode
