@@ -24,6 +24,16 @@ def manifest():
 
 
 class ReleaseGuards(unittest.TestCase):
+    def test_private_staging_and_final_assets_cannot_be_confused(self):
+        tag='v2.19.0-rc.136.1'
+        self.assertEqual(delivery.staging_tag(tag),'petu-staging-'+tag)
+        names=[delivery.SIGNED,'signed-build.json','SHA256SUMS',delivery.MANIFEST,delivery.UNIT_REPORTS]
+        delivery.final_assets_guard(dict(assets=[dict(name=n) for n in names]))
+        for bad in (names+[delivery.UNSIGNED],names+[delivery.SIGNED],names[1:],
+                    [delivery.UNSIGNED,delivery.MANIFEST,delivery.UNIT_REPORTS]):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                delivery.final_assets_guard(dict(assets=[dict(name=n) for n in bad]))
+
     def test_pinned_signer_rejects_changed_code_nonowner_or_shared_checkout(self):
         args=SimpleNamespace(command='sign',trusted_signer_sha='a'*40,candidate_directory='/tmp/candidate',
                              tag='v2.19.0-rc.136.1',source='b'*40,manifest_sha='c'*64)
