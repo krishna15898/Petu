@@ -7,6 +7,8 @@ cd "$ROOT"
 if [[ -f /workspaces/.petu-cache/env.sh ]]; then
   # shellcheck disable=SC1091
   source /workspaces/.petu-cache/env.sh
+elif [[ -f /workspace/.petu-cache/env.sh ]]; then
+  source /workspace/.petu-cache/env.sh
 fi
 
 if ! command -v java >/dev/null 2>&1; then
@@ -14,7 +16,10 @@ if ! command -v java >/dev/null 2>&1; then
   exit 1
 fi
 
-if ! java -version 2>&1 | head -n 1 | grep -q '"17\.'; then
+JAVA_VERSION_OUTPUT="$(java -version 2>&1)"
+# JAVA_TOOL_OPTIONS may print configured proxy/TLS options before the version.
+# Read complete output; a first-line check falsely rejects the correct JDK.
+if [[ "$JAVA_VERSION_OUTPUT" != *'version "17.'* ]]; then
   echo "Petu verification must use JDK 17 to match Android CI." >&2
   echo "Current Java:" >&2
   java -version >&2 || true
@@ -49,8 +54,8 @@ run_gradle() {
   ./gradlew "$@" "${GRADLE_COMMON_ARGS[@]}"
 }
 
-echo "== Release-note renderer tests =="
-python3 .github/scripts/test_render_release_notes.py
+echo "== All delivery/helper tests =="
+python3 -m unittest discover -s .github/scripts -p 'test_*.py'
 
 echo "== Fast compile preflight =="
 ./gradlew --stop >/dev/null 2>&1 || true
@@ -63,6 +68,12 @@ run_gradle verify
 echo "== Release/R8 candidate =="
 ./gradlew --stop >/dev/null 2>&1 || true
 run_gradle :app:assembleRelease
+echo "== Complete local lint =="
+run_gradle lintLocal
+python3 .github/scripts/ci_support.py check-jni
+if [[ -n "${GITHUB_RUN_NUMBER:-}" && -n "${PETU_VERSION_NAME:-}" ]]; then
+  python3 .github/scripts/ci_support.py check-versions
+fi
 
 MAPPING="app/build/outputs/mapping/release/mapping.txt"
 test -f "$MAPPING"

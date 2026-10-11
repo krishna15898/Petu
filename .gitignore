@@ -17,6 +17,7 @@ build/
 .cxx
 local.properties
 release.keystore
+__pycache__/
 
 # IDE state is machine-specific; share editor settings explicitly when needed.
 /.idea/

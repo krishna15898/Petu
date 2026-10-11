@@ -53,7 +53,7 @@ class BackupCrypto @Inject constructor() {
             return input
         }
 
-        val password = passphrase?.takeIf { it.isNotBlank() } ?: throw BackupPasswordRequiredException()
+        val password = passphrase?.takeIf { it.isNotEmpty() } ?: throw BackupPasswordRequiredException()
         val salt = readExactly(input, SALT_BYTES)
         val nonce = readExactly(input, NONCE_BYTES)
 
@@ -88,7 +88,6 @@ class BackupCrypto @Inject constructor() {
     }
 
     companion object {
-        const val MIN_PASSWORD_LENGTH = 8
         private val MAGIC = "PETUENC1".toByteArray(Charsets.US_ASCII)
         private const val SALT_BYTES = 16
         private const val NONCE_BYTES = 12
@@ -97,8 +96,8 @@ class BackupCrypto @Inject constructor() {
         private const val PBKDF2_ITERATIONS = 210_000
 
         fun validatePassphrase(passphrase: String) {
-            require(passphrase.length in MIN_PASSWORD_LENGTH..256) {
-                "Backup password must be at least $MIN_PASSWORD_LENGTH characters."
+            require(passphrase.isNotEmpty()) {
+                "Enter a backup password."
             }
         }
     }

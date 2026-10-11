@@ -32,6 +32,12 @@ Keep prompts consistent with the
 JSON contract and validate the returned text with the task serializer. Constraint,
 generation and decode errors stop immediately; no unconstrained fallback, repair
 inference or provider fallback.
+Response-format API availability does not mean every artifact's data processor
+supports it. Validate constrained structured tasks on the exact bundle/runtime;
+LiteRT-LM 0.17.1's Lfm2DataProcessor rejects constrained decoding for the investigated
+LFM2.5 VL fixB bundles in native Linux CPU execution. That is a host compatibility
+failure, not physical Android acceptance. Do not disable the task's JSON constraints
+or add an unsupported bundle merely because unconstrained generation is possible.
 LiteRT-LM 0.17.1 requires aligned coroutines 1.11.0 at runtime. Stream Ktor response
 channels directly rather than using its blocking input-stream bridge, which exposed
 an internal coroutine ABI mismatch. The shared task boundary catches exceptions and

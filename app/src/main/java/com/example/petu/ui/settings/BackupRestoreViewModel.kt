@@ -74,7 +74,7 @@ class BackupRestoreViewModel @Inject constructor(
     private val _passwordDraft = MutableStateFlow("")
     val passwordDraft = _passwordDraft.asStateFlow()
 
-    fun onPasswordChanged(value: String) { _passwordDraft.value = value.take(256) }
+    fun onPasswordChanged(value: String) { _passwordDraft.value = value }
     fun clearPasswordDraft() { _passwordDraft.value = "" }
 
     fun prepareExport(password: String): Boolean {
@@ -289,11 +289,11 @@ class BackupRestoreViewModel @Inject constructor(
     fun enableAutoBackup(passphrase: String) {
         viewModelScope.launch {
             try {
-                if (passphrase.isNotBlank()) {
+                if (passphrase.isNotEmpty()) {
                     BackupCrypto.validatePassphrase(passphrase)
                     passphraseStore.setPassphrase(passphrase)
                 }
-                if (passphraseStore.getPassphrase().isNullOrBlank()) {
+                if (passphraseStore.getPassphrase().isNullOrEmpty()) {
                     return@launch fail("Set a backup password first.")
                 }
                 autoBackupPreferences.setEnabled(true)
