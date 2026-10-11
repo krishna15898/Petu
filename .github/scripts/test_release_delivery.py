@@ -1,5 +1,9 @@
 """Release rejection boundaries; synthetic metadata, no keys or network."""
 import unittest
+import os
+from pathlib import Path
+import tempfile
+import zipfile
 from unittest.mock import patch
 
 import release_delivery as delivery
@@ -19,6 +23,41 @@ def manifest():
 
 
 class ReleaseGuards(unittest.TestCase):
+    def test_unit_evidence_requires_every_owner_and_exact_totals(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'feature/finance/src/test/java'
+            source.mkdir(parents=True)
+            (source / 'OwningTest.kt').write_text('synthetic fixture')
+            previous = Path.cwd()
+            try:
+                os.chdir(root)
+                for entries, accepted in (
+                    ([('feature/finance/build/test-results/testDebugUnitTest/TEST-a.xml',621),
+                      ('build-logic/build/test-results/test/TEST-b.xml',1)],True),
+                    ([('feature/finance/build/test-results/testDebugUnitTest/TEST-a.xml',622)],False),
+                    ([('feature/finance/build/test-results/testDebugUnitTest/TEST-a.xml',620),
+                      ('build-logic/build/test-results/test/TEST-b.xml',1)],False),
+                    ([('feature/notes/build/test-results/testDebugUnitTest/TEST-a.xml',621),
+                      ('build-logic/build/test-results/test/TEST-b.xml',1)],False)):
+                    with self.subTest(entries=entries):
+                        archive=root/'reports.zip'
+                        with zipfile.ZipFile(archive,'w') as z:
+                            for name,count in entries:
+                                z.writestr(name,f'<testsuite tests="{count}" failures="0" errors="0" skipped="0"/>')
+                        m=manifest();m['unit_reports_sha256']=delivery.digest(archive)
+                        if accepted:delivery.unit_reports_guard(archive,m)
+                        else:
+                            with self.assertRaises(ValueError):delivery.unit_reports_guard(archive,m)
+            finally:os.chdir(previous)
+
+    def test_changed_unit_archive_rejected_before_parsing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive=Path(directory)/'reports.zip'
+            archive.write_bytes(b'tampered evidence')
+            with self.assertRaisesRegex(ValueError,'checksum'):
+                delivery.unit_reports_guard(archive,manifest())
+
     def test_valid_prerelease_and_stable_metadata(self):
         delivery.validate_manifest(manifest())
         m=manifest();m.update(tag="v2.19.0",version_name="2.19.0",prerelease=False)
