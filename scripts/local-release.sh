@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ -f /workspaces/.petu-cache/env.sh ]]; then
+  source /workspaces/.petu-cache/env.sh
+elif [[ -f /workspace/.petu-cache/env.sh ]]; then
+  source /workspace/.petu-cache/env.sh
+fi
+
 # Explicit metadata only; preserve the caller's checkout and never overwrite assets.
 [[ $# == 6 ]] || { echo 'Usage: local-release.sh SOURCE_SHA TAG VERSION_CODE BASELINE_TAG BASELINE_APK OUTPUT_DIRECTORY' >&2; exit 2; }
 SOURCE_ROOT="$(git rev-parse --show-toplevel)"
