@@ -6,11 +6,13 @@ import argparse
 import base64
 import hashlib
 import json
+import mimetypes
 import os
 from pathlib import Path
 import re
 import subprocess
 import tempfile
+from urllib.parse import quote
 import zipfile
 import xml.etree.ElementTree as ET
 
@@ -42,10 +44,75 @@ def final_assets_guard(release):
         raise ValueError("Final Release must contain one signed APK and exact verification files; unsigned staging stays private")
 
 
+def find_release(tag):
+    # The tag endpoint omits unpublished drafts. List authenticated releases so
+    # partial/empty drafts cannot be mistaken for absence or duplicated.
+    matches = []
+    page = 1
+    while True:
+        releases = api(f"repos/{REPO}/releases?per_page=100&page={page}")
+        matches += [r for r in releases if r["tag_name"] == tag]
+        if len(releases) < 100:
+            break
+        page += 1
+    if len(matches) > 1:
+        raise ValueError("Ambiguous duplicate release drafts; preserve them and choose a new tag")
+    return matches[0] if matches else None
+
+
+def require_release(tag):
+    release = find_release(tag)
+    if release is None:
+        raise ValueError("Required Release does not exist")
+    return release
+
+
 def require_absent_release(tag):
-    lookup = subprocess.run(["gh", "api", f"repos/{REPO}/releases/tags/{tag}"], capture_output=True, text=True)
-    if lookup.returncode == 0 or "HTTP 404" not in lookup.stderr:
-        raise ValueError("Release exists or its absence could not be established")
+    if find_release(tag) is not None:
+        raise ValueError("Release already exists, including a private draft")
+
+
+def create_draft(tag, m, notes):
+    require_absent_release(tag)
+    body = dict(tag_name=tag, target_commitish=m["source_sha"], name=f"Petu {tag} (local verification)",
+                body=notes, draft=True, prerelease=m["prerelease"])
+    result = subprocess.run(["gh", "api", "--method", "POST", f"repos/{REPO}/releases", "--input", "-"],
+                            input=json.dumps(body), text=True, capture_output=True)
+    if result.returncode:
+        raise RuntimeError("Release creation failed; inspect authenticated draft listing before continuing")
+    release = json.loads(result.stdout)
+    if not release["draft"] or release["target_commitish"] != m["source_sha"] or release["tag_name"] != tag:
+        raise ValueError("Created draft metadata mismatch")
+    return release
+
+
+def upload_assets(release, paths):
+    existing = {a["name"] for a in release["assets"]}
+    for path in map(Path, paths):
+        if path.name in existing:
+            raise ValueError("Asset already exists; nothing is overwritten")
+        endpoint = f"https://uploads.github.com/repos/{REPO}/releases/{release['id']}/assets?name={quote(path.name, safe='')}"
+        content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        asset = json.loads(run("gh", "api", "--method", "POST", endpoint,
+                               "--header", "Content-Type: " + content_type, "--input", path))
+        if asset["name"] != path.name or asset["size"] != path.stat().st_size:
+            raise ValueError("Uploaded asset metadata mismatch")
+        if asset.get("digest") and asset["digest"] != "sha256:" + digest(path):
+            raise ValueError("Uploaded asset digest mismatch")
+        existing.add(path.name)
+
+
+def download_assets(release, directory, names):
+    assets = {a["name"]: a for a in release["assets"]}
+    for name in names:
+        if name not in assets or Path(name).name != name:
+            raise ValueError("Required asset absent or unsafe filename")
+        destination = Path(directory) / name
+        with destination.open("xb") as out:
+            result = subprocess.run(["gh", "api", f"repos/{REPO}/releases/assets/{assets[name]['id']}",
+                                     "--header", "Accept: application/octet-stream"], stdout=out, stderr=subprocess.PIPE)
+        if result.returncode or destination.stat().st_size != assets[name]["size"]:
+            raise ValueError("Asset download failed or byte count mismatch")
 
 
 def run(*args, **kwargs):
@@ -248,20 +315,16 @@ def draft(args):
     if digest(directory / UNSIGNED) != m["unsigned_sha256"]:
         raise ValueError("Unsigned APK changed")
     unit_reports_guard(directory / UNIT_REPORTS, m)
-    # A failed lookup must be a real 404, never an authentication/connection error.
+    # Authenticated draft-aware listing must establish absence, not a tag 404.
     stage = staging_tag(m["tag"])
     require_absent_release(m["tag"]); require_absent_release(stage)
-    command = ["gh", "release", "create", stage, str(directory / UNSIGNED), str(directory / MANIFEST), str(directory / UNIT_REPORTS),
-               "--repo", REPO, "--target", m["source_sha"], "--title", f"Petu {m['tag']} (unsigned private staging)",
-               "--notes-file", args.notes_file, "--draft"]
-    if m["prerelease"]:
-        command += ["--prerelease"]
-    run(*command)
-    release = api(f"repos/{REPO}/releases/tags/{stage}")
+    release = create_draft(stage, m, Path(args.notes_file).read_text())
+    upload_assets(release, [directory / UNSIGNED, directory / MANIFEST, directory / UNIT_REPORTS])
+    release = require_release(stage)
     if not release["draft"] or release["target_commitish"] != m["source_sha"]:
         raise ValueError("Draft source readback failed")
     with tempfile.TemporaryDirectory() as d:
-        run("gh", "release", "download", stage, "--repo", REPO, "--pattern", MANIFEST, "--pattern", UNSIGNED, "--pattern", UNIT_REPORTS, "--dir", d)
+        download_assets(release, d, [MANIFEST, UNSIGNED, UNIT_REPORTS])
         if digest(Path(d) / MANIFEST) != digest(directory / MANIFEST) or digest(Path(d) / UNSIGNED) != m["unsigned_sha256"] or digest(Path(d) / UNIT_REPORTS) != m["unit_reports_sha256"]:
             raise ValueError("Draft asset readback mismatch")
     print("Verified private staging draft", stage, "final tag", m["tag"], "manifest SHA256", digest(directory / MANIFEST))
@@ -291,7 +354,7 @@ def sign(args):
     if not TAG.fullmatch(args.tag) or not HASH.fullmatch(args.manifest_sha) or not ci.SHA.fullmatch(args.source):
         raise ValueError("Invalid signing inputs")
     stage = staging_tag(args.tag)
-    release = api(f"repos/{REPO}/releases/tags/{stage}")
+    release = require_release(stage)
     if not release["draft"] or release["target_commitish"] != args.source:
         raise ValueError("Signing requires the exact source draft Release")
     names = {a["name"] for a in release["assets"]}
@@ -300,7 +363,7 @@ def sign(args):
     require_absent_release(args.tag)
     with tempfile.TemporaryDirectory() as d:
         directory = Path(d)
-        run("gh", "release", "download", stage, "--repo", REPO, "--dir", d)
+        download_assets(release, d, [UNSIGNED, MANIFEST, UNIT_REPORTS])
         if digest(directory / MANIFEST) != args.manifest_sha:
             raise ValueError("Unapproved manifest checksum")
         m = json.loads((directory / MANIFEST).read_text()); validate_manifest(m)
@@ -342,31 +405,25 @@ def sign(args):
             m["signer_source_sha"] = args.trusted_signer_sha
         signed_manifest = directory / "signed-build.json"; signed_manifest.write_text(json.dumps(m, indent=2) + "\n")
         sums = directory / "SHA256SUMS"; sums.write_text(f"{digest(signed)}  {SIGNED}\n{digest(signed_manifest)}  signed-build.json\n")
-        notes = directory / "final-notes.txt"; notes.write_text(release.get("body") or "Locally verified signed APK; exact provenance is attached.\n")
-        command = ["gh", "release", "create", args.tag, signed, signed_manifest, sums, directory / MANIFEST, directory / UNIT_REPORTS,
-                   "--repo", REPO, "--target", args.source, "--title", f"Petu {args.tag} (local verification)",
-                   "--notes-file", notes, "--draft"]
-        if m["prerelease"]:
-            command += ["--prerelease"]
-        run(*command)
-        final_assets_guard(api(f"repos/{REPO}/releases/tags/{args.tag}"))
+        final = create_draft(args.tag, m, release.get("body") or "Locally verified signed APK; exact provenance is attached.\n")
+        upload_assets(final, [signed, signed_manifest, sums, directory / MANIFEST, directory / UNIT_REPORTS])
+        final = require_release(args.tag); final_assets_guard(final)
         with tempfile.TemporaryDirectory() as back:
-            run("gh", "release", "download", args.tag, "--repo", REPO, "--pattern", SIGNED,
-                "--pattern", "signed-build.json", "--pattern", "SHA256SUMS", "--pattern", MANIFEST, "--pattern", UNIT_REPORTS, "--dir", back)
+            download_assets(final, back, [SIGNED, "signed-build.json", "SHA256SUMS", MANIFEST, UNIT_REPORTS])
             for f in (signed, signed_manifest, sums, directory / MANIFEST, directory / UNIT_REPORTS):
                 if digest(Path(back) / f.name) != digest(f):
                     raise ValueError("Signed asset readback mismatch; draft retained")
             certificate(Path(back) / SIGNED)
         # Revalidate mutable remote state immediately before visibility changes.
         source_guard(m, trusted_root)
-        current = api(f"repos/{REPO}/releases/tags/{args.tag}")
+        current = require_release(args.tag)
         if not current["draft"] or current["target_commitish"] != args.source:
             raise ValueError("Draft changed while signing; refusing publication")
         final_assets_guard(current)
-        command = ["gh", "release", "edit", args.tag, "--repo", REPO, "--draft=false",
-                   f"--prerelease={str(m['prerelease']).lower()}", f"--latest={str(not m['prerelease']).lower()}"]
-        run(*command)
-        published = api(f"repos/{REPO}/releases/tags/{args.tag}")
+        run("gh", "api", "--method", "PATCH", f"repos/{REPO}/releases/{current['id']}",
+            "-F", "draft=false", "-F", f"prerelease={str(m['prerelease']).lower()}",
+            "-f", f"make_latest={str(not m['prerelease']).lower()}")
+        published = require_release(args.tag)
         if published["draft"] or published["prerelease"] != m["prerelease"]:
             raise ValueError("Publication readback failed")
         print(published["html_url"])
