@@ -127,5 +127,9 @@ signer/verifier code from a reviewed immutable pin, separate from the candidate
 checkout, or gate branch execution with configured owner-reviewed environment
 protection. Record the signer-code SHA. An environment name in YAML alone can
 create an unprotected environment; repository settings must be verified.
+Unpublished drafts are absent from the tag lookup endpoint. Use authenticated
+paginated release listings and IDs; reject duplicate draft tags and choose a new
+tag while preserving partial drafts. Probe uploads.github.com through configured
+proxy/TLS before creating staging; allowed API reads do not imply upload access.
 Topic-owned docs and a short root task router avoid contradictory dated updates
 and repeated context loading. [Documentation guide](DOCUMENTATION.md) owns upkeep.

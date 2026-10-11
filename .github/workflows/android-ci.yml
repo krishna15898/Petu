@@ -37,7 +37,7 @@ jobs:
       - name: Checkout immutable reviewed signer code
         uses: actions/checkout@v7
         with:
-          ref: 034963a1fcd216b2c773473dc29ed5f885dfd6fd
+          ref: 9ef2ba54330ae747e39d951df2b0ebb36ad272ce
           path: signer
           fetch-depth: 0
 
@@ -69,7 +69,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
           EXPECTED_SOURCE: ${{ inputs.source_sha }}
           MANIFEST_SHA: ${{ inputs.manifest_sha256 }}
-          TRUSTED_SIGNER_SHA: 034963a1fcd216b2c773473dc29ed5f885dfd6fd
+          TRUSTED_SIGNER_SHA: 9ef2ba54330ae747e39d951df2b0ebb36ad272ce
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
