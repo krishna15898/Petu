@@ -100,10 +100,11 @@ retrieve GitHub secret values, delete old artifacts or overwrite a release.
    and version checks. Output stays outside the source checkout.
 4. From the exact source checkout, stage with
    `python3 .github/scripts/release_delivery.py draft --directory OUTPUT_DIRECTORY --notes-file NOTES_FILE`.
-   The helper creates a draft with the unsigned APK and `local-build.json`, then
-   downloads them again and verifies hashes. Preserve the printed manifest SHA256.
+   The helper creates `petu-staging-TAG` as a private draft containing the unsigned
+   APK, manifest and unit XML, then downloads them again and verifies hashes.
+   This staging draft is preserved and never published or deleted. Preserve the printed manifest SHA256.
 5. With local secure signing bindings, use `release_delivery.py publish-local`
-   with `--tag`, `--source` and `--manifest-sha`. Otherwise manually dispatch
+   with the final `--tag`, `--source` and `--manifest-sha`. Otherwise manually dispatch
    `android-ci.yml` on that exact source branch/ref with `release_tag`,
    `source_sha` and `manifest_sha256`. This uses an Actions runner for signing only,
    the existing four GitHub signing secrets, and no Actions artifact storage.
@@ -118,7 +119,8 @@ retrieve GitHub secret values, delete old artifacts or overwrite a release.
    administration permission. Never weaken its checks or merge to bypass a blocker.
 6. The signer revalidates source/draft/baseline/versions, checks actual APK JNI
    contracts, signs, verifies the production certificate and uploads directly to
-   Releases. It downloads and checks signed bytes/checksum manifest before publishing.
+   a separate final draft. It downloads and checks signed bytes/checksum evidence
+   before publishing that final Release, with one signed APK and no unsigned APK.
    A failed or partially uploaded draft stays draft; inspect rather than overwrite.
    Deliver `petu-release.apk`, `SHA256SUMS` and `signed-build.json`.
 
