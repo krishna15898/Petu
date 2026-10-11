@@ -64,6 +64,16 @@ def summary(message: str) -> None:
     print(message)
 
 
+def require_checks() -> None:
+    """PRs build APKs only; manual verification must also run the unit gate."""
+    event = os.environ["GITHUB_EVENT_NAME"]
+    expected_units = {"pull_request": "skipped", "workflow_dispatch": "success"}.get(event)
+    if (expected_units is None or os.environ.get("BUILD_APKS_RESULT") != "success"
+            or os.environ.get("UNIT_TESTS_RESULT") != expected_units):
+        raise RuntimeError("Required verification jobs did not complete with the expected results")
+    summary("APK verification passed." if event == "pull_request" else "APK and unit verification passed.")
+
+
 def is_build_path(path: str) -> bool:
     # Markdown inside app/feature assets IS a build input. Do not ignore *.md
     # globally, as the previous workflow/fingerprint did.
@@ -331,7 +341,7 @@ def reuse() -> None:
                     continue
                 output("reuse", True)
                 output("path", destination / APK_NAME)
-                summary(f"Reusing verified unsigned APK from PR #{pr['number']}, run {producer['id']}; no Gradle rebuild.")
+                summary(f"Reusing verified unsigned APK from PR #{pr['number']}, run {producer['id']}; no APK rebuild; main unit verification still required.")
                 return
     except (KeyError, ValueError, subprocess.CalledProcessError):
         print("Candidate lookup unavailable; falling back to full verification.")
@@ -357,6 +367,7 @@ def publish() -> None:
 
 if __name__ == "__main__":
     commands = {"plan": plan, "version": version, "prepare-inputs": prepare_inputs,
+                "require-checks": require_checks,
                 "check-routes": check_routes, "check-jni": check_jni, "pack": pack, "reuse": reuse, "publish": publish,
                 "configuration-cache": configuration_cache, "check-versions": check_versions}
     parser = argparse.ArgumentParser(description=__doc__)

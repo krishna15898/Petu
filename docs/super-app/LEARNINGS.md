@@ -116,8 +116,22 @@ GitHub state. Read the actual error step: a zero-runner/zero-step Actions failur
 an external allocation condition, not a compiler failure. Codespaces is a manual
 fallback with separate core-hour allowance and limited admin permissions.
 
-CI promotes a verified exact candidate only after source/version/input/checksum
-checks; do not restore duplicate unconditional post-merge builds. PR Release notes
-are release source material, so describe concrete user impact/runtime upgrades.
+Actions artifact quota can fail publication after successful APK compilation.
+A successful assembly is not hosted CI success or a downloadable artifact. Direct
+Release delivery keeps app verification local. When secure local signing credentials
+are absent, dispatch existing-key signing from the reviewed default-branch workflow.
+Pinning signer scripts does not protect candidate-controlled workflow YAML; pass
+candidate SHAs as data and merge reviewed workflow changes before signing. Execute
+signer/verifier code from a reviewed immutable pin, separately from candidate evidence,
+and record its SHA. The alternative needs configured owner-reviewed environment
+protection; a YAML environment name alone may create an unprotected environment.
+Verify repository settings. Install SDK command-line/signing tools explicitly rather
+than assuming `sdkmanager` is on the hosted runner's PATH. Preserve exact
+source/version/checksum and certificate gates; signing success does not establish
+hosted app tests. PR Release notes describe concrete user impact/runtime upgrades.
+Unpublished drafts are absent from the tag lookup endpoint. Use authenticated
+paginated release listings and IDs; reject duplicate draft tags and choose a new
+tag while preserving partial drafts. Probe uploads.github.com through configured
+proxy/TLS before creating staging; allowed API reads do not imply upload access.
 Topic-owned docs and a short root task router avoid contradictory dated updates
 and repeated context loading. [Documentation guide](DOCUMENTATION.md) owns upkeep.

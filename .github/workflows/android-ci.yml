@@ -1,453 +1,88 @@
-name: Android CI
+name: Sign locally verified APK
 
+# Production secrets reach only the immutable, reviewed signer checkout.
+# Dispatch only the reviewed default-branch workflow. Candidate source is separate
+# read-only evidence; its workflow YAML must never be selected for signing.
 on:
-  pull_request:
-    branches: [main]
-    # Ready starts Codex review; only ci:run labeling starts expensive verification.
-    # Other events cancel obsolete runs without allocating Android runners.
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled]
-  push:
-    branches: [main]
-  # Verify main / refresh its shared cache without creating a release.
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Final tag; private unsigned staging tag is derived (unmerged requires -rc.PR.N)
+        required: true
+        type: string
+      source_sha:
+        description: Exact locally verified candidate source
+        required: true
+        type: string
+      manifest_sha256:
+        description: SHA256 of the draft local-build.json
+        required: true
+        type: string
 
-# The legacy PETU_RUNNER=codespace variable is intentionally ignored. Standard
-# hosted x64 only: no phone-local patches, larger runners, or paid cache provider.
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  # Returning a PR to draft cancels its older run without allocating build jobs.
-  group: android-hosted-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'ci:run') }}
-
-defaults:
-  run:
-    shell: bash
-
-env:
-  GRADLE_OPTS: -Dorg.gradle.workers.max=2
+  group: petu-release-signing
+  cancel-in-progress: false
 
 jobs:
-  # Unit tests and APK/R8 compilation have independent runners. The aggregate
-  # check below retains the branch-protection name and requires both to pass.
-  build-apks:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ci:run' && github.event.pull_request.draft != true)
+  sign-and-publish:
+    if: >-
+      github.repository == 'krishna15898/Petu' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
-    permissions:
-      contents: read
-      actions: write # Cancel only superseded same-repository PR runs below.
+    timeout-minutes: 15
     steps:
-      - name: Checkout tested merge result
+      - name: Checkout immutable reviewed signer code
         uses: actions/checkout@v7
-
-      - name: Test CI and release helpers
-        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
-
-      - name: Plan verification
-        id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/ci_support.py plan
-
-      # Legacy always() status jobs can stay queued for an offline phone even
-      # after their build is cancelled. They must not hold this hosted queue.
-      - name: Cancel superseded runs of this PR
-        if: github.event_name == 'pull_request' && steps.plan.outputs.trusted_pr == 'true'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 - <<'PY_CLEANUP'
-          import json, os, subprocess
-          from pathlib import Path
-          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-          pr = event["pull_request"]
-          repo = os.environ["GITHUB_REPOSITORY"]
-          current = int(os.environ["GITHUB_RUN_ID"])
-          if pr["head"]["repo"]["full_name"] != repo:
-              raise SystemExit("Not a trusted same-repository PR; no cancellation")
-          data = json.loads(subprocess.check_output([
-              "gh", "api", "--method", "GET",
-              f"repos/{repo}/actions/workflows/android-ci.yml/runs",
-              "-f", "event=pull_request", "-f", f"branch={pr['head']['ref']}", "-f", "per_page=100",
-          ], text=True))
-          for old in data["workflow_runs"]:
-              same_pr = any(item["number"] == pr["number"] for item in old.get("pull_requests", []))
-              if (old["id"] < current and same_pr and old.get("event") == "pull_request"
-                      and old.get("status") != "completed"
-                      and (old.get("head_repository") or {}).get("full_name") == repo):
-                  print(f"Cancelling superseded PR run {old['id']}")
-                  subprocess.run(["gh", "api", "--method", "POST",
-                                  f"repos/{repo}/actions/runs/{old['id']}/force-cancel"], check=True)
-          PY_CLEANUP
-
-      - name: Prepare existing build inputs
-        if: steps.plan.outputs.build_required == 'true'
-        id: inputs
-        env:
-          FITBIT_CLIENT_ID: ${{ steps.plan.outputs.trusted_pr == 'true' && secrets.FITBIT_CLIENT_ID || '' }}
-          GEMINI_API_KEY: ${{ steps.plan.outputs.trusted_pr == 'true' && secrets.GEMINI_API_KEY || '' }}
-          OPENAI_API_KEY: ${{ steps.plan.outputs.trusted_pr == 'true' && secrets.OPENAI_API_KEY || '' }}
-          CLAUDE_API_KEY: ${{ steps.plan.outputs.trusted_pr == 'true' && secrets.CLAUDE_API_KEY || '' }}
-        run: python3 .github/scripts/ci_support.py prepare-inputs
-
-      - name: Resolve semantic release version
-        if: steps.plan.outputs.build_required == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/ci_support.py version
-
-      - name: Set up Android build
-        if: steps.plan.outputs.build_required == 'true'
-        id: android
-        uses: ./.github/actions/setup-android
         with:
-          configuration-cache-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          ref: 9ef2ba54330ae747e39d951df2b0ebb36ad272ce
+          path: signer
+          fetch-depth: 0
 
-      - name: Build debug, androidTest sources and release R8
-        if: steps.plan.outputs.build_required == 'true'
-        run: ./gradlew ciBuild :app:assembleRelease --stacktrace --console=plain
-
-      - name: Verify minified release contracts
-        if: steps.plan.outputs.build_required == 'true'
-        run: |
-          python3 .github/scripts/ci_support.py check-routes
-          python3 .github/scripts/ci_support.py check-jni
-          python3 .github/scripts/ci_support.py check-versions
-
-      - name: Package reusable release candidate
-        if: steps.inputs.outputs.candidate_ready == 'true' && github.event_name == 'pull_request'
-        env:
-          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
-        run: python3 .github/scripts/ci_support.py pack
-
-      - name: Upload required release candidate
-        if: steps.inputs.outputs.candidate_ready == 'true' && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-candidate-pr-${{ github.event.pull_request.number }}
-          path: release-candidate/
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-          overwrite: true
-
-      - name: Upload debug APK
-        if: success() && steps.plan.outputs.build_required == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: petu-debug-${{ github.run_id }}
-          path: app/build/outputs/apk/debug/*.apk
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
-          overwrite: true
-
-      - name: Upload failure diagnostics only
-        if: failure() && steps.plan.outputs.build_required == 'true'
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            **/build/reports/tests/test*UnitTest/**
-            **/build/test-results/test*UnitTest/TEST-*.xml
-          retention-days: 2
-          if-no-files-found: warn
-
-      - name: Stop Gradle before cache snapshot
-        if: always() && steps.plan.outputs.build_required == 'true'
-        continue-on-error: true
-        run: ./gradlew --stop
-
-      - name: Save refreshed Gradle state
-        if: success() && steps.plan.outputs.build_required == 'true' && steps.android.outputs.cache-hit != 'true' && (steps.plan.outputs.trusted_pr == 'true' || github.event_name == 'workflow_dispatch')
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            !~/.gradle/caches/**/cc-keystore/**
-          key: ${{ steps.android.outputs.cache-primary-key }}
-
-      - name: Save encrypted configuration model
-        if: success() && steps.plan.outputs.build_required == 'true' && (steps.plan.outputs.trusted_pr == 'true' || github.event_name == 'workflow_dispatch') && steps.android.outputs.configuration-cache-enabled == 'true' && steps.android.outputs.configuration-cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            .gradle/configuration-cache
-            build-logic/.gradle
-            build-logic/build
-            !build-logic/build/reports/**
-            !build-logic/build/test-results/**
-          key: ${{ steps.android.outputs.configuration-cache-primary-key }}
-
-  unit-tests:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ci:run' && github.event.pull_request.draft != true)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - name: Checkout tested merge result
+      - name: Checkout candidate source as read-only evidence
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
 
-      - name: Plan verification
-        id: plan
+      - name: Require exact candidate source
+        env:
+          EXPECTED_SOURCE: ${{ inputs.source_sha }}
+        run: test "$(git -C candidate rev-parse HEAD)" = "$EXPECTED_SOURCE"
+
+      - name: Set up signing JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android signing tools only
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+
+      - name: Validate, sign with existing key, verify uploaded bytes and publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/ci_support.py plan
-
-      - name: Prepare existing build inputs
-        if: steps.plan.outputs.build_required == 'true'
-        env:
-          FITBIT_CLIENT_ID: ${{ steps.plan.outputs.trusted_pr == 'true' && secrets.FITBIT_CLIENT_ID || '' }}
-          GEMINI_API_KEY: ${{ steps.plan.outputs.trusted_pr == 'true' && secrets.GEMINI_API_KEY || '' }}
-          OPENAI_API_KEY: ${{ steps.plan.outputs.trusted_pr == 'true' && secrets.OPENAI_API_KEY || '' }}
-          CLAUDE_API_KEY: ${{ steps.plan.outputs.trusted_pr == 'true' && secrets.CLAUDE_API_KEY || '' }}
-        run: python3 .github/scripts/ci_support.py prepare-inputs
-
-      - name: Resolve semantic release version
-        if: steps.plan.outputs.build_required == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/ci_support.py version
-
-      - name: Set up Android build
-        if: steps.plan.outputs.build_required == 'true'
-        id: android
-        uses: ./.github/actions/setup-android
-        with:
-          configuration-cache-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-
-      - name: Restore Robolectric Android runtime jars
-        if: steps.plan.outputs.build_required == 'true'
-        id: robolectric
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: petu-robolectric-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml', '**/build.gradle.kts', '**/src/test/**') }}
-          restore-keys: |
-            petu-robolectric-v1-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Run all module unit tests
-        if: steps.plan.outputs.build_required == 'true'
-        # Two test JVMs share the existing two-worker budget; no extra CI shards.
-        run: ./gradlew ciUnitTest -Ppetu.unitTestForks=2 --stacktrace --console=plain
-
-      - name: Summarize unit-test counts and suite time
-        if: always() && steps.plan.outputs.build_required == 'true'
-        run: python3 .github/scripts/summarize_tests.py
-
-      - name: Upload failed unit-test reports
-        if: failure() && steps.plan.outputs.build_required == 'true'
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: unit-test-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            **/build/reports/tests/test*UnitTest/**
-            **/build/test-results/test*UnitTest/TEST-*.xml
-          retention-days: 2
-          if-no-files-found: warn
-
-      - name: Stop test Gradle daemon
-        if: always() && steps.plan.outputs.build_required == 'true'
-        continue-on-error: true
-        run: ./gradlew --stop
-
-      # APK builds are the sole Gradle cache writer; test runtimes have a separate cache.
-      - name: Save Robolectric Android runtime jars
-        if: success() && steps.plan.outputs.build_required == 'true' && steps.robolectric.outputs.cache-hit != 'true' && (steps.plan.outputs.trusted_pr == 'true' || github.event_name == 'workflow_dispatch')
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: ${{ steps.robolectric.outputs.cache-primary-key }}
-
-      - name: Save encrypted configuration model
-        if: success() && steps.plan.outputs.build_required == 'true' && (steps.plan.outputs.trusted_pr == 'true' || github.event_name == 'workflow_dispatch') && steps.android.outputs.configuration-cache-enabled == 'true' && steps.android.outputs.configuration-cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            .gradle/configuration-cache
-            build-logic/.gradle
-            build-logic/build
-            !build-logic/build/reports/**
-            !build-logic/build/test-results/**
-          key: ${{ steps.android.outputs.configuration-cache-primary-key }}
-
-  verify-pr:
-    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'ci:run' && github.event.pull_request.draft != true))
-    needs: [unit-tests, build-apks]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Require both verification jobs
-        env:
-          UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
-          BUILD_APKS_RESULT: ${{ needs.build-apks.result }}
-        run: |
-          set -euo pipefail
-          [[ "$UNIT_TESTS_RESULT" == success && "$BUILD_APKS_RESULT" == success ]]
-
-  # One main event owns promotion AND the direct-push fallback. There is no
-  # second pull_request:closed run and no dead/duplicate tag-triggered build.
-  publish-main:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 50
-    permissions:
-      actions: read
-      contents: write
-      pull-requests: read
-    steps:
-      - name: Checkout final main commit
-        uses: actions/checkout@v7
-
-      - name: Test CI and release helpers
-        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
-
-      - name: Identify merged PR and changed inputs
-        id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/ci_support.py plan
-
-      - name: Resolve semantic release version
-        if: steps.plan.outputs.build_required == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/ci_support.py version
-
-      - name: Validate successful PR candidate
-        if: steps.plan.outputs.build_required == 'true'
-        id: candidate
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
-        run: python3 .github/scripts/ci_support.py reuse
-
-      - name: Prepare release inputs for fallback
-        if: steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true'
-        env:
-          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
-        run: python3 .github/scripts/ci_support.py prepare-inputs
-
-      # Java/SDK also serve the signing-only promotion path.
-      - name: Set up Android build or signing tools
-        if: steps.plan.outputs.build_required == 'true'
-        id: android
-        uses: ./.github/actions/setup-android
-        with:
-          restore-gradle: ${{ steps.candidate.outputs.reuse != 'true' }}
-          configuration-cache-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-
-      - name: Full verification fallback with build cache
-        if: steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true'
-        run: |
-          set -euo pipefail
-          ./gradlew verify :app:assembleRelease --stacktrace --console=plain
-          python3 .github/scripts/ci_support.py check-routes
-          python3 .github/scripts/ci_support.py check-jni
-          python3 .github/scripts/ci_support.py check-versions
-
-      - name: Sign and verify release APK
-        if: steps.plan.outputs.build_required == 'true'
-        env:
-          CANDIDATE_PATH: ${{ steps.candidate.outputs.path }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          EXPECTED_SOURCE: ${{ inputs.source_sha }}
+          MANIFEST_SHA: ${{ inputs.manifest_sha256 }}
+          TRUSTED_SIGNER_SHA: 9ef2ba54330ae747e39d951df2b0ebb36ad272ce
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          : "${KEYSTORE_BASE64:?Missing release keystore}" "${KEYSTORE_PASSWORD:?Missing keystore password}"
-          : "${KEY_ALIAS:?Missing key alias}" "${KEY_PASSWORD:?Missing key password}"
-          KEYSTORE="$RUNNER_TEMP/petu-release.keystore"
-          trap 'rm -f "$KEYSTORE"' EXIT
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
-          chmod 600 "$KEYSTORE"
-          if [[ -z "$CANDIDATE_PATH" ]]; then
-            mapfile -t candidates < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*-unsigned.apk')
-            [[ "${#candidates[@]}" == 1 ]] || { echo 'Expected exactly one unsigned APK'; exit 1; }
-            CANDIDATE_PATH="${candidates[0]}"
-          fi
-          BT="$ANDROID_HOME/build-tools/36.0.0"
-          mkdir -p dist
-          "$BT/zipalign" -f -P 16 4 "$CANDIDATE_PATH" "$RUNNER_TEMP/petu-release-aligned.apk"
-          "$BT/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/petu-release.apk "$RUNNER_TEMP/petu-release-aligned.apk"
-          "$BT/apksigner" verify --verbose dist/petu-release.apk
-          "$BT/zipalign" -c -P 16 4 dist/petu-release.apk
-
-      - name: Publish semantic GitHub Release
-        if: steps.plan.outputs.build_required == 'true' && steps.plan.outputs.merged_pr == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/ci_support.py publish
-
-      # Releases retain merged-PR APKs; do not also retain the same bytes as an
-      # Actions artifact for a month. Direct pushes still get a short-lived APK.
-      - name: Upload signed direct-main build
-        if: steps.plan.outputs.build_required == 'true' && steps.plan.outputs.merged_pr != 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: petu-main-${{ github.sha }}
-          path: dist/petu-release.apk
-          compression-level: 0
-          retention-days: 3
-          if-no-files-found: error
-          overwrite: true
-
-      - name: Upload fallback failure diagnostics
-        if: failure() && steps.plan.outputs.build_required == 'true'
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: main-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            **/build/reports/tests/test*UnitTest/**
-            **/build/test-results/test*UnitTest/TEST-*.xml
-          retention-days: 2
-          if-no-files-found: warn
-
-      - name: Stop fallback Gradle daemon
-        if: always() && steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true'
-        continue-on-error: true
-        run: ./gradlew --stop
-
-      - name: Save refreshed main Gradle state
-        if: success() && steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true' && steps.android.outputs.cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            !~/.gradle/caches/**/cc-keystore/**
-          key: ${{ steps.android.outputs.cache-primary-key }}
-
-      - name: Save encrypted configuration model
-        if: success() && steps.plan.outputs.build_required == 'true' && steps.candidate.outputs.reuse != 'true' && steps.android.outputs.configuration-cache-enabled == 'true' && steps.android.outputs.configuration-cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            .gradle/configuration-cache
-            build-logic/.gradle
-            build-logic/build
-            !build-logic/build/reports/**
-            !build-logic/build/test-results/**
-          key: ${{ steps.android.outputs.configuration-cache-primary-key }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: >-
+          python3 signer/.github/scripts/release_delivery.py sign
+          --tag "$RELEASE_TAG" --source "$EXPECTED_SOURCE"
+          --manifest-sha "$MANIFEST_SHA"
+          --trusted-signer-sha "$TRUSTED_SIGNER_SHA"
+          --candidate-directory candidate
