@@ -27,14 +27,18 @@ Commands and the minimal regression/phone-check matrix live in [TESTING.md](TEST
 Security-review context lives in [docs/threat-model.md](docs/threat-model.md); set
 that repository-relative path in Codex's security-review settings.
 
-GitHub Actions is the authoritative build oracle for agent-driven work because many
-agent sandboxes do not have an Android SDK. PR CI also builds the unsigned release
-candidate/R8 output that is promoted after merge when the verified Git tree is
-identical to final `main`. PR review builds debug and minified release APKs;
-`verify-pr` requires the APK job to succeed and the unit job to be intentionally skipped.
-Run the full unit suite locally before pushing. Manual verification still runs both
-jobs, and main runs unit tests before publishing even when promoting an existing APK.
-Hosted CI does not run lint, including release lintVital. Local `lintLocal` checks every Android module.
+App verification and APK builds run locally. The complete retained unit gate,
+debug/androidTest compilation, minified release assembly, JNI/navigation/version
+checks and lint remain required. Exact-source builds stage unsigned APKs and a
+checksum/provenance manifest directly in a draft GitHub Release.
+
+If production signing credentials are securely bound locally, signing/publication
+can stay local. Otherwise the manually invoked Actions workflow uses the existing
+GitHub signing secrets to sign the staged APK and publish directly to Releases.
+It does not build/test the app or use Actions artifact storage. Unmerged source is
+labelled as a prerelease; stable source must already be merged into main. See the
+[release procedure](docs/super-app/SDLC.md#release-procedure). No automatic merge or
+post-merge hosted app build is implied.
 
 Gradle configuration caching is enabled with strict compatibility checks. Its
 verification tasks still validate current source and module dependencies. CI
