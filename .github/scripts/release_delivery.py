@@ -30,6 +30,24 @@ SIGNING_ENVIRONMENT = "production-apk-signing"
 OWNER_ID = 38860507
 
 
+def staging_tag(tag):
+    if not TAG.fullmatch(tag):
+        raise ValueError("Invalid final release tag")
+    return "petu-staging-" + tag
+
+
+def final_assets_guard(release):
+    names = [a["name"] for a in release["assets"]]
+    if len(names) != len(set(names)) or set(names) != {SIGNED, "signed-build.json", "SHA256SUMS", MANIFEST, UNIT_REPORTS}:
+        raise ValueError("Final Release must contain one signed APK and exact verification files; unsigned staging stays private")
+
+
+def require_absent_release(tag):
+    lookup = subprocess.run(["gh", "api", f"repos/{REPO}/releases/tags/{tag}"], capture_output=True, text=True)
+    if lookup.returncode == 0 or "HTTP 404" not in lookup.stderr:
+        raise ValueError("Release exists or its absence could not be established")
+
+
 def run(*args, **kwargs):
     # Do not echo commands, URLs or build input values.
     result = subprocess.run(list(map(str, args)), text=True, capture_output=True, **kwargs)
@@ -231,23 +249,22 @@ def draft(args):
         raise ValueError("Unsigned APK changed")
     unit_reports_guard(directory / UNIT_REPORTS, m)
     # A failed lookup must be a real 404, never an authentication/connection error.
-    lookup = subprocess.run(["gh", "api", f"repos/{REPO}/releases/tags/{m['tag']}"], capture_output=True, text=True)
-    if lookup.returncode == 0 or "HTTP 404" not in lookup.stderr:
-        raise ValueError("Release exists or its absence could not be established")
-    command = ["gh", "release", "create", m["tag"], str(directory / UNSIGNED), str(directory / MANIFEST), str(directory / UNIT_REPORTS),
-               "--repo", REPO, "--target", m["source_sha"], "--title", f"Petu {m['tag']} (local verification)",
+    stage = staging_tag(m["tag"])
+    require_absent_release(m["tag"]); require_absent_release(stage)
+    command = ["gh", "release", "create", stage, str(directory / UNSIGNED), str(directory / MANIFEST), str(directory / UNIT_REPORTS),
+               "--repo", REPO, "--target", m["source_sha"], "--title", f"Petu {m['tag']} (unsigned private staging)",
                "--notes-file", args.notes_file, "--draft"]
     if m["prerelease"]:
         command += ["--prerelease"]
     run(*command)
-    release = api(f"repos/{REPO}/releases/tags/{m['tag']}")
+    release = api(f"repos/{REPO}/releases/tags/{stage}")
     if not release["draft"] or release["target_commitish"] != m["source_sha"]:
         raise ValueError("Draft source readback failed")
     with tempfile.TemporaryDirectory() as d:
-        run("gh", "release", "download", m["tag"], "--repo", REPO, "--pattern", MANIFEST, "--pattern", UNSIGNED, "--pattern", UNIT_REPORTS, "--dir", d)
+        run("gh", "release", "download", stage, "--repo", REPO, "--pattern", MANIFEST, "--pattern", UNSIGNED, "--pattern", UNIT_REPORTS, "--dir", d)
         if digest(Path(d) / MANIFEST) != digest(directory / MANIFEST) or digest(Path(d) / UNSIGNED) != m["unsigned_sha256"] or digest(Path(d) / UNIT_REPORTS) != m["unit_reports_sha256"]:
             raise ValueError("Draft asset readback mismatch")
-    print("Verified draft Release", m["tag"], "manifest SHA256", digest(directory / MANIFEST))
+    print("Verified private staging draft", stage, "final tag", m["tag"], "manifest SHA256", digest(directory / MANIFEST))
 
 
 def sign(args):
@@ -273,15 +290,17 @@ def sign(args):
         signing_policy()
     if not TAG.fullmatch(args.tag) or not HASH.fullmatch(args.manifest_sha) or not ci.SHA.fullmatch(args.source):
         raise ValueError("Invalid signing inputs")
-    release = api(f"repos/{REPO}/releases/tags/{args.tag}")
+    stage = staging_tag(args.tag)
+    release = api(f"repos/{REPO}/releases/tags/{stage}")
     if not release["draft"] or release["target_commitish"] != args.source:
         raise ValueError("Signing requires the exact source draft Release")
     names = {a["name"] for a in release["assets"]}
     if names != {UNSIGNED, MANIFEST, UNIT_REPORTS}:
         raise ValueError("Unexpected or already signed draft assets; nothing is overwritten")
+    require_absent_release(args.tag)
     with tempfile.TemporaryDirectory() as d:
         directory = Path(d)
-        run("gh", "release", "download", args.tag, "--repo", REPO, "--dir", d)
+        run("gh", "release", "download", stage, "--repo", REPO, "--dir", d)
         if digest(directory / MANIFEST) != args.manifest_sha:
             raise ValueError("Unapproved manifest checksum")
         m = json.loads((directory / MANIFEST).read_text()); validate_manifest(m)
@@ -318,15 +337,23 @@ def sign(args):
         m.update(signed_sha256=digest(signed),
                  signing_scope="local build/tests/signing" if local else "GitHub Actions signing only; local app build/tests",
                  signing_run_id=None if local else os.environ["GITHUB_RUN_ID"])
+        m["staging_tag"] = stage
         if trusted_root:
             m["signer_source_sha"] = args.trusted_signer_sha
         signed_manifest = directory / "signed-build.json"; signed_manifest.write_text(json.dumps(m, indent=2) + "\n")
         sums = directory / "SHA256SUMS"; sums.write_text(f"{digest(signed)}  {SIGNED}\n{digest(signed_manifest)}  signed-build.json\n")
-        run("gh", "release", "upload", args.tag, signed, signed_manifest, sums, "--repo", REPO)
+        notes = directory / "final-notes.txt"; notes.write_text(release.get("body") or "Locally verified signed APK; exact provenance is attached.\n")
+        command = ["gh", "release", "create", args.tag, signed, signed_manifest, sums, directory / MANIFEST, directory / UNIT_REPORTS,
+                   "--repo", REPO, "--target", args.source, "--title", f"Petu {args.tag} (local verification)",
+                   "--notes-file", notes, "--draft"]
+        if m["prerelease"]:
+            command += ["--prerelease"]
+        run(*command)
+        final_assets_guard(api(f"repos/{REPO}/releases/tags/{args.tag}"))
         with tempfile.TemporaryDirectory() as back:
             run("gh", "release", "download", args.tag, "--repo", REPO, "--pattern", SIGNED,
-                "--pattern", "signed-build.json", "--pattern", "SHA256SUMS", "--dir", back)
-            for f in (signed, signed_manifest, sums):
+                "--pattern", "signed-build.json", "--pattern", "SHA256SUMS", "--pattern", MANIFEST, "--pattern", UNIT_REPORTS, "--dir", back)
+            for f in (signed, signed_manifest, sums, directory / MANIFEST, directory / UNIT_REPORTS):
                 if digest(Path(back) / f.name) != digest(f):
                     raise ValueError("Signed asset readback mismatch; draft retained")
             certificate(Path(back) / SIGNED)
@@ -335,6 +362,7 @@ def sign(args):
         current = api(f"repos/{REPO}/releases/tags/{args.tag}")
         if not current["draft"] or current["target_commitish"] != args.source:
             raise ValueError("Draft changed while signing; refusing publication")
+        final_assets_guard(current)
         command = ["gh", "release", "edit", args.tag, "--repo", REPO, "--draft=false",
                    f"--prerelease={str(m['prerelease']).lower()}", f"--latest={str(not m['prerelease']).lower()}"]
         run(*command)
