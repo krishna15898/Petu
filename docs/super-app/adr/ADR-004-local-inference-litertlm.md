@@ -5,8 +5,10 @@
 ## Runtime and artifacts
 
 Use `litertlm-android` behind the shared provider SPI. `LocalLlmProvider` owns lazy
-Engine/Conversation lifecycle and serializes complete generations. Cache identity
-includes artifact and vision configuration; clear identity before engine replacement.
+Engine/Conversation lifecycle and serializes complete generations. A cached engine
+must match the artifact and satisfy the requested backends; a vision-enabled engine
+can also serve text. Clear identity before engine replacement. Load the image
+encoder only for image-bearing requests, not for ordinary Gemma text tasks.
 The catalog pins immutable revisions, SHA-256 and sizes. Only offer artifacts the
 anonymous downloader can access and the adapter can consume; family branding is
 insufficient. Text-only choices include Qwen variants, Phi and SmolLM; the native
@@ -44,6 +46,15 @@ an internal coroutine ABI mismatch. The shared task boundary catches exceptions 
 LinkageError during provider construction and generation as failed tasks, without
 retry or replacement. Cancellation still propagates. This cannot recover a native
 SIGABRT/SIGSEGV or an OS memory kill; phone crash evidence is required for those.
+Local exceptions retain their failure stage (provider startup, model loading,
+request preparation, generation or cleanup) and a bounded SDK status in
+`AppError.Llm.LocalExecutionFailure`. Screens show a stable `LOCAL_STAGE_STATUS`
+diagnostic so a device failure can be investigated without exposing native
+messages, model paths, prompts or credentials. An unknown status is explicitly
+unknown; it does not establish a damaged download or an unsupported model.
+Conversation cleanup runs once and cannot replace the original generation or
+cancellation failure. VM failures still propagate. Diagnostics improve failure
+evidence; they do not establish successful native inference on a phone.
 Inspect runtime/ABI dependencies on future bumps; compilation alone is insufficient.
 The vendor AAR uses Java 21 bytecode; JDK 17 tests exercise pure conversion seams.
 It also omits consumer R8 rules. `:core:ai` supplies a keep rule for the small
@@ -88,11 +99,11 @@ current local entries stay text-only. AI Models shows this explicitly; Nutrition
 disables camera/gallery for a text-only selection while retaining text/voice paths.
 
 Pinned LiteRT-LM 0.17.1 exposes `Content.ImageBytes(ByteArray)` and
-`Contents.of(List<Content>)`. Initialize CPU text plus CPU vision backends for
-Gemma; preserve ordered text/image parts and original JPEG bytes. Image-only requests
+`Contents.of(List<Content>)`. Use CPU text and add CPU vision for image-bearing
+Gemma requests; preserve ordered text/image parts and original JPEG bytes. Image-only requests
 are valid: Nutrition puts the instructions in `system` and sends only an image part.
 Cache identity
-includes vision configuration, clear old engine identity before replacement, and
+checks requested vision capability, clears old engine identity before replacement, and
 serialize complete generations/conversation cleanup. No image stripping, provider
 fallback or automatic retries. Regression tests exercise the ordered conversion
 seam without loading the Android/native runtime in the JDK 17 test process (the

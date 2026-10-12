@@ -1,6 +1,7 @@
 package com.example.petu.core.ai.task
 
 import com.example.petu.core.ai.catalog.ModelInfo
+import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.provider.LlmProvider
 import com.example.petu.core.ai.provider.LlmRequest
@@ -10,6 +11,8 @@ import com.example.petu.core.ai.provider.local.ModelManager
 import com.example.petu.core.ai.settings.AiSettings
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.LocalExecutionStage
+import com.example.petu.core.common.LocalRuntimeStatus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
@@ -249,7 +252,11 @@ class LlmServiceTest {
             val result = service.executeWithModelId(
                 "local-qwen3-0.6b-direct", task(), parts = listOf(LlmPart.Text("Synthetic retained input")),
             )
-            assertEquals(AppResult.Failure(AppError.Unexpected(error)), result)
+            assertEquals(AppResult.Failure(AppError.Llm.LocalExecutionFailure(
+                ModelCatalog.find("local-qwen3-0.6b-direct")!!.displayName,
+                if (duringConstruction) LocalExecutionStage.PROVIDER else LocalExecutionStage.GENERATION,
+                LocalRuntimeStatus.LINKAGE,
+            )), result)
         }
     }
 
@@ -260,7 +267,10 @@ class LlmServiceTest {
         val result = service.executeWithModelId(
             "local-qwen3-0.6b-direct", task(), parts = listOf(LlmPart.Text("Synthetic retained input")),
         )
-        assertEquals(AppResult.Failure(AppError.Unexpected(error)), result)
+        assertEquals(AppResult.Failure(AppError.Llm.LocalExecutionFailure(
+            ModelCatalog.find("local-qwen3-0.6b-direct")!!.displayName,
+            LocalExecutionStage.GENERATION, LocalRuntimeStatus.UNKNOWN,
+        )), result)
     }
 
     @Test

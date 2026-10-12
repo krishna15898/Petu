@@ -9,6 +9,7 @@ import com.example.petu.core.ai.provider.LlmResponse
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.LocalExecutionStage
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -70,15 +71,18 @@ class LocalLlmProvider @Inject constructor(
             return AppResult.Failure(AppError.Llm.LocalModelUnavailable)
         }
 
-        val modelFile = modelManager.localModelFile(request.model.id)
-            ?: return AppResult.Failure(AppError.Llm.LocalModelUnavailable)
-
+        var stage = LocalExecutionStage.MODEL
         return try {
+            val modelFile = modelManager.localModelFile(request.model.id)
+                ?: return AppResult.Failure(AppError.Llm.LocalModelUnavailable)
+            stage = LocalExecutionStage.REQUEST
             val contents = Contents.of(localMessageParts<Content>(
                 request.parts, request.model.supportsVision, Content::Text, Content::ImageBytes,
             ))
             withContext(inferenceDispatcher) {
-                val engine = engineFor(request.model.id, modelFile.path, request.model.supportsVision)
+                stage = LocalExecutionStage.MODEL
+                val engine = engineFor(request.model.id, modelFile.path, needsLocalVision(request.parts))
+                stage = LocalExecutionStage.REQUEST
                 val systemInstruction = buildSystemInstruction(request.system, request.jsonSchema)
                 val responseFormat = request.jsonSchema?.let { ResponseFormat.json(it.toString()) }
 
@@ -93,23 +97,28 @@ class LocalLlmProvider @Inject constructor(
                         thinkingConfig = responseFormat?.let { ThinkingConfig(enableThinking = false) },
                     ),
                 )
-                val text = try {
+                stage = LocalExecutionStage.GENERATION
+                val text = runLocalGeneration(generate = {
                     // Message has no .text convenience property in this build (checked
                     // by decompiling the pinned LiteRT-LM AAR, not just the docs, after
                     // that assumption broke CI) - text parts live in message.contents.contents
                     // (Message.contents: Contents, Contents.contents: List<Content>).
                     val responseParts = conversation.sendMessage(contents, responseFormat = responseFormat).contents.contents
                     responseParts.filterIsInstance<Content.Text>().joinToString(separator = "") { it.text }
-                } finally {
+                }, close = { generationFailed ->
+                    // Cleanup must not replace the original generation/cancellation failure.
+                    if (!generationFailed) stage = LocalExecutionStage.CLEANUP
                     conversation.close()
-                }
+                })
 
                 AppResult.Success(LlmResponse(text = text, usage = null))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppResult.Failure(AppError.Unexpected(e))
+            AppResult.Failure(localExecutionFailure(request.model.displayName, stage, e))
+        } catch (e: LinkageError) {
+            AppResult.Failure(localExecutionFailure(request.model.displayName, stage, e))
         }
     }
 
@@ -138,22 +147,22 @@ class LocalLlmProvider @Inject constructor(
             Build.MANUFACTURER == "Genymotion" ||
             (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic"))
 
-    private suspend fun engineFor(modelId: String, modelPath: String, supportsVision: Boolean): Engine = engineMutex.withLock {
+    private suspend fun engineFor(modelId: String, modelPath: String, needsVision: Boolean): Engine = engineMutex.withLock {
         val current = engine
-        if (current != null && loadedModelId == modelId && loadedVision == supportsVision) return current
+        if (current != null && canReuseLocalEngine(loadedModelId, loadedVision, modelId, needsVision)) return current
 
         engine = null
         loadedModelId = null
         current?.close()
         val newEngine = Engine(
             EngineConfig(modelPath = modelPath, backend = Backend.CPU(),
-                visionBackend = if (supportsVision) Backend.CPU() else null,
+                visionBackend = if (needsVision) Backend.CPU() else null,
                 cacheDir = context.cacheDir.path),
         )
         newEngine.initialize()
         engine = newEngine
         loadedModelId = modelId
-        loadedVision = supportsVision
+        loadedVision = needsVision
         newEngine
     }
 }
