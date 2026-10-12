@@ -6,8 +6,10 @@ import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.provider.LlmProvider
 import com.example.petu.core.ai.provider.LlmRequest
 import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.ai.provider.local.localExecutionFailure
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.LocalExecutionStage
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
@@ -101,24 +103,39 @@ class LlmService @Inject constructor(
 
         val request = LlmRequest(model = model, system = system, parts = parts, jsonSchema = task.jsonSchema)
         // Resolving a task must not initialize unrelated providers or their secure stores.
-        val response = try {
-            // The native runtime can fail while loading its classes or while
-            // generating. Keep both boundaries inside the same one-attempt guard.
-            providerFactory.get().generate(request)
+        val provider = try {
+            providerFactory.get()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            return AppResult.Failure(AppError.Unexpected(error))
+            return providerFailure(model, LocalExecutionStage.PROVIDER, error)
+        } catch (error: LinkageError) {
+            return providerFailure(model, LocalExecutionStage.PROVIDER, error)
+        }
+        val response = try {
+            // The native runtime can fail while loading its classes or while
+            // generating. Keep both boundaries inside the same one-attempt guard.
+            provider.generate(request)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return providerFailure(model, LocalExecutionStage.GENERATION, error)
         } catch (error: LinkageError) {
             // Missing native symbols / incompatible runtime methods are recoverable
             // task failures. VM failures and native process signals are not.
-            return AppResult.Failure(AppError.Unexpected(error))
+            return providerFailure(model, LocalExecutionStage.GENERATION, error)
         }
         if (response is AppResult.Failure) return response
 
         val raw = (response as AppResult.Success).value.text
         return decode(task, raw)
     }
+
+    private fun providerFailure(model: ModelInfo, stage: LocalExecutionStage, error: Throwable) =
+        AppResult.Failure(
+            if (model.provider == ProviderId.LOCAL) localExecutionFailure(model.displayName, stage, error)
+            else AppError.Unexpected(error),
+        )
 
     private fun <T> decode(task: LlmTask<T>, rawText: String): AppResult<T> {
         val cleaned = rawText.trim()

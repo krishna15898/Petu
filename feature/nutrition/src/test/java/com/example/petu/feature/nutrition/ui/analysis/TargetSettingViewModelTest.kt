@@ -6,6 +6,9 @@ import androidx.lifecycle.ViewModelStore
 import com.example.petu.core.ai.task.LlmService
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.LocalExecutionStage
+import com.example.petu.core.common.LocalRuntimeStatus
+import com.example.petu.core.common.toUserMessage
 import com.example.petu.core.miniapp.BackupWriteContext
 import com.example.petu.feature.nutrition.data.model.NutritionTarget
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
@@ -77,8 +80,9 @@ class TargetSettingViewModelTest {
     }
 
     @Test fun failedValidRequestRetainsProfileAndRequiresAnotherExplicitAttempt() = runBlocking {
+        val failure = AppError.Llm.LocalExecutionFailure("Gemma 4 E2B", LocalExecutionStage.REQUEST, LocalRuntimeStatus.INTERNAL)
         whenever(llm.execute(eq(NutritionTasks.computeTargets), anyOrNull(), any()))
-            .thenReturn(AppResult.Failure(AppError.Network(null)))
+            .thenReturn(AppResult.Failure(failure))
         val model = model()
         model.onWeightChange("70.5")
         model.onHeightChange("170.5")
@@ -88,7 +92,7 @@ class TargetSettingViewModelTest {
         assertEquals("70.5", model.uiState.value.weight)
         assertEquals("170.5", model.uiState.value.height)
         assertEquals("30", model.uiState.value.age)
-        assertNotNull(model.uiState.value.error)
+        assertEquals(failure.toUserMessage(), model.uiState.value.error)
         assertFalse(model.uiState.value.isLoading)
         verify(llm, times(1)).execute(eq(NutritionTasks.computeTargets), anyOrNull(), any())
         verifyNoInteractions(targets)

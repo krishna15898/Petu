@@ -390,6 +390,11 @@ sealed interface AppError {
     sealed interface Llm : AppError {
         data object LocalModelUnavailable : Llm
         data class UnparseableOutput(val raw: String) : Llm
+        data class LocalExecutionFailure(
+            val modelName: String,
+            val stage: LocalExecutionStage,
+            val status: LocalRuntimeStatus,
+        ) : Llm
     }
     data class Unexpected(val cause: Throwable) : AppError
 }

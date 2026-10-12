@@ -76,7 +76,9 @@ def require_absent_release(tag):
 
 def create_draft(tag, m, notes):
     require_absent_release(tag)
-    body = dict(tag_name=tag, target_commitish=m["source_sha"], name=f"Petu {tag} (local verification)",
+    name = (f"UNSIGNED STAGING — DO NOT INSTALL — {m['tag']}"
+            if tag == staging_tag(m["tag"]) else f"Petu {tag} (local verification)")
+    body = dict(tag_name=tag, target_commitish=m["source_sha"], name=name,
                 body=notes, draft=True, prerelease=m["prerelease"])
     result = subprocess.run(["gh", "api", "--method", "POST", f"repos/{REPO}/releases", "--input", "-"],
                             input=json.dumps(body), text=True, capture_output=True)

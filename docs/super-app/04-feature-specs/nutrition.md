@@ -26,7 +26,10 @@ settings uses API keys; account sign-in was removed from UI (ADR-011). Existing 
 restored account selections require an explicit change, never automatic API billing.
 All errors fail immediately and retain saved input/error for user Retry. Daily Nutrition
 renders the saved specific failure on the meal row beside its Retry icon; AI edits
-and target calculation use the same safe provider guidance. Import
+and target calculation use the same safe provider guidance.
+Local execution failures include their stage and safe SDK status for phone
+diagnostics; raw native messages and user input are never part of that guidance.
+Existing meals/profile input and current targets survive failed attempts. Import
 preserves failed state while assigning fresh generations; only pending/interrupted
 jobs resume automatically. Photo input requires a model with implemented image support.
 Fitbit errors keep local meal changes and show sync guidance; expiry is checked
