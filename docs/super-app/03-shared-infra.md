@@ -341,6 +341,7 @@ and Period. Extend an existing primitive before adding a feature-local variation
 | Detail headings with actions | `PetuTopBar`; retain 48dp icon targets and move actions below the heading when the remaining width would split a title word |
 | Inline amount/title/nutrient editing | `PetuEditableRow`; give labels 60% of the row, whole row focuses the value, 56dp field hit area, select-all on initial focus, normal cursor editing after that |
 | Date picking | `PetuDatePickerDialog`; feature-specific state/date restrictions stay in the caller; header groups wrap on narrow/large-font layouts |
+| Multiple selection | `PetuMultiSelectField` reuses the selection field/menu/options above with checkbox semantics, selected tint and a count; choices stay open until Back/outside dismissal |
 | Month browsing | `PetuMonthHeader` with a centered month label and balanced 48dp previous/next arrows; a null callback disables that arrow. Use `petuMonthSwipe` on the chosen month surface: physical left opens the next month and right opens the previous, including RTL; vertical scroll, taps and cancelled gestures do not change months |
 | Enabled state | Theme-default `Switch` in a center-aligned row, label weighted to fill remaining width |
 | Compact independent actions | `IconButton` with an explicit content description and 48dp target; use Download, Cancel, Retry and Delete icons for local models |

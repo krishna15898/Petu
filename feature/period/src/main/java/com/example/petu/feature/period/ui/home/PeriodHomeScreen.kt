@@ -37,6 +37,9 @@ import com.example.petu.feature.period.ui.history.CycleEditDialog
 import com.example.petu.feature.period.ui.history.formatCycleHistoryDate
 import com.example.petu.feature.period.ui.period.periodEstimateLabel
 import com.example.petu.core.ui.mvi.CollectEffects
+import com.example.petu.feature.period.ui.symptom.SymptomLogViewModel
+import com.example.petu.feature.period.ui.symptom.SymptomLogEffect
+import com.example.petu.feature.period.ui.symptom.SymptomLogEditor
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -49,6 +52,7 @@ fun PeriodHomeScreen(
     onNavigateToSymptomLog: (LocalDate, Boolean) -> Unit,
     onNavigateToSettings: () -> Unit,
     viewModel: PeriodHomeViewModel = hiltViewModel(),
+    symptomViewModel: SymptomLogViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     val today = uiState.today
@@ -61,6 +65,13 @@ fun PeriodHomeScreen(
         periodEditorEpochDay = null
         periodEditorEntryId = null
     }
+
+    CollectEffects(symptomViewModel) { effect ->
+        when (effect) {
+            is SymptomLogEffect.Saved -> onNavigateToSymptomLog(effect.date, false)
+        }
+    }
+    SymptomLogEditor(symptomViewModel)
 
     selectedDateEpochDay?.takeIf { uiState.isLoaded }?.let { epochDay ->
         val date = LocalDate.ofEpochDay(epochDay)
@@ -88,7 +99,7 @@ fun PeriodHomeScreen(
                         text = if (date in uiState.loggedSymptomDates) "Edit symptoms" else "Log symptoms",
                         onClick = {
                             selectedDateEpochDay = null
-                            onNavigateToSymptomLog(date, true)
+                            symptomViewModel.onOpenEditor(date)
                         },
                         enabled = !date.isAfter(today),
                         modifier = Modifier.fillMaxWidth(),

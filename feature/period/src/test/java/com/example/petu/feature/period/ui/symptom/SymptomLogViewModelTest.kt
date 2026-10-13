@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,13 +48,14 @@ class SymptomLogViewModelTest {
     private val localDateSource = mock<LocalDateSource>().also { whenever(it.current).thenReturn(days) }
     private lateinit var lastHandle: SavedStateHandle
 
-    private fun model(openEditor: Boolean = true, restoredEditorOpen: Boolean? = null, stability: BackupStateGate? = null, persistence: PeriodRepository = repository): SymptomLogViewModel {
+    private fun model(openEditor: Boolean = true, restoredEditorOpen: Boolean? = null, stability: BackupStateGate? = null, persistence: PeriodRepository = repository, calendarEntry: Boolean = false): SymptomLogViewModel {
         whenever(repository.getSymptomLogsForDate(date)).thenReturn(persisted)
         whenever(repository.getAllSymptomLogs()).thenReturn(persisted)
         val handle = SavedStateHandle(
-            mapOf("dateEpochDay" to date.toEpochDay(), "openEditor" to openEditor) +
+            (if (calendarEntry) emptyMap() else mapOf("dateEpochDay" to date.toEpochDay(), "openEditor" to openEditor)) +
                 (restoredEditorOpen?.let { mapOf("symptom.editorOpen" to it) } ?: emptyMap()),
         )
+        if (calendarEntry) whenever(repository.getSymptomLogsForDate(days.value.date)).thenReturn(MutableStateFlow(emptyList()))
         lastHandle = handle
         return SymptomLogViewModel(persistence, handle, ActionFeedback(), localDateSource, stability).also {
             store.put("symptom", it)
@@ -64,6 +66,41 @@ class SymptomLogViewModelTest {
     @After
     fun close() {
         store.clear()
+    }
+
+    @Test
+    fun `calendar logging navigates only after persistence succeeds not cancel or failed Save`() = runBlocking {
+        val viewModel = model(openEditor = false, calendarEntry = true)
+        assertFalse(viewModel.state.value.editorOpen)
+        assertEquals(days.value.date, viewModel.state.value.date)
+        val effects = mutableListOf<SymptomLogEffect>()
+        val observer = launch(kotlinx.coroutines.Dispatchers.Unconfined) {
+            viewModel.effects.collect { effects += it }
+        }
+        try {
+            viewModel.onOpenEditor(date)
+            shadowOf(Looper.getMainLooper()).idle()
+            viewModel.onNoteChanged("Synthetic draft")
+            viewModel.onEditorDismissed()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(effects.isEmpty())
+            verify(repository, never()).saveSymptomLogsForDate(any(), any(), any())
+
+            viewModel.onOpenEditor(date)
+            shadowOf(Looper.getMainLooper()).idle()
+            whenever(repository.saveSymptomLogsForDate(any(), any(), any()))
+                .thenThrow(IllegalStateException("Synthetic save failure")).thenReturn(Unit)
+            viewModel.onSave()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(viewModel.state.value.editorOpen)
+            assertNotNull(viewModel.state.value.saveError)
+            assertTrue(effects.isEmpty())
+            viewModel.onSave()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(viewModel.state.value.editorOpen)
+            assertEquals(listOf(SymptomLogEffect.Saved(date)), effects)
+            verify(repository, times(2)).saveSymptomLogsForDate(any(), any(), any())
+        } finally { observer.cancel() }
     }
 
     @Test

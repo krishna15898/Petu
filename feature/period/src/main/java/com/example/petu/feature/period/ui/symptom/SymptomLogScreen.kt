@@ -15,16 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -59,30 +53,9 @@ fun SymptomLogScreen(
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     val localDay by viewModel.localDay.collectAsStateWithLifecycle()
-    var showDatePicker by remember { mutableStateOf(false) }
-
-    if (uiState.editorOpen) {
-        SymptomLogDialog(
-            state = uiState,
-            onDismiss = viewModel::onEditorDismissed,
-            onDateClick = { showDatePicker = true },
-            onTagToggled = viewModel::onTagToggled,
-            onNoteChanged = viewModel::onNoteChanged,
-            onSave = viewModel::onSave,
-        )
-    }
-
-    if (showDatePicker && uiState.editorOpen) {
-        PetuDatePickerDialog(
-            initialDate = uiState.date,
-            maxDate = localDay.date,
-            onDismiss = { showDatePicker = false },
-            onDateSelected = { date ->
-                showDatePicker = false
-                viewModel.onDateSelected(date)
-            },
-        )
-    }
+    // History edits stay here; calendar logging handles Saved separately.
+    com.example.petu.core.ui.mvi.CollectEffects(viewModel) { }
+    SymptomLogEditor(viewModel)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -113,6 +86,38 @@ fun SymptomLogScreen(
     }
 }
 
+/** Shared modal; its caller decides what to show after a successful save. */
+@Composable
+internal fun SymptomLogEditor(viewModel: SymptomLogViewModel) {
+    val uiState by viewModel.state.collectAsStateWithLifecycle()
+    val localDay by viewModel.localDay.collectAsStateWithLifecycle()
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    if (uiState.editorOpen) {
+        SymptomLogDialog(
+            state = uiState,
+            onDismiss = viewModel::onEditorDismissed,
+            onDateClick = { showDatePicker = true },
+            onTagToggled = viewModel::onTagToggled,
+            onNoteChanged = viewModel::onNoteChanged,
+            onSave = viewModel::onSave,
+        )
+    }
+
+    if (showDatePicker && uiState.editorOpen) {
+        PetuDatePickerDialog(
+            initialDate = uiState.date,
+            maxDate = localDay.date,
+            onDismiss = { showDatePicker = false },
+            onDateSelected = { date ->
+                showDatePicker = false
+                viewModel.onDateSelected(date)
+            },
+        )
+    }
+
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SymptomLogDialog(
@@ -133,10 +138,15 @@ private fun SymptomLogDialog(
             ) {
                 PetuPillButton(text = formatFullPeriodDate(state.date), onClick = onDateClick, enabled = !state.isSaving)
                 SectionLabel(text = "Symptoms")
-                SymptomMultiSelectDropdown(
+                com.example.petu.core.designsystem.components.PetuMultiSelectField(
+                    label = "Symptoms",
+                    options = SymptomTag.entries,
                     selected = state.selectedTags,
-                    enabled = state.editorLoaded && !state.isSaving,
+                    optionText = { it.displayLabel() },
                     onToggle = onTagToggled,
+                    emptyText = "Add symptoms",
+                    enabled = state.editorLoaded && !state.isSaving,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 if (state.selectedTags.isNotEmpty()) {
                     FlowRow(
@@ -214,46 +224,6 @@ private fun SymptomHistoryList(
                 },
             )
             if (index != days.lastIndex) PetuListDivider()
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SymptomMultiSelectDropdown(
-    selected: Set<SymptomTag>,
-    enabled: Boolean,
-    onToggle: (SymptomTag) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    ExposedDropdownMenuBox(
-        expanded = expanded && enabled,
-        onExpandedChange = { expanded = it && enabled },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        OutlinedTextField(
-            value = "",
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
-            placeholder = { Text("Add symptoms") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && enabled) },
-            modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled)
-                .fillMaxWidth(),
-        )
-        ExposedDropdownMenu(
-            expanded = expanded && enabled,
-            onDismissRequest = { expanded = false },
-        ) {
-            SymptomTag.entries.forEach { tag ->
-                DropdownMenuItem(
-                    text = { Text(tag.displayLabel()) },
-                    onClick = { onToggle(tag) },
-                    leadingIcon = { Checkbox(checked = tag in selected, onCheckedChange = null) },
-                )
-            }
         }
     }
 }

@@ -58,13 +58,16 @@ Current interaction rules from device feedback:
   their date drafts survive rotation and process recreation.
 - Period detail screens live inside the shell scaffold, so they must not add a second
   system-bar top inset. Keep the title close to the normal Petu detail-screen top.
-- **Log symptoms** / **Edit symptoms** opens the **Symptoms** modal with date selection, a multi-select dropdown,
+- **Log symptoms** / **Edit symptoms** opens the **Symptoms** modal with date selection, the shared `PetuMultiSelectField` dropdown,
   removable selected-symptom chips and an optional note. Tags and note remain a
   draft until **Save** commits the entire day atomically; cancelling or dismissing
   leaves existing logs unchanged. Tapping a
   history day edits that day's saved selection. The calendar's symptom
-  action opens this same modal directly for the selected day. Successful saves
-  close the editor, request automatic backup and retain the saved note in history.
+  action opens this same modal over the calendar for the selected day. Cancel,
+  Back or outside dismissal remains on the calendar without navigation. Only a
+  successful save opens Symptoms history; failed saves retain the modal and draft.
+  Successful saves close the editor, request automatic backup and retain the saved
+  note in history. Editing from history stays on that page.
   An open symptom draft retains its date, selected tags and note after process
   recreation. Cancel, dismissal, date switching and successful Save clear that draft.
 - Older entries may contain distinct notes in multiple rows for the same day or tag.
