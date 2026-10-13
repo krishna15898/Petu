@@ -214,7 +214,9 @@ notifications are contextual/best-effort: request
 durable job must still finish if notification permission is denied. Meal notification
 taps read the current saved state: incomplete/failed meals open today's Daily
 Nutrition; completed meals open nutrient details. Confirm before deleting a meal
-whose analysis is queued/running/failed, then cancel its generation.
+whose analysis is queued/running/failed, then cancel its job and clear its notifications.
+Already-running synchronous local inference must finish safely before releasing the
+engine; cancelled results are discarded (see ADR-004).
 
 Consume a notification deep link once on a fresh Activity launch, and consume every
 new link delivered through `onNewIntent`. On Activity restoration, strip the original

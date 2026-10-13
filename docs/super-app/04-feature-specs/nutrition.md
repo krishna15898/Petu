@@ -124,7 +124,9 @@ system-speech transcripts, camera photos, and gallery photos all persist a pendi
   its unique work and immediately clears that meal’s ongoing/result notifications.
   Foreground admission and terminal notifications recheck the row inside the same
   stable state lease as deletion, so a late job cannot resurrect the meal or post
-  an obsolete result;
+  an obsolete result. Already-running synchronous local inference may finish in
+  the background; late results/errors are discarded. Pinned SDK cancellation and
+  upstream teardown concerns are owned by [ADR-004](../adr/ADR-004-local-inference-litertlm.md);
 - failed jobs remain visible with an aligned, themed Retry button and refresh icon,
   which creates a new generation;
 - notification taps read the current database state: pending/running/failed meals

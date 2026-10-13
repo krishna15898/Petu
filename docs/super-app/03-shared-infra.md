@@ -125,9 +125,14 @@ engine must be replaced for an image request. Map ordered `LlmPart` inputs to
 `Content.Text`/`Content.ImageBytes` and send `Contents.of(parts)`, keeping the JPEG
 bytes alive until the synchronous native call returns. Generation uses the synchronous
 API on the dedicated inference thread to avoid LiteRT 0.17.1 single-use async terminal
-callback hangs. Coroutine cancellation calls `Conversation.cancelProcess()` concurrently;
-the blocked call must return before closing the conversation or releasing the serialization
-mutex. Model initialization has no native cancellation API; cancelled callers check cancellation
+callback hangs. Pinned native `CancelProcess` is documented for async inference only;
+upstream also reports mid-decode teardown hangs (#2422, iOS 0.12). That report
+is not an Android 0.17.1 reproduction, and no synchronous cancellation path is
+verified here.
+Do not call it for synchronous generation. Cancelled callers discard late results/errors,
+while the blocked call must finish normally before closing the conversation or releasing
+the serialization mutex. Deletion clears meal notifications immediately, but cannot
+safely interrupt native CPU work already in flight on this SDK. Model initialization has no native cancellation API; cancelled callers check cancellation
 after initialization and never start generation. Text-only models reject images.
 Pinned 0.17.1 APIs and native CPU encoder/adapter support were verified (ADR-004);
 actual nutrition-photo accuracy/memory/latency still require phone acceptance.

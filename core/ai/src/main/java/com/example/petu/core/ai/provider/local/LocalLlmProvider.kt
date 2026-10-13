@@ -109,7 +109,7 @@ class LocalLlmProvider @Inject constructor(
                             thinkingConfig = responseFormat?.let { ThinkingConfig(enableThinking = false) })
                             .contents.contents.filterIsInstance<Content.Text>()
                             .joinToString(separator = "") { it.text }
-                    }, cancel = conversation::cancelProcess)
+                    })
                 }, close = { generationFailed ->
                     // Cleanup must not replace the original generation/cancellation failure.
                     if (!generationFailed) stage = LocalExecutionStage.CLEANUP

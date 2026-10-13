@@ -79,7 +79,7 @@ fun DailyAnalysisScreen(
         AlertDialog(
             onDismissRequest = { deletingMeal = null },
             title = { Text("Delete this meal?") },
-            text = { Text("This removes ${meal.foodName} and stops any ongoing analysis.") },
+            text = { Text("This removes ${meal.foodName}. Any analysis result for this meal will be discarded.") },
             confirmButton = { PetuActionButton(onClick = { deletingMeal = null; viewModel.deleteMeal(meal.id) }, style = PetuActionStyle.Destructive) { Text("Delete") } },
             dismissButton = { PetuActionButton(onClick = { deletingMeal = null }) { Text("Cancel") } },
         )
@@ -398,7 +398,7 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                         modifier = Modifier.weight(1f),
                     )
                     if (meal.analysisStatus != null) IconButton(onClick = onDelete) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete meal and stop analysis", tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete meal", tint = MaterialTheme.colorScheme.error)
                     }
                 }
                 Text(
