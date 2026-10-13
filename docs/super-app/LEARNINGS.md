@@ -80,16 +80,16 @@ Capabilities describe the exact artifact and adapter, not the model-family name.
 Nutrition's photo caller can send image-only content with system instructions;
 capability tests must cover that real shape rather than requiring invented text.
 
-Cancelling a coroutine does not interrupt a synchronous native inference call. Use
-the SDK’s cancellation API and retain conversation/engine ownership until native
-return; an early close or early mutex release can race the next feature’s job.
-Removing a durable row rejects stale writes but does not by itself clear notifications
-or stop compute.
-LiteRT 0.17.1 single-use async conversations can omit terminal callbacks (upstream
-issue #3266). Keep synchronous generation on the dedicated inference thread and
-register native cancellation without letting coroutine cancellation release ownership
-before the blocking call returns. Test cancellation with an actually blocked call,
-including late success/failure, not only simulated callback delivery.
+Cancelling a coroutine does not interrupt a synchronous native inference call.
+LiteRT 0.17.1 documents CancelProcess for async inference only, with a reported
+mid-decode cancellation teardown hang (upstream #2422); single-use async conversations
+also can omit terminal callbacks (#3266). Retain synchronous generation on its
+dedicated inference thread and preserve ownership until native returns normally.
+Discard results/errors after cancellation. Durable row deletion and notification
+clearing are immediate, but do not claim already-running native CPU work is stopped.
+Test with an actually blocked call, including late success/failure and cancellation
+before admission. Use an interrupted-native path only after its exact SDK lifecycle
+is verified; coroutine cancellation alone proves neither safe interruption nor cleanup.
 
 Cold WorkManager startup exposed a cleanup regression's five-second wall-clock
 assumption on a real runner. Use WorkManagerTestInitHelper with synchronous executors

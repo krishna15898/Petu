@@ -5,8 +5,12 @@
 ## Runtime and artifacts
 
 Use `litertlm-android` behind the shared provider SPI. `LocalLlmProvider` owns lazy
-Engine/Conversation lifecycle and serializes complete generations. Synchronous generation runs on the dedicated inference thread; cancellation invokes
-`cancelProcess` concurrently and retains ownership until the blocking call returns.
+Engine/Conversation lifecycle and serializes complete generations. Synchronous generation runs on the dedicated inference thread. Cancelled callers
+retain ownership until the blocking call returns and discard late results/errors.
+Do not invoke async-only `cancelProcess` on this path; upstream #2422 reports stuck
+session teardown after mid-decode cancellation on iOS 0.12; that is not an Android
+0.17.1 reproduction. No safe synchronous interrupt path is verified here. Native CPU work
+cannot safely be interrupted on the pinned SDK.
 Do not depend on single-use async terminal callbacks on pinned 0.17.1 (upstream #3266).
 A cached engine
 must match the artifact and satisfy the requested backends; a vision-enabled engine
