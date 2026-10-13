@@ -173,7 +173,7 @@ matching message format. Generated prompt text stays brief: `When the message
 matches this format:`, Category/Direction and relevant Title/Amount-field correction
 lines. Editing compacts only exact old generated boilerplate in the draft; custom
 prose and persisted/applied revisions remain unchanged until an explicit save.
-The Enabled row is center-aligned; Save/Cancel use full-width shared action pills.
+The Enabled row is center-aligned; Save uses a full-width shared action pill, and Back returns from the full-screen editor.
 Directives take precedence, selected fields bound the effect, and amount/type
 validation rejects impossible output. The request schema uses scalar types supported
 by the shared providers, including Gemini's `responseSchema`; empty/zero values for
@@ -407,7 +407,7 @@ notification access provides no historical SMS inbox backfill.
 | Transactions | One selected month of reverse-chronological history; searchable list with Category on the left and Account on the right, usable independently or together; day/month shown at the left of every row |
 | Captured notifications | One selected month of the retained capture audit; manual Track as transaction and open tracked transaction; no Clear history action |
 | Accounts | Detected bank/card accounts; rename from Spends settings |
-| Analysis Rules | Read-only format with Edit format, editable AI prompt, all-field defaults, enable/disable/delete, version review |
+| Analysis Rules | Full-screen current-rule editor with Back, read-only format and Edit format, editable AI prompt, all-field defaults, enable/disable/delete; no version controls |
 | People & sharing | Profile, saved people and nearby pairing |
 | Spends settings (via `settingsEntries`) | One group containing Notification access, Captured notifications, Analysis Rules and Accounts directly on main Settings; the standalone page retains a common People & sharing shortcut. App-wide AI selection stays in general Settings |
 
