@@ -54,7 +54,7 @@ Target layout:
 
 | File | Owner | Keys |
 |---|---|---|
-| `settings` (existing) | shell / `:core:datastore` | `theme`, backup settings (`auto_backup_enabled`, `override_backup`, `backup_folder_uri`) — **plus, frozen in place, the legacy nutrition profile keys** |
+| `settings` (existing) | shell / `:core:datastore` | `theme`, backup settings (`auto_backup_enabled`, `backup_folder_uri`; legacy `override_backup` is ignored) — **plus, frozen in place, the legacy nutrition profile keys** |
 | `ai` | `:core:ai` | per-task model overrides, default model id, `finance_online_llm_allowed` (the decision-#3 toggle), local-model states |
 | `finance` / `period` | each feature | feature preferences |
 
@@ -341,6 +341,9 @@ The error clears after a successful export. Queued data changes wait for an acti
 retry so a successful retry can be followed by a current backup. This
 folder/delivery-specific error is excluded from the typed backup contributors,
 alongside backup folder/password permissions.
+
+Automatic backup settings expose only Enable automatic backups and the selected folder. Every successful automatic backup replaces `petu_auto_backup.petu`, including installations that previously disabled overwrite. Write the complete encrypted replacement first; preserve the previous backup if export fails. If the document provider cannot delete or rename, retain the complete replacement rather than losing it. Manual export and restore retain their existing behavior.
+
 
 Removed mini-app domains are not registered or included in new exports. A regression
 restores retained JSON/files from a backup carrying the three retired domains, even

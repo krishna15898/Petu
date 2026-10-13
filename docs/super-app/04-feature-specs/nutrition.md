@@ -52,6 +52,9 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 
 ## Layout and daily totals
 
+Text-only meal capture uses the shared Back/title header at the top of the page,
+without reserving camera-control space above its heading.
+
 Manual nutrient editing scrolls the whole page so the keyboard cannot compress
 the nutrient list beneath the photo and title. Read mode keeps its inner nutrient
 list at ordinary portrait sizes; landscape and large text use page scrolling.

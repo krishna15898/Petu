@@ -324,7 +324,6 @@ class BackupPickerPasswordTest {
         whenever(registry.all).thenReturn(listOf(contributor))
         val prefs = mock<AutoBackupPreferences>()
         whenever(prefs.isEnabled).thenReturn(flowOf(false))
-        whenever(prefs.shouldOverride).thenReturn(flowOf(true))
         whenever(prefs.folderUri).thenReturn(flowOf(null))
         whenever(prefs.lastError).thenReturn(flowOf(null))
         val passwords = mock<BackupPassphraseStore>()

@@ -38,7 +38,6 @@ sealed interface BackupRestoreUiState {
 
 data class AutoBackupUiState(
     val isEnabled: Boolean = false,
-    val shouldOverride: Boolean = true,
     val folderUri: String? = null,
     val hasPassword: Boolean = false,
     val lastError: String? = null,
@@ -182,12 +181,11 @@ class BackupRestoreViewModel @Inject constructor(
 
     val autoBackupState: StateFlow<AutoBackupUiState> = combine(
         autoBackupPreferences.isEnabled,
-        autoBackupPreferences.shouldOverride,
         autoBackupPreferences.folderUri,
         passphraseStore.hasPassphrase,
         autoBackupPreferences.lastError,
-    ) { isEnabled, shouldOverride, folderUri, hasPassword, lastError ->
-        AutoBackupUiState(isEnabled, shouldOverride, folderUri, hasPassword, lastError)
+    ) { isEnabled, folderUri, hasPassword, lastError ->
+        AutoBackupUiState(isEnabled, folderUri, hasPassword, lastError)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AutoBackupUiState())
 
     suspend fun getStoredBackupPassword(): String? = passphraseStore.getPassphrase()
@@ -311,10 +309,6 @@ class BackupRestoreViewModel @Inject constructor(
 
     fun onAutoBackupToggled(isEnabled: Boolean) {
         viewModelScope.launch { autoBackupPreferences.setEnabled(isEnabled) }
-    }
-
-    fun onOverrideToggled(shouldOverride: Boolean) {
-        viewModelScope.launch { autoBackupPreferences.setShouldOverride(shouldOverride) }
     }
 
     fun onFolderSelected(uri: Uri) {
