@@ -40,6 +40,10 @@ data class SymptomLogUiState(
             (selectedTags.isNotEmpty() || savedTags.isNotEmpty())
 }
 
+sealed interface SymptomLogEffect {
+    data class Saved(val date: LocalDate) : SymptomLogEffect
+}
+
 @HiltViewModel
 class SymptomLogViewModel @Inject constructor(
     private val repository: PeriodRepository,
@@ -47,7 +51,7 @@ class SymptomLogViewModel @Inject constructor(
     private val feedback: ActionFeedback,
     private val localDateSource: LocalDateSource,
     private val stability: BackupStateGate? = null,
-) : PetuViewModel<SymptomLogUiState, Nothing>(SymptomLogUiState(date = localDateSource.current.value.date, today = localDateSource.current.value.date)) {
+) : PetuViewModel<SymptomLogUiState, SymptomLogEffect>(SymptomLogUiState(date = localDateSource.current.value.date, today = localDateSource.current.value.date)) {
 
     val localDay = localDateSource.current
 
@@ -143,6 +147,7 @@ class SymptomLogViewModel @Inject constructor(
                 setState {
                     copy(editorOpen = false, selectedTags = emptySet(), note = "", editorLoaded = false, isSaving = false)
                 }
+                sendEffect(SymptomLogEffect.Saved(draft.date))
                 feedback.show("Symptoms saved")
             } catch (cancelled: CancellationException) {
                 throw cancelled
