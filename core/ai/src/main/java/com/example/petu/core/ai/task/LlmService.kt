@@ -101,7 +101,8 @@ class LlmService @Inject constructor(
                 AppError.Unexpected(IllegalStateException("No LlmProvider registered for ${model.provider}")),
             )
 
-        val request = LlmRequest(model = model, system = system, parts = parts, jsonSchema = task.jsonSchema)
+        val request = LlmRequest(model = model, system = system, parts = parts, jsonSchema = task.jsonSchema,
+            maxOutputTokens = task.maxOutputTokens)
         // Resolving a task must not initialize unrelated providers or their secure stores.
         val provider = try {
             providerFactory.get()

@@ -44,6 +44,7 @@ object FinanceTasks {
         id = "finance.analyze_rule",
         routing = RoutingPolicy.DEFAULT,
         serializer = RuleAnalysisResult.serializer(),
+        maxOutputTokens = 256,
         jsonSchema = buildJsonObject {
             put("type", "object")
             putJsonObject("properties") {
@@ -69,6 +70,7 @@ object FinanceTasks {
         routing = RoutingPolicy.DEFAULT,
         serializer = CategorizeResponse.serializer(),
         jsonSchema = categorizeSchema(),
+        maxOutputTokens = 64,
     )
 
     /**
@@ -82,5 +84,6 @@ object FinanceTasks {
         routing = RoutingPolicy.DEFAULT,
         serializer = ExtractTitleResponse.serializer(),
         jsonSchema = extractTitleSchema(),
+        maxOutputTokens = 128,
     )
 }

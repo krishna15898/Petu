@@ -18,6 +18,9 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ResponseFormat
 import com.google.ai.edge.litertlm.ThinkingConfig
+import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -89,7 +92,7 @@ class LocalLlmProvider @Inject constructor(
                 currentCoroutineContext().ensureActive()
                 stage = LocalExecutionStage.REQUEST
                 val systemInstruction = buildSystemInstruction(request.system, request.jsonSchema)
-                val responseFormat = request.jsonSchema?.let { ResponseFormat.json(it.toString()) }
+                val responseFormat = request.jsonSchema?.let { ResponseFormat.json(localResponseSchema(it).toString()) }
 
                 // Conversation is AutoCloseable, not java.io.Closeable, so the stdlib's
                 // Closeable-bound `use {}` doesn't apply here - close manually instead.
@@ -100,12 +103,15 @@ class LocalLlmProvider @Inject constructor(
                         // JSON constraints apply to the final answer, not a
                         // model's optional thought-channel preface.
                         thinkingConfig = responseFormat?.let { ThinkingConfig(enableThinking = false) },
+                        maxOutputToken = request.maxOutputTokens,
+                        samplerConfig = responseFormat?.let { SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0) },
                     ),
                 )
                 stage = LocalExecutionStage.GENERATION
                 val text = runLocalGeneration(generate = {
                     awaitLocalGeneration(generate = {
                         conversation.sendMessage(contents, responseFormat = responseFormat,
+                            maxOutputToken = request.maxOutputTokens,
                             thinkingConfig = responseFormat?.let { ThinkingConfig(enableThinking = false) })
                             .contents.contents.filterIsInstance<Content.Text>()
                             .joinToString(separator = "") { it.text }
@@ -131,7 +137,9 @@ class LocalLlmProvider @Inject constructor(
     // decoder. LlmService still validates the result; a failure never retries or
     // falls back to unconstrained generation.
     private fun buildSystemInstruction(system: String?, jsonSchema: JsonObject?): String? {
-        val schemaInstruction = jsonSchema?.let { "Respond with JSON only, matching this schema:\n$it" }
+        // The decoder already receives the schema. Repeating it consumes the small
+        // bundles' context and can make models copy example values instead of the input.
+        val schemaInstruction = jsonSchema?.let { "Return compact JSON only, following the requested structure." }
         return listOfNotNull(system, schemaInstruction).takeIf { it.isNotEmpty() }?.joinToString(separator = "\n\n")
     }
 
@@ -152,6 +160,7 @@ class LocalLlmProvider @Inject constructor(
             Build.MANUFACTURER == "Genymotion" ||
             (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic"))
 
+    @OptIn(ExperimentalApi::class)
     private suspend fun engineFor(modelId: String, modelPath: String, needsVision: Boolean): Engine = engineMutex.withLock {
         val current = engine
         if (current != null && canReuseLocalEngine(loadedModelId, loadedVision, modelId, needsVision)) return current
@@ -159,6 +168,9 @@ class LocalLlmProvider @Inject constructor(
         engine = null
         loadedModelId = null
         current?.close()
+        // MTP speculative decoding does not preserve constrained grammar state on
+        // the pinned SDK (upstream #3944). Read by the SDK during engine construction.
+        ExperimentalFlags.enableSpeculativeDecoding = false
         val newEngine = Engine(
             EngineConfig(modelPath = modelPath, backend = Backend.CPU(),
                 visionBackend = if (needsVision) Backend.CPU() else null,

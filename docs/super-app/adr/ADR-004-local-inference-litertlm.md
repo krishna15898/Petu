@@ -35,7 +35,18 @@ rows accurate. Deleting a selected model retains selection, never enables billin
 
 LiteRT-LM 0.17.1 supports JSON Schema constrained decoding. For typed tasks, enable
 `ConversationConfig.enableResponseFormat` and pass the task's exact schema through
-`ResponseFormat.json` on the same generation. Disable optional thinking for these
+`ResponseFormat.json` on the same generation. Add only the local llguidance
+whitespace annotation described in Shared Infrastructure; semantic task constraints
+remain intact. Pinned 0.17.1 and 0.18.0 build the constraint token table from raw
+SP/BPE spellings (upstream #3510). Nutrition's compact ASCII-key numeric object
+avoids literal-space labels, repeated unit/name rows and unbounded arrays; its
+explicit task serializer converts the wire values to unchanged canonical DTOs.
+No runtime-generated repair or missing-value inference occurs during this conversion.
+Constrain output tokens per task, avoid duplicating the schema in prompts, use greedy
+sampling for structured output, and disable speculative decoding before engine
+construction (#3944). These workarounds require actual downloaded-model checks,
+including both grammar validity and meaningful values, not just compilation.
+Disable optional thinking for these
 JSON-only requests so the prompt starts the final answer rather than a thought channel.
 Keep prompts consistent with the
 JSON contract and validate the returned text with the task serializer. Constraint,

@@ -6,7 +6,9 @@ object FinancePrompts {
     /** Stable analyzer contract; the saved, editable rule supplies only matching instructions. */
     fun analyzeRuleSystem(savedPrompt: String): String =
         "Analyze one transaction message. Return title, category, amountMinor and direction as JSON. " +
-            "Use a short, readable merchant or purpose for title. Classify by the actual purchase/purpose; " +
+            "Use the merchant name from the current message as title when present. Never use a currency amount " +
+            "or a category such as Food Delivery as title when the message names the merchant. " +
+            "Classify by the actual purchase/purpose; " +
             "Swiggy/Zomato are FOOD_DELIVERY, dining out is RESTAURANTS, household bills are UTILITIES. " +
             "Default categories: ${Category.entries.joinToString(", ") { it.name }}; saved custom categories are allowed. " +
             "amountMinor is an integer in minor units of the message currency (INR 150.50 = 15050). " +
