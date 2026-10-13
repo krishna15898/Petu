@@ -16,12 +16,16 @@ sealed interface AppError {
             val modelName: String,
             val stage: LocalExecutionStage,
             val status: LocalRuntimeStatus,
+            val detail: LocalRuntimeDetail = LocalRuntimeDetail.UNKNOWN,
         ) : Llm
     }
     data class Unexpected(val cause: Throwable) : AppError
 }
 
 enum class LocalExecutionStage { PROVIDER, MODEL, REQUEST, GENERATION, CLEANUP }
+
+/** Finite native failure categories; raw exception payloads never leave the adapter. */
+enum class LocalRuntimeDetail { CONSTRAINT_COMMIT, CONSTRAINT_MASK, CONSTRAINT_SETUP, SCHEMA, TOKEN_LIMIT, TOKENIZER, UNKNOWN }
 
 enum class LocalRuntimeStatus {
     CANCELLED, INVALID_ARGUMENT, DEADLINE_EXCEEDED, NOT_FOUND, ALREADY_EXISTS,

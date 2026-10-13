@@ -32,6 +32,8 @@ import com.example.petu.feature.nutrition.domain.service.FitbitLogService
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlin.math.roundToInt
+import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler.Companion.foregroundNotificationId
+import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler.Companion.resultNotificationId
 
 @HiltWorker
 class NutritionLocalAnalysisWorker @AssistedInject constructor(
@@ -61,16 +63,15 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         val mealId = inputData.getLong(NutritionLocalAnalysisScheduler.KEY_MEAL_ID, 0)
         val jobId = inputData.getString(NutritionLocalAnalysisScheduler.KEY_JOB_ID)
         try {
-            val failed = if (claimedGeneration == null) null else backupStateGate.withStableState(claimedGeneration) {
+            if (claimedGeneration != null) backupStateGate.withStableState(claimedGeneration) {
                 val latest = mealLogger.getMealById(mealId)
                 if (latest != null && latest.analysisJobId == jobId && latest.analysisStatus in setOf(
                         NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) {
                     latest.copy(analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
                         analysisError = "Couldn't analyze this meal. Please try again.")
-                        .also { mealLogger.updateMeal(it) }
+                        .also { mealLogger.updateMeal(it); notifyFailure(it.foodName, mealId) }
                 } else null
             }
-            failed?.let { notifyFailure(it.foodName, mealId) }
         } catch (_: BackupStateException) {
             // Recovery owns the durable state; no second status mutation is allowed.
         }
@@ -120,7 +121,16 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
     }
 
     private suspend fun analyzeClaimedInput(input: SavedInput, mealId: Long, jobId: String): Result {
-        setForeground(foregroundInfo(mealId, input.meal.foodName))
+        val admitted = backupStateGate.withStableState {
+            val latest = mealLogger.getMealById(mealId)
+            if (latest?.analysisJobId != jobId || latest.analysisStatus != NutritionLocalAnalysisScheduler.STATUS_RUNNING) {
+                false
+            } else {
+                setForeground(foregroundInfo(mealId, input.meal.foodName))
+                true
+            }
+        }
+        if (!admitted) return Result.success()
         val task = if (input.text != null) NutritionTasks.analyzeText else NutritionTasks.analyzeImage
         val system = if (input.text != null) NutritionPrompts.analyzeTextSystem() else NutritionPrompts.analyzeImageSystem()
         val parts = if (input.text != null) listOf(LlmPart.Text(input.text)) else listOf(LlmPart.Image(checkNotNull(input.image)))
@@ -141,18 +151,20 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                     ).also { mealLogger.updateMeal(it) }
                 } ?: return Result.success()
                 fitbitLogService.logMealToFitbitIfConnected(completed)
-                notifyCompleted(completed)
+                backupStateGate.withStableState {
+                    val latest = mealLogger.getMealById(mealId)
+                    if (latest != null && latest.copy(fitbitLogId = completed.fitbitLogId) == completed) notifyCompleted(latest)
+                }
                 Result.success()
             }
             is AppResult.Failure -> {
-                val failed = backupStateGate.withStableState {
+                backupStateGate.withStableState {
                     val latest = mealLogger.getMealById(mealId) ?: return@withStableState null
                     if (latest.analysisJobId != jobId || latest.analysisStatus !in setOf(
                             NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) return@withStableState null
                     latest.copy(analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
-                        analysisError = result.error.toUserMessage()).also { mealLogger.updateMeal(it) }
+                        analysisError = result.error.toUserMessage()).also { mealLogger.updateMeal(it); notifyFailure(it.foodName, mealId) }
                 } ?: return Result.success()
-                notifyFailure(failed.foodName, mealId)
                 Result.failure()
             }
         }
@@ -223,12 +235,6 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         uri = Uri.parse("petu://nutrition/meal?mealId=$mealId"),
         requestCode = resultNotificationId(mealId),
     )
-
-    private fun foregroundNotificationId(mealId: Long): Int =
-        100_000 + ((mealId.hashCode() and 0x7fffffff) % 90_000)
-
-    private fun resultNotificationId(mealId: Long): Int =
-        200_000 + ((mealId.hashCode() and 0x7fffffff) % 90_000)
 
     private fun canNotify(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

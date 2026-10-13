@@ -25,6 +25,7 @@ import org.robolectric.annotation.Config
 class FitbitMealDeletionTest {
     private val store = ViewModelStore()
     private val meals = mock<MealLogger>()
+    private val scheduler = mock<com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler>()
     private val auth = mock<FitbitAuthRepository>()
     private val meal = LoggedMeal(id = 9, foodName = "Eggs", imageFileName = null,
         timestamp = 0, nutrients = listOf(NutrientDetail("Calories", 140.0, "kcal")), fitbitLogId = 7)
@@ -33,7 +34,7 @@ class FitbitMealDeletionTest {
 
     private suspend fun model(saved: LoggedMeal = meal): AnalysisViewModel {
         whenever(meals.getMealById(9)).thenReturn(saved)
-        return AnalysisViewModel(mock(), meals, mock(), FitbitLogService(auth, meals, mock()), BackupStateGate(RuntimeEnvironment.getApplication()), SavedStateHandle()).also {
+        return AnalysisViewModel(mock(), meals, mock(), FitbitLogService(auth, meals, mock()), BackupStateGate(RuntimeEnvironment.getApplication()), SavedStateHandle(), scheduler).also {
             store.put("analysis", it)
             it.loadLoggedMealById(9)
             shadowOf(Looper.getMainLooper()).idle()
@@ -47,6 +48,7 @@ class FitbitMealDeletionTest {
         viewModel.deleteMeal()
         shadowOf(Looper.getMainLooper()).idle()
         verify(meals, never()).deleteMealById(9)
+        verifyNoInteractions(scheduler)
         verify(auth, times(1)).deleteFoodLog(7)
         assertTrue(viewModel.uiState.value.error.orEmpty().contains("kept on this device"))
         assertEquals(meal.fitbitLogId, meals.getMealById(9)?.fitbitLogId)
@@ -64,6 +66,7 @@ class FitbitMealDeletionTest {
         viewModel.deleteMeal()
         shadowOf(Looper.getMainLooper()).idle()
         verify(meals, never()).deleteMealById(9)
+        verifyNoInteractions(scheduler)
         verify(auth, never()).deleteFoodLog(any())
         assertNotNull(viewModel.uiState.value.error)
     }
@@ -74,6 +77,10 @@ class FitbitMealDeletionTest {
         shadowOf(Looper.getMainLooper()).idle()
         verify(meals, times(1)).deleteMealById(9)
         verify(auth, never()).deleteFoodLog(any())
+        inOrder(meals, scheduler) {
+            verify(meals).deleteMealById(9)
+            verify(scheduler).cancel(9, null)
+        }
         Unit
     }
 }

@@ -16,11 +16,15 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.ResponseFormat
 import com.google.ai.edge.litertlm.ThinkingConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -82,6 +86,9 @@ class LocalLlmProvider @Inject constructor(
             withContext(inferenceDispatcher) {
                 stage = LocalExecutionStage.MODEL
                 val engine = engineFor(request.model.id, modelFile.path, needsLocalVision(request.parts))
+                // Engine loading itself has no cancellation API; do not start generation
+                // if deletion/cancellation happened while it was loading.
+                currentCoroutineContext().ensureActive()
                 stage = LocalExecutionStage.REQUEST
                 val systemInstruction = buildSystemInstruction(request.system, request.jsonSchema)
                 val responseFormat = request.jsonSchema?.let { ResponseFormat.json(it.toString()) }
@@ -99,12 +106,17 @@ class LocalLlmProvider @Inject constructor(
                 )
                 stage = LocalExecutionStage.GENERATION
                 val text = runLocalGeneration(generate = {
-                    // Message has no .text convenience property in this build (checked
-                    // by decompiling the pinned LiteRT-LM AAR, not just the docs, after
-                    // that assumption broke CI) - text parts live in message.contents.contents
-                    // (Message.contents: Contents, Contents.contents: List<Content>).
-                    val responseParts = conversation.sendMessage(contents, responseFormat = responseFormat).contents.contents
-                    responseParts.filterIsInstance<Content.Text>().joinToString(separator = "") { it.text }
+                    awaitLocalGeneration(start = { onText, onDone, onError ->
+                        conversation.sendMessageAsync(contents, object : MessageCallback {
+                            override fun onMessage(message: Message) {
+                                onText(message.contents.contents.filterIsInstance<Content.Text>()
+                                    .joinToString(separator = "") { it.text })
+                            }
+                            override fun onDone() = onDone.invoke()
+                            override fun onError(throwable: Throwable) = onError.invoke(throwable)
+                        }, responseFormat = responseFormat,
+                            thinkingConfig = responseFormat?.let { ThinkingConfig(enableThinking = false) })
+                    }, cancel = conversation::cancelProcess)
                 }, close = { generationFailed ->
                     // Cleanup must not replace the original generation/cancellation failure.
                     if (!generationFailed) stage = LocalExecutionStage.CLEANUP

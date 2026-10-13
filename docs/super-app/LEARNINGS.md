@@ -83,6 +83,12 @@ Capabilities describe the exact artifact and adapter, not the model-family name.
 Nutrition's photo caller can send image-only content with system instructions;
 capability tests must cover that real shape rather than requiring invented text.
 
+Cancelling a coroutine does not interrupt a synchronous native inference call. Use
+the SDK’s cancellation API and retain conversation/engine ownership until native
+completion; an early close or early mutex release can race the next feature’s job.
+Removing a durable row rejects stale writes but does not by itself clear notifications
+or stop compute.
+
 Cold WorkManager startup exposed a cleanup regression's five-second wall-clock
 assumption on a real runner. Use WorkManagerTestInitHelper with synchronous executors
 for its real database/cancellation assertions; close its test database afterward.

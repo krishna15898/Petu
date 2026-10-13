@@ -128,8 +128,8 @@ class DailyAnalysisViewModel @Inject constructor(
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { _feedbackEvent.send(it) }) {
             backupStateGate.withStableState {
                 val meal = mealLogger.getMealById(mealId) ?: return@withStableState
-                localAnalysisScheduler.cancel(mealId, meal.analysisJobId)
                 mealLogger.deleteMealById(mealId)
+                localAnalysisScheduler.cancel(mealId, meal.analysisJobId)
             }
         }
     }
