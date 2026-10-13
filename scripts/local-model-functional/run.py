@@ -146,7 +146,7 @@ def worker(work, model_id, case_name, cache_root=None):
     try:
         lm.set_min_log_severity(lm.LogSeverity.ERROR)
         schema = dict(case['schema'], **{'x-guidance': {'whitespace_pattern': '[ \\n\\r\\tĠĊ▁]*'}})
-        cache = cache_root / model_id if cache_root else work / 'uncached' / model_id
+        cache = cache_root / model_id if cache_root else ':nocache'
         if cache_root:
             cache.mkdir(parents=True, exist_ok=True, mode=0o700)
         # Optional valid shared cache matches production. Default uncached mode
