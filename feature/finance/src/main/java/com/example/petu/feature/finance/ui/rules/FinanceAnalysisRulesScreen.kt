@@ -60,7 +60,7 @@ fun FinanceAnalysisRulesScreen(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Saved at capture time. Changes to current rules do not change this spend's analysis.")
                 state.appliedRules.forEach { rule ->
-                    Text("${rule.name} · version ${rule.revision}", style = MaterialTheme.typography.titleMedium)
+                    Text(rule.name, style = MaterialTheme.typography.titleMedium)
                     Text("Message format", style = MaterialTheme.typography.labelLarge)
                     Text(AnalysisRules.forEditor(rule).matchText)
                     Text("AI prompt", style = MaterialTheme.typography.labelLarge)
