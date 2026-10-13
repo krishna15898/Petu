@@ -437,7 +437,7 @@ fun FinanceTxnEditorScreen(
 
         AnalysisRules.decodeAll(state.analysisRuleJson).forEach { rule ->
             PetuActionButton(onClick = { onNavigateToAnalysisRule(rule.id) }) {
-                Text("Analysis rule: ${rule.name} · version ${rule.revision}")
+                Text("Analysis rule: ${rule.name}")
             }
         }
         state.sourceMessageBody?.let { sourceMessage ->

@@ -285,7 +285,21 @@ explicit Retry; new shares and saved-person edits do not clear that failure.
 Android may defer background discovery, so delivery is eventual when both apps
 are closed. People & sharing is common to all mini-apps.
 
-## 2. Parsing pipeline (deterministic first, LLM fallback)
+## 2. Parsing pipeline
+
+The implemented capture path parses currency amounts, debit/credit keywords,
+merchant text, account tails and dates locally, applies fixed directives from enabled
+matching analysis rules, then saves a transaction before background AI runs. Without
+an analysis rule, AI changes the title and only an unresolved Other category without
+a cached mapping. A matching rule can change its selected title/category/amount/direction
+fields; fixed directives override AI proposals, and an amount must be present in the
+new message. Account, date, note and original message are outside this AI result.
+Failures preserve parsed values. Explicit editor saves invalidate an older job, and
+live results preserve unsaved drafts. The spend badge and applied-rule details show
+the rule name without a revision number; stored capture snapshots/history remain intact.
+
+The following full-field extractor is a historical design sketch, not the active
+capture pipeline:
 
 ```
 RawMessage
