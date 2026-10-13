@@ -42,6 +42,7 @@ class AnalysisViewModel @Inject constructor(
     private val fitbitLogService: FitbitLogService,
     private val backupStateGate: BackupStateGate,
     private val savedStateHandle: SavedStateHandle,
+    private val localAnalysisScheduler: com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalysisUiState(selectedDate = savedStateHandle[SELECTED_DATE]))
@@ -276,7 +277,11 @@ class AnalysisViewModel @Inject constructor(
                     }
                 }
 
-                mealLogger.deleteMealById(mealIdToDelete)
+                backupStateGate.withStableState {
+                    val latest = mealLogger.getMealById(mealIdToDelete)
+                    mealLogger.deleteMealById(mealIdToDelete)
+                    localAnalysisScheduler.cancel(mealIdToDelete, latest?.analysisJobId)
+                }
                 _feedbackEvent.send("Meal deleted")
                 _navigateBackEvent.send(Unit)
             }

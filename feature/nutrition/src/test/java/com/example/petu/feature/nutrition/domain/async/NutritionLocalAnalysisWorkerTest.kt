@@ -169,4 +169,38 @@ class NutritionLocalAnalysisWorkerTest {
         Unit
     }
 
+    @Test fun deletedMealCannotPublishLateSuccessFailureOrException() = runBlocking {
+        for (outcome in listOf("success", "failure", "exception")) {
+            val context: Context = RuntimeEnvironment.getApplication()
+            val meals = mock<MealLogger>()
+            var stored: LoggedMeal? = LoggedMeal(id = 7, foodName = "Synthetic meal", imageFileName = null,
+                timestamp = 0, nutrients = emptyList(), analysisInputText = "Synthetic meal",
+                analysisModelId = "gemini-2.5-flash", analysisJobId = "job", analysisStatus = "PENDING")
+            whenever(meals.getMealById(7)).thenAnswer { stored }
+            whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+            val llm = mock<LlmService>()
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any())) doSuspendableAnswer {
+                entered.complete(Unit); release.await()
+                when (outcome) {
+                    "success" -> AppResult.Success(ParsedNutritionResponse("Synthetic result", emptyList()))
+                    "failure" -> AppResult.Failure(AppError.Network(null))
+                    else -> throw IllegalStateException("synthetic failure")
+                }
+            }
+            val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
+            val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, mock(), fitbit, BackupStateGate(context))
+            val running = async { worker.doWork() }
+            entered.await()
+            stored = null
+            release.complete(Unit)
+            running.await()
+            assertNull(stored)
+            verify(meals, times(1)).updateMeal(any()) // RUNNING only, no resurrection.
+            verifyNoInteractions(fitbit)
+            assertTrue(org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications.isEmpty())
+        }
+    }
+
 }

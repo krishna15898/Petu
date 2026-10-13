@@ -37,9 +37,17 @@ fun ProfileScreen(onNavigateBack: () -> Unit, viewModel: ProfileViewModel = hilt
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         PetuTopBar(title = "Your profile", onNavigateBack = onNavigateBack)
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             PetuAvatar(state.nameDraft, state.photoDraft, size = 96.dp)
-            Row {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 PetuActionButton(onClick = { picker.launch("image/*") }, enabled = !state.busy) {
                     Text(if (state.photoDraft == null) "Add photo" else "Change photo")
                 }

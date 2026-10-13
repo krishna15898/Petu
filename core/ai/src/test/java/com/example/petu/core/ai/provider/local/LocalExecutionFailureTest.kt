@@ -8,6 +8,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalExecutionFailureTest {
+    @Test fun asyncSdkCodesAreRetainedWithoutTrustingArbitraryExceptionMessages() {
+        val envelope = "Status Code: 13. Message: synthetic-private-input"
+        assertEquals(LocalRuntimeStatus.INTERNAL, asyncNativeStatus(envelope))
+        assertEquals(LocalRuntimeStatus.UNKNOWN, localExecutionFailure("Synthetic model", LocalExecutionStage.GENERATION,
+            IllegalStateException(envelope)).status)
+    }
+    @Test fun detailedSdkFaultsRemainFiniteAndNeverExposeTheirPayload() {
+        val payload = "synthetic-private-meal-key-path"
+        for ((marker, detail) in listOf(
+            "Failed to commit token" to com.example.petu.core.common.LocalRuntimeDetail.CONSTRAINT_COMMIT,
+            "compute_mask() called after stop" to com.example.petu.core.common.LocalRuntimeDetail.CONSTRAINT_MASK,
+            "FstConstraintProvider only supports FstConstraintArg" to com.example.petu.core.common.LocalRuntimeDetail.CONSTRAINT_SETUP,
+            "Unsupported schema type" to com.example.petu.core.common.LocalRuntimeDetail.SCHEMA,
+            "maximum number of tokens" to com.example.petu.core.common.LocalRuntimeDetail.TOKEN_LIMIT,
+            "Constrained decoding is only supported for SentencePiece tokenizer" to com.example.petu.core.common.LocalRuntimeDetail.TOKENIZER,
+        )) {
+            val recognized = nativeDetail("Failed to call nativeSendMessage: INTERNAL: $marker $payload")
+            val failure = com.example.petu.core.common.AppError.Llm.LocalExecutionFailure(
+                "Synthetic model", LocalExecutionStage.GENERATION, LocalRuntimeStatus.INTERNAL, recognized)
+            assertEquals(detail, failure.detail)
+            assertTrue(failure.toUserMessage().contains("INTERNAL_${detail.name}"))
+            assertFalse(failure.toUserMessage().contains(payload))
+            assertEquals(com.example.petu.core.common.LocalRuntimeDetail.UNKNOWN,
+                localExecutionFailure("Synthetic model", LocalExecutionStage.GENERATION, IllegalStateException(marker)).detail)
+        }
+    }
+
     @Test fun nativeStatusAndStageSurviveWithoutLeakingExceptionPayloads() {
         val privatePayload = "synthetic-key-private-meal-and-model-path"
         for (stage in LocalExecutionStage.entries) {

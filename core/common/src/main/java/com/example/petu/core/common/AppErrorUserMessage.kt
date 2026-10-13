@@ -54,7 +54,8 @@ fun AppError.toUserMessage(): String = when (this) {
             LocalExecutionStage.GENERATION -> "$modelName couldn't generate a response."
             LocalExecutionStage.CLEANUP -> "$modelName couldn't finish this request."
         }
-        "$failure Your input was kept. Diagnostic: LOCAL_${stage.name}_${status.name}."
+        val suffix = if (detail == LocalRuntimeDetail.UNKNOWN) "" else "_${detail.name}"
+        "$failure Your input was kept. Diagnostic: LOCAL_${stage.name}_${status.name}$suffix."
     }
     is AppError.Unexpected -> "Something went wrong. Please try again."
 }

@@ -121,9 +121,10 @@ system-speech transcripts, camera photos, and gallery photos all persist a pendi
   normalizes the result, updates the existing row, syncs Fitbit, and posts completion
   macros when notifications are allowed;
 - deleting a pending/running/failed meal requires confirmation; deletion cancels
-  its unique work and the
-  worker checks the generation/row again before writing, so a late result cannot
-  resurrect a deleted meal;
+  its unique work and immediately clears that meal’s ongoing/result notifications.
+  Foreground admission and terminal notifications recheck the row inside the same
+  stable state lease as deletion, so a late job cannot resurrect the meal or post
+  an obsolete result;
 - failed jobs remain visible with an aligned, themed Retry button and refresh icon,
   which creates a new generation;
 - notification taps read the current database state: pending/running/failed meals

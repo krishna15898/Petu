@@ -123,13 +123,20 @@ backend only when the request contains an image. Cache the model identity and
 loaded vision capability: a vision-enabled engine can serve text, while a text-only
 engine must be replaced for an image request. Map ordered `LlmPart` inputs to
 `Content.Text`/`Content.ImageBytes` and send `Contents.of(parts)`, keeping the JPEG
-bytes alive until synchronous generation completes. Text-only models reject images.
+bytes alive until the native terminal callback. Generation uses the callback-based
+async API; cancellation calls `Conversation.cancelProcess()` and waits for its terminal
+callback before closing the conversation or releasing the serialization mutex. Model
+initialization has no native cancellation API; cancelled callers check cancellation
+after initialization and never start generation. Text-only models reject images.
 Pinned 0.17.1 APIs and native CPU encoder/adapter support were verified (ADR-004);
 actual nutrition-photo accuracy/memory/latency still require phone acceptance.
 
 Local structured output uses LiteRT-LM 0.17.1's constrained decoder: enable
 `ConversationConfig.enableResponseFormat` for schema-bearing requests and pass
-the exact task schema through `ResponseFormat.json` to `sendMessage`. Prompts also
+the exact task schema through `ResponseFormat.json` to `sendMessageAsync`.
+Disable thinking on the conversation and explicitly on each constrained message.
+Native failures retain a finite stage/status/detail code, including async numeric
+SDK statuses; no raw native messages, model paths, token contents or inputs enter UI. Prompts also
 request the same JSON shape. Invalid typed output returns `AppError.Llm.UnparseableOutput` immediately,
 without a second repair inference. The owner requires fail-fast errors with explicit
 user retry. Enumerated-label decoding remains deferred until a real task needs it.
@@ -220,6 +227,10 @@ workers never use the cached LiteRT-LM engine concurrently. Nutrition uses this 
 for text/voice and photos with a vision-capable selection; favourite meals need no
 inference. Finance uses it for title/category enrichment after deterministic parsing
 has created the transaction, with either an online or downloaded local selection.
+The profile editor spaces the avatar, photo actions and sharing caption separately.
+Photo actions wrap on narrow or large-font screens; username and Save retain their
+existing draft/persistence behavior.
+
 Explicit retries capture the current selection and a new generation; pending jobs
 retain their pinned model across backup/import.
 

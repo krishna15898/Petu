@@ -56,4 +56,22 @@ class NutritionRetryModelTest {
         assertEquals("Two eggs", meals.getMealById(7)?.analysisInputText)
         Unit
     }
+    @Test fun deletingRunningMealInvalidatesRowBeforeCancellingItsGeneration() = runBlocking {
+        val meal = LoggedMeal(id = 7, foodName = "Synthetic meal", imageFileName = null, timestamp = 0,
+            nutrients = emptyList(), analysisStatus = "RUNNING", analysisJobId = "synthetic-job")
+        val meals = mock<MealLogger>()
+        whenever(meals.getMealById(7)).thenReturn(meal)
+        val scheduler = mock<NutritionLocalAnalysisScheduler>()
+        val dates = mock<LocalDateSource>()
+        whenever(dates.current).thenReturn(MutableStateFlow(LocalDay(LocalDate.of(2026, 10, 9), ZoneId.of("UTC"))))
+        val model = DailyAnalysisViewModel(meals, mock(), scheduler, mock(), BackupStateGate(RuntimeEnvironment.getApplication()), dates, SavedStateHandle())
+        store.put("daily", model)
+        model.deleteMeal(7)
+        shadowOf(Looper.getMainLooper()).idle()
+        inOrder(meals, scheduler) {
+            verify(meals).deleteMealById(7)
+            verify(scheduler).cancel(7, "synthetic-job")
+        }
+    }
+
 }
