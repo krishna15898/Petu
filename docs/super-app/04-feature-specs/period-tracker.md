@@ -42,8 +42,8 @@ Current interaction rules from device feedback:
   and symptom history have no separate creation buttons; history rows remain
   editable and deletable. History and settings retain their header shortcuts.
 - The whole calendar box, including its centered month/year, weekdays and grid,
-  supports month swipes. A completed horizontal swipe left opens one previous month;
-  right opens one next month, including in RTL. Vertical gestures still scroll and
+  supports month swipes. A completed horizontal swipe left opens one next month;
+  right opens one previous month, including in RTL. Vertical gestures still scroll and
   date taps keep their logging actions. Previous/Next arrows remain available.
   The browsed month survives rotation and process recreation.
 - Relative cycle days, countdowns, today's calendar highlight, ongoing-period
