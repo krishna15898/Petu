@@ -5,7 +5,10 @@
 ## Runtime and artifacts
 
 Use `litertlm-android` behind the shared provider SPI. `LocalLlmProvider` owns lazy
-Engine/Conversation lifecycle and serializes complete generations. A cached engine
+Engine/Conversation lifecycle and serializes complete generations. Synchronous generation runs on the dedicated inference thread; cancellation invokes
+`cancelProcess` concurrently and retains ownership until the blocking call returns.
+Do not depend on single-use async terminal callbacks on pinned 0.17.1 (upstream #3266).
+A cached engine
 must match the artifact and satisfy the requested backends; a vision-enabled engine
 can also serve text. Clear identity before engine replacement. Load the image
 encoder only for image-bearing requests, not for ordinary Gemma text tasks.

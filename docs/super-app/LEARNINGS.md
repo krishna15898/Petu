@@ -16,13 +16,10 @@ See [cloud UI testing](CLOUD-UI-TESTING.md); adoption remains optional/local.
 A headless API 29 x86_64 emulator can boot without KVM and accept
 real ADB navigation, keyboards, saves and screenshot capture. Software CPU/graphics
 is slow; inspect activity/logs after wait timeouts before treating them as crashes.
-ModalBottomSheet owns a separate window Back callback. Route its dismiss request
-through the current editor focus/keyboard handler; an Activity BackHandler alone
-may not receive platform Back. Verify the keyboard is visibly open, then Back
-hides it without leaving the rule sheet. A swipe invokes dismissal after the sheet
-has transitioned to Hidden: complete that dismissal and clear the draft. Do not
-reuse the focus-only Back handler for a completed hide or the mounted editor can
-become unreachable. Verify both Back-with-keyboard and swipe-dismiss/reopen.
+The analysis-rule editor uses a full-screen dialog, with no draggable sheet or
+swipe-to-dismiss path. Its own window receives platform Back: first clear focus and
+hide the keyboard, then a subsequent Back leaves the editor. Do not restore the old
+sheet hide/dismiss behavior. Verify keyboard Back, page Back and reopening the draft.
 
 Native inference is deliberately guarded on emulators after a native SIGILL.
 [Functional testing](FUNCTIONAL-TESTING.md) owns the reusable interaction procedure.
@@ -85,9 +82,14 @@ capability tests must cover that real shape rather than requiring invented text.
 
 Cancelling a coroutine does not interrupt a synchronous native inference call. Use
 the SDK’s cancellation API and retain conversation/engine ownership until native
-completion; an early close or early mutex release can race the next feature’s job.
+return; an early close or early mutex release can race the next feature’s job.
 Removing a durable row rejects stale writes but does not by itself clear notifications
 or stop compute.
+LiteRT 0.17.1 single-use async conversations can omit terminal callbacks (upstream
+issue #3266). Keep synchronous generation on the dedicated inference thread and
+register native cancellation without letting coroutine cancellation release ownership
+before the blocking call returns. Test cancellation with an actually blocked call,
+including late success/failure, not only simulated callback delivery.
 
 Cold WorkManager startup exposed a cleanup regression's five-second wall-clock
 assumption on a real runner. Use WorkManagerTestInitHelper with synchronous executors

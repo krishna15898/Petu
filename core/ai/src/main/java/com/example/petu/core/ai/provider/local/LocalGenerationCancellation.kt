@@ -1,41 +1,51 @@
 package com.example.petu.core.ai.provider.local
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
-/** Keep the conversation/engine owned until the native terminal callback, even on cancellation. */
+/**
+ * Invoke synchronous inference on the caller's dedicated inference thread. The suspension
+ * block cannot exit until native returns, so cancellation never releases ownership early.
+ * Cancellation handlers run on the cancelling thread and can stop the blocked native call.
+ * Avoid LiteRT 0.17.1's single-use async terminal-callback hang (upstream issue #3266).
+ */
 internal suspend fun awaitLocalGeneration(
-    start: (onText: (String) -> Unit, onDone: () -> Unit, onError: (Throwable) -> Unit) -> Unit,
+    generate: () -> String,
     cancel: () -> Unit,
-): String {
-    currentCoroutineContext().ensureActive()
-    val terminal = CompletableDeferred<Result<String>>()
-    val text = StringBuilder()
-    start(
-        { chunk -> text.append(chunk) },
-        { terminal.complete(Result.success(text.toString())) },
-        { error -> terminal.complete(Result.failure(error)) },
-    )
-    try {
-        return terminal.await().getOrThrow()
-    } catch (cancelled: CancellationException) {
-        withContext(NonCancellable) {
-            if (!terminal.isCompleted) {
+): String = suspendCancellableCoroutine { continuation ->
+    val cancellationGate = Any()
+    var running = false
+    continuation.invokeOnCancellation { cause ->
+        synchronized(cancellationGate) {
+            if (running) {
                 try {
                     cancel()
                 } catch (error: Exception) {
-                    cancelled.addSuppressed(error)
+                    cause?.addSuppressed(error)
                 } catch (error: LinkageError) {
-                    cancelled.addSuppressed(error)
+                    cause?.addSuppressed(error)
                 }
-                // Never close a live native conversation or admit the next generation early.
-                terminal.await()
             }
         }
-        throw cancelled
+    }
+    val admitted = synchronized(cancellationGate) {
+        continuation.isActive.also { running = it }
+    }
+    if (admitted) {
+        try {
+            val result = generate()
+            // Finish any concurrent cancellation call before cleanup may close the handle.
+            synchronized(cancellationGate) { running = false }
+            continuation.resume(result)
+        } catch (error: Exception) {
+            synchronized(cancellationGate) { running = false }
+            continuation.resumeWithException(error)
+        } catch (error: LinkageError) {
+            synchronized(cancellationGate) { running = false }
+            continuation.resumeWithException(error)
+        } finally {
+            synchronized(cancellationGate) { running = false }
+        }
     }
 }

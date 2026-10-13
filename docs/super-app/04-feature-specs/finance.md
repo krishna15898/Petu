@@ -198,7 +198,7 @@ preferences create a separate format rule. Correction proposals select the rule 
 owned the corrected field in the spend snapshot, then resolve its current revision
 for user review (or propose a new rule when it was deleted); missing capture origin suppresses automatic suggestions.
 Deselected amount directives do not affect validation. A spend's applied-rule link
-shows its immutable snapshot and revision even after the current rule is edited or
+shows the rule name and immutable settings snapshot without a revision number even after the current rule is edited or
 deleted; editing current rules remains available in Analysis Rules settings.
 
 The editor no longer offers example messages or a Test prompt action. Previously
@@ -218,7 +218,7 @@ the current settings and atomically guard writes by job generation, so a manual
 edit or restore cannot be overwritten by stale analysis. Restore assigns a fresh
 job generation atomically while retaining the pinned model and prompt snapshots.
 Captured spends link back
-to each applied rule/version.
+to each applied rule snapshot without displaying its stored version.
 
 ### Shared expenses with saved people (same Wi-Fi)
 
