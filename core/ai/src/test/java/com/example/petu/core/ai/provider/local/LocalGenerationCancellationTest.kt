@@ -2,55 +2,79 @@ package com.example.petu.core.ai.provider.local
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class LocalGenerationCancellationTest {
-    @Test fun chunksAreAssembledOnceAndNativeFailureIsPreserved() = runBlocking {
-        assertEquals("{\"value\":1}", awaitLocalGeneration(start = { text, done, _ ->
-            text("{\"value\":"); text("1}"); done()
-        }, cancel = { fail("Completed generation must not be cancelled") }))
+    @Test fun synchronousReturnAndNativeFailureArePreservedWithoutCallbacks() = runBlocking {
+        assertEquals("{\"value\":1}", awaitLocalGeneration(generate = { "{\"value\":1}" }, cancel = { fail() }))
         val failure = IllegalStateException("synthetic native failure")
         try {
-            awaitLocalGeneration(start = { _, _, error -> error(failure) }, cancel = { fail() })
+            awaitLocalGeneration(generate = { throw failure }, cancel = { fail() })
             fail()
-        } catch (actual: Exception) { assertSame(failure, actual) }
+        } catch (actual: Exception) { assertTrue(generateSequence(actual as Throwable) { it.cause }.any { it === failure }) }
     }
 
-    @Test fun cancellationStopsNativeGenerationAndRetainsOwnershipUntilTerminalCallback() = runBlocking {
-        lateinit var done: () -> Unit
-        var stops = 0
-        var closes = 0
-        val job = async(start = CoroutineStart.UNDISPATCHED) {
+    @Test fun cancellationStopsBlockedNativeCallAndRetainsOwnershipUntilReturn() = runBlocking {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val stops = AtomicInteger()
+        val closes = AtomicInteger()
+        val job = async(Dispatchers.IO) {
             runLocalGeneration(generate = {
-                awaitLocalGeneration(start = { _, terminal, _ -> done = terminal }, cancel = { stops++ })
-            }, close = { failed -> assertTrue(failed); closes++ })
+                awaitLocalGeneration(generate = {
+                    entered.countDown()
+                    check(release.await(5, TimeUnit.SECONDS))
+                    "late success"
+                }, cancel = { stops.incrementAndGet() })
+            }, close = { failed -> assertTrue(failed); closes.incrementAndGet() })
         }
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
         job.cancel()
-        // Drive the cancelled continuation deterministically, without a deadline.
-        kotlinx.coroutines.yield()
-        assertEquals(1, stops)
-        assertEquals(0, closes)
+        assertEquals(1, stops.get())
+        assertEquals(0, closes.get())
         assertFalse(job.isCompleted)
-        done()
-        job.join()
+        release.countDown()
+        withTimeout(5_000) { job.join() }
         assertTrue(job.isCancelled)
-        assertEquals(1, closes)
+        assertEquals(1, closes.get())
     }
 
-    @Test fun cancellationBeforeStartNeverCallsNativeAndLateSuccessIsNotPublished() = runBlocking {
+    @Test fun cancellationBeforeStartNeverCallsNative() = runBlocking {
         val before = async(start = CoroutineStart.LAZY) {
-            awaitLocalGeneration(start = { _, _, _ -> fail("Cancelled before start") }, cancel = { fail() })
+            awaitLocalGeneration(generate = { fail("Cancelled before start"); "" }, cancel = { fail() })
         }
         before.cancel(); before.join()
-        lateinit var done: () -> Unit
-        val late = async(start = CoroutineStart.UNDISPATCHED) {
-            awaitLocalGeneration(start = { text, terminal, _ -> text("answer"); done = terminal }, cancel = { fail("Already terminal") })
+    }
+
+    @Test fun lateNativeFailureAndCancellationFailureDoNotEscapeDeletion() = runBlocking {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val failure = IllegalStateException("late native failure")
+        val cancelFailure = IllegalStateException("cancel failure")
+        val closes = AtomicInteger()
+        val job = async(Dispatchers.IO) {
+            runLocalGeneration(generate = {
+                awaitLocalGeneration(generate = {
+                    entered.countDown()
+                    check(release.await(5, TimeUnit.SECONDS))
+                    throw failure
+                }, cancel = { throw cancelFailure })
+            }, close = { failed -> assertTrue(failed); closes.incrementAndGet() })
         }
-        done()
-        late.cancel()
-        try { late.await(); fail("Late success must not escape cancellation") } catch (_: CancellationException) { }
+        assertTrue(entered.await(5, TimeUnit.SECONDS)); job.cancel()
+        assertEquals(0, closes.get()); release.countDown()
+        try { withTimeout(5_000) { job.await() }; fail() } catch (cancelled: CancellationException) {
+            assertTrue(generateSequence(cancelled as Throwable) { it.cause }
+                .any { it.suppressed.contains(cancelFailure) })
+        }
+        assertEquals(1, closes.get())
     }
 }

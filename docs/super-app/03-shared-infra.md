@@ -114,8 +114,8 @@ bundle SHA under the same filename. `ModelCatalogTest` enforces immutable revisi
   `ModelSelectionScreen`. Enqueued or blocked work shows "Queued" with Cancel;
   only running work shows percentage progress, so a waiting network constraint
   is not presented as an active transfer;
-- `LocalLlmProvider` lazily creates and caches one LiteRT-LM `Engine`/`Conversation`
-  per loaded model (reload cost is real at this file size); inference runs on a
+- `LocalLlmProvider` lazily creates and caches one LiteRT-LM `Engine`
+  per loaded model, with a fresh `Conversation` per request (reload cost is real at this file size); inference runs on a
   dedicated single-thread dispatcher, per ADR-004's stated risk mitigation.
 
 For Gemma, initialize `EngineConfig` with the CPU text backend; add the CPU vision
@@ -123,10 +123,11 @@ backend only when the request contains an image. Cache the model identity and
 loaded vision capability: a vision-enabled engine can serve text, while a text-only
 engine must be replaced for an image request. Map ordered `LlmPart` inputs to
 `Content.Text`/`Content.ImageBytes` and send `Contents.of(parts)`, keeping the JPEG
-bytes alive until the native terminal callback. Generation uses the callback-based
-async API; cancellation calls `Conversation.cancelProcess()` and waits for its terminal
-callback before closing the conversation or releasing the serialization mutex. Model
-initialization has no native cancellation API; cancelled callers check cancellation
+bytes alive until the synchronous native call returns. Generation uses the synchronous
+API on the dedicated inference thread to avoid LiteRT 0.17.1 single-use async terminal
+callback hangs. Coroutine cancellation calls `Conversation.cancelProcess()` concurrently;
+the blocked call must return before closing the conversation or releasing the serialization
+mutex. Model initialization has no native cancellation API; cancelled callers check cancellation
 after initialization and never start generation. Text-only models reject images.
 Pinned 0.17.1 APIs and native CPU encoder/adapter support were verified (ADR-004);
 actual nutrition-photo accuracy/memory/latency still require phone acceptance.

@@ -16,8 +16,6 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
-import com.google.ai.edge.litertlm.Message
-import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.ResponseFormat
 import com.google.ai.edge.litertlm.ThinkingConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -106,16 +104,11 @@ class LocalLlmProvider @Inject constructor(
                 )
                 stage = LocalExecutionStage.GENERATION
                 val text = runLocalGeneration(generate = {
-                    awaitLocalGeneration(start = { onText, onDone, onError ->
-                        conversation.sendMessageAsync(contents, object : MessageCallback {
-                            override fun onMessage(message: Message) {
-                                onText(message.contents.contents.filterIsInstance<Content.Text>()
-                                    .joinToString(separator = "") { it.text })
-                            }
-                            override fun onDone() = onDone.invoke()
-                            override fun onError(throwable: Throwable) = onError.invoke(throwable)
-                        }, responseFormat = responseFormat,
+                    awaitLocalGeneration(generate = {
+                        conversation.sendMessage(contents, responseFormat = responseFormat,
                             thinkingConfig = responseFormat?.let { ThinkingConfig(enableThinking = false) })
+                            .contents.contents.filterIsInstance<Content.Text>()
+                            .joinToString(separator = "") { it.text }
                     }, cancel = conversation::cancelProcess)
                 }, close = { generationFailed ->
                     // Cleanup must not replace the original generation/cancellation failure.
