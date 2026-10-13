@@ -112,8 +112,9 @@ and `GRADLE_USER_HOME` must identify the build's JDK/cache. Never run native eng
 concurrently with Gradle verification. Each native case has its own process and a
 bounded test deadline, with no automatic app retries or paid provider calls.
 
-The default host run disables optional packed-weight disk caching to avoid duplicating
-the catalog. That is a test configuration, not the app's writable `cacheDir`.
+The default host run passes the documented `:nocache` sentinel to disable optional
+packed-weight disk caching. A nonexistent directory is not an uncached setting: the
+SDK still configures caching and its load/save behavior must not be assumed. That is a test configuration, not the app's writable `cacheDir`.
 For an allocation failure, rerun the affected model with `--cache-root /path/to/cache`
 and enough cache space before judging compatibility: sharing packed weights between
 Phi's prefill graphs materially reduces initialization memory. A tmpfs cache still
