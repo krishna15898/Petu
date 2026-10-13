@@ -75,6 +75,7 @@ fun SymptomLogScreen(
     if (showDatePicker && uiState.editorOpen) {
         PetuDatePickerDialog(
             initialDate = uiState.date,
+            maxDate = localDay.date,
             onDismiss = { showDatePicker = false },
             onDateSelected = { date ->
                 showDatePicker = false
@@ -167,6 +168,9 @@ private fun SymptomLogDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = PetuInkMuted,
                     )
+                }
+                if (state.date.isAfter(state.today)) {
+                    Text("Symptoms can be logged for today or earlier.", color = MaterialTheme.colorScheme.error)
                 }
                 state.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

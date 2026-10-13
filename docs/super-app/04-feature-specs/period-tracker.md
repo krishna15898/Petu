@@ -28,6 +28,12 @@ in history. Summaries and estimates use periods that have already started; when
 only future rows exist, they describe the saved future date instead of claiming
 that no periods were logged.
 
+Symptoms can be logged only for today or earlier, enforced by calendar actions,
+the shared date picker, Save and persistence. Restored future-dated symptom records
+remain intact and deletable; new or edited symptom entries cannot be saved on a
+future date. An open draft retains its date, tags and note across local-day changes,
+with Save disabled if its date becomes future.
+
 ## Screen interactions
 
 Current interaction rules from device feedback:

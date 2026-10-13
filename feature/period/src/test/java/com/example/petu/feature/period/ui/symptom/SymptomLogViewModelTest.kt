@@ -67,6 +67,23 @@ class SymptomLogViewModelTest {
     }
 
     @Test
+    fun `day moving before an open draft blocks Save without losing input or writing`() = runBlocking {
+        val viewModel = model()
+        viewModel.onNoteChanged("Retained date-change draft")
+        days.value = LocalDay(date.minusDays(1), ZoneId.of("UTC"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(viewModel.state.value.canSave)
+        viewModel.onSave()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(viewModel.state.value.editorOpen)
+        assertEquals(date, viewModel.state.value.date)
+        assertEquals("Retained date-change draft", viewModel.state.value.note)
+        assertEquals(setOf(SymptomTag.FATIGUE), viewModel.state.value.selectedTags)
+        assertEquals("Symptoms can be logged for today or earlier.", viewModel.state.value.saveError)
+        verify(repository, never()).saveSymptomLogsForDate(any(), any(), any())
+    }
+
+    @Test
     fun `blocked recovery command retains symptom draft without launching persistence`() = runBlocking {
         val gate = mock<BackupStateGate>()
         whenever(gate.captureCommandGeneration()).thenThrow(BackupRecoveryRequiredException("Finish restore recovery first."))

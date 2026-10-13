@@ -75,8 +75,11 @@ backup payload. Rule changes apply to future captures; existing spends retain th
 exact applied prompt versions and manual corrections. The rule editor exposes the
 message format and full prompt, defaults to all four analysis fields, and omits
 scope/sender/source/field/priority/example/test controls. Back while typing clears
-focus and dismisses the keyboard before dismissing the editor. A completed swipe
-hide must close the draft so the editor can reopen; it is a dismissal, not Back.
+focus and dismisses the keyboard before leaving the editor. The editor fills the
+screen and returns through Back; it cannot be dragged down or dismissed by tapping
+outside. Its fields can scroll within the page. Show only the latest rule settings,
+without version-history or restore controls; retain immutable history in storage
+and backups.
 Analysis status must
 follow persisted results without overwriting unsaved edits or showing conflicting
 progress/failure/review banners.

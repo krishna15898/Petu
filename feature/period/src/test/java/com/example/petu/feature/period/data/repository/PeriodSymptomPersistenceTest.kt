@@ -53,6 +53,28 @@ class PeriodSymptomPersistenceTest {
     }
 
     @Test
+    fun `future symptom writes fail before mutation while restored future rows remain deletable`() = runBlocking {
+        val future = LocalDate.now().plusDays(1)
+        val saved = SymptomLog(id = 17, date = future, tag = SymptomTag.FATIGUE, note = "Restored fixture")
+        repository.replaceAllSymptomLogs(listOf(saved))
+        assertEquals(listOf(saved), database.symptomLogDao().getForDateSnapshot(future))
+        org.mockito.kotlin.clearInvocations(scheduler)
+        try {
+            repository.upsertSymptomLog(saved.copy(note = "Rejected edit"))
+            fail("Future individual symptom write accepted")
+        } catch (_: IllegalArgumentException) { }
+        try {
+            repository.saveSymptomLogsForDate(future, setOf(SymptomTag.HEADACHE), "Rejected selection")
+            fail("Future day replacement accepted")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(listOf(saved), database.symptomLogDao().getForDateSnapshot(future))
+        verify(scheduler, never()).requestBackup()
+        repository.saveSymptomLogsForDate(future, emptySet(), null)
+        assertTrue(database.symptomLogDao().getForDateSnapshot(future).isEmpty())
+        verify(scheduler).requestBackup()
+    }
+
+    @Test
     fun `saving a day replaces the entire selection and note without touching other dates`() = runBlocking {
         val other = SymptomLog(id = 4, date = date.minusDays(1), tag = SymptomTag.BLOATING, note = "Earlier note")
         database.symptomLogDao().insertAll(

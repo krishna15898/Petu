@@ -52,6 +52,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
+import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.theme.PetuInkMuted
 import com.example.petu.feature.nutrition.ui.capture.components.CameraPreview
@@ -337,25 +338,16 @@ fun CaptureScreen(
                     }
                 }
             } else {
-                IconButton(
-                    onClick = onNavigateBack,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .imePadding()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp)
-                        .padding(top = 84.dp, bottom = 24.dp),
+                        .padding(top = 4.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("Add a meal", style = MaterialTheme.typography.headlineMedium)
+                    PetuTopBar(title = "Add a meal", onNavigateBack = onNavigateBack)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "The selected model supports text only. Describe your meal by text or voice, or select a text-and-image model for photos.",

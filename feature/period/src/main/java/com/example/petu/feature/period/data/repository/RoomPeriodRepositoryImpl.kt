@@ -52,6 +52,7 @@ class RoomPeriodRepositoryImpl @Inject constructor(
     override suspend fun getSymptomLogForDateAndTag(date: LocalDate, tag: SymptomTag): SymptomLog? =
         symptomLogDao.getForDateAndTag(date, tag)
     override suspend fun upsertSymptomLog(log: SymptomLog): Long = stableMutation {
+        require(!log.date.isAfter(LocalDate.now())) { "Symptoms can be logged for today or earlier." }
         symptomLogDao.upsert(log).also { partners?.ownDataChangedUnderStableState() }
     }
 
@@ -62,6 +63,7 @@ class RoomPeriodRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveSymptomLogsForDate(date: LocalDate, tags: Set<SymptomTag>, note: String?) = stableMutation {
+        require(tags.isEmpty() || !date.isAfter(LocalDate.now())) { "Symptoms can be logged for today or earlier." }
         symptomLogDao.replaceForDate(date, tags, note?.trim()?.ifEmpty { null })
         partners?.ownDataChangedUnderStableState()
         Unit

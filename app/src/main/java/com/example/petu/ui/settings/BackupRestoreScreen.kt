@@ -50,7 +50,6 @@ fun BackupRestoreScreen(
 
     var passwordRequest by rememberSaveable { mutableStateOf<PasswordRequest?>(null) }
     var showAutoBackupDialog by rememberSaveable { mutableStateOf(false) }
-    var showOverrideDialog by rememberSaveable { mutableStateOf(false) }
     var importFlowActive by rememberSaveable { mutableStateOf(false) }
     var showExportPasswordChoice by rememberSaveable { mutableStateOf(false) }
 
@@ -104,18 +103,6 @@ fun BackupRestoreScreen(
                 showAutoBackupDialog = false
             },
             onDismiss = { showAutoBackupDialog = false },
-        )
-    }
-
-    if (showOverrideDialog) {
-        ConfirmationDialog(
-            title = "Keep separate backup files?",
-            text = "Petu will keep each automatic backup as a separate file.",
-            onConfirm = {
-                viewModel.onOverrideToggled(false)
-                showOverrideDialog = false
-            },
-            onDismiss = { showOverrideDialog = false },
         )
     }
 
@@ -227,16 +214,7 @@ fun BackupRestoreScreen(
                         }
                     },
                 )
-                if (autoBackupState.isEnabled) {
-                    SettingRow(
-                        text = "Override existing backup file",
-                        checked = autoBackupState.shouldOverride,
-                        enabled = !busy,
-                        onCheckedChange = { checked ->
-                            if (checked) viewModel.onOverrideToggled(true) else showOverrideDialog = true
-                        },
-                    )
-                }
+
             }
 
             if (autoBackupState.isEnabled) {

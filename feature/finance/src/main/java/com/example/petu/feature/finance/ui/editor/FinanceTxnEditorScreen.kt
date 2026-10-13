@@ -77,7 +77,7 @@ import com.example.petu.feature.finance.domain.split.SplitInfo
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
 import com.example.petu.feature.finance.ui.rules.AnalysisRulesViewModel
 import com.example.petu.feature.finance.ui.rules.AnalysisRulesEffect
-import com.example.petu.feature.finance.ui.rules.AnalysisRuleReviewSheet
+import com.example.petu.feature.finance.ui.rules.AnalysisRuleEditorScreen
 import com.example.petu.feature.finance.domain.rules.AnalysisRules
 import java.math.BigDecimal
 import java.time.Instant
@@ -115,7 +115,7 @@ fun FinanceTxnEditorScreen(
             viewModel.finishRuleReview()
         }
         if (reviewingRule) {
-            AnalysisRuleReviewSheet(rulesViewModel, onDismiss = ::keepThisSpendOnly)
+            AnalysisRuleEditorScreen(rulesViewModel, onDismiss = ::keepThisSpendOnly)
         } else {
             AlertDialog(
                 onDismissRequest = ::keepThisSpendOnly,

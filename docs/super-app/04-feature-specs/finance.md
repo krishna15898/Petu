@@ -118,17 +118,16 @@ Saving a correction to a captured, non-shared spend saves that spend first, then
 offers **Use this correction for similar messages?**. **Just this spend** creates
 no preference. **Review rule** opens a reusable-rule editor with its name,
 read-only message format, an **Edit format** button and the full editable AI prompt.
-The sheet uses **Cancel**, rather than a Just this spend action. Back while typing
+The full-screen editor returns through **Back** and cannot be dragged down or dismissed by tapping outside. Back while typing
 clears focus and closes the keyboard, keeping the rule editor open. Notes, account/date edits,
 manual entries and shared ledger edits are one-off; an amount correction is
 learnable only when it uniquely identifies a currency amount in the source message.
 Category edits no longer silently update the merchant cache.
 
-The rule editor keeps validation feedback with its Save and Cancel actions; fields and version history scroll separately so an invalid Save explains the error without losing the draft.
+The rule editor keeps validation feedback with its Save action. Fields scroll within the fixed page so an invalid Save explains the error without losing the draft. It shows only the latest rule settings, with no version-history or restore controls. Immutable versions remain stored and included in backups.
 
 **Spends settings → Analysis Rules** supports creating, reviewing, editing,
-enabling/disabling and deleting rules, as well as reviewing a previous version
-before saving it as a new revision. The prompt explains how future matching
+enabling/disabling and deleting rules. The prompt explains how future matching
 messages are classified. New rules and explicitly edited rules use format matching
 across senders/source apps and may change title, category, amount and type. The
 editor has no scope, sender/source, field-selection, example, preview-test or priority

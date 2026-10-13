@@ -62,7 +62,7 @@ navigation back to the intended page. Test each distinct behavior once, at its o
 | --- | --- |
 | Home / shell | Launch; open each shipped mini-app; Home/feature/Settings navigation and Back; retained records survive an APK update and app restart. |
 | Spends | Add a synthetic spend; amount/title focus, selection and keyboard; save/reopen; recent date; all-transactions search and category/account filters independently and together; clear filters; cancel deletion. |
-| Analysis Rules | Open/create a reusable rule; view/edit format and prompt; Enabled and Save/Cancel; Back while typing stays in editor; reopen saved changes. Matching AI behavior needs an available provider. |
+| Analysis Rules | Open/create a reusable rule; view/edit format and prompt; Enabled and Save; Back while typing stays in editor, then returns to rules; no swipe dismissal or version controls; reopen saved changes. Matching AI behavior needs an available provider. |
 | Nutrition | Today/Yesterday/past-date selection; meal entry and cancellation; saved meal/nutrient editing and totals when fixtures exist; incomplete/failed analysis shows explicit icon Retry and deletion confirmation. |
 | Period | Log/reopen/edit a period; month paging and day actions; symptom draft Cancel/Save/history; shared date selectors; scroll calendar/legend. |
 | Settings | Feature settings destinations; theme controls; provider/model choices and capabilities; local Download/Delete/Cancel controls; photo gate for text-only selection; backup password gate and export/import on isolated fixture data. |
