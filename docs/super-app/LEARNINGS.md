@@ -80,6 +80,17 @@ Capabilities describe the exact artifact and adapter, not the model-family name.
 Nutrition's photo caller can send image-only content with system instructions;
 capability tests must cover that real shape rather than requiring invented text.
 
+LiteRT 0.17.1 gives llguidance raw SentencePiece/BPE vocabulary spellings (#3510).
+A required literal space can fail at token commit; formatting whitespace can instead
+consume the context limit. Test the exact task schema, not just a one-number demo.
+Use the owning adapter's tokenizer-aware whitespace annotation, compact ASCII
+nutrition keys and strict canonical conversion; do not drop JSON constraints or
+repair an incomplete reply. Disable MTP before engine construction for constrained
+calls (#3944). Avoid repeating the schema in a small model's prompt and bound output.
+Actual schema/serializer success still does not establish useful values: test changed
+amounts, quantity edits and macros, including the exact failing input. Keep measured
+quality failures visible and distinguish live Linux execution from Android acceptance.
+
 Cancelling a coroutine does not interrupt a synchronous native inference call.
 LiteRT 0.17.1 documents CancelProcess for async inference only, with a reported
 mid-decode cancellation teardown hang (upstream #2422); single-use async conversations

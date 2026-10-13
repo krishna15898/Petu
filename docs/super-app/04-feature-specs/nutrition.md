@@ -146,6 +146,14 @@ Favourite meals are structured data and bypass AI entirely.
 
 ## Capture and local-AI quality
 
+- AI-only wire responses use a complete numeric object: `nutrients` for meals and
+  edits, `targets` for daily targets. Keys are stable ASCII versions of canonical
+  names (`VitaminA`, `FolateVitaminB9`); the task serializer restores display names
+  and canonical units. Missing/extra keys, strings in place of numbers, nonfinite
+  or negative amounts fail before any saved state changes. Persisted DTOs, backups,
+  manual editing and shared records retain the canonical nutrient list. The compact
+  shape avoids the pinned decoder's literal-space bug and makes room for output on
+  small-context bundles. All four tasks bound output at 1024 tokens.
 - Camera permission is optional for meal logging. With a vision-capable model,
   Capture keeps the camera layout when permission is absent: the preview area shows
   an explicit camera-access action and message, the shutter is disabled, and the

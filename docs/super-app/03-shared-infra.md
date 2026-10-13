@@ -139,7 +139,17 @@ actual nutrition-photo accuracy/memory/latency still require phone acceptance.
 
 Local structured output uses LiteRT-LM 0.17.1's constrained decoder: enable
 `ConversationConfig.enableResponseFormat` for schema-bearing requests and pass
-the exact task schema through `ResponseFormat.json` to `sendMessage`.
+the task schema through `ResponseFormat.json` to `sendMessage`, with a local
+`x-guidance.whitespace_pattern` annotation accepting the raw SentencePiece/BPE
+whitespace spellings as well as ordinary JSON whitespace. Pinned 0.17.1 otherwise
+passes raw vocabulary spellings to llguidance (upstream #3510); required literal
+spaces can fail at token commit and ordinary formatting can run to the context limit.
+Nutrition's AI wire object uses ASCII nutrient keys and numeric amounts; its task
+serializer restores canonical names/units without changing stored DTOs or backups.
+Do not repeat the full schema in the system prompt: the constrained decoder already
+receives it and small bundles need that context for input/output. Structured calls
+use greedy sampling and explicit task output limits. Disable engine speculative
+decoding before construction because MTP can break constrained grammar state (#3944).
 Disable thinking on the conversation and explicitly on each constrained message.
 Native failures retain a finite stage/status/detail code, including async numeric
 SDK statuses; no raw native messages, model paths, token contents or inputs enter UI. Prompts also

@@ -163,13 +163,15 @@ class LlmServiceTest {
         val service = LlmService(mock<LlmRouter>(), mapOf(ProviderId.LOCAL to local, ProviderId.GEMINI to online))
         val input = listOf(LlmPart.Text("Synthetic meal"))
 
-        val result = service.executeWithModelId("local-gemma4-e2b", task(), system = "Return typed JSON", parts = input)
+        val result = service.executeWithModelId("local-gemma4-e2b", task().copy(maxOutputTokens = 123),
+            system = "Return typed JSON", parts = input)
 
         assertEquals(AppResult.Failure(error), result)
         assertEquals(1, local.calls)
         assertEquals(schema, local.requests.single().jsonSchema)
         assertEquals(input, local.requests.single().parts)
         assertEquals("Return typed JSON", local.requests.single().system)
+        assertEquals(123, local.requests.single().maxOutputTokens)
         assertEquals(0, online.creations)
         assertEquals(0, online.calls)
     }

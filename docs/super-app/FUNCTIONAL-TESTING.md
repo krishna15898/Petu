@@ -87,6 +87,69 @@ Nutrition; successful meals show saved nutrients. Confirm cancellation/deletion 
 not allow a stale job result to revive an item. Use [TESTING](../../TESTING.md) for
 deterministic generation/race assertions that UI smoke cannot establish.
 
+## Downloaded local-model scenarios
+
+`scripts/local-model-functional/run.py` exports the **compiled production** catalog,
+prompts, task schemas and output limits. Its Java validator uses each task's actual
+serializer with the same unknown-key policy as `LlmService`, followed by the
+production meal normalizer used by the worker/edit flow. Build the current
+Nutrition/Finance sources first; never export old class files after changing code.
+Use an isolated Python environment with the adjacent pinned requirements and a
+scratch directory outside the checkout. Keep model weights and raw synthetic
+outputs outside Git and releases; share only the safe result rows/checksums.
+
+```bash
+./gradlew :app:assembleDebug
+python scripts/local-model-functional/run.py --work-dir /path/to/scratch --export-only
+python scripts/local-model-functional/run.py --work-dir /path/to/scratch --download-only
+python scripts/local-model-functional/run.py --work-dir /path/to/scratch --temporary-cache
+```
+
+The downloader uses the compiled catalog's immutable URLs and verifies SHA256.
+It retains partial files for explicit resume, requires a matching HTTP range, bounds
+download sizes and stops on failure. Preserve inherited proxy/CA trust. `JAVA_HOME`
+and `GRADLE_USER_HOME` must identify the build's JDK/cache. Never run native engines
+concurrently with Gradle verification. Each native case has its own process and a
+bounded test deadline, with no automatic app retries or paid provider calls.
+
+The default host run disables optional packed-weight disk caching to avoid duplicating
+the catalog. That is a test configuration, not the app's writable `cacheDir`.
+For an allocation failure, rerun the affected model with `--cache-root /path/to/cache`
+and enough cache space before judging compatibility: sharing packed weights between
+Phi's prefill graphs materially reduces initialization memory. A tmpfs cache still
+consumes RAM. Record cache mode, address-space limit and peak RSS; a host resource
+limit or memory kill is a blocked setup, not evidence that the artifact cannot run
+on Android. `--address-space-gib` changes only the isolated test's virtual limit.
+For the final offered-catalog run, use `--temporary-cache`: each model gets a fresh
+writable cache shared across its cases and disposed afterward. Only that newly owned
+scratch cache is removed; downloaded weights, previous caches and all evidence stay
+intact. This needs room for the largest model's packed cache, rather than all models'
+caches together. Do not change cache/resource settings silently between result rows.
+
+Before the Gemma photo case, download the pinned public fixture
+[apple.png](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/support/preprocessor/testdata/apple.png)
+into the scratch directory as `photo.png`; expected SHA256 is
+`2ad6b3536f9973baf28594b7ce3f96f641ce962cdf31399558a6d432c8f8c25f`.
+It shows apples, with no owner data. The photo request uses the original
+image bytes and intentionally has **only an image part**, and all instructions in the system prompt, matching Nutrition's worker.
+
+| Scenario | Assert |
+| --- | --- |
+| Captured spend title/category | Current synthetic Swiggy merchant and FOOD_DELIVERY, not an account/balance/fee. |
+| Saved rule and another amount | Current INR150.50/225.75 produces 15050/22575 minor units, correct debit/category/merchant; no reuse of previous numbers. |
+| Text meals | One egg plus a cup of rice, and the exact regression input `two eggs`, yield complete typed nutrients and plausible calories/macros. |
+| Explicit AI edit | Change one egg to two; amounts change, rather than merely returning the old meal. |
+| AI targets | Synthetic adult profile yields complete typed goals with plausible calories/macros and consistent energy. |
+| Gemma photo | Image-only apples produce complete typed nutrients, an apple title and plausible totals. Other offered models must report the expected text-only restriction. |
+
+Keep execution failures, timeouts, schema failures, production-serializer failures
+and quality failures separate. Passing JSON is insufficient. Record source/input
+hashes, model hashes and measured per-case times. Linux CPU results exercise real
+downloaded models and contracts but do not certify Android/S24 quality, memory or
+latency. Preserve the emulator SIGILL guard; supported Android execution remains a
+separate acceptance run. Rerun affected live cases after fixing a measured failure,
+and rerun the full offered catalog on the final inference contract.
+
 ## Evidence and completion
 
 Record each flow as passed, failed or blocked with a short observation. Fix real
