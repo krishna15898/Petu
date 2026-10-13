@@ -139,7 +139,7 @@ actual nutrition-photo accuracy/memory/latency still require phone acceptance.
 
 Local structured output uses LiteRT-LM 0.17.1's constrained decoder: enable
 `ConversationConfig.enableResponseFormat` for schema-bearing requests and pass
-the exact task schema through `ResponseFormat.json` to `sendMessageAsync`.
+the exact task schema through `ResponseFormat.json` to `sendMessage`.
 Disable thinking on the conversation and explicitly on each constrained message.
 Native failures retain a finite stage/status/detail code, including async numeric
 SDK statuses; no raw native messages, model paths, token contents or inputs enter UI. Prompts also
