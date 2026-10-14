@@ -58,6 +58,27 @@ interface LoggedMealDao {
         deleteLoggedMealById(mealId)
     }
 
+    /** Ordinary edits cannot clear/replace a link attached by a concurrent upload. */
+    @Transaction
+    suspend fun updateLoggedMealKeepingFitbitId(meal: LoggedMeal) {
+        val current = getLoggedMealByIdOnce(meal.id) ?: return
+        updateLoggedMeal(meal.copy(fitbitLogId = current.fitbitLogId ?: meal.fitbitLogId))
+    }
+
+    /** Attach only the returned ID, preserving concurrent edits; otherwise retain cleanup. */
+    @Transaction
+    suspend fun attachFitbitLogOrQueueCleanup(mealId: Long, logId: Long): Boolean {
+        require(logId > 0)
+        val current = getLoggedMealByIdOnce(mealId)
+        if (current?.fitbitLogId == logId) return true
+        if (current != null && current.fitbitLogId == null) {
+            updateLoggedMeal(current.copy(fitbitLogId = logId))
+            return true
+        }
+        insertFitbitDeletion(FitbitMealDeletion(logId))
+        return false
+    }
+
     @Query("DELETE FROM logged_meals WHERE id = :mealId")
     suspend fun deleteLoggedMealById(mealId: Long)
 

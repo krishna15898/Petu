@@ -16,6 +16,7 @@ interface MealLogger {
     suspend fun replaceAll(meals: List<LoggedMeal>)
     suspend fun insertAll(meals: List<LoggedMeal>)
     suspend fun deleteMealById(mealId: Long)
+    suspend fun attachFitbitLogOrQueueCleanup(mealId: Long, logId: Long)
 
     suspend fun insertSavedMeal(savedMeal: SavedMeal)
     fun getAllSavedMeals(): Flow<List<SavedMeal>>

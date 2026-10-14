@@ -14,6 +14,10 @@ then recover retained intents at startup. Store the attempt count before sending
 re-enqueue cannot reset a bounded retry policy. Retire success/failure before returning
 the work result and let new-format resumed work with no intent exit without sending.
 Keep cleanup outside portable archives; imported rows must not create remote deletions.
+An upload can return a new ID after the meal has disappeared. Atomically attach
+only that ID to live state or queue cleanup; never write the old meal snapshot back.
+Protect the already-started bounded creation/ID-retention section from caller
+cancellation, and queue stale-generation results without attaching to restored rows.
 
 ## Android and visual feedback
 

@@ -2,6 +2,8 @@ package com.example.petu.feature.nutrition.data.repository
 
 import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.core.backup.BackupStateException
+import com.example.petu.feature.nutrition.data.model.FitbitMealDeletion
 import com.example.petu.feature.nutrition.data.db.LoggedMealDao
 import com.example.petu.feature.nutrition.data.db.SavedMealDao
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
@@ -23,7 +25,7 @@ class RoomMealLoggerImpl @Inject constructor(
         backupStateGate.withStableState { loggedMealDao.insertLoggedMeal(meal).also { autoBackupScheduler.requestBackup() } }
 
     override suspend fun updateMeal(meal: LoggedMeal) = backupStateGate.withStableState {
-        loggedMealDao.updateLoggedMeal(meal)
+        loggedMealDao.updateLoggedMealKeepingFitbitId(meal)
         autoBackupScheduler.requestBackup()
     }
 
@@ -56,6 +58,18 @@ class RoomMealLoggerImpl @Inject constructor(
     override suspend fun deleteMealById(mealId: Long) = backupStateGate.withStableState {
         loggedMealDao.deleteLoggedMealAndQueueFitbit(mealId)
         autoBackupScheduler.requestBackup()
+    }
+
+    override suspend fun attachFitbitLogOrQueueCleanup(mealId: Long, logId: Long) {
+        val attached = try {
+            backupStateGate.withStableState { loggedMealDao.attachFitbitLogOrQueueCleanup(mealId, logId) }
+        } catch (_: BackupStateException) {
+            // An old upload must not attach to a restored/reused row. Cleanup is
+            // device-bound confirmed work, deliberately outside portable restore state.
+            loggedMealDao.insertFitbitDeletion(FitbitMealDeletion(logId))
+            false
+        }
+        if (attached) autoBackupScheduler.requestBackup()
     }
 
     override suspend fun insertSavedMeal(savedMeal: SavedMeal) = backupStateGate.withStableState {
