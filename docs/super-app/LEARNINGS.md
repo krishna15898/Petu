@@ -128,6 +128,9 @@ Cold WorkManager startup exposed a cleanup regression's five-second wall-clock
 assumption on a real runner. Use WorkManagerTestInitHelper with synchronous executors
 for its real database/cancellation assertions; close its test database afterward.
 Fix scheduling nondeterminism instead of masking it with automatic retries.
+Likewise, a `runTest` timeout can advance before hardcoded `Dispatchers.IO` work
+returns. Inject the existing IO dispatcher and share the test's scheduler when
+awaiting notification-label/tracking state; do not lengthen or retry the timeout.
 
 Compose formatting must read observable configuration locale, so date/time labels
 update on locale changes. New lint rules exposed non-observable reads in the shared

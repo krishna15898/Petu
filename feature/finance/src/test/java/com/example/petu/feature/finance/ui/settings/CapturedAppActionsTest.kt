@@ -33,6 +33,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class CapturedAppActionsTest {
+    private val dispatcher = UnconfinedTestDispatcher()
     private val store = ViewModelStore()
     private var modelCount = 0
     private val overrides = MutableStateFlow<List<TrackedNotificationApp>>(emptyList())
@@ -45,7 +46,7 @@ class CapturedAppActionsTest {
         status = RawMessageStatus.IGNORED_APP_NOT_TRACKED)
     private val b = a.copy(id = 2, sender = "dev.synthetic.other", sourceLabel = "Other app", contentHash = "b")
     @Before fun prepare() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(dispatcher)
         whenever(consent.trackedApps).thenReturn(overrides)
         whenever(catalog.ownPackage).thenReturn("com.srikrishna.petu")
     }
@@ -54,7 +55,7 @@ class CapturedAppActionsTest {
         val repository = mock<FinanceRepository>()
         whenever(repository.getAllRawMessages()).thenReturn(flowOf(listOf(a, b)))
         return FinanceCapturedMessagesViewModel(repository, pipeline, feedback,
-            BackupStateGate(RuntimeEnvironment.getApplication()), saved, catalog, consent).also {
+            BackupStateGate(RuntimeEnvironment.getApplication()), saved, catalog, consent, dispatcher).also {
             store.put("model-${modelCount++}", it)
         }
     }
