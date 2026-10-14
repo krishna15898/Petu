@@ -65,10 +65,11 @@ class CapturedAppActionsTest {
             messages = listOf(a, b.copy(sourceLabel = a.sourceLabel), a.copy(id = 3, body = "Coffee"),
                 a.copy(id = 4, postedAt = a.postedAt.minusSeconds(90 * 86400))))
         assertEquals(2, state.appChoices.size)
-        assertEquals(listOf(3L, 1L), state.copy(selectedApp = a.appKey).visibleMessages.map { it.id })
-        assertEquals(listOf(3L), state.copy(selectedApp = a.appKey, searchQuery = "coffee").visibleMessages.map { it.id })
-        assertTrue(state.copy(selectedApp = b.appKey, searchQuery = "coffee").visibleMessages.isEmpty())
-        assertTrue(state.copy(selectedApp = "notification:missing.app").visibleMessages.isEmpty())
+        assertEquals(listOf(3L, 2L, 1L), state.copy(selectedApps = setOf(a.appKey, b.appKey)).visibleMessages.map { it.id })
+        assertEquals(listOf(3L, 1L), state.copy(selectedApps = setOf(a.appKey)).visibleMessages.map { it.id })
+        assertEquals(listOf(3L), state.copy(selectedApps = setOf(a.appKey), searchQuery = "coffee").visibleMessages.map { it.id })
+        assertTrue(state.copy(selectedApps = setOf(b.appKey), searchQuery = "coffee").visibleMessages.isEmpty())
+        assertTrue(state.copy(selectedApps = setOf("notification:missing.app")).visibleMessages.isEmpty())
     }
     @Test fun trackingFilterUsesSavedTransactionsAndCombinesWithAppSearchAndMonthNewestFirst() {
         val time = Instant.parse("2026-10-14T12:00:00Z")
@@ -87,23 +88,23 @@ class CapturedAppActionsTest {
         assertEquals(listOf(11L, 10L), state.copy(trackingFilter = CapturedTrackingFilter.TRACKED).visibleMessages.map { it.id })
         assertEquals(listOf(14L, 13L, 12L), state.copy(trackingFilter = CapturedTrackingFilter.NOT_TRACKED).visibleMessages.map { it.id })
         assertEquals(listOf(10L), state.copy(trackingFilter = CapturedTrackingFilter.TRACKED,
-            selectedApp = a.appKey, searchQuery = "coffee").visibleMessages.map { it.id })
+            selectedApps = setOf(a.appKey), searchQuery = "coffee").visibleMessages.map { it.id })
         assertTrue(state.copy(trackingFilter = CapturedTrackingFilter.NOT_TRACKED,
-            selectedApp = b.appKey, searchQuery = "coffee").visibleMessages.isEmpty())
+            selectedApps = setOf(b.appKey), searchQuery = "coffee").visibleMessages.isEmpty())
     }
     @Test fun selectedAppSurvivesRecreationAndMonthPagingAndAllAppsClearsIt() = runTest {
         val saved = SavedStateHandle()
         val first = model(saved)
-        first.onAppSelected(a.appKey); first.onSearchQueryChanged("Paid"); first.onPreviousMonth()
+        first.onAppSelected(a.appKey); first.onAppSelected(b.appKey); first.onSearchQueryChanged("Paid"); first.onPreviousMonth()
         first.onTrackingFilterSelected(CapturedTrackingFilter.NOT_TRACKED)
         val restoredSaved = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
         val restored = model(restoredSaved)
-        assertEquals(a.appKey, restored.state.value.selectedApp)
+        assertEquals(setOf(a.appKey, b.appKey), restored.state.value.selectedApps)
         assertEquals(first.state.value.selectedMonth, restored.state.value.selectedMonth)
         assertEquals("Paid", restored.state.value.searchQuery)
         assertEquals(CapturedTrackingFilter.NOT_TRACKED, restored.state.value.trackingFilter)
         restored.onAppSelected(null)
-        assertNull(restored.state.value.selectedApp)
+        assertTrue(restored.state.value.selectedApps.isEmpty())
         assertEquals(CapturedTrackingFilter.NOT_TRACKED, restored.state.value.trackingFilter)
         restored.onTrackingFilterSelected(CapturedTrackingFilter.ALL)
         assertEquals(CapturedTrackingFilter.ALL,

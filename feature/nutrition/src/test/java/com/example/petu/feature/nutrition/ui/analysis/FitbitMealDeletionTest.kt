@@ -41,7 +41,7 @@ class FitbitMealDeletionTest {
     @Test fun editorDeletesAndNavigatesWithoutWaitingForRemoteCompletion() = runBlocking {
         whenever(meals.getMealById(9)).thenReturn(meal)
         val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
-        val model = AnalysisViewModel(mock(), meals, mock(), fitbit, gate, SavedStateHandle(), deletion)
+        val model = AnalysisViewModel(mock(), meals, mock(), fitbit, gate, SavedStateHandle(), deletion, mock(), mock())
         store.put("analysis", model)
         model.loadLoggedMealById(9)
         shadowOf(Looper.getMainLooper()).idle()

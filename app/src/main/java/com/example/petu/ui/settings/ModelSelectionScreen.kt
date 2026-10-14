@@ -60,6 +60,7 @@ fun ModelSelectionScreen(
     val selectedModelId by viewModel.selectedModelId.collectAsStateWithLifecycle(initialValue = null)
     val timings by viewModel.modelTimings.collectAsStateWithLifecycle(initialValue = emptyList())
     var timingModelId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showPreviousDownloads by rememberSaveable { mutableStateOf(false) }
     ModelCatalog.find(timingModelId.orEmpty())?.let { model ->
         ModelRunTimesDialog(model, timings) { timingModelId = null }
     }
@@ -70,8 +71,8 @@ fun ModelSelectionScreen(
     var selectedProvider by remember(selectedModelId) {
         mutableStateOf(persistedModel?.provider?.takeUnless { it == ProviderId.CHATGPT } ?: ModelCatalog.default.provider)
     }
-    val providerModels = ModelCatalog.models.filter { it.provider == selectedProvider }
-    val selectedProviderModel = providerModels.firstOrNull { it.id == selectedModelId }
+    val providerModels = ModelCatalog.offeredModels.filter { it.provider == selectedProvider }
+    val selectedProviderModel = persistedModel?.takeIf { it.provider == selectedProvider }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -169,6 +170,28 @@ fun ModelSelectionScreen(
                         }
                     }
                 }
+                item {
+                    PetuActionButton(onClick = { showPreviousDownloads = !showPreviousDownloads }) {
+                        Text(if (showPreviousDownloads) "Hide previous downloads" else "Previous downloads")
+                    }
+                }
+                if (showPreviousDownloads) item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Existing downloads are kept. New downloads use the choices above.", style = MaterialTheme.typography.bodySmall)
+                        ModelCatalog.models.filter { it.id in ModelCatalog.previousLocalModelIds }
+                            .sortedBy { it.displayName.lowercase() }.forEach { model ->
+                                val state by viewModel.modelManager.downloadState(model.id)
+                                    .collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
+                                if (state != ModelDownloadState.NotDownloaded) LocalModelRow(
+                                    modelInfo = model, timingLabel = modelTimingLabel(model.id, timings),
+                                    onShowTimings = { timingModelId = model.id }, isSelected = model.id == selectedModelId,
+                                    downloadState = state, onSelect = { viewModel.onModelSelected(model.id) },
+                                    onDownload = {}, onCancelDownload = { viewModel.cancelLocalModelDownload(model.id) },
+                                    onDelete = { viewModel.deleteLocalModel(model.id) },
+                                )
+                            }
+                    }
+                }
             } else {
                 val measuredModels = providerModels.mapNotNull { model ->
                     modelTimingLabel(model.id, timings)?.let { model to it }
@@ -227,7 +250,7 @@ private fun ModelDropdown(
 
 internal fun localModelGroups(models: List<ModelInfo>): List<Pair<String, List<ModelInfo>>> =
     listOf(false, true).mapNotNull { vision ->
-        models.filter { it.supportsVision == vision }.takeIf { it.isNotEmpty() }
+        models.filter { it.supportsVision == vision }.sortedBy { it.displayName.lowercase() }.takeIf { it.isNotEmpty() }
             ?.let { (if (vision) "Text and picture" else "Text only") to it }
     }
 

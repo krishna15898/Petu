@@ -57,7 +57,7 @@ class NutritionBackupContributor @Inject constructor(
 ) : BackupContributor, LegacyV1BackupImporter {
 
     override val domain: String = "nutrition"
-    override val version: Int = 2
+    override val version: Int = 3
 
     private val json = Json { ignoreUnknownKeys = true }
 

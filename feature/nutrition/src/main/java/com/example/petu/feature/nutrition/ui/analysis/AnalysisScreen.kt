@@ -149,7 +149,7 @@ fun AnalysisScreen(
             LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus(); keyboard?.show() }
         }, confirmButton = {
             PetuActionButton(enabled = prompt.isNotBlank() && parsed != null && !busy, onClick = {
-                parsed?.let { viewModel.editWithAi(prompt.trim(), it) }; showAi = false; keyboard?.hide()
+                parsed?.let { viewModel.editWithAi(prompt.trim(), it, bitmap) }; showAi = false; keyboard?.hide()
             }, style = PetuActionStyle.Primary) { Text("Apply") }
         }, dismissButton = { PetuActionButton(onClick = { showAi = false; keyboard?.hide() }) { Text("Cancel") } })
     }

@@ -69,3 +69,9 @@ val MIGRATION_6_7: Migration = object : Migration(6, 7) {
         db.execSQL("CREATE TABLE IF NOT EXISTS fitbit_meal_deletions (logId INTEGER NOT NULL, attempts INTEGER NOT NULL, PRIMARY KEY(logId))")
     }
 }
+
+val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisEditInstruction TEXT")
+    }
+}

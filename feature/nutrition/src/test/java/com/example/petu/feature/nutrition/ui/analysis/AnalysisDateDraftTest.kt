@@ -42,7 +42,7 @@ class AnalysisDateDraftTest {
 
     private fun model(state: SavedStateHandle, mealId: Long = meal.id): AnalysisViewModel =
         AnalysisViewModel(mock(), meals, mock(), fitbit,
-            BackupStateGate(RuntimeEnvironment.getApplication()), state, mock()).also {
+            BackupStateGate(RuntimeEnvironment.getApplication()), state, mock(), mock(), mock()).also {
             store.put("analysis-${++modelNumber}", it)
             it.loadLoggedMealById(mealId)
             shadowOf(Looper.getMainLooper()).idle()

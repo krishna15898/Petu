@@ -134,9 +134,9 @@ class DailyAnalysisViewModel @Inject constructor(
     fun retryAnalysis(mealId: Long) {
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { _feedbackEvent.send(it) }) {
             val input = mealLogger.getMealById(mealId) ?: return@launchNutritionAction
-            val inputAvailable = !input.analysisInputText.isNullOrBlank() || !input.imageFileName.isNullOrBlank()
+            val inputAvailable = !input.analysisEditInstruction.isNullOrBlank() || !input.analysisInputText.isNullOrBlank() || !input.imageFileName.isNullOrBlank()
             if (!inputAvailable || input.analysisModelId.isNullOrBlank()) return@launchNutritionAction
-            val task = if (input.imageFileName.isNullOrBlank()) NutritionTasks.analyzeText else NutritionTasks.analyzeImage
+            val task = when { input.analysisEditInstruction != null -> NutritionTasks.editWithAi; input.analysisInputText != null -> NutritionTasks.analyzeText; else -> NutritionTasks.analyzeImage }
             val model = try {
                 router.resolve(task)
             } catch (invalid: InvalidModelSelectionException) {

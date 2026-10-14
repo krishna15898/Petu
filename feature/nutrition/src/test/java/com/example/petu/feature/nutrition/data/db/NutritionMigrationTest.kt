@@ -45,6 +45,7 @@ class NutritionMigrationTest {
                 listOf("analysisStatus", "analysisInputText", "analysisModelId", "analysisJobId", "analysisError")
                     .forEach { db.execSQL("ALTER TABLE logged_meals ADD COLUMN $it TEXT") }
             }
+            if (version >= 7) db.execSQL("CREATE TABLE fitbit_meal_deletions (logId INTEGER NOT NULL, attempts INTEGER NOT NULL, PRIMARY KEY(logId))")
             db.version = version
         }
     }
@@ -53,7 +54,7 @@ class NutritionMigrationTest {
         val name = "nutrition-migration-$origin-${UUID.randomUUID()}"
         createHistoricalDatabase(name, origin)
         val room = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
             .allowMainThreadQueries()
             .build()
         try {
@@ -73,13 +74,14 @@ class NutritionMigrationTest {
                     assertEquals(2200.0, cursor.getDouble(0), 0.0)
                 }
             }
-            db.query("SELECT analysisStatus,analysisInputText,analysisModelId,analysisJobId,analysisError FROM logged_meals WHERE id=1").use { cursor ->
+            db.query("SELECT analysisStatus,analysisInputText,analysisModelId,analysisJobId,analysisError,analysisEditInstruction FROM logged_meals WHERE id=1").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertTrue(cursor.isNull(0))
                 assertTrue(cursor.isNull(1))
                 assertTrue(cursor.isNull(2))
                 assertTrue(cursor.isNull(3))
                 assertTrue(cursor.isNull(4))
+                assertTrue(cursor.isNull(5))
             }
             db.query("PRAGMA table_info(logged_meals)").use { cursor ->
                 val nameIndex = cursor.getColumnIndexOrThrow("name")
@@ -90,7 +92,7 @@ class NutritionMigrationTest {
                 }
                 assertTrue(imageNullable)
             }
-            assertEquals(7, db.version)
+            assertEquals(8, db.version)
             db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='saved_meals'").use { cursor ->
                 assertFalse("saved_meals missing", !cursor.moveToFirst())
             }
@@ -106,4 +108,5 @@ class NutritionMigrationTest {
     @Test fun `v5 upgrades to v7 preserving Fitbit ids`() = assertUpgradeFrom(5)
     @Test fun `v6 upgrades to v7 preserving meals and empty cleanup outbox`() = assertUpgradeFrom(6)
     @Test fun `v4 upgrades to v7 preserving Fitbit ids`() = assertUpgradeFrom(4)
+    @Test fun `v7 adds pending edit input without changing existing meals`() = assertUpgradeFrom(7)
 }

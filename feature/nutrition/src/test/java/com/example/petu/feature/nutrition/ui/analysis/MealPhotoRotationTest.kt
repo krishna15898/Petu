@@ -63,7 +63,7 @@ class MealPhotoRotationTest {
         val row = meal(); val originalFile = images.getImageFile(row.imageFileName!!)!!
         val originalBytes = originalFile.readBytes()
         val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
-        val vm = AnalysisViewModel(mock(), meals, images, fitbit, gate, SavedStateHandle(), mock())
+        val vm = AnalysisViewModel(mock(), meals, images, fitbit, gate, SavedStateHandle(), mock(), mock(), mock())
         store.put("photo", vm); vm.loadLoggedMealById(row.id)
         withTimeout(5_000) { vm.uiState.first { !it.isLoading && it.mealId == row.id } }
         vm.rotatePhoto()

@@ -8,7 +8,7 @@ import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.data.model.NutritionTarget
 import com.example.petu.feature.nutrition.data.model.SavedMeal
 
-@Database(entities = [LoggedMeal::class, NutritionTarget::class, SavedMeal::class, FitbitMealDeletion::class], version = 7, exportSchema = true)
+@Database(entities = [LoggedMeal::class, NutritionTarget::class, SavedMeal::class, FitbitMealDeletion::class], version = 8, exportSchema = true)
 @TypeConverters(NutrientListConverter::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun loggedMealDao(): LoggedMealDao

@@ -7,16 +7,30 @@ import org.junit.Test
 
 class ModelCatalogTest {
 
+    @Test fun offeredTextVariantsAreCuratedButOldSelectionsRemainResolvable() {
+        val offered = ModelCatalog.offeredModels.filter { it.local != null }
+        assertEquals(setOf("local-qwen3-0.6b-direct", "local-qwen2.5-1.5b"),
+            offered.filter { it.id.startsWith("local-qwen") && !it.supportsVision }.map { it.id }.toSet())
+        ModelCatalog.previousLocalModelIds.forEach { id ->
+            assertTrue(ModelCatalog.find(id) != null)
+            assertFalse(offered.any { it.id == id })
+        }
+        listOf(false, true).forEach { vision ->
+            val names = offered.filter { it.supportsVision == vision }.map { it.displayName }
+            assertEquals(names.sortedBy { it.lowercase() }, names)
+        }
+    }
+
     @Test
     fun `local vision capability matches the supported native artifact`() {
         assertEquals(ModelCatalog.models.size, ModelCatalog.models.map { it.id }.toSet().size)
         listOf("local-gemma4-e2b", "local-phi4-mini", "local-smollm2-360m").forEach { id ->
             val model = checkNotNull(ModelCatalog.find(id))
             assertEquals(com.example.petu.core.ai.provider.ProviderId.LOCAL, model.provider)
-            assertEquals(id == "local-gemma4-e2b", model.supportsVision)
+            assertEquals(id in setOf("local-gemma4-e2b"), model.supportsVision)
             assertTrue(checkNotNull(model.local).downloadUrl.orEmpty().endsWith(".litertlm"))
         }
-        assertTrue(ModelCatalog.models.filter { it.local != null && it.id != "local-gemma4-e2b" }.none { it.supportsVision })
+        assertTrue(ModelCatalog.models.filter { it.local != null && it.id !in setOf("local-gemma4-e2b") }.none { it.supportsVision })
     }
 
     @Test

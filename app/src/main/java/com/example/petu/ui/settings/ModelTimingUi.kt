@@ -54,7 +54,7 @@ internal fun ModelRunTimesDialog(model: ModelInfo, runs: List<ModelRunTiming>, o
                 tasks.forEach { task ->
                     runs.averageFor(model.id, task)?.let { Text("${timingTaskLabel(task)}: ${timingAverageLabel(it)}") }
                 }
-                Text("Averages use the last 10 completed runs, or fewer while learning. Each task also keeps its last 10. Failed runs are included and labelled; cancelled runs are excluded. Times include waiting for AI and loading the model.",
+                Text("Average time is based on the last 10 runs, or fewer.",
                     style = MaterialTheme.typography.bodySmall)
             }
         },

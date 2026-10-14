@@ -151,6 +151,13 @@ object ModelCatalog {
 
     val default: ModelInfo = models.first { it.id == "gemini-3.8-flash" }
 
+    /** Keep retired variants resolvable for saved choices/jobs without offering more downloads. */
+    val previousLocalModelIds: Set<String> = setOf("local-qwen3-0.6b", "local-qwen3.5-0.8b")
+    val offeredModels: List<ModelInfo> = models.filterNot { it.id in previousLocalModelIds }
+        .sortedWith(compareBy<ModelInfo> { it.provider == ProviderId.LOCAL }
+            .thenBy { if (it.provider == ProviderId.LOCAL) it.supportsVision else false }
+            .thenBy { if (it.provider == ProviderId.LOCAL) it.displayName.lowercase() else "" })
+
     fun find(id: String): ModelInfo? = models.find { it.id == id } ?: chatGptModel(id)
 
     /** Namespaced IDs keep account models distinct from billed API-key models,

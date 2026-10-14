@@ -43,6 +43,7 @@ internal data class FinanceBackupPayload(
     val analysisRuleVersions: List<AnalysisRuleVersion> = emptyList(),
     val trackedApps: List<TrackedNotificationApp> = emptyList(),
     val captureConsentVersion: Int = 0,
+    val monthlyBudgetMinor: Long? = null,
 )
 
 @Singleton
@@ -53,21 +54,23 @@ class FinanceBackupContributor @Inject constructor(
     private val profiles: ProfileStore,
     private val localAiScheduler: FinanceLocalAiScheduler,
     private val people: PeopleRepository,
+    private val budgets: com.example.petu.feature.finance.domain.budget.FinanceBudgetSettings,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 11
+    override val version = 12
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
         val owner = profiles.ensureDeviceId()
         val consent = consentState.consentGiven.first()
         val tracked = consentState.trackedApps.first()
+        val monthlyBudget = budgets.monthlyLimitMinor.first()
         val payload = db.withTransaction {
             FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
                 repository.getAllRawMessagesSnapshot(), repository.getAllCategoryRulesSnapshot(), consent,
                 people.backupSnapshot(), db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
                 db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot(), tracked,
-                if (consent) FinanceConsentState.ALL_APPS_CONSENT_VERSION else 0)
+                if (consent) FinanceConsentState.ALL_APPS_CONSENT_VERSION else 0, monthlyBudget)
         }
         return json.encodeToJsonElement(payload)
     }
@@ -75,6 +78,7 @@ class FinanceBackupContributor @Inject constructor(
     override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
         require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<FinanceBackupPayload>(payload)
+        require(decoded.monthlyBudgetMinor == null || decoded.monthlyBudgetMinor > 0) { "Invalid monthly budget." }
         NotificationAppTracking.validate(decoded.trackedApps)
         decoded.analysisRules.forEach(AnalysisRules::validate)
         require(decoded.analysisRules.map { it.id }.distinct().size == decoded.analysisRules.size) { "Duplicate analysis rules in backup." }
@@ -195,6 +199,7 @@ class FinanceBackupContributor @Inject constructor(
         consentState.setConsentGiven(decoded.captureConsentGiven && payloadVersion >= 11 &&
             decoded.captureConsentVersion == FinanceConsentState.ALL_APPS_CONSENT_VERSION)
         consentState.replaceTrackedApps(decoded.trackedApps)
+        budgets.setMonthlyLimit(decoded.monthlyBudgetMinor)
         localAiScheduler.resumeRestoredPending()
     }
 }

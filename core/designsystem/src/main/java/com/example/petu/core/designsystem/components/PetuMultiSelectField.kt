@@ -13,14 +13,22 @@ fun <T> PetuMultiSelectField(
     onToggle: (T) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    singleLine: Boolean = true,
     emptyText: String = "Choose options",
+    onClear: (() -> Unit)? = null,
+    clearText: String = "Clear selection",
+    optionSupportingText: ((T) -> String?)? = null,
 ) {
     PetuSelectField(
         label = label,
         value = if (selected.isEmpty()) emptyText else "${selected.size} selected",
         modifier = modifier,
         enabled = enabled,
+        singleLine = singleLine,
     ) {
+        onClear?.let { clear ->
+            PetuSelectOption(clearText, selected = selected.isEmpty(), multiSelect = true, onClick = clear)
+        }
         options.forEach { option ->
             PetuSelectOption(
                 text = optionText(option),
@@ -28,6 +36,7 @@ fun <T> PetuMultiSelectField(
                 selected = option in selected,
                 enabled = enabled,
                 multiSelect = true,
+                supportingText = optionSupportingText?.invoke(option),
             )
         }
         // Selection remains open for multiple choices. Back/outside uses the shared dismissal.

@@ -76,7 +76,11 @@ separate text-only web bundle. Other local entries support text only. AI Models
 groups both dropdown choices and download cards into **Text only** and **Text and picture**,
 and shows capability alongside state/size; a light theme-tinted row fills horizontally
 with download progress and exposes Download/Cancel/Retry/Delete icon actions.
-Ready rows are selectable; deletion retains a selected local model without billing
+Local download offers are alphabetical within each capability group. The text list
+limits each lab to a light and a larger option: Qwen3 Direct/Qwen2.5, SmolLM2/SmolLM3,
+plus LFM and Phi. Older Qwen variants stay resolvable for saved choices and pending
+jobs; their existing binaries remain manageable under Previous downloads without
+offering new variant downloads. Ready rows are selectable; deletion retains a selected local model without billing
 fallback. Catalog/download handling remains keyed by model id:
 
 | Catalog entry | Model | Size | Role |
@@ -211,7 +215,7 @@ gate. No timing summary appears under the selected-model field. Model entries sh
 averages and a Run times action only after that model has at least one completed
 attempt on this device; failures remain clearly labelled. Online providers expose
 measured models in their own run-times list. The dialog contains only this device's
-overall/task history. Synthetic Linux CPU references remain in separate benchmark
+overall/task history and a short last-ten-or-fewer explanation. Synthetic Linux CPU references remain in separate benchmark
 reports, never in product UI or as a substitute for missing device history.
 Online timing comes only from normal user requests; no paid benchmark calls are
 authorized. Repeated local timing scenarios remain beside the functional harness.

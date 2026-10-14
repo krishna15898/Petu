@@ -34,11 +34,13 @@ fun PetuSelectField(
     value: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    singleLine: Boolean = true,
     content: @Composable ColumnScope.(closeMenu: () -> Unit) -> Unit,
 ) {
     PetuSelectMenu(modifier, enabled, anchor = { anchorModifier, expanded ->
         OutlinedTextField(
-            value = value, onValueChange = {}, readOnly = true, singleLine = true,
+            value = value, onValueChange = {}, readOnly = true, singleLine = singleLine,
+            maxLines = if (singleLine) 1 else 2,
             enabled = enabled, label = { Text(label) },
             textStyle = MaterialTheme.typography.bodyMedium,
             shape = MaterialTheme.shapes.small,
