@@ -29,7 +29,19 @@ class FitbitLogService @Inject constructor(
 
     suspend fun isConnected(): Boolean = !fitbitAuthRepository.getAccessToken().isNullOrBlank()
 
+    // Claim before token lookup/Room writes, while the UI may still allow another tap.
+    private val activeMeals = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
     suspend fun logMealToFitbitIfConnected(meal: LoggedMeal) {
+        if (!activeMeals.add(meal.id)) return
+        try {
+            syncAdmittedMeal(meal)
+        } finally {
+            activeMeals.remove(meal.id)
+        }
+    }
+
+    private suspend fun syncAdmittedMeal(meal: LoggedMeal) {
         val token = fitbitAuthRepository.getAccessToken()
         if (token.isNullOrBlank() && meal.fitbitLogId == null && meal.fitbitSyncError == null) return
         val admitted = backupStateGate.withStableState {
