@@ -35,6 +35,8 @@ jobs resume automatically. Photo input requires a model with implemented image s
 Fitbit errors keep local meal changes. A saved per-meal error and attempt identity
 survive process death and appear with an explicit Retry in Daily Nutrition and
 nutrient details. Retry sends the saved food payload only; it never reruns AI.
+Sync admission is atomic per meal before token lookup or database writes, so rapid
+repeated Retry taps cannot create overlapping remote uploads.
 AI completion commits the sync retry handle with the new nutrients before calling
 Fitbit. Rejected sync posts “Meal saved; Fitbit sync needs attention” rather than
 an unqualified completion. Startup and import never retry failed sync automatically;

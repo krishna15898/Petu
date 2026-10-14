@@ -209,7 +209,9 @@ For a successful AI meal edit followed by a rejected Fitbit update, retain the
 edited nutrients and a saved Fitbit error. Verify Daily Nutrition and nutrient
 details expose Retry before and after process restart. The notification must say
 the meal was saved but Fitbit needs attention. Retry sends the current saved meal
-without another AI call. A delayed older failure must not overwrite a newer sync
+without another AI call. Hold an upload open and tap Retry twice before its UI
+state updates: only one request may be sent, with no duplicate log or cleanup intent.
+A delayed older failure must not overwrite a newer sync
 success; cancellation retains a retry handle. Backup/import retains the error with
 a fresh attempt identity and sends no request automatically. Use mocked remote
 responses for rejection/race tests; a disconnected emulator verifies visible retry
