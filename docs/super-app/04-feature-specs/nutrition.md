@@ -45,6 +45,16 @@ shows “Couldn't delete this meal from Fitbit.” through app-wide toast feedba
 never restores the local meal. Leaving the screen does not cancel cleanup. This is
 the owner-authorized exception to automatic retry restrictions; AI and other Fitbit
 operations retain fail-fast behavior.
+An already-started Fitbit creation request completes inside a cancellation-shielded
+section bounded by the configured 60-second HTTP request timeout. Its returned ID
+is atomically attached to the current meal, preserving concurrent fields, or queued
+for deletion if the meal disappeared or already has another ID. A stale restore
+generation queues cleanup instead of attaching to an imported/reused row. Ordinary
+edits preserve newer attached IDs instead of clearing them from stale snapshots.
+Local deletion never waits for this section; it also cannot resurrect the meal or discard
+a delivered ID when the analysis job is cancelled. No creation retry is introduced.
+If the server commits but the connection/process dies before delivering any ID,
+the remote outcome is unknown; the app never guesses IDs or deletes by meal text.
 
 Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 `NutritionPrompts`. Typed task invariants:

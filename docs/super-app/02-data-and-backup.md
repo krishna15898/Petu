@@ -304,6 +304,11 @@ is incremented before each request, preserving the initial-attempt-plus-three-re
 bound even across process stops and fresh work requests. Success or exhausted failure
 retires the intent; resumed new work with no intent sends nothing. Already queued
 work from older versions retains its original WorkManager attempt bound.
+IDs returned by an in-flight upload after local deletion enter the same outbox.
+Attachment versus cleanup is one database transaction and never overwrites newer
+meal fields. Returned IDs from stale restore generations cannot attach to imported
+rows; they are retained only for device-local cleanup. Already-started creation
+is cancellation-shielded within its HTTP timeout so a delivered ID is not discarded.
 The outbox and WorkManager state are deliberately excluded from app archives alongside
 Fitbit OAuth tokens: importing an archive never creates cleanup intents from imported
 meal rows or replays deletion work on another installation. Existing confirmed cleanup

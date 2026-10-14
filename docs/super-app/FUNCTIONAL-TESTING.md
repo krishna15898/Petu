@@ -131,6 +131,10 @@ an emulator's capability label alone is not a successful image-analysis test.
 For Nutrition deletion, test the atomic outbox with a real Room commit/reopen before
 scheduling, a rejected enqueue followed by startup recovery, transaction rollback
 on a failed local delete, and a durable four-attempt limit across new work requests.
+Also hold a mocked upload response, delete the local meal, cancel its caller, then
+return a synthetic remote ID: the row stays absent and cleanup is durably queued.
+Test a concurrent edit/second upload and stale restore generation; returned IDs
+must preserve current fields and never attach to an imported/reused row.
 Verify the v6-to-v7 additive migration preserves existing rows and does not populate
 cleanup from imported meals. Then confirm both a completed linked meal in nutrient details and
 an incomplete meal in Daily Nutrition. The local row/totals disappear and details
