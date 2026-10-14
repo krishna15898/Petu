@@ -15,6 +15,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -39,6 +42,36 @@ class FavouriteSyncIntentTest {
 
     @Test fun connectedFavouriteKeepsPendingSyncAcrossCancellationAndReopen() = persistsBeforeSync(true)
     @Test fun disconnectedFavouriteLogsLocallyWithoutAPendingFitbitError() = persistsBeforeSync(false)
+
+    @Test fun rejectedFavouriteReportsSavedMealAndFitbitAttentionThenNavigates() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "owned-favourite-outcome-${UUID.randomUUID()}"
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, name).allowMainThreadQueries().build()
+        try {
+            val gate = BackupStateGate(context)
+            val meals = RoomMealLoggerImpl(db.loggedMealDao(), db.savedMealDao(), mock(), gate)
+            val fitbit = mock<FitbitLogService>()
+            whenever(fitbit.isConnected()).thenReturn(true)
+            whenever(fitbit.activeAttempts).thenReturn(MutableStateFlow(emptySet()))
+            doSuspendableAnswer { invocation ->
+                meals.updateMeal(invocation.getArgument<LoggedMeal>(0).copy(fitbitSyncError = FitbitLogService.FAILURE_MESSAGE))
+                Unit
+            }.whenever(fitbit).logMealToFitbitIfConnected(any())
+            val vm = SavedMealsViewModel(meals, fitbit, gate); models.put("outcome", vm)
+            val favourite = SavedMeal(4, "Two eggs", null,
+                listOf(NutrientDetail("Calories", 150.0, "kcal")), 150.0, 12.0, 0.0, 10.0)
+            vm.logMeal(favourite)
+            assertEquals(listOf(
+                SavedMealsEffect.Feedback("Meal saved; Fitbit sync needs attention"),
+                SavedMealsEffect.NavigateToLog,
+            ), vm.effects.take(2).toList())
+            val saved = meals.getAllMeals().first().single()
+            assertEquals(favourite.name, saved.foodName)
+            assertEquals(favourite.nutrients, saved.nutrients)
+            assertEquals(FitbitLogService.FAILURE_MESSAGE, saved.fitbitSyncError)
+            assertNotNull(saved.fitbitSyncAttemptId)
+        } finally { models.clear(); db.close(); context.deleteDatabase(name) }
+    }
 
     private fun persistsBeforeSync(connected: Boolean): Unit = runTest {
         val context = RuntimeEnvironment.getApplication()

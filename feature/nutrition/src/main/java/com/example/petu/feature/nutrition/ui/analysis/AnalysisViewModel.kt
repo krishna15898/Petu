@@ -22,6 +22,7 @@ import com.example.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.example.petu.feature.nutrition.domain.service.FitbitLogService
 import com.example.petu.feature.nutrition.domain.service.prepareMealForFitbitSync
+import com.example.petu.feature.nutrition.domain.service.mealSaveFeedback
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -279,7 +280,7 @@ class AnalysisViewModel @Inject constructor(
         val savedMealId = mealLogger.logMeal(pending)
         val savedMeal = pending.copy(id = savedMealId)
         fitbitLogService.logMealToFitbitIfConnected(savedMeal)
-        _feedbackEvent.send("Meal saved")
+        _feedbackEvent.send(mealSaveFeedback(savedMealId, mealLogger, fitbitLogService, "Meal saved"))
         _navigationEvent.send(Unit)
     }
 
@@ -287,7 +288,7 @@ class AnalysisViewModel @Inject constructor(
         val pending = prepareMealForFitbitSync(meal, mealLogger, fitbitLogService)
         mealLogger.updateMeal(pending)
         fitbitLogService.logMealToFitbitIfConnected(pending)
-        _feedbackEvent.send("Meal updated")
+        _feedbackEvent.send(mealSaveFeedback(pending.id, mealLogger, fitbitLogService, "Meal updated"))
         _navigationEvent.send(Unit)
     }
 

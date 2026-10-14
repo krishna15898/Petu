@@ -43,8 +43,10 @@ queued snapshots send nothing. Cancellation retains the newer retry handle. A ne
 edit is new work; failed work still requires explicit Retry.
 Manual saves (including favourite quick logging) share the pre-save intent helper.
 They and AI completion commit the sync retry handle with the new nutrients before calling
-Fitbit. Rejected sync posts “Meal saved; Fitbit sync needs attention” rather than
-an unqualified completion. Startup and import never retry failed sync automatically;
+Fitbit. Background result notifications and foreground save feedback use
+“Meal saved; Fitbit sync needs attention” after a rejected sync. A newer pending
+attempt is described as still syncing. Local success still navigates to Daily
+Nutrition, where the saved remote error and Retry remain visible. Startup and import never retry failed sync automatically;
 import gives retry handles fresh identities. Older responses cannot clear or replace
 a newer attempt, restored state or a changed food payload. Expiry is checked
 before a later user attempt, without replaying a failed API request. Confirmed meal deletion from both Daily Nutrition and nutrient details removes the local
