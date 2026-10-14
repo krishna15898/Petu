@@ -20,6 +20,9 @@ enum class RawMessageStatus {
     /** Relevance filter or user determined this isn't a transaction. */
     IGNORED_NOT_TRANSACTION,
 
+    /** Captured locally; its app is not enabled for automatic spend tracking. */
+    IGNORED_APP_NOT_TRACKED,
+
     /** User dismissed it from the review queue without creating a transaction. */
     DISMISSED,
 }

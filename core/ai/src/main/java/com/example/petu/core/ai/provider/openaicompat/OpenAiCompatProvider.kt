@@ -44,6 +44,7 @@ class OpenAiCompatProvider @Inject constructor(
             add(ChatMessage(role = "user", content = request.parts.map { it.toContentPart() }))
         }
         val body = ChatCompletionRequest(
+            maxTokens = request.maxOutputTokens,
             model = request.model.id,
             messages = messages,
             responseFormat = request.jsonSchema?.let { ChatResponseFormat(jsonSchema = ChatJsonSchema(schema = it)) },

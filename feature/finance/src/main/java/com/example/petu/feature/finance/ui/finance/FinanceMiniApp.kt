@@ -24,6 +24,9 @@ import com.example.petu.feature.finance.ui.list.FinanceTransactionsScreen
 import com.example.petu.feature.finance.ui.navigation.FinanceAccountsRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceAnalysisRulesRoute
 import com.example.petu.feature.finance.ui.rules.FinanceAnalysisRulesScreen
+import com.example.petu.feature.finance.ui.navigation.FinanceTrackedAppsRoute
+import com.example.petu.feature.finance.ui.navigation.FinanceAddTrackedAppsRoute
+import com.example.petu.feature.finance.ui.settings.FinanceTrackedAppsScreen
 import com.example.petu.feature.finance.ui.navigation.FinanceCapturedMessagesRoute
 import com.example.petu.feature.finance.ui.navigation.FinanceHomeRoute
 import com.example.petu.feature.finance.ui.navigation.FinancePeopleRoute
@@ -63,6 +66,7 @@ class FinanceMiniApp @Inject constructor(
             content = { navigate ->
                 FinanceSettingsContent(
                     onViewCapturedNotifications = { navigate(FinanceCapturedMessagesRoute) },
+                    onViewTrackedApps = { navigate(FinanceTrackedAppsRoute) },
                     onViewAccounts = { navigate(FinanceAccountsRoute) },
                     onViewAnalysisRules = { navigate(FinanceAnalysisRulesRoute()) },
                     showPeopleShortcut = false,
@@ -116,6 +120,7 @@ class FinanceMiniApp @Inject constructor(
             FinanceSourcesScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onViewCapturedNotifications = { navController.navigate(FinanceCapturedMessagesRoute) },
+                onViewTrackedApps = { navController.navigate(FinanceTrackedAppsRoute) },
                 onViewAccounts = { navController.navigate(FinanceAccountsRoute) },
                 onManagePeople = { navController.navigate(FinancePeopleRoute) },
                 onViewAnalysisRules = { navController.navigate(FinanceAnalysisRulesRoute()) },
@@ -134,6 +139,13 @@ class FinanceMiniApp @Inject constructor(
                 previewId = route.previewId,
                 appliedTxnId = route.appliedTxnId,
             )
+        }
+        composable<FinanceTrackedAppsRoute> {
+            FinanceTrackedAppsScreen(onNavigateBack = { navController.popBackStack() },
+                onAddApp = { navController.navigate(FinanceAddTrackedAppsRoute) })
+        }
+        composable<FinanceAddTrackedAppsRoute> {
+            FinanceTrackedAppsScreen(onNavigateBack = { navController.popBackStack() }, onAddApp = {}, picker = true)
         }
         composable<FinanceCapturedMessagesRoute> {
             FinanceCapturedMessagesScreen(

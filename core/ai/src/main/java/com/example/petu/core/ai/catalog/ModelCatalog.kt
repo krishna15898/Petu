@@ -6,18 +6,18 @@ object ModelCatalog {
 
     val models: List<ModelInfo> = listOf(
         ModelInfo("gemini-3.8-flash", ProviderId.GEMINI, "Gemini 3.8 Flash · latest", supportsVision = true),
-        ModelInfo("gemini-3.1-pro-preview", ProviderId.GEMINI, "Gemini 3.1 Pro · highest quality", supportsVision = true),
+        ModelInfo("gemini-3.1-pro-preview", ProviderId.GEMINI, "Gemini 3.1 Pro", supportsVision = true),
         ModelInfo("gemini-3.5-flash", ProviderId.GEMINI, "Gemini 3.5 Flash · balanced", supportsVision = true),
-        ModelInfo("gemini-3.5-flash-lite", ProviderId.GEMINI, "Gemini 3.5 Flash-Lite · fastest", supportsVision = true),
+        ModelInfo("gemini-3.5-flash-lite", ProviderId.GEMINI, "Gemini 3.5 Flash-Lite", supportsVision = true),
         ModelInfo("gemini-2.5-flash", ProviderId.GEMINI, "Gemini 2.5 Flash · legacy", supportsVision = true),
-        ModelInfo("gpt-6-astra", ProviderId.OPENAI, "GPT-6 Astra · highest quality", supportsVision = true),
+        ModelInfo("gpt-6-astra", ProviderId.OPENAI, "GPT-6 Astra", supportsVision = true),
         ModelInfo("gpt-6-sol", ProviderId.OPENAI, "GPT-6 Sol · balanced", supportsVision = true),
-        ModelInfo("gpt-6-luna", ProviderId.OPENAI, "GPT-6 Luna · fastest", supportsVision = true),
+        ModelInfo("gpt-6-luna", ProviderId.OPENAI, "GPT-6 Luna", supportsVision = true),
         ModelInfo("gpt-5", ProviderId.OPENAI, "GPT-5 · legacy", supportsVision = true),
-        ModelInfo("claude-fable-5-1", ProviderId.ANTHROPIC, "Claude Fable 5.1 · highest quality", supportsVision = true),
+        ModelInfo("claude-fable-5-1", ProviderId.ANTHROPIC, "Claude Fable 5.1", supportsVision = true),
         ModelInfo("claude-opus-5-5", ProviderId.ANTHROPIC, "Claude Opus 5.5 · deep reasoning", supportsVision = true),
         ModelInfo("claude-sonnet-5-5", ProviderId.ANTHROPIC, "Claude Sonnet 5.5 · balanced", supportsVision = true),
-        ModelInfo("claude-haiku-4-5", ProviderId.ANTHROPIC, "Claude Haiku 4.5 · fastest", supportsVision = true),
+        ModelInfo("claude-haiku-4-5", ProviderId.ANTHROPIC, "Claude Haiku 4.5", supportsVision = true),
         // ADR-004's original picks (Gemma 3 1B/Gemma 2 2B) are gated on Hugging Face
         // (login + license acceptance), including the Gemma 3 270M variant checked
         // during that investigation. Newer Gemma families need their own artifact,
@@ -33,7 +33,7 @@ object ModelCatalog {
         ModelInfo(
             id = "local-qwen3-0.6b-direct",
             provider = ProviderId.LOCAL,
-            displayName = "Qwen3 0.6B Direct · fastest",
+            displayName = "Qwen3 0.6B Direct",
             supportsVision = false,
             local = LocalModelSpec(
                 downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/" +
@@ -137,7 +137,7 @@ object ModelCatalog {
         ModelInfo(
             id = "local-smollm3-3b",
             provider = ProviderId.LOCAL,
-            displayName = "SmolLM3 3B · highest quality",
+            displayName = "SmolLM3 3B",
             supportsVision = false,
             local = LocalModelSpec(
                 downloadUrl = "https://huggingface.co/litert-community/SmolLM3-3B/resolve/" +

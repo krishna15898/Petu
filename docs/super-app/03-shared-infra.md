@@ -148,7 +148,9 @@ Nutrition's AI wire object uses ASCII nutrient keys and numeric amounts; its tas
 serializer restores canonical names/units without changing stored DTOs or backups.
 Do not repeat the full schema in the system prompt: the constrained decoder already
 receives it and small bundles need that context for input/output. Structured calls
-use greedy sampling and explicit task output limits. Disable engine speculative
+use greedy sampling and explicit task output limits. Gemini serializes maxOutputTokens,
+OpenAI Responses max_output_tokens, and OpenAI-compatible/Anthropic max_tokens; the
+limit remains present with or without a structured schema. Disable engine speculative
 decoding before construction because MTP can break constrained grammar state (#3944).
 Disable thinking on the conversation and explicitly on each constrained message.
 Native failures retain a finite stage/status/detail code, including async numeric
@@ -179,6 +181,7 @@ class LlmTask<T>(
 class LlmService @Inject constructor(
     private val router: LlmRouter,
     private val providers: Map<ProviderId, @JvmSuppressWildcards Provider<LlmProvider>>,
+    private val timings: ModelRunTimings,
 ) {
     suspend fun <T> execute(
         task: LlmTask<T>,
@@ -194,10 +197,30 @@ the selected provider. Unselected account providers and their secure stores are
 not initialized by this path; construction failure is reported for that attempt,
 without retrying or choosing another provider.
 
-The notification listener likewise holds an ingestion-pipeline factory. It resolves
-that graph inside the existing IO coroutine and captured-generation lease, after
-notification filtering, so service creation does not construct Finance's database
-or AI dependencies on the main thread.
+ModelRunTimings stores a device-local performance cache for local and online calls.
+A monotonic timer covers selected-provider construction, loading/queueing, generation
+and typed decoding; routing/capability rejections and cancelled calls are excluded.
+Each model/task retains ten completed samples; the model overview uses its last ten
+across tasks. Failed calls remain included and labelled. Only model ID, task ID,
+duration and success are stored. Cache write failure never changes a task result.
+This hardware-specific cache is deliberately excluded from portable backups and is
+not an automatic-backup trigger. Import keeps this device's history.
+
+AI Models shows per-device averages in choices and a Run times dialog with task
+breakdowns. Downloadable local models also show separately labelled synthetic Linux
+CPU reference measurements before device history exists. Reference timings include
+fresh-engine initialization with writable shared weight caches and never predict
+phone speed or imply model accuracy. Online timing comes only from normal user
+requests; no paid benchmark calls are authorized. Repeated local timing scenarios
+are saved beside the functional model harness.
+Model names avoid unmeasured "fastest" or "highest quality" claims; keep model IDs
+and download hashes stable while the measured timings inform the user's choice.
+
+The notification listener holds an ingestion-pipeline factory. Callbacks capture
+the restore-generation fence before launching IO. System active-notification IPC,
+untrusted extras parsing, app-label lookup and ingestion run inside that IO/error
+boundary. Service creation does not construct Finance's database or AI providers
+on the main thread. Lifecycle diagnostics contain event IDs/counts only.
 
 ### Layer 4 — Routing (`LlmRouter`)
 
@@ -450,6 +473,12 @@ when the date stays the same. The clock, zone supplier and coroutine scope are
 injectable internally for deterministic midnight and daylight-saving tests.
 
 ---
+
+The shell's About us settings group links to About Petu and Send feedback. About
+explains the personal project's privacy goal alongside the actual local/optional
+online AI, captured-history backup and integration boundaries. Feedback opens an
+ACTION_SENDTO mailto draft addressed to feedback.petu@gmail.com containing the app version, never automatically
+attaches personal records/logs, and never sends without the user's email client.
 
 ## 5. Cross-cutting infra
 

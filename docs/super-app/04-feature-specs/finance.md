@@ -89,13 +89,39 @@ data class RawMessage(
 
 | Source | Mechanism |
 |---|---|
-| `NotificationListenerServiceImpl` | Captures posted notifications from an allowlisted set of packages: bank apps, UPI apps, and the default SMS app (reading the SMS app's *notifications* captures transaction SMS content without `READ_SMS`). User grants Notification Access via a guided settings redirect (`PermissionSpec.specialAccess`), gated by an in-app consent dialog first. Backfill is impossible for notifications ⇒ history starts at enable time, permanently - see ADR-009's Consequences for why this is now an accepted, permanent product characteristic rather than a flavor-specific limitation. |
+| `NotificationListenerServiceImpl` | Captures notifications Android exposes from every other app, including currently active notifications when the listener connects. Petu's own progress/backup notifications are excluded to prevent feedback loops. Capture is local; the editable Tracked apps preferences gate automatic spend creation and AI, not history. No READ_SMS or dismissed-notification/inbox backfill is used. User enables Android Notification Access through the consent/settings flow. |
 | Manual entry | In-app form; also the output of the review queue. |
 
 `SmsInboxSource`/`READ_SMS`/the `petuFull` build flavor existed briefly (ADR-005)
 and were removed (ADR-009) - two APKs to maintain plus Google Play Protect blocking
 the sideloaded build on-device (independent of Play Store review) cost more than
 the historical-backfill capability delivered.
+
+### Tracked apps and local notification history
+
+Spends settings > Tracked apps lists recognised finance apps, the default SMS app,
+and user-added apps. Checkboxes enable/disable automatic spend consideration; Add
+another app opens a searchable multi-app picker. App discovery uses visible launcher
+apps and observed notification sources, without QUERY_ALL_PACKAGES. Android exposes
+no reliable finance category: known finance packages and conservative readable-label
+keywords seed editable defaults. Explicit choices override every default, including
+SMS. Newly installed recognised finance apps get the default unless overridden.
+
+Every other app's notifications remain in captured history locally. Unselected
+sources use IGNORED_APP_NOT_TRACKED and stop before rule lookup, AI or spend creation;
+manual Track is an explicit override. Enabling an app does not replay history or
+failed analyses. Linked/deleted/failed capture dedupe semantics remain unchanged.
+Currently active notifications can be captured on listener reconnect; dismissed older
+notifications and SMS inbox history remain unavailable. Missing notification text is
+shown honestly rather than invented. Notification text from enabled sources reaches
+an online model only through the disclosed automatic-analysis path.
+
+App labels are resolved from Android, retained in capture records and used instead
+of the old generic SMS caption. An unavailable/uninstalled package may retain its
+last known label. Tracked package/name/enabled overrides are portable user settings
+in Finance backup v10, with automatic backup requests at their mutation boundary.
+Older archives omit overrides and use the current device's editable defaults.
+Captured history (including unselected apps) is part of the user's chosen backups.
 
 ### Foreign-currency capture
 
@@ -397,9 +423,10 @@ Pipeline per transaction:
 
 ## 5. Screens
 
-Spends settings > Capture & notifications > Captured notifications lists every body
-received from enabled bank/UPI/default-SMS notification sources, including messages
-rejected by the detector. It shows source, time, body and tracking status, with Track
+Spends settings > Captured notifications groups captured messages by their source app's
+human-readable label, including apps excluded from automatic spend tracking and
+messages rejected by the detector. It retains source package identity for grouping,
+search, time, body and tracking status, with Track
 as transaction for unprocessed captures and Open transaction for tracked captures.
 Deleting a tracked transaction keeps its captured source body and old link as a
 replay tombstone. Backups retain the original stored audit status and link; the
@@ -483,10 +510,10 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 - Runtime notification-listener access is requested/explained by Finance's own
   Sources UI. The unused speculative `MiniApp.requiredPermissions` contract was
   removed in PR #99.
-- `backupContributor`: domain `finance` v9, including accounts/transactions,
+- `backupContributor`: domain `finance` v10, including accounts/transactions,
   captured messages/rules, saved people, outbox and replay receipts. Raw message
   bodies make the exported archive sensitive. Analysis rules, versions and applied
-  prompt snapshots are included; disposable preview jobs/results are excluded.
+  prompt snapshots and tracked-app choices are included; disposable preview jobs/results are excluded.
 - AI routing: categorization/title extraction are `DEFAULT` tasks and honor the
   selected model. There is no automatic provider switch on failure; deterministic
   handling remains the fallback (ADR-003's update).

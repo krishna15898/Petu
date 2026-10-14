@@ -1,6 +1,7 @@
 package com.example.petu.feature.finance.ui.settings
 
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.widthIn
 
 import com.example.petu.core.designsystem.components.PetuActionButton
 
@@ -35,6 +36,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.core.designsystem.components.PetuOutlineCard
+import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.PetuMonthHeader
 import com.example.petu.core.designsystem.components.petuMonthSwipe
@@ -87,6 +89,7 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
     private val feedback: ActionFeedback,
     private val backupGate: BackupStateGate,
     private val savedState: SavedStateHandle,
+    private val apps: com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppCatalog,
 ) : PetuViewModel<FinanceCapturedMessagesUiState, Nothing>(
     FinanceCapturedMessagesUiState(
         selectedMonth = restoreFinanceHistoryMonth(savedState),
@@ -97,7 +100,17 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             repository.getAllRawMessages().collect { messages ->
-                setState { copy(messages = messages) }
+                fun needsLabel(record: RawMessageRecord) = record.sourceId == "notification" &&
+                    (record.sourceLabel == "SMS" || record.sourceLabel == record.sender || record.sourceLabel.isNullOrBlank())
+                val packages = messages.filter(::needsLabel).map { it.sender }.distinct()
+                val names = if (packages.isEmpty()) emptyMap() else
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        packages.associateWith { apps.label(it) }
+                    }
+                val readable = messages.map { record ->
+                    if (needsLabel(record)) record.copy(sourceLabel = names[record.sender]) else record
+                }
+                setState { copy(messages = readable) }
             }
         }
     }
@@ -191,8 +204,8 @@ fun FinanceCapturedMessagesScreen(
             )
 
             Text(
-                "Captured bank, UPI and SMS notifications, including ignored messages. " +
-                    "History starts when access is enabled; older SMS inbox messages aren’t available.",
+                "Notifications from other apps, grouped by app, including messages that are not tracked. " +
+                    "Tracked apps in Spends settings controls automatic spends. History starts when access is enabled; older inbox messages aren’t available.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -222,7 +235,12 @@ fun FinanceCapturedMessagesScreen(
                     }
                 }
 
-                items(state.visibleMessages, key = { it.id }) { record ->
+                state.visibleMessages.groupBy { it.sourceId + ":" + it.sender }
+                    .values.sortedBy { (it.first().sourceLabel ?: it.first().sender).lowercase() }.forEach { group ->
+                    item(key = "app:" + group.first().sourceId + ":" + group.first().sender) {
+                        SectionLabel("${group.first().sourceLabel ?: group.first().sender} (${group.size})")
+                    }
+                    items(group, key = { it.id }) { record ->
                     CapturedNotificationCard(
                         record = record,
                         processing = record.id in state.processingIds,
@@ -230,6 +248,7 @@ fun FinanceCapturedMessagesScreen(
                         onOpenTransaction = record.resultingTxnId?.takeIf { record.status != RawMessageStatus.DELETED }
                             ?.let { txnId -> { onOpenTransaction(txnId) } },
                     )
+                    }
                 }
             }
         }
@@ -251,6 +270,7 @@ private fun CapturedNotificationCard(
         processing || record.status == RawMessageStatus.PROCESSING -> "Processing"
         record.status == RawMessageStatus.FAILED_RETRYABLE -> "Processing failed"
         record.status == RawMessageStatus.IGNORED_NOT_TRANSACTION -> "Not tracked"
+        record.status == RawMessageStatus.IGNORED_APP_NOT_TRACKED -> "App not tracked"
         record.status == RawMessageStatus.DISMISSED -> "Dismissed"
         record.status == RawMessageStatus.PENDING_REVIEW -> "Needs review"
         else -> record.status.name.lowercase().replace('_', ' ').replaceFirstChar { it.titlecase() }
@@ -263,9 +283,11 @@ private fun CapturedNotificationCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(source, style = MaterialTheme.typography.titleSmall)
+                Text(source, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(
                     statusText,
+                    modifier = Modifier.padding(start = 10.dp).widthIn(max = 125.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (record.resultingTxnId != null && record.status != RawMessageStatus.DELETED) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,

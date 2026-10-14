@@ -17,6 +17,10 @@ import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
 import com.example.petu.feature.finance.domain.split.*
 import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRules
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.example.petu.feature.finance.domain.ingestion.notification.TrackedNotificationApp
+import com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppTracking
+import org.mockito.kotlin.any
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -48,7 +52,7 @@ class FinanceSharingBackupTest {
     private val receiver = "00000000-0000-0000-0000-000000000002"
     private val readContext = object : BackupReadContext { override suspend fun getFile(relativePath: String): File? = null }
     private val writeContext = object : BackupWriteContext { override suspend fun putFile(relativePath: String, source: File) = Unit }
-    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate)
+    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>)
 
     private suspend fun fixture(id: String): Fixture {
         val context: Context = RuntimeEnvironment.getApplication()
@@ -60,6 +64,9 @@ class FinanceSharingBackupTest {
         whenever(profiles.snapshot()).thenReturn(LocalProfile(id, if (id == sender) "Alice" else "Bob", null, true))
         val consent = mock<FinanceConsentState>()
         whenever(consent.consentGiven).thenReturn(flowOf(true))
+        val tracked = MutableStateFlow<List<TrackedNotificationApp>>(emptyList())
+        whenever(consent.trackedApps).thenReturn(tracked)
+        whenever(consent.replaceTrackedApps(any())).thenAnswer { tracked.value = it.getArgument(0); Unit }
         val scheduler = mock<AutoBackupScheduler>()
         val repo = RoomFinanceRepositoryImpl(
             db.accountDao(),
@@ -75,7 +82,37 @@ class FinanceSharingBackupTest {
             SharingRepository(db, profiles, scheduler, people, gate),
             FinanceBackupContributor(repo, consent, db, profiles, mock(), people),
             gate,
+            tracked,
         )
+    }
+
+    @Test fun trackedAppsAndUnselectedAppHistoryRoundTripAndOlderArchivesUseDefaults() = runBlocking {
+        val from = fixture(sender)
+        val apps = listOf(TrackedNotificationApp("com.google.android.apps.nbu.paisa.user", "Google Pay", false),
+            TrackedNotificationApp("dev.synthetic.chat", "Synthetic Chat", true))
+        from.trackedApps.value = apps
+        val record = RawMessageRecord(id = 123, sourceId = "notification", sender = "dev.synthetic.chat", sourceLabel = "Synthetic Chat",
+            body = "Synthetic notification", postedAt = Instant.EPOCH, contentHash = "chat-fixture", status = RawMessageStatus.IGNORED_APP_NOT_TRACKED)
+        from.db.rawMessageDao().insert(record)
+        val payload = from.backup.export(writeContext)
+        val restored = fixture(receiver)
+        restored.backup.import(payload, 10, readContext)
+        assertEquals(apps, restored.trackedApps.value)
+        assertEquals(record, restored.db.rawMessageDao().getById(123))
+        restored.backup.import(JsonObject(payload.jsonObject - "trackedApps"), 9, readContext)
+        assertTrue(restored.trackedApps.value.isEmpty())
+        assertTrue(NotificationAppTracking.enabled("com.google.android.apps.nbu.paisa.user", "Google Pay", null, restored.trackedApps.value))
+        assertFalse(NotificationAppTracking.enabled("dev.synthetic.chat", "Synthetic Chat", null, restored.trackedApps.value))
+    }
+
+    @Test fun invalidDuplicateTrackedAppsFailBeforeReplacingSavedRecords() = runBlocking {
+        val fixture = fixture(sender)
+        val payload = Json.decodeFromJsonElement<FinanceBackupPayload>(fixture.backup.export(writeContext))
+        val app = TrackedNotificationApp("dev.synthetic.chat", "Chat", true)
+        val invalid = Json.encodeToJsonElement(payload.copy(trackedApps = listOf(app, app)))
+        val existing = fixture.db.rawMessageDao().getAllSnapshot()
+        assertTrue(runCatching { fixture.backup.import(invalid, 10, readContext) }.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(existing, fixture.db.rawMessageDao().getAllSnapshot())
     }
 
     @Test fun analysisRulesPromptsVersionsAndPinnedSpendsSurviveFullRestore() = runBlocking {

@@ -33,7 +33,7 @@ These are coverage areas, not additional suites to run alongside `ciUnitTest`.
 | Area | Distinct invariants to keep covered |
 | --- | --- |
 | Spends | Relevant capture / dedupe; amount, direction, merchant digits and dates; reusable format/prompt rules and applied revisions; filters; live analysis updates preserve unsaved edits. |
-| Nutrition | Typed nutrient normalization and totals; text/photo/voice inputs; notification routing by saved status; failed synced-meal deletion retains its retry handle. |
+| Nutrition | Typed nutrient normalization and totals; text/photo/voice inputs; notification routing by saved status; local meal deletion is immediate while bounded Fitbit cleanup stays durable and independent. |
 | Period | Cycle/date boundaries, predictions, symptom persistence and history formatting. |
 | Durable analysis | Pinned model/generation; pending/running/success/failure; stale result rejection after retry/delete/import; cancellation; one failed attempt, explicit retry only. |
 | AI / credentials | Routing and capabilities; malformed JSON/stream completion; quota/auth guidance; PKCE/OIDC/callback checks; grant rotation, revocation and account isolation; Fitbit 401 expiry without replay. |

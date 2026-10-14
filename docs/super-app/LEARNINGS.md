@@ -16,6 +16,15 @@ See [cloud UI testing](CLOUD-UI-TESTING.md); adoption remains optional/local.
 A headless API 29 x86_64 emulator can boot without KVM and accept
 real ADB navigation, keyboards, saves and screenshot capture. Software CPU/graphics
 is slow; inspect activity/logs after wait timeouts before treating them as crashes.
+Keep ANR reasons, trace timestamps and lifecycle events distinct: a later framework
+window-attachment stack does not identify earlier service-startup work or prove an
+emulator-resource cause. Keep notification snapshot IPC and extras parsing off the
+main callback thread, preserving its original restore fence.
+
+An `am start` success can merely bring an existing fixture task forward. Verify the
+expected notification ID/body in Android's notification manager before counting a
+capture or ignored-notification case; an unposted event proves neither behavior.
+
 The analysis-rule editor uses a full-screen dialog, with no draggable sheet or
 swipe-to-dismiss path. Its own window receives platform Back: first clear focus and
 hide the keyboard, then a subsequent Back leaves the editor. Do not restore the old
@@ -122,10 +131,19 @@ before decoding; Fitbit 401 expires credentials without replaying the failed cal
 
 Shared-expense retry is a versioned/idempotent ledger operation; allocation edits
 must not mutate a delivered revision in place. Retain remote-operation handles
-until success, including local records needed to retry synced-item deletion.
+until success, including local records needed to retry synced-item deletion. Nutrition meal deletion
+is the owner exception: remove locally first and retain only the remote ID in bounded,
+device-local WorkManager cleanup.
 Generation checks reject stale AI results after retry/delete/import. Precisely
 cleaning retired stores includes WAL/SHM/journal and DataStore scratch sidecars,
 while retaining live domains and backup archives.
+
+Provider-level limits must be asserted at the serialized HTTP boundary. A new
+LlmRequest field is ineffective if an adapter omits it from its DTO; verify both
+structured and ordinary request shapes without live paid calls. Performance data
+must keep task, outcome, sample count and hardware scope visible: a short failed
+attempt is not evidence of fast successful inference, and desktop timings are not
+phone measurements.
 
 ## Live state, release evidence and documentation
 

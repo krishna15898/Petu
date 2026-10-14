@@ -195,7 +195,7 @@ class FinanceHistoryMonthRestorationTest {
     }
 
     private fun captured(saved: SavedStateHandle): FinanceCapturedMessagesViewModel =
-        FinanceCapturedMessagesViewModel(repository(), mock<IngestPipeline>(), mock<ActionFeedback>(), mock<BackupStateGate>(), saved)
+        FinanceCapturedMessagesViewModel(repository(), mock<IngestPipeline>(), mock<ActionFeedback>(), mock<BackupStateGate>(), saved, com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppCatalog(org.robolectric.RuntimeEnvironment.getApplication()))
             .also { store.put("history-${modelCount++}", it); idle() }
 
     private fun repository(): FinanceRepository = mock<FinanceRepository>().also {

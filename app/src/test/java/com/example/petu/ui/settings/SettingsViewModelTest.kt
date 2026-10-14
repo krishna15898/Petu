@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -29,7 +30,7 @@ class SettingsViewModelTest {
         val backup = mock<AutoBackupScheduler>()
         val localId = "local-gemma4-e2b"
         whenever(settings.defaultModelId).thenReturn(flowOf(localId))
-        val viewModel = SettingsViewModel(settings, backup, models, ActionFeedback(), mock<BackupStateGate>())
+        val viewModel = SettingsViewModel(settings, backup, models, ActionFeedback(), mock<BackupStateGate>(), mock { on { runs } doReturn kotlinx.coroutines.flow.flowOf(emptyList()) })
         val store = ViewModelStore()
         store.put("settings", viewModel)
         try {

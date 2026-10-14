@@ -1,13 +1,6 @@
 package com.example.petu.feature.finance.domain.ingestion.notification
 
-/**
- * Default set of bank/UPI/wallet app packages whose notifications
- * [NotificationListenerServiceImpl] captures. Best-effort/illustrative package names,
- * not verified against real installs - compiled-in for now, since a user-editable
- * allowlist only makes sense alongside the Sources settings screen where it can
- * actually be edited (see the SMS-ingestion plan's PR6). Correct/expand this list
- * based on whichever bank/UPI apps are actually installed.
- */
+/** Known finance packages seed the editable defaults; they never limit capture. */
 object NotificationSenderAllowlist {
     val packages: Set<String> = setOf(
         "com.google.android.apps.nbu.paisa.user", // Google Pay
@@ -18,5 +11,14 @@ object NotificationSenderAllowlist {
         "com.axis.mobile", // Axis Mobile
         "com.msf.kbank.mobile", // Kotak Mobile Banking
         "com.snapwork.hdfc", // HDFC Bank
+        "com.hdfcbank.mobilebanking",
+        "com.sbi.lotusintouch",
+        "in.org.npci.upiapp", // BHIM
+        "com.dreamplug.androidapp", // CRED
+        "com.samsung.android.spay",
+        "com.samsung.android.spaymini",
+        "com.paypal.android.p2pmobile",
+        "com.mobikwik_new",
+        "com.freecharge.android",
     )
 }

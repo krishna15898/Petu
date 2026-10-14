@@ -169,6 +169,27 @@ private class FakeFinanceTitleExtractor(
 
 class IngestPipelineTest {
 
+    @Test fun unselectedAppIsCapturedLocallyWithoutAiOrTransactionCreationAndCanBeTrackedExplicitly() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val category = FakeFinanceCategorizer()
+        val title = FakeFinanceTitleExtractor()
+        val ingest = pipeline(repo, category, title)
+        val input = sms("INR 420 debited from A/c XX1234 to SWIGGY. Ref 121212.", sender = "dev.synthetic.chat")
+            .copy(sourceLabel = "Synthetic Chat")
+        assertEquals(IngestOutcome.NotRelevant, ingest.process(input, automaticTracking = false))
+        val captured = repo.rawMessages.single()
+        assertEquals("Synthetic Chat", captured.sourceLabel)
+        assertEquals(RawMessageStatus.IGNORED_APP_NOT_TRACKED, captured.status)
+        assertTrue(repo.txns.isEmpty())
+        assertEquals(0, category.callCount)
+        assertEquals(0, title.callCount)
+        // Enabling the source does not replay already captured history automatically.
+        assertEquals(IngestOutcome.Duplicate, ingest.process(input, automaticTracking = true))
+        assertTrue(repo.txns.isEmpty())
+        assertTrue(ingest.trackCaptured(captured.id) is IngestOutcome.Created)
+        assertEquals(1, repo.txns.size)
+    }
+
     private fun pipeline(
         repo: FinanceRepository,
         categorizer: FinanceCategorizer = FakeFinanceCategorizer(),

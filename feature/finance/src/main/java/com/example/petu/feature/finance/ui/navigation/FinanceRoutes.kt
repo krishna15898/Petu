@@ -10,6 +10,10 @@ import kotlinx.serialization.Serializable
 
 @Serializable object FinanceSourcesRoute
 
+@Serializable object FinanceTrackedAppsRoute
+
+@Serializable object FinanceAddTrackedAppsRoute
+
 @Serializable object FinanceCapturedMessagesRoute
 
 @Serializable object FinancePeopleRoute
