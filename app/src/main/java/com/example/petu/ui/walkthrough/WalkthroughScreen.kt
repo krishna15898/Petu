@@ -14,6 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 import com.example.petu.core.designsystem.components.*
 
@@ -93,6 +96,16 @@ fun WalkthroughOverlay(state: WalkthroughState, onFinish: () -> Unit) {
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
         dismissOnBackPress = false, dismissOnClickOutside = false,
     )) {
+        val view = LocalView.current
+        SideEffect {
+            // Petu uses a light surface even when Android itself uses dark mode.
+            (view.parent as? DialogWindowProvider)?.window?.let { window ->
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = true
+                    isAppearanceLightNavigationBars = true
+                }
+            }
+        }
         Surface(modifier = Modifier.fillMaxSize()) {
             Box(Modifier.safeDrawingPadding()) {
                 if (state.loaded) WalkthroughScreen(firstRun = true,

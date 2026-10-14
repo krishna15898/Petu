@@ -139,6 +139,11 @@ RTL, keyboard geometry and accessibility on a phone for visual changes. Button
 padding/icons participate in width measurement: wrap grouped controls rather than
 clipping date-picker selectors/navigation to fit a narrow or large-font header.
 
+Full-screen dialogs own a separate Android window. Match their status/navigation
+bar icon appearance to Petu’s light surface even when the OS uses dark mode;
+the parent Activity’s edge-to-edge settings do not automatically carry over.
+Verify contrast in an actual screenshot.
+
 For emulator interaction, scrolling and screenshot evidence, follow
 [functional testing](FUNCTIONAL-TESTING.md).
 

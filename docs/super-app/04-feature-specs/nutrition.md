@@ -175,7 +175,9 @@ software-decoded pixels; stored JPEGs must not apply that orientation again.
 Nutrients fits the whole photo without stretching or cropping. Rotate photo turns
 an older incorrectly oriented image clockwise. A logged meal saves a new uniquely
 named image and atomically replaces only its expected image reference; nutrients,
-dates and Fitbit links remain unchanged. Keep the original file and request normal
+dates and Fitbit links remain unchanged. A photo-only change does not invalidate an
+already queued food sync, since the image is not part of Fitbit's food payload;
+the rotate action itself starts no AI or remote sync. Keep the original file and request normal
 automatic backup after a successful reference change. Existing nutrition backups
 already carry the referenced image, so no payload/schema migration is needed.
 For a favourite/new-meal draft, the corrected image is carried into Save meal or
