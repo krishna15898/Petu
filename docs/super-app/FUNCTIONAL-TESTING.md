@@ -215,7 +215,9 @@ While an upload is held, save different nutrients. The newer edit must retain it
 own pending handle, wait, then update the returned remote ID without a second
 creation. Test an older failure, rejection of the newer update, and cancellation
 while queued: only explicit Retry resumes a cancelled/failed newest payload.
-Verify a manual save commits its handle before invoking the sync service.
+Verify nutrient-editor saves and favourite quick logging commit their handles before
+invoking the sync service. Reopen the database after cancellation and confirm no
+failed sync restarts automatically; disconnected favourites keep normal local logging.
 A delayed older failure must not overwrite a newer sync
 success; cancellation retains a retry handle. Backup/import retains the error with
 a fresh attempt identity and sends no request automatically. Use mocked remote
