@@ -12,6 +12,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.util.UUID
 
 @Singleton
 class FitbitLogService @Inject constructor(
@@ -20,53 +24,74 @@ class FitbitLogService @Inject constructor(
     private val feedback: ActionFeedback,
     private val backupStateGate: BackupStateGate,
 ) {
-    suspend fun logMealToFitbitIfConnected(meal: LoggedMeal) {
-        if (fitbitAuthRepository.getAccessToken().isNullOrBlank()) {
-            return
-        }
+    private val active = MutableStateFlow<Set<String>>(emptySet())
+    val activeAttempts = active.asStateFlow()
 
+    suspend fun isConnected(): Boolean = !fitbitAuthRepository.getAccessToken().isNullOrBlank()
+
+    suspend fun logMealToFitbitIfConnected(meal: LoggedMeal) {
+        val token = fitbitAuthRepository.getAccessToken()
+        if (token.isNullOrBlank() && meal.fitbitLogId == null && meal.fitbitSyncError == null) return
         val admitted = backupStateGate.withStableState {
             val current = mealLogger.getMealById(meal.id)
-            // New links and local photo corrections can be newer than this snapshot;
-            // neither changes Fitbit's food payload. Still reject stale food/date edits.
+            // Sync metadata/photo/link changes do not change the food payload. A new
+            // food/date edit or restore must still fence the old response.
             if (current == null || current.copy(
                     fitbitLogId = meal.fitbitLogId, imageFileName = meal.imageFileName,
+                    fitbitSyncError = meal.fitbitSyncError, fitbitSyncAttemptId = meal.fitbitSyncAttemptId,
                 ) != meal) null
-            else current to backupStateGate.captureCommandGeneration()
+            else {
+                val generation = backupStateGate.captureCommandGeneration()
+                val attempt = current.copy(fitbitSyncAttemptId = UUID.randomUUID().toString(), fitbitSyncError = PENDING_MESSAGE)
+                mealLogger.updateMeal(attempt)
+                attempt to generation
+            }
         } ?: return
-        val (current, generation) = admitted
-        if (current.fitbitLogId != null) {
-            updateMealOnFitbitIfConnected(current)
-        } else {
-            currentCoroutineContext().ensureActive()
-            // Once creation starts, deletion/caller cancellation must not discard a
-            // returned remote ID. The configured Fitbit client bounds this request
-            // at 60 seconds; local deletion never waits for this background section.
-            withContext(NonCancellable) {
-                val result = fitbitAuthRepository.logFood(current.toFitbitFoodLogEntry())
-                if (result.isFailure && mealLogger.getMealById(meal.id) != null) reportFailure(result)
-                result.getOrNull()?.let { logId ->
-                    backupStateGate.withCommandGeneration(generation) {
-                        mealLogger.attachFitbitLogOrQueueCleanup(meal.id, logId)
-                    }
+        val (attempt, generation) = admitted
+        val id = checkNotNull(attempt.fitbitSyncAttemptId)
+        active.update { it + id }
+        suspend fun finish(result: Result<*>) {
+            val changed = backupStateGate.withCommandGeneration(generation) {
+                backupStateGate.withStableState {
+                    val latest = mealLogger.getMealById(attempt.id) ?: return@withStableState false
+                    if (latest.fitbitSyncAttemptId != id || latest.copy(
+                            imageFileName = attempt.imageFileName, fitbitLogId = attempt.fitbitLogId,
+                        ) != attempt) return@withStableState false
+                    mealLogger.updateMeal(latest.copy(
+                        fitbitSyncError = if (result.isFailure) FAILURE_MESSAGE else null,
+                        fitbitSyncAttemptId = if (result.isFailure) id else null,
+                    ))
+                    true
                 }
             }
+            if (changed && result.isFailure) feedback.show(FAILURE_MESSAGE)
+        }
+        try {
+            if (token.isNullOrBlank()) {
+                finish(Result.failure<Unit>(IllegalStateException("Reconnect Fitbit")))
+            } else if (attempt.fitbitLogId != null) {
+                finish(fitbitAuthRepository.updateFoodLog(attempt.fitbitLogId, attempt.toFitbitFoodLogEntry()))
+            } else {
+                currentCoroutineContext().ensureActive()
+                // Preserve late remote IDs even after local deletion/caller cancellation.
+                withContext(NonCancellable) {
+                    val result = fitbitAuthRepository.logFood(attempt.toFitbitFoodLogEntry())
+                    result.getOrNull()?.let { logId ->
+                        backupStateGate.withCommandGeneration(generation) {
+                            mealLogger.attachFitbitLogOrQueueCleanup(attempt.id, logId)
+                        }
+                    }
+                    finish(result)
+                }
+            }
+        } finally {
+            // If interrupted, the durable pending message remains an explicit retry.
+            active.update { it - id }
         }
     }
 
     suspend fun updateMealOnFitbitIfConnected(meal: LoggedMeal) {
-        val token = fitbitAuthRepository.getAccessToken()
-        val logId = meal.fitbitLogId
-
-        if (token.isNullOrBlank() || logId == null) {
-            return
-        }
-
-        reportFailure(fitbitAuthRepository.updateFoodLog(logId, meal.toFitbitFoodLogEntry()))
-    }
-
-    private fun reportFailure(result: Result<*>) {
-        if (result.isFailure) feedback.show("Couldn't sync this meal with Fitbit. Your change is saved on this device. Try again or reconnect Fitbit in Settings.")
+        if (meal.fitbitLogId != null) logMealToFitbitIfConnected(meal)
     }
 
     private fun LoggedMeal.toFitbitFoodLogEntry() = FitbitFoodLogEntry(
@@ -74,4 +99,9 @@ class FitbitLogService @Inject constructor(
         timestampMillis = timestamp,
         nutrients = nutrients.associate { it.name to it.amount },
     )
+
+    companion object {
+        const val PENDING_MESSAGE = "Fitbit sync didn't finish. Retry to sync the saved meal."
+        const val FAILURE_MESSAGE = "Couldn't sync this meal with Fitbit. Your change is saved on this device. Try again or reconnect Fitbit in Settings."
+    }
 }

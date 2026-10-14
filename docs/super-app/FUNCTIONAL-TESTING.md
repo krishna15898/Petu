@@ -205,6 +205,16 @@ controlled repository responses for retry timing; real Fitbit requires an author
 connection and allowed network access. The bounded cleanup exception does not apply
 to analysis or other integration errors.
 
+For a successful AI meal edit followed by a rejected Fitbit update, retain the
+edited nutrients and a saved Fitbit error. Verify Daily Nutrition and nutrient
+details expose Retry before and after process restart. The notification must say
+the meal was saved but Fitbit needs attention. Retry sends the current saved meal
+without another AI call. A delayed older failure must not overwrite a newer sync
+success; cancellation retains a retry handle. Backup/import retains the error with
+a fresh attempt identity and sends no request automatically. Use mocked remote
+responses for rejection/race tests; a disconnected emulator verifies visible retry
+and persistence without contacting Fitbit.
+
 For affected failure paths verify one attempt, useful error, retained input and
 explicit user Retry. Startup, connectivity and reopening must not retry failed work.
 Notification taps must read saved status: incomplete/failed meals open today's

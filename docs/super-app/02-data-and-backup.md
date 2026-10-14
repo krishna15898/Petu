@@ -296,6 +296,13 @@ folder permission, the nearby-sharing private identity key, downloaded local-mod
 binaries, temporary download parts, caches, and derived indexes. The selected local
 model id *is* backed up; the model file is re-downloaded after restore.
 
+Nutrition database v9 adds nullable Fitbit sync error and attempt identity fields.
+The v8-to-v9 migration preserves existing meals. Nutrition backup v4 carries these
+fields with saved meals; older payloads default to no sync error. Import regenerates
+attempt identities for retained errors, and never schedules failed Fitbit work.
+An interrupted or rejected sync remains available for explicit Retry without
+rerunning AI or discarding the saved nutrients.
+
 Nutrition's database v7 adds a device-local `fitbit_meal_deletions` outbox. Its remote
 log ID is inserted in the same Room transaction that removes a linked meal, so a
 process stop or rejected WorkManager enqueue cannot discard the last cleanup handle.

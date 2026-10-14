@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 
 /** Compact explicit Retry with a full touch target and a screen-reader label. */
 @Composable
-fun PetuRetryButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun PetuRetryButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, contentDescription: String = "Retry AI analysis") {
     OutlinedIconButton(
         onClick = onClick, modifier = modifier.size(48.dp), enabled = enabled,
         colors = IconButtonDefaults.outlinedIconButtonColors(
@@ -21,6 +21,6 @@ fun PetuRetryButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled:
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
         ),
     ) {
-        Icon(Icons.Default.Refresh, contentDescription = "Retry AI analysis")
+        Icon(Icons.Default.Refresh, contentDescription = contentDescription)
     }
 }

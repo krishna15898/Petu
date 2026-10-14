@@ -32,7 +32,14 @@ diagnostics; raw native messages and user input are never part of that guidance.
 Existing meals/profile input and current targets survive failed attempts. Import
 preserves failed state while assigning fresh generations; only pending/interrupted
 jobs resume automatically. Photo input requires a model with implemented image support.
-Fitbit errors keep local meal changes and show sync guidance; expiry is checked
+Fitbit errors keep local meal changes. A saved per-meal error and attempt identity
+survive process death and appear with an explicit Retry in Daily Nutrition and
+nutrient details. Retry sends the saved food payload only; it never reruns AI.
+AI completion commits the sync retry handle with the new nutrients before calling
+Fitbit. Rejected sync posts “Meal saved; Fitbit sync needs attention” rather than
+an unqualified completion. Startup and import never retry failed sync automatically;
+import gives retry handles fresh identities. Older responses cannot clear or replace
+a newer attempt, restored state or a changed food payload. Expiry is checked
 before a later user attempt, without replaying a failed API request. Confirmed meal deletion from both Daily Nutrition and nutrient details removes the local
 row first and cancels its analysis/notifications without waiting for Fitbit. A linked
 Fitbit cleanup intent is committed atomically with local removal in a device-local

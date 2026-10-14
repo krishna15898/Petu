@@ -97,6 +97,46 @@ class NutritionLocalAnalysisWorkerTest {
         verify(fitbit).logMealToFitbitIfConnected(stored)
     }
 
+    @Test fun successfulEditWithRejectedFitbitSyncKeepsRetryWithoutRunningAiAgain() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val gate = BackupStateGate(context)
+        val meals = mock<MealLogger>()
+        var stored = LoggedMeal(id = 7, foodName = "Two eggs", imageFileName = null, timestamp = 1234,
+            nutrients = listOf(NutrientDetail("Calories", 150.0, "kcal")), fitbitLogId = 88,
+            analysisModelId = "local-gemma4-e2b", analysisJobId = "job", analysisStatus = "PENDING",
+            analysisEditInstruction = "Only one egg")
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val llm = mock<LlmService>()
+        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any()))
+            .thenReturn(AppResult.Success(ParsedNutritionResponse("One egg", listOf(NutrientDetail("Calories", 75.0, "kcal")))))
+        val remote = mock<com.example.petu.core.integrations.fitbit.FitbitAuthRepository>()
+        whenever(remote.getAccessToken()).thenReturn("synthetic-token")
+        whenever(remote.updateFoodLog(eq(88), any())).thenReturn(kotlin.Result.failure(java.io.IOException("synthetic rejection")))
+        val service = com.example.petu.feature.nutrition.domain.service.FitbitLogService(
+            remote, meals, com.example.petu.core.ui.feedback.ActionFeedback(), gate)
+        val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, mock(), service, gate)
+        assertEquals(Result.success(), worker.doWork())
+        assertEquals("One egg", stored.foodName)
+        assertEquals(75.0, stored.nutrients.first().amount, 0.0)
+        assertNull(stored.analysisStatus)
+        assertNull(stored.analysisEditInstruction)
+        assertEquals(com.example.petu.feature.nutrition.domain.service.FitbitLogService.FAILURE_MESSAGE, stored.fitbitSyncError)
+        assertNotNull(stored.fitbitSyncAttemptId)
+        val notifications = org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications
+        assertTrue(notifications.none { it.extras.getString(android.app.Notification.EXTRA_TITLE)?.startsWith("Meal analyzed:") == true })
+        assertTrue(notifications.any { it.extras.getString(android.app.Notification.EXTRA_TITLE) == "Meal saved; Fitbit sync needs attention" })
+        assertEquals(Result.success(), worker.doWork())
+        verify(remote, times(1)).updateFoodLog(eq(88), any())
+        whenever(remote.updateFoodLog(eq(88), any())).thenReturn(kotlin.Result.success(Unit))
+        service.logMealToFitbitIfConnected(stored)
+        assertNull(stored.fitbitSyncError)
+        assertNull(stored.fitbitSyncAttemptId)
+        verify(remote, times(2)).updateFoodLog(eq(88), any())
+        verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any())
+        Unit
+    }
+
     @Test fun failedEditRetainsInstructionAndOriginalNutrientsWithoutAutomaticRetry() = runBlocking {
         val meals = mock<MealLogger>()
         val original = LoggedMeal(id = 7, foodName = "Two eggs", imageFileName = null, timestamp = 1234,

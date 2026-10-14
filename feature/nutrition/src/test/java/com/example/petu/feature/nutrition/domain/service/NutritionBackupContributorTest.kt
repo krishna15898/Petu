@@ -47,7 +47,8 @@ class NutritionBackupContributorTest {
         val edit = pending.copy(id = 8, analysisEditInstruction = "Make this one egg",
             analysisInputText = "{\"foodName\":\"two eggs\",\"nutrients\":[]}")
         val mealLogger = mock<MealLogger>()
-        whenever(mealLogger.getAllMeals()).thenReturn(flowOf(listOf(pending, edit)))
+        whenever(mealLogger.getAllMeals()).thenReturn(flowOf(listOf(pending, edit, pending.copy(id = 9, analysisStatus = null, analysisJobId = null,
+            fitbitSyncError = "Fitbit sync failed", fitbitSyncAttemptId = "old-sync"))))
         whenever(mealLogger.getAllSavedMeals()).thenReturn(flowOf(emptyList()))
 
         val targets = mock<NutritionTargetRepository>()
@@ -70,11 +71,14 @@ class NutritionBackupContributorTest {
 
         val restored = org.mockito.kotlin.argumentCaptor<List<LoggedMeal>>()
         verify(mealLogger).replaceAll(restored.capture())
-        org.junit.Assert.assertEquals(2, restored.firstValue.size)
+        org.junit.Assert.assertEquals(3, restored.firstValue.size)
         listOf(pending, edit).zip(restored.firstValue).forEach { (original, saved) ->
             org.junit.Assert.assertNotEquals(original.analysisJobId, saved.analysisJobId)
             org.junit.Assert.assertEquals(original.copy(analysisJobId = saved.analysisJobId), saved)
         }
+        org.junit.Assert.assertEquals("Fitbit sync failed", restored.firstValue[2].fitbitSyncError)
+        org.junit.Assert.assertNotEquals("old-sync", restored.firstValue[2].fitbitSyncAttemptId)
+        org.junit.Assert.assertNull(restored.firstValue[2].analysisStatus)
         verify(scheduler).resumeRestoredPending()
     }
     @Test

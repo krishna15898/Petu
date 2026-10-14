@@ -75,3 +75,10 @@ val MIGRATION_7_8: Migration = object : Migration(7, 8) {
         db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisEditInstruction TEXT")
     }
 }
+
+val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN fitbitSyncError TEXT")
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN fitbitSyncAttemptId TEXT")
+    }
+}

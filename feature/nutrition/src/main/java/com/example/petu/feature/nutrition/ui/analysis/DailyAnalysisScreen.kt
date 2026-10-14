@@ -455,6 +455,7 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                         }
                     }
                 }
+                if (meal.analysisStatus == null) MealFitbitSyncStatus(meal.id)
             }
         }
     }

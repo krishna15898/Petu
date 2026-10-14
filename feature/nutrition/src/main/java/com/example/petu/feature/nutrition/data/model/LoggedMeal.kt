@@ -26,4 +26,8 @@ data class LoggedMeal(
     val analysisError: String? = null,
     /** Pending AI edit; existing nutrients remain available until a successful result. */
     val analysisEditInstruction: String? = null,
+    /** Retained until Fitbit succeeds; pending attempts also survive process death. */
+    val fitbitSyncError: String? = null,
+    /** Fences an older sync response after another edit/retry. */
+    val fitbitSyncAttemptId: String? = null,
 )
