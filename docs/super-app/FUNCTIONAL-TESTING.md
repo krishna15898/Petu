@@ -134,7 +134,9 @@ keep the original file, survive restart and travel with its chosen backup. Check
 controls at normal and 130% fonts without losing nutrient/footer access.
 
 For captured notifications, combine App and Status (All/Tracked/Not tracked) with
-month and search, clear the filters, page months and recreate the screen. Tracked
+month and search, clear the filters, page months and recreate the screen. The
+filter values must stay readable at 130%: App and Status stack while the card's
+two tracking actions remain in one row. Tracked
 means linked to a saved transaction; ignored, failed and deleted links are Not
 tracked. Check newest-first ordering across apps, including equal timestamps.
 Two packages with the same readable label remain distinct. On an ignored-app message, check individual tracking separately
