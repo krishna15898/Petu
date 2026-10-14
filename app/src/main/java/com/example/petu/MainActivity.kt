@@ -23,6 +23,8 @@ import com.example.petu.core.miniapp.PetuDeepLinks
 import com.example.petu.core.sharing.domain.NearbySharingRuntime
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.ui.navigation.AppNavHost
+import com.example.petu.ui.walkthrough.WalkthroughOverlay
+import com.example.petu.ui.walkthrough.WalkthroughViewModel
 import com.example.petu.ui.settings.ThemeViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +40,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var miniAppRegistry: MiniAppRegistry
     @Inject lateinit var nearbySharingRuntime: NearbySharingRuntime
     @Inject lateinit var localDateSource: LocalDateSource
+    private val walkthroughViewModel: WalkthroughViewModel by viewModels()
     private val themeViewModel: ThemeViewModel by viewModels()
     private var pendingDeepLinkIntent by mutableStateOf<Intent?>(null)
 
@@ -75,6 +78,8 @@ class MainActivity : ComponentActivity() {
                     deepLinkIntent = pendingDeepLinkIntent,
                     onDeepLinkHandled = { pendingDeepLinkIntent = null },
                 )
+                val walkthrough by walkthroughViewModel.state.collectAsStateWithLifecycle()
+                WalkthroughOverlay(walkthrough, onFinish = walkthroughViewModel::finish)
             }
         }
     }

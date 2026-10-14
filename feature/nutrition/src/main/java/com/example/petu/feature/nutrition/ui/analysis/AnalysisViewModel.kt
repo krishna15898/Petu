@@ -2,6 +2,8 @@ package com.example.petu.feature.nutrition.ui.analysis
 
 import com.example.petu.core.backup.BackupStateGate
 import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.ImageDecoder
 import com.example.petu.core.common.PetuDiagnostics
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
@@ -28,6 +30,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.petu.feature.nutrition.ui.launchNutritionAction
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -68,6 +72,50 @@ class AnalysisViewModel @Inject constructor(
         calendar.set(year, month, day)
         savedStateHandle[SELECTED_DATE] = calendar.timeInMillis
         _uiState.update { it.copy(selectedDate = calendar.timeInMillis) }
+    }
+
+    /** Correct a legacy photo without touching nutrients, AI, Fitbit or the original image file. */
+    fun rotatePhoto() {
+        val current = _uiState.value
+        val oldName = current.imageFileName ?: return
+        val file = imagePersistor.getImageFile(oldName) ?: return
+        if (current.isLoading || current.isRotatingPhoto) return
+        _uiState.update { it.copy(isRotatingPhoto = true) }
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
+            _uiState.update { it.copy(isRotatingPhoto = false) }
+            _feedbackEvent.send(message)
+        }) {
+            try {
+                val rotated = withContext(Dispatchers.IO) {
+                    val original = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                    try {
+                        Bitmap.createBitmap(original, 0, 0, original.width, original.height,
+                            Matrix().apply { postRotate(90f) }, true)
+                    } finally { original.recycle() }
+                }
+                val newName = try { imagePersistor.saveImage(rotated) } finally { rotated.recycle() }
+                    ?: error("Couldn't save the rotated photo.")
+                val newFile = imagePersistor.getImageFile(newName) ?: error("Couldn't read the rotated photo.")
+                if (current.isEditingLoggedMeal) {
+                    val mealId = current.mealId ?: error("Meal not found.")
+                    check(mealLogger.replaceMealPhoto(mealId, oldName, newName)) {
+                        "The meal changed. Reopen it before rotating the photo."
+                    }
+                }
+                _uiState.update { state ->
+                    // A different entry may have loaded while the file was being written.
+                    if (state.imageFileName == oldName && state.mealId == current.mealId) {
+                        state.copy(imageFileName = newName, imageUri = newFile.toUri())
+                    } else state
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                PetuDiagnostics.failure("nutrition.images", "rotate_failed", error)
+                _feedbackEvent.send(error.message ?: "Couldn't rotate this photo.")
+            } finally { _uiState.update { it.copy(isRotatingPhoto = false) } }
+        }
     }
 
     private fun selectDateDraftScope(scope: String) {

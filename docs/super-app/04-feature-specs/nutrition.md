@@ -164,6 +164,23 @@ unsupported photos without discarding them or changing providers. Native Gemma
 photo accuracy, memory and latency still require physical-device acceptance.
 Favourite meals are structured data and bypass AI entirely.
 
+## Meal photo orientation
+
+Camera capture follows physical phone orientation while resumed, even when display
+rotation is locked. Stop the orientation listener on pause/disposal or when camera
+permission/vision capability is unavailable. Gallery and camera imports share
+Android ImageDecoder, which applies EXIF rotation/mirroring before saving bounded,
+software-decoded pixels; stored JPEGs must not apply that orientation again.
+
+Nutrients fits the whole photo without stretching or cropping. Rotate photo turns
+an older incorrectly oriented image clockwise. A logged meal saves a new uniquely
+named image and atomically replaces only its expected image reference; nutrients,
+dates and Fitbit links remain unchanged. Keep the original file and request normal
+automatic backup after a successful reference change. Existing nutrition backups
+already carry the referenced image, so no payload/schema migration is needed.
+For a favourite/new-meal draft, the corrected image is carried into Save meal or
+Save favourite without changing the original preset.
+
 ## Capture and local-AI quality
 
 - AI-only wire responses use a complete numeric object: `nutrients` for meals and

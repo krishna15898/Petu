@@ -200,6 +200,11 @@ fun AppNavHost(
                 deepLinks = listOf(navDeepLink<ModelSelectionRoute>(basePath = "petu://settings/ai-models")),
             ) { ModelSelectionScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<AiProviderKeysRoute> { AiProviderKeysScreen(onNavigateBack = { navController.popBackStack() }) }
+            composable<WalkthroughRoute> {
+                com.example.petu.ui.walkthrough.WalkthroughScreen(
+                    onFinish = { navController.popBackStack() }, onClose = { navController.popBackStack() },
+                )
+            }
             composable<AboutUsRoute> { AboutUsScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<SettingsRoute> {
                 SettingsScreen(
@@ -211,6 +216,7 @@ fun AppNavHost(
                     miniAppSettingsEntries = visibleApps.flatMap { it.settingsEntries },
                     onNavigateToEntry = { route -> navController.navigate(route) },
                     onNavigateToProfile = { navController.navigate(ProfileRoute) },
+                    onNavigateToWalkthrough = { navController.navigate(WalkthroughRoute) },
                     onNavigateToAboutUs = { navController.navigate(AboutUsRoute) },
                 )
             }

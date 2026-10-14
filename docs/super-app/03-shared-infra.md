@@ -474,8 +474,16 @@ injectable internally for deterministic midnight and daylight-saving tests.
 
 ---
 
-The shell's About us settings group links to About Petu and Send feedback. About
-explains the personal project's privacy goal alongside the actual local/optional
+The shell's About us settings group links to About Petu, App walkthrough and Send feedback.
+The three-page walkthrough explains local records/password-encrypted backups,
+local AI versus optional internet services, and Nutrition/Spends/Period. It never
+changes permissions, providers or connections. A full-screen first-run overlay
+keeps the existing navigation/deep-link state underneath; Skip/Get started persist
+an installation-local completion flag. Back/Next and page scroll survive recreation.
+Settings replay closes back to Settings without writing that flag. Failed flag
+writes keep the introduction open for explicit retry; a failed initial flag read
+must not block access to existing data.
+About explains the personal project's privacy goal alongside the actual local/optional
 online AI, captured-history backup and integration boundaries. Feedback opens an
 ACTION_SENDTO mailto draft addressed to feedback.petu@gmail.com containing the app version, never automatically
 attaches personal records/logs, and never sends without the user's email client.

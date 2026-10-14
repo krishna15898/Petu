@@ -314,6 +314,12 @@ Fitbit OAuth tokens: importing an archive never creates cleanup intents from imp
 meal rows or replays deletion work on another installation. Existing confirmed cleanup
 on the same installation remains independent of screen navigation and imports.
 
+The first-run walkthrough completion flag lives in the installation-local
+walkthrough DataStore. It survives process restarts but is deliberately excluded
+from portable archives and automatic-backup triggers: importing records does not
+reset a receiving device’s introduction or copy another installation’s choice.
+Settings can replay the walkthrough without changing that flag.
+
 AI run durations are a derived **device performance cache**, not portable user data.
 The ai_run_timings DataStore contains model/task IDs, elapsed milliseconds and result
 status only. It survives normal app/process restarts and is excluded from every

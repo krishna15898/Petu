@@ -29,6 +29,13 @@ class RoomMealLoggerImpl @Inject constructor(
         autoBackupScheduler.requestBackup()
     }
 
+    override suspend fun replaceMealPhoto(mealId: Long, expectedName: String, newName: String): Boolean =
+        backupStateGate.withStableState {
+            (loggedMealDao.replaceMealPhoto(mealId, expectedName, newName) == 1).also { changed ->
+                if (changed) autoBackupScheduler.requestBackup()
+            }
+        }
+
     override fun getAllMeals(): Flow<List<LoggedMeal>> {
         return loggedMealDao.getAllLoggedMeals()
     }

@@ -9,3 +9,5 @@ import kotlinx.serialization.Serializable
 @Serializable object AiProviderKeysRoute
 @Serializable object AboutUsRoute
 @Serializable object BackupRestoreRoute
+
+@Serializable object WalkthroughRoute

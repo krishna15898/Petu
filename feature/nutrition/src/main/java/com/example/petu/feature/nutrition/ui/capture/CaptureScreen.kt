@@ -12,6 +12,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.view.OrientationEventListener
+import android.view.Surface
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,12 +47,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.PetuPillButton
@@ -131,6 +136,29 @@ fun CaptureScreen(
         Preview.Builder()
             .setTargetAspectRatio(AspectRatio.RATIO_16_9)
             .build()
+    }
+
+    val view = LocalView.current
+    DisposableEffect(imageCapture, lifecycleOwner, cameraPermissionState.status.isGranted, photoSupported) {
+        imageCapture.targetRotation = view.display?.rotation ?: Surface.ROTATION_0
+        val orientation = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(degrees: Int) {
+                mealPhotoRotation(degrees)?.let { imageCapture.targetRotation = it }
+            }
+        }
+        fun updateListener() {
+            if (cameraPermissionState.status.isGranted && photoSupported &&
+                lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                orientation.canDetectOrientation()
+            ) orientation.enable() else orientation.disable()
+        }
+        val observer = LifecycleEventObserver { _, _ -> updateListener() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        updateListener()
+        onDispose {
+            orientation.disable()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     var camera by remember { mutableStateOf<Camera?>(null) }

@@ -2,7 +2,6 @@ package com.example.petu.feature.nutrition.ui.capture
 
 import com.example.petu.core.backup.BackupStateGate
 import android.content.Context
-import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -15,6 +14,7 @@ import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
+import com.example.petu.feature.nutrition.util.decodeMealBitmap
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -108,14 +108,7 @@ class TextInputViewModel @Inject constructor(
                     "The selected model supports text only. Choose a text-and-image model, or describe the meal by text or voice."
                 }
                 val bitmap = withContext(Dispatchers.IO) {
-                    val source = ImageDecoder.createSource(context.contentResolver, uri)
-                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                        val scale = minOf(1f, 1600f / maxOf(info.size.width, info.size.height).coerceAtLeast(1))
-                        decoder.setTargetSize(
-                            (info.size.width * scale).toInt().coerceAtLeast(1),
-                            (info.size.height * scale).toInt().coerceAtLeast(1),
-                        )
-                    }
+                    decodeMealBitmap(context, uri)
                 }
                 val imageFileName = imagePersistor.saveImage(bitmap)
                     ?: error("Couldn't save this photo for background analysis.")
