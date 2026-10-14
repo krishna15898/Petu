@@ -186,7 +186,7 @@ fun ModelSelectionScreen(
                                     modelInfo = model, timingLabel = modelTimingLabel(model.id, timings),
                                     onShowTimings = { timingModelId = model.id }, isSelected = model.id == selectedModelId,
                                     downloadState = state, onSelect = { viewModel.onModelSelected(model.id) },
-                                    onDownload = {}, onCancelDownload = { viewModel.cancelLocalModelDownload(model.id) },
+                                    onDownload = { viewModel.downloadLocalModel(model.id) }, onCancelDownload = { viewModel.cancelLocalModelDownload(model.id) },
                                     onDelete = { viewModel.deleteLocalModel(model.id) },
                                 )
                             }
