@@ -28,6 +28,9 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 import javax.inject.Provider
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @Serializable
 private data class TestPayload(val value: String)
@@ -52,6 +55,8 @@ private class QueueProviderFactory(
     }
 }
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE, application = android.app.Application::class)
 class LlmServiceTest {
     private val schema = buildJsonObject { put("type", "object") }
     private fun task(
@@ -70,9 +75,7 @@ class LlmServiceTest {
         whenever(timings.record(any(), any(), any(), any())).thenAnswer { throw java.io.IOException("Synthetic storage failure") }
         val factory = QueueProviderFactory(ProviderId.GEMINI, ArrayDeque(listOf(AppResult.Success(LlmResponse("{\"value\":\"retained\"}", null)))))
         val service = LlmService(mock(), mapOf(ProviderId.GEMINI to factory), timings)
-        org.mockito.Mockito.mockStatic(android.util.Log::class.java).use {
-            assertEquals(AppResult.Success(TestPayload("retained")), service.executeWithModelId("gemini-2.5-flash", task(), parts = listOf(LlmPart.Text("Synthetic input"))))
-        }
+        assertEquals(AppResult.Success(TestPayload("retained")), service.executeWithModelId("gemini-2.5-flash", task(), parts = listOf(LlmPart.Text("Synthetic input"))))
         assertEquals(1, factory.calls)
     }
 
