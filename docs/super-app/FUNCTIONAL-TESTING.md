@@ -105,7 +105,7 @@ app name while it creates no spend/AI job; a recognised finance source defaults 
 Use at least two synthetic app packages with notifications posted through Android,
 including plain/expanded text. Confirm each expected ID/body in Android's
 notification manager: an activity brought to the front may not have posted a new
-notification. Include cold process start and listener reconnect. Verify grouped capture/search/month filtering,
+notification. Include cold process start and listener reconnect. Verify app/status/search/month filtering,
 Tracked apps checkbox persistence, Add app search/multi-selection/Cancel/Save,
 new-notification behavior after enabling/disabling, existing history not replayed,
 listener reconnect and own-app feedback-loop exclusion. Verify backup round-trip
@@ -114,8 +114,11 @@ from a synthetic notification fixture.
 
 Check AI Models before history exists, after normal request completion/failure,
 and after process restart. Inspect the last-ten overall/task windows, failure counts,
-online/local choices, reference labels and scrollable run-times dialog at normal
-and 130% fonts. An emulator guard failure tests instrumentation, not native inference.
+online/local choices and scrollable run-times dialog at normal and 130% fonts.
+The model dropdown shows names only; the selected-model field has no timing summary.
+Unmeasured model entries show no timing or timing action. After one device sample,
+only its model entry/dialog shows the device history; no CPU references appear.
+An emulator guard failure tests instrumentation, not native inference.
 About us and feedback must be reachable from Settings, remain readable at large
 fonts, and open an addressed email draft with version only and no attachments.
 Never send the draft during verification.

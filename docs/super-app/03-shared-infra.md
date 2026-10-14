@@ -206,13 +206,15 @@ duration and success are stored. Cache write failure never changes a task result
 This hardware-specific cache is deliberately excluded from portable backups and is
 not an automatic-backup trigger. Import keeps this device's history.
 
-AI Models shows per-device averages in choices and a Run times dialog with task
-breakdowns. Downloadable local models also show separately labelled synthetic Linux
-CPU reference measurements before device history exists. Reference timings include
-fresh-engine initialization with writable shared weight caches and never predict
-phone speed or imply model accuracy. Online timing comes only from normal user
-requests; no paid benchmark calls are authorized. Repeated local timing scenarios
-are saved beside the functional model harness.
+AI Models uses a names-only model dropdown, retaining the downloaded-model selection
+gate. No timing summary appears under the selected-model field. Model entries show
+averages and a Run times action only after that model has at least one completed
+attempt on this device; failures remain clearly labelled. Online providers expose
+measured models in their own run-times list. The dialog contains only this device's
+overall/task history. Synthetic Linux CPU references remain in separate benchmark
+reports, never in product UI or as a substitute for missing device history.
+Online timing comes only from normal user requests; no paid benchmark calls are
+authorized. Repeated local timing scenarios remain beside the functional harness.
 Model names avoid unmeasured "fastest" or "highest quality" claims; keep model IDs
 and download hashes stable while the measured timings inform the user's choice.
 
