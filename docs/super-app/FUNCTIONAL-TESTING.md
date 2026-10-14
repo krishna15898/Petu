@@ -140,7 +140,8 @@ tracking. Exercise preference-write failure and explicit retry without replay.
 On an isolated installation with no walkthrough flag, check all three pages,
 Back/Next/Skip/Get started, large fonts and scroll extent. Completion survives
 restart. Reopen App walkthrough from Settings and Close/Done back to Settings.
-Rotation/process recreation retains the current page; a notification deep link
+Check system-bar icon contrast on the light first-run modal, including with OS
+dark mode. Rotation/process recreation retains the current page and scroll position; a notification deep link
 received during the introduction opens its saved destination after completion.
 The walkthrough never downloads a model, asks for notification/camera permission,
 changes a provider or sends data. Verify that its offline/online copy matches the

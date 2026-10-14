@@ -126,4 +126,30 @@ class FitbitLateUploadTest {
         assertEquals(meal,dao.getLoggedMealByIdOnce(meal.id));assertNull(dao.fitbitDeletionAttempts(77))
         verify(feedback).show(any())
     }
+    private fun queuedSyncAfterPhotoCorrection(existingId: Long?) = runTest {
+        val original = meal().copy(imageFileName = "original.jpg", fitbitLogId = existingId)
+        meals.updateMeal(original)
+        assertTrue(meals.replaceMealPhoto(original.id, "original.jpg", "corrected.jpg"))
+        whenever(auth.getAccessToken()).thenReturn("synthetic-token")
+        if (existingId == null) whenever(auth.logFood(any())).thenReturn(Result.success(77))
+        else whenever(auth.updateFoodLog(any(), any())).thenReturn(Result.success(Unit))
+        service.logMealToFitbitIfConnected(original)
+        val expected = com.example.petu.core.integrations.fitbit.FitbitFoodLogEntry(
+            foodName = original.foodName, timestampMillis = original.timestamp,
+            nutrients = original.nutrients.associate { it.name to it.amount },
+        )
+        if (existingId == null) {
+            verify(auth, times(1)).logFood(expected)
+            verify(auth, never()).updateFoodLog(any(), any())
+        } else {
+            verify(auth, times(1)).updateFoodLog(existingId, expected)
+            verify(auth, never()).logFood(any())
+        }
+        assertEquals(original.copy(imageFileName = "corrected.jpg", fitbitLogId = existingId ?: 77),
+            dao.getLoggedMealByIdOnce(original.id))
+        verifyNoInteractions(feedback)
+    }
+    @Test fun photoCorrectionDoesNotDiscardAQueuedInitialFoodSync() = queuedSyncAfterPhotoCorrection(null)
+    @Test fun photoCorrectionDoesNotDiscardAQueuedFoodUpdate() = queuedSyncAfterPhotoCorrection(88)
+
 }

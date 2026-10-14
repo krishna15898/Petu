@@ -27,8 +27,11 @@ class FitbitLogService @Inject constructor(
 
         val admitted = backupStateGate.withStableState {
             val current = mealLogger.getMealById(meal.id)
-            // A just-attached link may be newer than the caller's saved snapshot.
-            if (current == null || current.copy(fitbitLogId = meal.fitbitLogId) != meal) null
+            // New links and local photo corrections can be newer than this snapshot;
+            // neither changes Fitbit's food payload. Still reject stale food/date edits.
+            if (current == null || current.copy(
+                    fitbitLogId = meal.fitbitLogId, imageFileName = meal.imageFileName,
+                ) != meal) null
             else current to backupStateGate.captureCommandGeneration()
         } ?: return
         val (current, generation) = admitted
