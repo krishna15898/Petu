@@ -4,7 +4,6 @@ import androidx.work.Data
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkerParameters
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
-import com.example.petu.core.ui.feedback.ActionFeedback
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
@@ -21,7 +20,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [29], manifest = Config.NONE)
 class FitbitMealDeletionWorkerTest {
     private val auth = mock<FitbitAuthRepository>()
-    private val feedback = mock<ActionFeedback>()
+    private val feedback = mock<FitbitCleanupFeedback>()
     private val meals = mock<com.example.petu.feature.nutrition.data.db.LoggedMealDao>()
     private fun worker(attempt: Int, id: Long = 7, durable: Boolean = false): FitbitMealDeletionWorker {
         val params = mock<WorkerParameters>()
@@ -38,7 +37,7 @@ class FitbitMealDeletionWorkerTest {
         verifyNoInteractions(feedback)
         assertEquals(Result.failure(), worker(3).doWork())
         verify(auth, times(4)).deleteFoodLog(7)
-        verify(feedback).show(FitbitMealDeletionScheduler.FAILURE_MESSAGE)
+        verify(feedback).record(7)
     }
 
     @Test fun successOnRetryStopsWithoutWarning() = runTest {
@@ -55,7 +54,7 @@ class FitbitMealDeletionWorkerTest {
         for (attempt in 0..2) assertEquals(Result.retry(), worker(attempt).doWork())
         assertEquals(Result.failure(), worker(3).doWork())
         verify(auth, never()).deleteFoodLog(any())
-        verify(feedback).show(FitbitMealDeletionScheduler.FAILURE_MESSAGE)
+        verify(feedback).record(7)
     }
 
     @Test fun hungRequestTimesOutAndEventuallyWarns() = runTest {
@@ -63,7 +62,7 @@ class FitbitMealDeletionWorkerTest {
         doSuspendableAnswer { awaitCancellation() }.whenever(auth).deleteFoodLog(7)
         assertEquals(Result.retry(), worker(0).doWork())
         assertEquals(Result.failure(), worker(3).doWork())
-        verify(feedback).show(FitbitMealDeletionScheduler.FAILURE_MESSAGE)
+        verify(feedback).record(7)
     }
 
     @Test fun cancellationIsNotRetriedOrReportedAsFailure() = runTest {
@@ -92,7 +91,7 @@ class FitbitMealDeletionWorkerTest {
         assertEquals(Result.failure(), worker(0, durable = true).doWork())
         assertEquals(Result.success(), worker(0, durable = true).doWork())
         verify(auth, times(4)).deleteFoodLog(7)
-        verify(feedback, times(1)).show(FitbitMealDeletionScheduler.FAILURE_MESSAGE)
+        verify(feedback, times(1)).record(7)
     }
 
     @Test fun successfulDurableWorkRetiresBeforeCommittingResult() = runTest {
@@ -114,8 +113,20 @@ class FitbitMealDeletionWorkerTest {
         whenever(meals.claimFitbitDeletionAttempt(7)).thenReturn(0)
         assertEquals(Result.failure(), worker(0, durable = true).doWork())
         verifyNoInteractions(auth)
-        verify(meals).retireFitbitDeletion(7)
-        verify(feedback).show(FitbitMealDeletionScheduler.FAILURE_MESSAGE)
+        inOrder(feedback, meals) {
+            verify(feedback).record(7)
+            verify(meals).retireFitbitDeletion(7)
+        }
+    }
+
+    @Test fun failedReceiptWriteKeepsTheLastDurableHandleWithoutSendingAgain() = runTest {
+        whenever(meals.fitbitDeletionAttempts(7)).thenReturn(4)
+        whenever(meals.claimFitbitDeletionAttempt(7)).thenReturn(0)
+        doSuspendableAnswer { throw java.io.IOException("synthetic full storage") }.whenever(feedback).record(7)
+        try { worker(0, durable = true).doWork(); fail("Expected persistence failure") }
+        catch (_: java.io.IOException) { }
+        verify(meals, never()).retireFitbitDeletion(7)
+        verifyNoInteractions(auth)
     }
 
     @Test fun malformedWorkNeverCallsFitbit() = runTest {
@@ -126,6 +137,6 @@ class FitbitMealDeletionWorkerTest {
     @Test fun restartedWorkBeyondRetryLimitNeverSendsAnotherRequest() = runTest {
         assertEquals(Result.failure(), worker(4).doWork())
         verifyNoInteractions(auth)
-        verify(feedback).show(FitbitMealDeletionScheduler.FAILURE_MESSAGE)
+        verify(feedback).record(7)
     }
 }

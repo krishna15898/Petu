@@ -302,17 +302,26 @@ process stop or rejected WorkManager enqueue cannot discard the last cleanup han
 Startup observes retained intents and schedules unique work; a durable attempt counter
 is incremented before each request, preserving the initial-attempt-plus-three-retry
 bound even across process stops and fresh work requests. Success or exhausted failure
-retires the intent; resumed new work with no intent sends nothing. Already queued
+retires the intent; exhausted failure first commits a same-install notification
+receipt in the `fitbit_cleanup_feedback` DataStore. Receipt-write failure retains
+the outbox handle and never permits a fifth network request. The foreground-only
+consumer presents the failure toast before acknowledging that receipt; headless
+process death cannot lose it. A crash between presentation and acknowledgement may
+repeat feedback, but never repeats a Fitbit deletion. Resumed new work with no
+intent sends nothing. Already queued
 work from older versions retains its original WorkManager attempt bound.
 IDs returned by an in-flight upload after local deletion enter the same outbox.
 Attachment versus cleanup is one database transaction and never overwrites newer
 meal fields. Returned IDs from stale restore generations cannot attach to imported
 rows; they are retained only for device-local cleanup. Already-started creation
 is cancellation-shielded within its HTTP timeout so a delivered ID is not discarded.
-The outbox and WorkManager state are deliberately excluded from app archives alongside
+The outbox, terminal-feedback receipts and WorkManager state are deliberately
+excluded from portable archives alongside
 Fitbit OAuth tokens: importing an archive never creates cleanup intents from imported
 meal rows or replays deletion work on another installation. Existing confirmed cleanup
 on the same installation remains independent of screen navigation and imports.
+Recording/acknowledging a terminal-feedback receipt does not trigger automatic
+backup; the local meal removal still requests backup through its normal repository.
 
 The first-run walkthrough completion flag lives in the installation-local
 walkthrough DataStore. It survives process restarts but is deliberately excluded

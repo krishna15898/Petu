@@ -174,7 +174,10 @@ an incomplete meal in Daily Nutrition. The local row/totals disappear and detail
 navigate back before a delayed Fitbit response. Cancel leaves the row unchanged.
 Navigate away/restart while cleanup is pending; it must remain independent. Verify
 initial failure followed by success, three exhausted retries with one final toast,
-an absent remote log, and disconnected Fitbit without restoring the meal. Use
+an absent remote log, and disconnected Fitbit without restoring the meal. Exhaust
+cleanup while no Activity exists, stop the process after its worker completes,
+and reopen: the durable failure toast must appear and be acknowledged without
+resending cleanup. Kill before acknowledgement to verify at-least-once delivery. Use
 controlled repository responses for retry timing; real Fitbit requires an authorized
 connection and allowed network access. The bounded cleanup exception does not apply
 to analysis or other integration errors.

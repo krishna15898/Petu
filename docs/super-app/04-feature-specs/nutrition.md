@@ -41,8 +41,11 @@ work; enqueue failure cannot lose the log ID. Attempts are persisted before send
 and retired intents prevent late work from sending again. There is one initial
 attempt plus at most three retries, with linear 10-second backoff and a 30-second
 limit per attempt. Success (including an already-absent log) is silent; final failure
-shows “Couldn't delete this meal from Fitbit.” through app-wide toast feedback and
-never restores the local meal. Leaving the screen does not cancel cleanup. This is
+persists a delivery receipt before retiring the cleanup intent. The foreground
+consumer shows “Couldn't delete this meal from Fitbit.” and then acknowledges it;
+a headless process stop cannot lose the warning. Receipt write failure retains the
+cleanup handle without sending a fifth request. Abrupt death after showing but before
+acknowledgement may repeat the toast. This never restores the local meal. Leaving the screen does not cancel cleanup. This is
 the owner-authorized exception to automatic retry restrictions; AI and other Fitbit
 operations retain fail-fast behavior.
 An already-started Fitbit creation request completes inside a cancellation-shielded
