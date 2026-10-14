@@ -1,0 +1,70 @@
+package com.example.petu.feature.nutrition.ui.analysis
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
+import com.example.petu.core.ai.catalog.ModelCatalog
+import com.example.petu.core.ai.task.LlmRouter
+import com.example.petu.core.ai.task.LlmService
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
+import com.example.petu.feature.nutrition.data.model.LoggedMeal
+import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
+import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
+import com.example.petu.feature.nutrition.domain.model.NutrientDetail
+import com.example.petu.feature.nutrition.domain.repository.MealLogger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.kotlin.*
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE)
+class MealAiEditQueueTest {
+    private val models = ViewModelStore()
+    @Before fun prepare() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
+    @After fun close() { models.clear(); Dispatchers.resetMain() }
+
+    @Test fun instructionIsDurableBeforeReturningToDailyAndNeverRunsFromTheScreen() = runTest {
+        val original = LoggedMeal(7, "Two eggs", "meal.jpg", 1234,
+            listOf(NutrientDetail("Calories", 150.0, "kcal")), fitbitLogId = 88)
+        var stored = original
+        val meals = mock<MealLogger>()
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val queue = mock<NutritionLocalAnalysisScheduler>()
+        whenever(queue.newJobId()).thenReturn("edit-job")
+        val router = mock<LlmRouter>()
+        whenever(router.resolve(NutritionTasks.editWithAi)).thenReturn(ModelCatalog.find("local-gemma4-e2b")!!)
+        val service = mock<LlmService>()
+        val vm = AnalysisViewModel(service, meals, mock(), mock(), BackupStateGate(RuntimeEnvironment.getApplication()),
+            SavedStateHandle(), mock(), queue, router)
+        models.put("editor", vm)
+        vm.loadLoggedMealById(7)
+        vm.editWithAi("Only one egg", ParsedNutritionResponse("Two eggs with toast", original.nutrients))
+        assertEquals(Unit, vm.navigationEvent.first())
+        assertEquals("PENDING", stored.analysisStatus)
+        assertEquals("Only one egg", stored.analysisEditInstruction)
+        assertTrue(stored.analysisInputText!!.contains("Two eggs with toast"))
+        assertEquals(original.nutrients, stored.nutrients)
+        assertEquals(original.timestamp, stored.timestamp)
+        assertEquals(original.fitbitLogId, stored.fitbitLogId)
+        assertEquals(original.imageFileName, stored.imageFileName)
+        inOrder(meals, queue) { verify(meals).updateMeal(stored); verify(queue).enqueue(7, "edit-job") }
+        verifyNoInteractions(service)
+        models.clear()
+        assertEquals("Only one egg", stored.analysisEditInstruction)
+    }
+}

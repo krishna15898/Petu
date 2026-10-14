@@ -167,6 +167,14 @@ unsupported photos without discarding them or changing providers. Native Gemma
 photo accuracy, memory and latency still require physical-device acceptance.
 Favourite meals are structured data and bypass AI entirely.
 
+AI meal edits use the same durable worker: save the instruction, draft nutrition,
+selected model and fresh generation, then return immediately to Daily Nutrition.
+The existing row shows **Editing meal…** and retains its prior nutrients, photo,
+date and Fitbit link until success. A failed edit keeps its instruction for explicit
+Retry; deletion/import fences also reject late edit results. Nutrition backup v3
+carries pending edit instructions; older archives default to ordinary analysis.
+The Today, Yesterday and Past date shortcuts spread across the available row.
+
 ## Meal photo orientation
 
 Camera capture follows physical phone orientation while resumed, even when display

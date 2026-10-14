@@ -47,6 +47,7 @@ def main():
     parser.add_argument('--weights-dir', type=Path, required=True, help='Verified reusable download directory')
     parser.add_argument('--photo', type=Path, required=True, help='Pinned public apple fixture, see run.py PHOTO_SHA')
     parser.add_argument('--repeats', type=int, default=3, help='Per task; minimum 3 (12 text runs/model)')
+    parser.add_argument('--models', nargs='+', help='Optional exact catalog IDs for a focused new-model cohort')
     parser.add_argument('--cache-root', type=Path, help='Optional preserved cache; never removed')
     parser.add_argument('--timeout', type=int, default=480)
     parser.add_argument('--address-space-gib', type=int, default=13)
@@ -68,6 +69,11 @@ def main():
     (work / 'weights').symlink_to(weights, target_is_directory=True)
     (work / 'photo.png').symlink_to(photo)
     models, _ = functional.export(work)
+    if args.models:
+        unknown = set(args.models) - {model['id'] for model in models}
+        if unknown:
+            parser.error('Unknown model IDs: ' + ', '.join(sorted(unknown)))
+        models = [model for model in models if model['id'] in args.models]
     functional.download(work, models)  # verifies SHA256 of every reused/downloaded model
     cpu = next((line.split(':', 1)[1].strip() for line in Path('/proc/cpuinfo').read_text().splitlines()
                 if line.startswith('model name')), 'unknown')

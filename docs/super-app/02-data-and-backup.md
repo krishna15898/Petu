@@ -329,11 +329,19 @@ from portable archives and automatic-backup triggers: importing records does not
 reset a receiving device’s introduction or copy another installation’s choice.
 Settings can replay the walkthrough without changing that flag.
 
+The shell_navigation DataStore retains the most recently opened visible mini-app
+for the center dock on Home and Settings. It is an installation-local navigation
+cache, excluded from portable archives and automatic-backup triggers. Import does
+not replace it; invalid or retired app IDs are ignored by the shell.
+
 AI run durations are a derived **device performance cache**, not portable user data.
 The ai_run_timings DataStore contains model/task IDs, elapsed milliseconds and result
 status only. It survives normal app/process restarts and is excluded from every
 contributor payload; importing a backup keeps the receiving device's measurements.
-It does not trigger automatic backups. Finance v11 separately includes versioned all-app capture consent, tracked-app
+It does not trigger automatic backups.
+
+Finance v12 includes the optional recurring monthly budget; older archives restore
+without a limit. Finance v11 introduced versioned all-app capture consent, tracked-app
 package/label/enabled overrides and all locally captured notification history;
 older archives use empty overrides and the current installation's finance/SMS defaults.
 Legacy capture permission does not grant all-app history: upgrade or import of an

@@ -3,6 +3,8 @@ package com.example.petu.feature.finance.ui.settings
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.widthIn
 
+import com.example.petu.core.designsystem.components.PetuMultiSelectField
+import com.example.petu.core.designsystem.components.PetuScrollingControls
 import com.example.petu.core.designsystem.components.PetuSelectField
 import com.example.petu.core.designsystem.components.PetuSelectOption
 import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
@@ -14,7 +16,6 @@ import com.example.petu.core.designsystem.components.PetuActionButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -81,7 +81,7 @@ data class FinanceCapturedMessagesUiState(
     val messages: List<RawMessageRecord> = emptyList(),
     val searchQuery: String = "",
     val processingIds: Set<Long> = emptySet(),
-    val selectedApp: String? = null,
+    val selectedApps: Set<String> = emptySet(),
     val trackingFilter: CapturedTrackingFilter = CapturedTrackingFilter.ALL,
     val enabledApps: Set<String> = emptySet(),
     val trackingApps: Set<String> = emptySet(),
@@ -93,15 +93,11 @@ data class FinanceCapturedMessagesUiState(
     val appChoices: List<RawMessageRecord>
         get() = messages.distinctBy { it.appKey }.sortedBy { (it.sourceLabel ?: it.sender).lowercase() }
 
-    val selectedAppLabel: String
-        get() = appChoices.firstOrNull { it.appKey == selectedApp }?.let { it.sourceLabel ?: it.sender }
-            ?: if (selectedApp == null) "All apps" else "Selected app"
-
     val visibleMessages: List<RawMessageRecord>
         get() {
             val q = searchQuery.trim()
             return monthMessages.filter { record ->
-                (selectedApp == null || record.appKey == selectedApp) &&
+                (selectedApps.isEmpty() || record.appKey in selectedApps) &&
                     when (trackingFilter) {
                         CapturedTrackingFilter.ALL -> true
                         CapturedTrackingFilter.TRACKED -> record.isTracked
@@ -121,6 +117,7 @@ enum class CapturedTrackingFilter(val label: String) {
 private val RawMessageRecord.isTracked: Boolean
     get() = resultingTxnId != null && status != RawMessageStatus.DELETED
 internal val RawMessageRecord.appKey: String get() = "$sourceId:$sender"
+internal const val CAPTURED_APPS_FILTER = "captured_apps_filter"
 internal const val CAPTURED_APP_FILTER = "captured_app_filter"
 internal const val CAPTURED_TRACKING_FILTER = "captured_tracking_filter"
 
@@ -138,7 +135,8 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
     FinanceCapturedMessagesUiState(
         selectedMonth = restoreFinanceHistoryMonth(savedState),
         searchQuery = savedState.get<String>(FINANCE_HISTORY_SEARCH_KEY).orEmpty(),
-        selectedApp = savedState.get<String>(CAPTURED_APP_FILTER),
+        selectedApps = savedState.get<ArrayList<String>>(CAPTURED_APPS_FILTER)?.toSet()
+            ?: setOfNotNull(savedState.get<String>(CAPTURED_APP_FILTER)),
         trackingFilter = CapturedTrackingFilter.entries.firstOrNull {
             it.name == savedState.get<String>(CAPTURED_TRACKING_FILTER)
         } ?: CapturedTrackingFilter.ALL,
@@ -175,8 +173,12 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
     }
 
     fun onAppSelected(key: String?) {
-        savedState[CAPTURED_APP_FILTER] = key
-        setState { copy(selectedApp = key) }
+        val selected = if (key == null) emptySet() else state.value.selectedApps.let {
+            if (key in it) it - key else it + key
+        }
+        savedState[CAPTURED_APPS_FILTER] = ArrayList(selected)
+        savedState.remove<String>(CAPTURED_APP_FILTER)
+        setState { copy(selectedApps = selected) }
     }
 
     fun onTrackingFilterSelected(filter: CapturedTrackingFilter) {
@@ -252,17 +254,17 @@ fun FinanceCapturedMessagesScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var displayedMonth by remember { mutableStateOf(state.selectedMonth) }
-    var displayedApp by remember { mutableStateOf(state.selectedApp) }
+    var displayedApp by remember { mutableStateOf(state.selectedApps) }
     var displayedTrackingFilter by remember { mutableStateOf(state.trackingFilter) }
     val locale = LocalConfiguration.current.locales[0]
     val appChoices = state.appChoices
     val labelCounts = appChoices.groupingBy { it.sourceLabel ?: it.sender }.eachCount()
 
-    LaunchedEffect(state.selectedMonth, state.selectedApp, state.trackingFilter) {
-        if (displayedMonth != state.selectedMonth || displayedApp != state.selectedApp ||
+    LaunchedEffect(state.selectedMonth, state.selectedApps, state.trackingFilter) {
+        if (displayedMonth != state.selectedMonth || displayedApp != state.selectedApps ||
             displayedTrackingFilter != state.trackingFilter) {
             displayedMonth = state.selectedMonth
-            displayedApp = state.selectedApp
+            displayedApp = state.selectedApps
             displayedTrackingFilter = state.trackingFilter
             listState.scrollToItem(0)
         }
@@ -285,85 +287,88 @@ fun FinanceCapturedMessagesScreen(
                 onNavigateBack = onNavigateBack,
             )
 
-            PetuMonthHeader(
-                monthLabel = formatFinanceHistoryMonth(state.selectedMonth, locale),
-                onPrevious = viewModel::onPreviousMonth,
-                onNext = viewModel::onNextMonth,
-                modifier = Modifier.petuMonthSwipe(
-                    onPrevious = viewModel::onPreviousMonth,
-                    onNext = viewModel::onNextMonth,
-                ),
-            )
+            PetuScrollingControls(Modifier.weight(1f), controls = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                    PetuMonthHeader(
+                        monthLabel = formatFinanceHistoryMonth(state.selectedMonth, locale),
+                        onPrevious = viewModel::onPreviousMonth,
+                        onNext = viewModel::onNextMonth,
+                        modifier = Modifier.petuMonthSwipe(
+                            onPrevious = viewModel::onPreviousMonth,
+                            onNext = viewModel::onNextMonth,
+                        ),
+                    )
 
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.1f) 1 else 2,
-            ) {
-                PetuSelectField(label = "App", value = state.selectedAppLabel, modifier = Modifier.weight(1f)) { close ->
-                    PetuSelectOption("All apps", selected = state.selectedApp == null, onClick = {
-                        viewModel.onAppSelected(null); close()
-                    })
-                    appChoices.forEach { app ->
-                        PetuSelectOption(app.sourceLabel ?: app.sender, selected = state.selectedApp == app.appKey,
-                            supportingText = app.sender.takeIf { (labelCounts[app.sourceLabel ?: app.sender] ?: 0) > 1 }, onClick = {
-                            viewModel.onAppSelected(app.appKey); close()
-                        })
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PetuMultiSelectField(
+                            label = "App", options = appChoices.map { it.appKey }, selected = state.selectedApps,
+                            optionText = { key -> appChoices.first { it.appKey == key }.let { it.sourceLabel ?: it.sender } },
+                            optionSupportingText = { key -> appChoices.first { it.appKey == key }.let {
+                                it.sender.takeIf { _ -> (labelCounts[it.sourceLabel ?: it.sender] ?: 0) > 1 }
+                            } },
+                            onToggle = viewModel::onAppSelected, onClear = { viewModel.onAppSelected(null) },
+                            emptyText = "All apps", clearText = "All apps", singleLine = false,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        PetuSelectField(label = "Status", value = state.trackingFilter.label,
+                            singleLine = false, modifier = Modifier.weight(1f).fillMaxHeight()) { close ->
+                            CapturedTrackingFilter.entries.forEach { filter ->
+                                PetuSelectOption(filter.label, selected = state.trackingFilter == filter, onClick = {
+                                    viewModel.onTrackingFilterSelected(filter); close()
+                                })
+                            }
+                        }
                     }
-                }
-                PetuSelectField(label = "Status", value = state.trackingFilter.label, modifier = Modifier.weight(1f)) { close ->
-                    CapturedTrackingFilter.entries.forEach { filter ->
-                        PetuSelectOption(filter.label, selected = state.trackingFilter == filter, onClick = {
-                            viewModel.onTrackingFilterSelected(filter); close()
-                        })
-                    }
-                }
-            }
 
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = viewModel::onSearchQueryChanged,
-                label = { Text("Search captured notifications") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+                    OutlinedTextField(
+                        value = state.searchQuery,
+                        onValueChange = viewModel::onSearchQueryChanged,
+                        label = { Text("Search captured notifications") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
 
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item {
-                    Text("Newest first. App tracking applies to future notifications.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (state.visibleMessages.isEmpty()) {
+            }) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     item {
-                        Text(
-                            if (state.searchQuery.isBlank() && state.selectedApp == null && state.trackingFilter == CapturedTrackingFilter.ALL)
-                                "No notifications captured this month." else "No captured notifications match.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 12.dp),
+                        Text("Newest first. App tracking applies to future notifications.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (state.visibleMessages.isEmpty()) {
+                        item {
+                            Text(
+                                if (state.searchQuery.isBlank() && state.selectedApps.isEmpty() && state.trackingFilter == CapturedTrackingFilter.ALL)
+                                    "No notifications captured this month." else "No captured notifications match.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 12.dp),
+                            )
+                        }
+                    }
+
+                    items(state.visibleMessages, key = { it.id }) { record ->
+                        CapturedNotificationCard(
+                            record = record,
+                            processing = record.id in state.processingIds,
+                            onTrack = { viewModel.onTrack(record.id) },
+                            appEnabled = record.sender in state.enabledApps,
+                            trackingApp = record.sender in state.trackingApps,
+                            onTrackApp = if (state.trackingLoaded && record.sourceId == "notification" &&
+                                record.status == RawMessageStatus.IGNORED_APP_NOT_TRACKED && record.sender !in state.enabledApps
+                            ) ({ viewModel.onTrackApp(record.id) }) else null,
+                            onOpenTransaction = record.resultingTxnId?.takeIf { record.status != RawMessageStatus.DELETED }
+                                ?.let { txnId -> { onOpenTransaction(txnId) } },
                         )
                     }
-                }
-
-                items(state.visibleMessages, key = { it.id }) { record ->
-                    CapturedNotificationCard(
-                        record = record,
-                        processing = record.id in state.processingIds,
-                        onTrack = { viewModel.onTrack(record.id) },
-                        appEnabled = record.sender in state.enabledApps,
-                        trackingApp = record.sender in state.trackingApps,
-                        onTrackApp = if (state.trackingLoaded && record.sourceId == "notification" &&
-                            record.status == RawMessageStatus.IGNORED_APP_NOT_TRACKED && record.sender !in state.enabledApps
-                        ) ({ viewModel.onTrackApp(record.id) }) else null,
-                        onOpenTransaction = record.resultingTxnId?.takeIf { record.status != RawMessageStatus.DELETED }
-                            ?.let { txnId -> { onOpenTransaction(txnId) } },
-                    )
                 }
             }
         }

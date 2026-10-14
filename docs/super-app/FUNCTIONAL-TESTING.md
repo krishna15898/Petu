@@ -109,12 +109,19 @@ notification. Include cold process start and listener reconnect.
 For notifications without text extras, distinct IDs and a reused ID at a new posting
 time must remain separate; reconnecting the same events must not duplicate history.
 The history body remains the unavailable-text explanation, with no internal IDs.
-Verify app/status/search/month filtering,
+Verify multi-app/status/search/month filtering, side-by-side fields, scroll-away
+controls and progressive upward re-entry deep in the list. Check Edit with AI
+returns to Daily Nutrition immediately with an Editing meal row, preserved original
+values after failure and explicit Retry, and no stale result after deletion/import.
+Verify the recent mini-app dock on Home/Settings and after restart. Verify
 Tracked apps checkbox persistence, Add app search/multi-selection/Cancel/Save,
 new-notification behavior after enabling/disabling, existing history not replayed,
 listener reconnect and own-app feedback-loop exclusion. Verify backup round-trip
 of choices and the older-archive defaults. Do not claim live Google Pay acceptance
 from a synthetic notification fixture.
+
+Set a monthly budget, check remaining/over-budget states and another month, cancel
+an unsaved change, restart and reopen the limit, then test removal and backup restore.
 
 Check AI Models before history exists, after normal request completion/failure,
 and after process restart. Inspect the last-ten overall/task windows, failure counts,
@@ -139,8 +146,8 @@ controls at normal and 130% fonts without losing nutrient/footer access.
 
 For captured notifications, combine App and Status (All/Tracked/Not tracked) with
 month and search, clear the filters, page months and recreate the screen. The
-filter values must stay readable at 130%: App and Status stack while the card's
-two tracking actions remain in one row. Tracked
+filter values must stay readable at 130%: App and Status stay side by side while
+the card's two tracking actions remain in one row. Tracked
 means linked to a saved transaction; ignored, failed and deleted links are Not
 tracked. Check newest-first ordering across apps, including equal timestamps.
 Two packages with the same readable label remain distinct. On an ignored-app message, check individual tracking separately

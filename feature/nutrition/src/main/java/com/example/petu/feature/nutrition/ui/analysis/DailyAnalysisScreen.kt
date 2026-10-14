@@ -193,7 +193,7 @@ fun DateSelector(selectedDate: LocalDate, today: LocalDate, loggedDates: Set<Loc
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         DateShortcutButton(
@@ -415,7 +415,8 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                if (meal.analysisStatus == NutritionLocalAnalysisScheduler.STATUS_RUNNING) "Analyzing…" else "Waiting for analysis…",
+                                if (meal.analysisEditInstruction != null) "Editing meal…"
+                                else if (meal.analysisStatus == NutritionLocalAnalysisScheduler.STATUS_RUNNING) "Analyzing…" else "Waiting for analysis…",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )

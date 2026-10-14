@@ -92,7 +92,10 @@ class NutritionMiniApp @Inject constructor(
         ),
     )
 
-    private companion object { const val GENERATED_TARGETS_RESULT = "nutrition_generated_target_goals" }
+    private companion object {
+        const val GENERATED_TARGETS_RESULT = "nutrition_generated_target_goals"
+        const val RETURN_TO_MEAL_DAY = "nutrition_return_to_meal_epoch_day"
+    }
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<AnalysisRoute>(
@@ -112,8 +115,16 @@ class NutritionMiniApp @Inject constructor(
             AnalysisScreen(
                 imageUriToAnalyze = route.imageUri?.toUri(),
                 onNavigateToLog = {
+                    val timestamp = viewModel.uiState.value.selectedDate ?: viewModel.uiState.value.timestamp
+                    val hasDailyEntry = runCatching { navController.getBackStackEntry(DailyAnalysisRoute) }.isSuccess
                     navController.navigate(DailyAnalysisRoute) {
-                        popUpTo(AnalysisRoute::class) { inclusive = true }
+                        if (hasDailyEntry) popUpTo(DailyAnalysisRoute) { inclusive = false }
+                        else popUpTo(AnalysisRoute::class) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                    timestamp?.let {
+                        navController.getBackStackEntry(DailyAnalysisRoute).savedStateHandle[RETURN_TO_MEAL_DAY] =
+                            java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
                     }
                 },
                 onNavigateBack = {
@@ -161,8 +172,17 @@ class NutritionMiniApp @Inject constructor(
             )
         }
 
-        composable<DailyAnalysisRoute> {
+        composable<DailyAnalysisRoute> { entry ->
+            val dailyViewModel = hiltViewModel<com.example.petu.feature.nutrition.ui.analysis.DailyAnalysisViewModel>()
+            val returnedDay by entry.savedStateHandle.getStateFlow<Long?>(RETURN_TO_MEAL_DAY, null).collectAsStateWithLifecycle()
+            LaunchedEffect(returnedDay) {
+                returnedDay?.let {
+                    dailyViewModel.selectDate(java.time.LocalDate.ofEpochDay(it))
+                    entry.savedStateHandle[RETURN_TO_MEAL_DAY] = null
+                }
+            }
             DailyAnalysisScreen(
+                viewModel = dailyViewModel,
                 onNavigateToCapture = { selectedDate ->
                     navController.navigate(CaptureRoute(selectedDate.toEpochDay())) {
                         popUpTo(CaptureRoute::class) { inclusive = true }

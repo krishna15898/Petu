@@ -47,6 +47,8 @@ class AnalysisViewModel @Inject constructor(
     private val backupStateGate: BackupStateGate,
     private val savedStateHandle: SavedStateHandle,
     private val mealDeletion: com.example.petu.feature.nutrition.domain.service.MealDeletionService,
+    private val analysisScheduler: com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler,
+    private val router: com.example.petu.core.ai.task.LlmRouter,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalysisUiState(selectedDate = savedStateHandle[SELECTED_DATE]))
@@ -217,27 +219,56 @@ class AnalysisViewModel @Inject constructor(
         }
     }
 
-    fun editWithAi(prompt: String, currentData: ParsedNutritionResponse) {
+    fun editWithAi(prompt: String, currentData: ParsedNutritionResponse, imageBitmap: Bitmap? = null) {
+        if (prompt.isBlank() || _uiState.value.isLoading) return
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
             _uiState.update { it.copy(isLoading = false, error = message) }
         }) {
             _uiState.update { it.copy(isLoading = true, error = null) }
-
-            val currentDataJson = Json.encodeToString(currentData)
-            val result = llmService.execute(
-                task = NutritionTasks.editWithAi,
-                system = NutritionPrompts.editWithAiSystem(),
-                parts = listOf(LlmPart.Text(NutritionPrompts.editWithAiUser(currentDataJson, prompt))),
-            )
-
-            when (result) {
-                is AppResult.Success -> {
-                    val finalResponse = NutritionResultNormalizer.normalize(result.value)
-                    _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse, aiResultRevision = java.util.UUID.randomUUID().toString()) }
+            try {
+                val model = router.resolve(NutritionTasks.editWithAi)
+                val snapshot = _uiState.value
+                val imageName = snapshot.imageFileName ?: if (snapshot.mealId == null && imageBitmap != null) {
+                    imagePersistor.saveImage(imageBitmap) ?: throw java.io.IOException("Couldn't save the meal photo")
+                } else null
+                var queuedTimestamp: Long? = null
+                val queued = backupStateGate.withStableState {
+                    val meal = if (snapshot.mealId != null) mealLogger.getMealById(snapshot.mealId)
+                        ?: return@withStableState false
+                    else LoggedMeal(foodName = currentData.foodName, imageFileName = imageName,
+                        timestamp = snapshot.selectedDate ?: System.currentTimeMillis(), nutrients = currentData.nutrients)
+                    if (meal.analysisStatus != null) return@withStableState false
+                    queuedTimestamp = meal.timestamp
+                    val jobId = analysisScheduler.newJobId()
+                    val pending = meal.copy(
+                        analysisStatus = com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                        analysisEditInstruction = prompt.trim(), analysisInputText = Json.encodeToString(currentData),
+                        analysisModelId = model.id, analysisJobId = jobId, analysisError = null,
+                    )
+                    val id = if (snapshot.mealId == null) mealLogger.logMeal(pending)
+                        else meal.id.also { mealLogger.updateMeal(pending) }
+                    try { analysisScheduler.enqueue(id, jobId) }
+                    catch (_: Exception) {
+                        mealLogger.getMealById(id)?.takeIf { it.analysisJobId == jobId }?.let {
+                            mealLogger.updateMeal(it.copy(
+                                analysisStatus = com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler.STATUS_FAILED,
+                                analysisError = "Couldn't start this edit. Please try again.",
+                            ))
+                        }
+                    }
+                    true
                 }
-                is AppResult.Failure -> {
-                    _uiState.update { it.copy(isLoading = false, error = result.error.toUserMessage()) }
-                }
+                _uiState.update { it.copy(isLoading = false,
+                    timestamp = if (queued) queuedTimestamp else it.timestamp,
+                    selectedDate = if (queued) queuedTimestamp else it.selectedDate) }
+                if (queued) _navigationEvent.send(Unit)
+                else _feedbackEvent.send("This meal is unavailable or already processing.")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (blocked: com.example.petu.core.backup.BackupStateException) { throw blocked }
+            catch (error: com.example.petu.core.ai.task.InvalidModelSelectionException) {
+                _uiState.update { it.copy(isLoading = false, error = error.message) }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isLoading = false, error = "Couldn't queue this edit. Your meal is saved; please try again.") }
             }
         }
     }

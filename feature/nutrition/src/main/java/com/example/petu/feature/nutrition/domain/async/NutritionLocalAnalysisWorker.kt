@@ -29,6 +29,9 @@ import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.service.FitbitLogService
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlin.math.roundToInt
@@ -97,10 +100,10 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                     NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) return@withStableState null
             if (current.analysisModelId.isNullOrBlank()) return@withStableState null
             val text = current.analysisInputText?.takeIf { it.isNotBlank() }
-            val image = if (text == null) current.imageFileName?.let(imagePersistor::getImageFile)?.let { file ->
+            val image = if (text == null && current.analysisEditInstruction == null) current.imageFileName?.let(imagePersistor::getImageFile)?.let { file ->
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { file.readBytes() }
             } else null
-            if (text == null && image == null) {
+            if (text == null && image == null && current.analysisEditInstruction.isNullOrBlank()) {
                 mealLogger.updateMeal(current.copy(
                     analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
                     analysisError = "The saved meal input is no longer available.",
@@ -126,14 +129,20 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             if (latest?.analysisJobId != jobId || latest.analysisStatus != NutritionLocalAnalysisScheduler.STATUS_RUNNING) {
                 false
             } else {
-                setForeground(foregroundInfo(mealId, input.meal.foodName))
+                setForeground(foregroundInfo(mealId, input.meal.foodName, input.meal.analysisEditInstruction != null))
                 true
             }
         }
         if (!admitted) return Result.success()
-        val task = if (input.text != null) NutritionTasks.analyzeText else NutritionTasks.analyzeImage
-        val system = if (input.text != null) NutritionPrompts.analyzeTextSystem() else NutritionPrompts.analyzeImageSystem()
-        val parts = if (input.text != null) listOf(LlmPart.Text(input.text)) else listOf(LlmPart.Image(checkNotNull(input.image)))
+        val edit = input.meal.analysisEditInstruction
+        val task = when { edit != null -> NutritionTasks.editWithAi; input.text != null -> NutritionTasks.analyzeText; else -> NutritionTasks.analyzeImage }
+        val system = when { edit != null -> NutritionPrompts.editWithAiSystem(); input.text != null -> NutritionPrompts.analyzeTextSystem(); else -> NutritionPrompts.analyzeImageSystem() }
+        val parts = when {
+            edit != null -> listOf(LlmPart.Text(NutritionPrompts.editWithAiUser(
+                input.text ?: Json.encodeToString(ParsedNutritionResponse(input.meal.foodName, input.meal.nutrients)), edit)))
+            input.text != null -> listOf(LlmPart.Text(input.text))
+            else -> listOf(LlmPart.Image(checkNotNull(input.image)))
+        }
         return when (val result = llmService.executeWithModelId(
             modelId = checkNotNull(input.meal.analysisModelId), task = task, system = system, parts = parts,
         )) {
@@ -147,7 +156,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                         foodName = normalized.foodName.ifBlank { input.text ?: "Analyzed meal" },
                         nutrients = normalized.nutrients,
                         analysisStatus = null, analysisInputText = null, analysisModelId = null,
-                        analysisJobId = null, analysisError = null,
+                        analysisJobId = null, analysisError = null, analysisEditInstruction = null,
                     ).also { mealLogger.updateMeal(it) }
                 } ?: return Result.success()
                 fitbitLogService.logMealToFitbitIfConnected(completed)
@@ -178,10 +187,10 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         NotificationManagerCompat.from(applicationContext).createNotificationChannel(channel)
     }
 
-    private fun foregroundInfo(mealId: Long, title: String): ForegroundInfo {
+    private fun foregroundInfo(mealId: Long, title: String, editing: Boolean): ForegroundInfo {
         val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
             .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
-            .setContentTitle("Analyzing meal")
+            .setContentTitle(if (editing) "Editing meal" else "Analyzing meal")
             .setContentText(title)
             .setContentIntent(mealContentIntent(mealId))
             .setOngoing(true)

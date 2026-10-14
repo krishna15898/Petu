@@ -120,7 +120,9 @@ deduplication, so distinct unavailable-text notifications survive while reconnec
 of the same event stay deduplicated. The key is hashed, never shown as message text.
 
 Captured notifications has App and Status filters alongside month and text search.
-The shared filter fields stack at larger font sizes to keep their values readable.
+App is a multi-select limited to sources present in captured history; no selected apps means all apps.
+App and Status share one compact row. Month, filters and search collapse as the list
+scrolls down and progressively reappear on upward scrolling, even deep in the list.
 Status offers All, Tracked (linked to a saved transaction), and Not tracked
 (including deleted links, failures and ignored messages). Filters survive screen
 recreation/paging, retain exact source identity and do not conflate equal app labels.
@@ -327,6 +329,16 @@ compatibility. Failed split deliveries retain their exact payload and error unti
 explicit Retry; new shares and saved-person edits do not clear that failure.
 Android may defer background discovery, so delivery is eventual when both apps
 are closed. People & sharing is common to all mini-apps.
+
+## Monthly budget
+
+Spends supports one optional recurring monthly INR limit. Set, edit or remove it
+from the monthly overview. The selected month's saved debit total drives spent,
+remaining (or over-budget) and capped progress; credits do not consume the budget.
+Changing the month changes spending, while the same limit applies to every month.
+Amounts retain exact paise and reject nonpositive, excess-precision or overflowing
+values. Writes request automatic backup; Finance backup v12 includes the limit,
+and older archives restore with no budget. Cancel makes no durable change.
 
 ## 2. Parsing pipeline
 

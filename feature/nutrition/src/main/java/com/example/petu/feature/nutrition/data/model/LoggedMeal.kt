@@ -15,13 +15,15 @@ data class LoggedMeal(
     val timestamp: Long,
     val nutrients: List<NutrientDetail>,
     val fitbitLogId: Long? = null,
-    /** null for normal/completed meals; PENDING/RUNNING/FAILED for durable local-AI work. */
+    /** null for normal/completed meals; PENDING/RUNNING/FAILED for durable AI work. */
     val analysisStatus: String? = null,
-    /** Original text/voice transcript retained while analysis can be retried. */
+    /** Original text/voice transcript, or the serialized meal draft for a pending edit. */
     val analysisInputText: String? = null,
     /** Exact selected model chosen when the job was queued. */
     val analysisModelId: String? = null,
     /** Invalidates stale WorkManager executions when data is replaced/retried. */
     val analysisJobId: String? = null,
     val analysisError: String? = null,
+    /** Pending AI edit; existing nutrients remain available until a successful result. */
+    val analysisEditInstruction: String? = null,
 )

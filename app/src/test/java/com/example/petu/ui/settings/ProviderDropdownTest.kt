@@ -23,6 +23,9 @@ class ProviderDropdownTest {
         assertEquals(models.size, groups.sumOf { it.second.size })
         assertTrue(groups.first().second.none { it.supportsVision })
         assertEquals(listOf("local-gemma4-e2b"), groups.last().second.map { it.id })
+        groups.forEach { (_, choices) ->
+            assertEquals(choices.map { it.displayName }.sortedBy { it.lowercase() }, choices.map { it.displayName })
+        }
         assertEquals(listOf("Text and picture"), localModelGroups(groups.last().second).map { it.first })
     }
 

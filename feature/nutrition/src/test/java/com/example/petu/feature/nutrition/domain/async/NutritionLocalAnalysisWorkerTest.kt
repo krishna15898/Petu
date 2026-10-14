@@ -67,6 +67,59 @@ class NutritionLocalAnalysisWorkerTest {
         verify(llm, times(1)).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any())
         Unit
     }
+    @Test fun editUsesPinnedTaskAndSavedDraftThenPreservesMealIdentity() = runBlocking {
+        val meals = mock<MealLogger>()
+        val original = LoggedMeal(id = 7, foodName = "Two eggs", imageFileName = "photo.jpg", timestamp = 1234,
+            nutrients = listOf(NutrientDetail("Calories", 150.0, "kcal")), fitbitLogId = 88,
+            analysisModelId = "local-gemma4-e2b", analysisJobId = "job", analysisStatus = "PENDING",
+            analysisInputText = "{\"foodName\":\"Two eggs with toast\",\"nutrients\":[]}",
+            analysisEditInstruction = "Only one egg")
+        var stored = original
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val llm = mock<LlmService>()
+        val edited = ParsedNutritionResponse("One egg", listOf(NutrientDetail("Calories", 75.0, "kcal")))
+        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any()))
+            .thenReturn(AppResult.Success(edited))
+        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
+        val images = mock<com.example.petu.feature.nutrition.domain.repository.ImagePersistor>()
+        val worker = NutritionLocalAnalysisWorker(RuntimeEnvironment.getApplication(), params(), llm, meals,
+            images, fitbit, BackupStateGate(RuntimeEnvironment.getApplication()))
+        assertEquals(Result.success(), worker.doWork())
+        assertEquals(original.id, stored.id); assertEquals(original.timestamp, stored.timestamp)
+        assertEquals(original.imageFileName, stored.imageFileName); assertEquals(original.fitbitLogId, stored.fitbitLogId)
+        assertEquals("One egg", stored.foodName); assertEquals(75.0, stored.nutrients.first().amount, 0.0)
+        assertNull(stored.analysisStatus); assertNull(stored.analysisEditInstruction); assertNull(stored.analysisInputText)
+        val parts = argumentCaptor<List<com.example.petu.core.ai.provider.LlmPart>>()
+        verify(llm).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), parts.capture())
+        assertTrue((parts.firstValue.single() as com.example.petu.core.ai.provider.LlmPart.Text).text.contains("Two eggs with toast"))
+        verifyNoInteractions(images)
+        verify(fitbit).logMealToFitbitIfConnected(stored)
+    }
+
+    @Test fun failedEditRetainsInstructionAndOriginalNutrientsWithoutAutomaticRetry() = runBlocking {
+        val meals = mock<MealLogger>()
+        val original = LoggedMeal(id = 7, foodName = "Two eggs", imageFileName = null, timestamp = 1234,
+            nutrients = listOf(NutrientDetail("Calories", 150.0, "kcal")),
+            analysisModelId = "local-gemma4-e2b", analysisJobId = "job", analysisStatus = "PENDING",
+            analysisEditInstruction = "Only one egg")
+        var stored = original
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val llm = mock<LlmService>()
+        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any()))
+            .thenReturn(AppResult.Failure(AppError.Network(null)))
+        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
+        val worker = NutritionLocalAnalysisWorker(RuntimeEnvironment.getApplication(), params(), llm, meals,
+            mock(), fitbit, BackupStateGate(RuntimeEnvironment.getApplication()))
+        assertEquals(Result.failure(), worker.doWork())
+        assertEquals("FAILED", stored.analysisStatus); assertEquals(original.nutrients, stored.nutrients)
+        assertEquals(original.analysisEditInstruction, stored.analysisEditInstruction)
+        assertEquals(Result.success(), worker.doWork())
+        verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any())
+        verifyNoInteractions(fitbit)
+    }
+
     private fun params(): WorkerParameters {
         val params = mock<WorkerParameters>()
         whenever(params.id).thenReturn(UUID.randomUUID())
