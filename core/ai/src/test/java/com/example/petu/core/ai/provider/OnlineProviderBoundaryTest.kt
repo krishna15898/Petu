@@ -20,6 +20,14 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.int
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.content.TextContent
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
@@ -39,11 +47,22 @@ class OnlineProviderBoundaryTest {
         replies: List<Reply> = emptyList(),
         missingKey: Boolean = false,
         exception: Exception? = null,
+        limit: Int = 4096,
+        schema: JsonObject? = null,
+        observe: ((JsonObject) -> Unit)? = null,
         verify: (AppResult<LlmResponse>, Int) -> Unit,
     ) {
         var calls = 0
-        val engine = MockEngine {
+        val engine = MockEngine { request ->
             calls++
+            observe?.let { inspect ->
+                val text = when (val body = request.body) {
+                    is TextContent -> body.text
+                    is OutgoingContent.ByteArrayContent -> body.bytes().toString(Charsets.UTF_8)
+                    else -> error("Expected serialized JSON body")
+                }
+                inspect(Json.parseToJsonElement(text).jsonObject)
+            }
             exception?.let { throw it }
             val reply = replies.getOrNull(calls - 1) ?: error("Unexpected extra $id request")
             respond(reply.body, HttpStatusCode.fromValue(reply.status), headersOf(HttpHeaders.ContentType, "application/json"))
@@ -63,7 +82,7 @@ class OnlineProviderBoundaryTest {
         }
         try {
             verify(provider.generate(LlmRequest(ModelInfo("test-model", id, "Test model", false),
-                system = "Return JSON", parts = listOf(LlmPart.Text(privateText)), jsonSchema = null)), calls)
+                system = "Return JSON", parts = listOf(LlmPart.Text(privateText)), jsonSchema = schema, maxOutputTokens = limit)), calls)
         } finally {
             client.close()
         }
@@ -72,6 +91,23 @@ class OnlineProviderBoundaryTest {
     private fun replies(id: ProviderId, body: String) =
         if (id == ProviderId.OPENAI) listOf(Reply(body = """{"id":"synthetic-response","status":"completed"}"""), Reply(body = body))
         else listOf(Reply(body = body))
+
+    @Test fun everySupportingProviderReceivesItsTaskOutputLimitWithAndWithoutSchema() = runBlocking {
+        for (id in ids) for (structured in listOf(false, true)) {
+            exercise(id, listOf(Reply(503, "{}")), limit = 73,
+                schema = if (structured) buildJsonObject { put("type", "object") } else null,
+                observe = { body ->
+                    val limit = when (id) {
+                        ProviderId.GEMINI -> body.getValue("generationConfig").jsonObject.getValue("maxOutputTokens")
+                        ProviderId.OPENAI -> body.getValue("max_output_tokens")
+                        else -> body.getValue("max_tokens")
+                    }
+                    assertEquals(id.name, 73, limit.jsonPrimitive.int)
+                    if (id == ProviderId.GEMINI && structured)
+                        assertEquals("object", body.getValue("generationConfig").jsonObject.getValue("responseSchema").jsonObject.getValue("type").jsonPrimitive.content)
+                }) { result, calls -> assertTrue(result is AppResult.Failure); assertEquals(1, calls) }
+        }
+    }
 
     @Test fun httpFailuresAreClassifiedBeforeDecodingWithoutRetry() = runBlocking {
         for (id in ids) for ((status, body, reason) in listOf(

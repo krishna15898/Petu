@@ -1,6 +1,11 @@
 package com.example.petu.feature.finance.domain.ingestion
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.petu.feature.finance.domain.ingestion.notification.TrackedNotificationApp
+import com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppTracking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
 import androidx.datastore.preferences.core.edit
 import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.backup.BackupStateGate
@@ -11,6 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private object ConsentKeys {
+    val TRACKED_APPS = stringPreferencesKey("tracked_notification_apps")
     val CAPTURE_CONSENT_GIVEN = booleanPreferencesKey("capture_consent_given")
 }
 
@@ -27,6 +33,31 @@ class FinanceConsentState @Inject constructor(
     private val backupGate: BackupStateGate,
 ) {
     private val store = dataStoreFactory.forFeature("finance")
+
+    private val json = Json { ignoreUnknownKeys = true }
+    val trackedApps: Flow<List<TrackedNotificationApp>> = store.data.map { preferences ->
+        preferences[ConsentKeys.TRACKED_APPS]?.let { json.decodeFromString<List<TrackedNotificationApp>>(it) }.orEmpty()
+    }
+
+    suspend fun setTrackedApp(app: TrackedNotificationApp) = setTrackedApps(listOf(app))
+
+    suspend fun setTrackedApps(apps: List<TrackedNotificationApp>) = backupGate.withStableState {
+        NotificationAppTracking.validate(apps)
+        store.edit { preferences ->
+            val current = preferences[ConsentKeys.TRACKED_APPS]?.let { json.decodeFromString<List<TrackedNotificationApp>>(it) }.orEmpty()
+            val packages = apps.mapTo(mutableSetOf()) { it.packageName }
+            val changed = current.filterNot { it.packageName in packages } + apps
+            NotificationAppTracking.validate(changed)
+            preferences[ConsentKeys.TRACKED_APPS] = json.encodeToString(changed)
+        }
+        autoBackupScheduler.requestBackup()
+    }
+
+    suspend fun replaceTrackedApps(apps: List<TrackedNotificationApp>) = backupGate.withStableState {
+        NotificationAppTracking.validate(apps)
+        store.edit { it[ConsentKeys.TRACKED_APPS] = json.encodeToString(apps) }
+        autoBackupScheduler.requestBackup()
+    }
 
     val consentGiven: Flow<Boolean> = store.data.map { it[ConsentKeys.CAPTURE_CONSENT_GIVEN] ?: false }
 

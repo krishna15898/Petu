@@ -28,6 +28,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Timer
+import com.example.petu.core.ai.timing.ModelRunTiming
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +59,11 @@ fun ModelSelectionScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val selectedModelId by viewModel.selectedModelId.collectAsStateWithLifecycle(initialValue = null)
+    val timings by viewModel.modelTimings.collectAsStateWithLifecycle(initialValue = emptyList())
+    var timingModelId by rememberSaveable { mutableStateOf<String?>(null) }
+    ModelCatalog.find(timingModelId.orEmpty())?.let { model ->
+        ModelRunTimesDialog(model, timings) { timingModelId = null }
+    }
     val persistedModel = ModelCatalog.find(selectedModelId.orEmpty())
     val availableProviders = remember {
         providerDropdownChoices(ModelCatalog.models.map { it.provider })
@@ -109,8 +118,14 @@ fun ModelSelectionScreen(
                     models = providerModels,
                     selected = selectedProviderModel,
                     modelManager = viewModel.modelManager,
+                    timings = timings,
                     onSelected = { viewModel.onModelSelected(it.id) },
                 )
+            }
+
+            if (selectedProviderModel != null) item {
+                Text(modelTimingLabel(selectedProviderModel.id, timings), style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+                PetuOutlinedPillButton(text = "Run times", onClick = { timingModelId = selectedProviderModel.id })
             }
 
             if (selectedProvider == ProviderId.OPENAI) {
@@ -147,6 +162,8 @@ fun ModelSelectionScreen(
                                     .collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
                                 LocalModelRow(
                                     modelInfo = model,
+                                    timingLabel = modelTimingLabel(model.id, timings),
+                                    onShowTimings = { timingModelId = model.id },
                                     isSelected = model.id == selectedModelId,
                                     downloadState = downloadState,
                                     onSelect = { viewModel.onModelSelected(model.id) },
@@ -180,7 +197,7 @@ private fun ProviderDropdown(providers: List<ProviderId>, selected: ProviderId, 
 @Composable
 private fun ModelDropdown(
     models: List<ModelInfo>, selected: ModelInfo?,
-    modelManager: com.example.petu.core.ai.provider.local.ModelManager, onSelected: (ModelInfo) -> Unit,
+    modelManager: com.example.petu.core.ai.provider.local.ModelManager, timings: List<ModelRunTiming>, onSelected: (ModelInfo) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionLabel("Model", Modifier.padding(horizontal = 4.dp))
@@ -194,11 +211,11 @@ private fun ModelDropdown(
                         val state by modelManager.downloadState(model.id).collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
                         PetuSelectOption(model.displayName, selected = model.id == selected?.id,
                             enabled = state == ModelDownloadState.Downloaded,
-                            supportingText = "${modelCapabilityLabel(model)} · ${localModelMenuSubtitle(model, state)}",
+                            supportingText = "${modelCapabilityLabel(model)} · ${localModelMenuSubtitle(model, state)} · ${modelTimingLabel(model.id, timings)}",
                             onClick = { close(); onSelected(model) })
                     } else {
                         PetuSelectOption(model.displayName, selected = model.id == selected?.id,
-                            supportingText = modelCapabilityLabel(model), onClick = { close(); onSelected(model) })
+                            supportingText = "${modelCapabilityLabel(model)} · ${modelTimingLabel(model.id, timings)}", onClick = { close(); onSelected(model) })
                     }
                 }
             }
@@ -242,6 +259,8 @@ private fun localModelMenuSubtitle(
 @Composable
 private fun LocalModelRow(
     modelInfo: ModelInfo,
+    timingLabel: String,
+    onShowTimings: () -> Unit,
     isSelected: Boolean,
     downloadState: ModelDownloadState,
     onSelect: () -> Unit,
@@ -296,8 +315,12 @@ private fun LocalModelRow(
                 Text(modelInfo.displayName, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
                 Text("${modelCapabilityLabel(modelInfo)} · ${localModelMenuSubtitle(modelInfo, downloadState)}",
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text(timingLabel, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 if (downloadState is ModelDownloadState.Failed) Text(downloadState.message,
                     style = MaterialTheme.typography.bodySmall, color = colors.error)
+            }
+            IconButton(onClick = onShowTimings) {
+                Icon(Icons.Filled.Timer, "Run times: ${modelInfo.displayName}", tint = colors.primary)
             }
             IconButton(onClick = {
                 when (downloadState) {

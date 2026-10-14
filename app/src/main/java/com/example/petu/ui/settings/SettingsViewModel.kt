@@ -23,9 +23,11 @@ class SettingsViewModel @Inject constructor(
     val modelManager: ModelManager,
     private val feedback: ActionFeedback,
     private val backupStateGate: BackupStateGate,
+    private val modelRunTimings: com.example.petu.core.ai.timing.ModelRunTimings,
 ) : ViewModel() {
 
     val selectedModelId = aiSettings.defaultModelId
+    val modelTimings = modelRunTimings.runs
     fun onModelSelected(modelId: String) {
         val model = ModelCatalog.find(modelId) ?: return
         if (model.provider == ProviderId.LOCAL && !modelManager.isDownloaded(modelId)) {

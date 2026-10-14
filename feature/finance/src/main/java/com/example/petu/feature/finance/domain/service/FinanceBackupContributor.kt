@@ -25,6 +25,8 @@ import kotlinx.serialization.json.encodeToJsonElement
 import javax.inject.Inject
 import javax.inject.Singleton
 import java.util.UUID
+import com.example.petu.feature.finance.domain.ingestion.notification.TrackedNotificationApp
+import com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppTracking
 
 @Serializable
 internal data class FinanceBackupPayload(
@@ -39,6 +41,7 @@ internal data class FinanceBackupPayload(
     val ownerDeviceId: String? = null,
     val analysisRules: List<AnalysisRule> = emptyList(),
     val analysisRuleVersions: List<AnalysisRuleVersion> = emptyList(),
+    val trackedApps: List<TrackedNotificationApp> = emptyList(),
 )
 
 @Singleton
@@ -51,17 +54,18 @@ class FinanceBackupContributor @Inject constructor(
     private val people: PeopleRepository,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 9
+    override val version = 10
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
         val owner = profiles.ensureDeviceId()
         val consent = consentState.consentGiven.first()
+        val tracked = consentState.trackedApps.first()
         val payload = db.withTransaction {
             FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
                 repository.getAllRawMessagesSnapshot(), repository.getAllCategoryRulesSnapshot(), consent,
                 people.backupSnapshot(), db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
-                db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot())
+                db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot(), tracked)
         }
         return json.encodeToJsonElement(payload)
     }
@@ -69,6 +73,7 @@ class FinanceBackupContributor @Inject constructor(
     override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
         require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<FinanceBackupPayload>(payload)
+        NotificationAppTracking.validate(decoded.trackedApps)
         decoded.analysisRules.forEach(AnalysisRules::validate)
         require(decoded.analysisRules.map { it.id }.distinct().size == decoded.analysisRules.size) { "Duplicate analysis rules in backup." }
         require(decoded.analysisRuleVersions.map { it.id }.distinct().size == decoded.analysisRuleVersions.size) { "Duplicate analysis rule versions in backup." }
@@ -186,6 +191,7 @@ class FinanceBackupContributor @Inject constructor(
             db.sharingDao().restoreReceipts(decoded.splitReceipts)
         }
         consentState.setConsentGiven(decoded.captureConsentGiven)
+        consentState.replaceTrackedApps(decoded.trackedApps)
         localAiScheduler.resumeRestoredPending()
     }
 }

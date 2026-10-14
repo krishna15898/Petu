@@ -64,7 +64,7 @@ class IngestPipeline @Inject constructor(
     private val dedupeWindow: Duration = Duration.ofMinutes(3)
     private val processingMutex = Mutex()
 
-    suspend fun process(message: RawMessage): IngestOutcome = processingMutex.withLock {
+    suspend fun process(message: RawMessage, automaticTracking: Boolean = true): IngestOutcome = processingMutex.withLock {
         val hash = MessageHasher.hash(message)
         val relevant = RelevanceFilter.isLikelyTransactional(message.body)
         val insertedId = repository.insertRawMessageIfNew(
@@ -75,14 +75,18 @@ class IngestPipeline @Inject constructor(
                 body = message.body,
                 postedAt = message.postedAt,
                 contentHash = hash,
-                status = if (relevant) RawMessageStatus.PROCESSING else RawMessageStatus.IGNORED_NOT_TRANSACTION,
+                status = when {
+                    !automaticTracking -> RawMessageStatus.IGNORED_APP_NOT_TRACKED
+                    relevant -> RawMessageStatus.PROCESSING
+                    else -> RawMessageStatus.IGNORED_NOT_TRANSACTION
+                },
             ),
         )
 
-        // Keep every notification received from an allowed source in the audit list,
-        // even when the relevance heuristic rejects it. The user can explicitly track
-        // one of these later from Spends settings.
-        if (!relevant) {
+        // Keep every other app's notification in local history, even when that app
+        // is not selected or the relevance heuristic rejects it. Explicit tracking
+        // from captured history remains available without replaying old messages.
+        if (!automaticTracking || !relevant) {
             return@withLock if (insertedId != null) IngestOutcome.NotRelevant else IngestOutcome.Duplicate
         }
 

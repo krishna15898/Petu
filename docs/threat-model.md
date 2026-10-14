@@ -11,7 +11,7 @@ these explicit assumptions instead of generating a fresh model each review.
 
 ## Assets and assumptions
 
-- Sensitive data: transactions/raw notifications/rules, meal text/photos, period
+- Sensitive data: transactions, notification history from other apps, rules, meal text/photos, period
   and symptom history, profiles/shared expenses, and exported archives.
 - Secrets: provider keys, OAuth grants, backup password and peer private key on the
   device; release signing credentials in trusted main CI only.
@@ -21,18 +21,21 @@ these explicit assumptions instead of generating a fresh model each review.
 - Room data is app-private, not independently database-encrypted. Local-first
   storage does not mean all analysis stays offline: the selected online provider
   receives task text/photos, including Spends text. No silent provider/billing fallback.
+- Device run-time measurements contain model/task IDs, durations and outcomes only;
+  they stay local and are excluded from portable backups and feedback drafts.
 
 ## Trust boundaries and review priorities
 
 | Boundary / threat | Current controls and what reviews must preserve |
 | --- | --- |
-| Notifications and external intents: forged messages, unwanted capture, navigation abuse | Capture is opt-in and source-filtered. Treat message bodies as untrusted; relevance/dedupe/parsing cannot authenticate a bank or merchant. Exported navigation must validate routes/IDs and never authorize writes merely because an intent arrived. |
+| Notifications and external intents: forged messages, unwanted disclosure, navigation abuse | Android notification access enables local history from other apps; Petu's own notifications are excluded. Tracked-app choices gate automatic spend/AI handling, and unselected notifications never start automatic analysis. Treat bodies as untrusted; relevance/dedupe/parsing cannot authenticate a bank or merchant. Exported navigation validates routes/IDs and never authorizes writes merely because an intent arrived. |
 | LLM input/output: prompt injection, wrong amounts/categories, malformed or partial results | Editable prompts/message text are data, not executable code. Validate typed results and actual-message amounts; preserve review/failure state. Pin the selected model and job generation, reject stale results, and never replay a failed request automatically. No payment execution or arbitrary tool access. |
-| OAuth/provider credentials: callback spoofing, token theft, account confusion | Keystore-encrypted per-device namespaces; no credentials in backups/logs. ChatGPT uses HTTPS issuer checks, PKCE/state/nonce, signed OIDC identity and account isolation; its code returns through a validated loopback listener. Fitbit uses PKCE with its browser callback. Failed/rotated grants must not overwrite another valid account or trigger billing fallback. |
+| OAuth/provider credentials: callback spoofing, token theft, account confusion | Keystore-encrypted per-device namespaces; no credentials in backups/logs. ChatGPT account sign-in is retired from the product; legacy grants remain device-bound. Fitbit uses PKCE with its browser callback. Failed/rotated grants must not overwrite another valid account or trigger billing fallback. |
+| Feedback/email client: unintended sharing of private records | A user action opens an addressed email draft with the app version only. Petu attaches no records, logs or photos and never sends the email itself. The user's email client controls delivery. |
 | Backup import/export: disclosure, wrong password, tampering, traversal, oversized archives, partial restore | New exports use password-derived AES-256-GCM. Any non-empty user-chosen password is accepted exactly, without character-count limits; resistance to offline guessing depends on that choice. Legacy plaintext import remains supported. Import bounds, domain/path/version validation, staging and rollback remain required even for encrypted inputs. Exclude device-bound secrets/models/network failure gates. Ignore retired domains; delete only their known local stores on upgrade. |
 | Nearby Wi-Fi: malicious advertisements/peers, impersonation, replay, denial of service | Opt-in LAN discovery; bounded frames/timeouts/concurrency and subnet checks. Saved peers pin public keys; encrypted payloads and authenticated acknowledgements bind transfer IDs/digests. Versioned transactions/receipts prevent duplicate application. Failed work remains paused until explicit Retry; one peer's failure cannot block unrelated work. |
 | Local models/downloads: corrupt files, resource exhaustion, native/runtime failures | Catalog-controlled sources, download/size bounds and available checksum verification. Keep ABI/capability checks and serialized local inference. Downloads/models are not backup payloads; failures stop and retain explicit retry. |
-| CI/dependencies/releases: untrusted PR code, secret leakage, poisoned candidates/cache | Forks get no repository secrets/cache writes/signing. Only main signs/releases. Promotion validates successful trusted producer, exact head/source/version/baked inputs and APK checksum; artifact extraction is bounded and never executes bundled scripts. No plaintext cross-run configuration-state uploads without the dedicated encryption key. |
+| CI/dependencies/releases: untrusted PR code, secret leakage, poisoned candidates/cache | App verification/builds run locally. Only the reviewed immutable signer dispatched from main receives production signing secrets; an unmerged candidate is validated as data and never executes with those secrets. Validate source/version/build-input receipts, retained unit XML and APK checksums, then read back signed bytes before publication. Staged extraction is bounded and never executes bundled scripts. Preserve the signing-only boundary in the SDLC. |
 
 ## Accepted limits / unresolved risks
 

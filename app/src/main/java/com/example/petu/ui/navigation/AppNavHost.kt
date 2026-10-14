@@ -36,6 +36,7 @@ import com.example.petu.ui.profile.ProfileScreen
 import com.example.petu.ui.settings.AiProviderKeysScreen
 import com.example.petu.ui.settings.BackupRestoreScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
+import com.example.petu.ui.settings.AboutUsScreen
 import com.example.petu.ui.settings.SettingsScreen
 import com.example.petu.ui.settings.RestoreViewModel
 import com.example.petu.ui.settings.RestoreEffect
@@ -199,6 +200,7 @@ fun AppNavHost(
                 deepLinks = listOf(navDeepLink<ModelSelectionRoute>(basePath = "petu://settings/ai-models")),
             ) { ModelSelectionScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<AiProviderKeysRoute> { AiProviderKeysScreen(onNavigateBack = { navController.popBackStack() }) }
+            composable<AboutUsRoute> { AboutUsScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<SettingsRoute> {
                 SettingsScreen(
                     onNavigateBack = { navController.popBackStack() },
@@ -209,6 +211,7 @@ fun AppNavHost(
                     miniAppSettingsEntries = visibleApps.flatMap { it.settingsEntries },
                     onNavigateToEntry = { route -> navController.navigate(route) },
                     onNavigateToProfile = { navController.navigate(ProfileRoute) },
+                    onNavigateToAboutUs = { navController.navigate(AboutUsRoute) },
                 )
             }
         }

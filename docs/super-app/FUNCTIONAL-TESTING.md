@@ -72,6 +72,54 @@ scroll extent and affected dialogs/menus/keyboard, including shared date selecti
 Use `adb shell settings put system font_scale 1.3`, then restore `1.0`. Do not add
 redundant checks of the same shared control on every screen unless its wrapper differs.
 
+## Model timings, notification sources and About
+
+Measure at least ten real runs per offered local model across nutrition text,
+spend rules, targets and AI edits, plus Gemma photos. Keep exact source/task/schema
+hashes, SDK/backend/thread/cache settings, each sample and outcome. Report task
+means and sample counts descriptively; small repeated synthetic samples do not
+establish statistical significance, phone speed or model accuracy. Keep these
+reference values separate from installed-device observations. No paid online
+benchmarks are authorized; HTTP adapter tests use MockEngine, and online device
+measurements come from normal user requests.
+
+For repeatable local reference timings, compile production classes as described
+below, then run in the pinned Python environment:
+
+```bash
+python scripts/local-model-functional/benchmark.py \
+  --work-dir /path/to/new-timing-cohort \
+  --weights-dir /path/to/scratch/weights --photo /path/to/scratch/photo.png
+```
+
+The output directory must be new and outside Git. Existing weights are reverified
+against the exported production catalog; missing weights are downloaded. Three
+repeats of each of four text tasks give twelve runs per model, with three extra
+Gemma photos. Each request uses a fresh engine, four CPU threads and a per-model
+shared packed-weight cache. Only newly owned temporary caches are removed. An
+optional `--cache-root` is preserved. Keep raw synthetic results/logs private;
+publish only safe aggregate outcomes, means/counts, source hashes and checksums.
+
+In the emulator, check an ordinary non-finance notification appears with a readable
+app name while it creates no spend/AI job; a recognised finance source defaults on.
+Use at least two synthetic app packages with notifications posted through Android,
+including plain/expanded text. Confirm each expected ID/body in Android's
+notification manager: an activity brought to the front may not have posted a new
+notification. Include cold process start and listener reconnect. Verify grouped capture/search/month filtering,
+Tracked apps checkbox persistence, Add app search/multi-selection/Cancel/Save,
+new-notification behavior after enabling/disabling, existing history not replayed,
+listener reconnect and own-app feedback-loop exclusion. Verify backup round-trip
+of choices and the older-archive defaults. Do not claim live Google Pay acceptance
+from a synthetic notification fixture.
+
+Check AI Models before history exists, after normal request completion/failure,
+and after process restart. Inspect the last-ten overall/task windows, failure counts,
+online/local choices, reference labels and scrollable run-times dialog at normal
+and 130% fonts. An emulator guard failure tests instrumentation, not native inference.
+About us and feedback must be reachable from Settings, remain readable at large
+fonts, and open an addressed email draft with version only and no attachments.
+Never send the draft during verification.
+
 ## Integrations and failures
 
 Exercise live AI, model downloads, notifications, Fitbit or nearby sharing only with

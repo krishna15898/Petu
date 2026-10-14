@@ -36,7 +36,7 @@ internal fun extractNotificationBodies(notification: Notification): List<String>
     }
 
     val content = (
-        extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+        extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.takeIf { it.isNotBlank() }
             ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
         ).orEmpty().trim()
     val body = if (title.isNotBlank() && content.isNotBlank()) "$title: $content" else content.ifBlank { title }

@@ -303,6 +303,14 @@ deletions on another installation. It survives ordinary process restarts on the 
 installation, stops after the initial attempt plus three retries, and is never
 reconstructed from imported meal rows.
 
+AI run durations are a derived **device performance cache**, not portable user data.
+The ai_run_timings DataStore contains model/task IDs, elapsed milliseconds and result
+status only. It survives normal app/process restarts and is excluded from every
+contributor payload; importing a backup keeps the receiving device's measurements.
+It does not trigger automatic backups. Finance v10 separately includes tracked-app
+package/label/enabled overrides and all locally captured notification history;
+older archives use empty overrides and the current installation's finance/SMS defaults.
+
 Pending local-AI jobs are durable **domain state**, while WorkManager executions are
 disposable scheduling state. Backups carry the source row's pending/running/failed
 status, exact local model id, original text needed to rerun, and opaque job-generation

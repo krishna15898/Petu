@@ -47,6 +47,7 @@ import com.example.petu.feature.finance.domain.ingestion.notification.Notificati
 fun FinanceSourcesScreen(
     onNavigateBack: () -> Unit,
     onViewCapturedNotifications: () -> Unit = {},
+    onViewTrackedApps: () -> Unit = {},
     onViewAccounts: () -> Unit = {},
     onManagePeople: () -> Unit = {},
     onViewAnalysisRules: () -> Unit = {},
@@ -67,6 +68,7 @@ fun FinanceSourcesScreen(
             Spacer(Modifier.height(18.dp))
             FinanceSettingsContent(
                 onViewCapturedNotifications = onViewCapturedNotifications,
+                onViewTrackedApps = onViewTrackedApps,
                 onViewAccounts = onViewAccounts,
                 onManagePeople = onManagePeople,
                 onViewAnalysisRules = onViewAnalysisRules,
@@ -78,6 +80,7 @@ fun FinanceSourcesScreen(
 @Composable
 fun FinanceSettingsContent(
     onViewCapturedNotifications: () -> Unit = {},
+    onViewTrackedApps: () -> Unit = {},
     onViewAccounts: () -> Unit = {},
     onManagePeople: () -> Unit = {},
     onViewAnalysisRules: () -> Unit = {},
@@ -138,7 +141,7 @@ fun FinanceSettingsContent(
         PetuListRow(
             title = "Notification access",
             subtitle = when {
-                notificationAccessEnabled -> "Enabled - capturing bank/UPI notifications"
+                notificationAccessEnabled -> "Enabled - capturing app notifications locally"
                 uiState.consentGiven ->
                     "Disabled in Android settings - tap to re-enable. Your consent is remembered."
                 else -> "Disabled - tap to enable"
@@ -152,6 +155,12 @@ fun FinanceSettingsContent(
                     showConsentDialog = true
                 }
             },
+        )
+        PetuListDivider()
+        PetuListRow(
+            title = "Tracked apps",
+            subtitle = "Choose which apps can create spends automatically.",
+            onClick = onViewTrackedApps,
         )
         PetuListDivider()
         PetuListRow(
@@ -192,8 +201,9 @@ private fun CaptureConsentDialog(
         title = { Text("Automatically track transactions?") },
         text = {
             Text(
-                "Spends can read transaction notifications from your bank/UPI apps to detect " +
-                    "spending automatically. Petu uses your selected AI model for title and category " +
+                "Petu keeps notifications from other apps in local captured history, grouped by app. " +
+                    "Tracked apps controls which apps can create spends automatically; recognised finance apps " +
+                    "and your default SMS app start enabled. Petu uses your selected AI model for title and category " +
                     "enrichment. If you select an online model, relevant transaction text is sent to " +
                     "that provider; select a downloaded local model to keep AI processing on-device. " +
                     "Analysis may finish in the background. Allow notifications if you " +

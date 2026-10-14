@@ -20,6 +20,7 @@ import javax.inject.Singleton
 class LlmService @Inject constructor(
     private val router: LlmRouter,
     private val providers: Map<ProviderId, @JvmSuppressWildcards Provider<LlmProvider>>,
+    private val timings: com.example.petu.core.ai.timing.ModelRunTimings,
 ) {
     private val json by lazy { Json { ignoreUnknownKeys = true } }
 
@@ -91,6 +92,28 @@ class LlmService @Inject constructor(
     }
 
     private suspend fun <T> callProvider(
+        model: ModelInfo,
+        task: LlmTask<T>,
+        system: String?,
+        parts: List<LlmPart>,
+    ): AppResult<T> {
+        // Routing/capability failures are not model runs. Measure the full request,
+        // including lazy initialization, provider queueing/loading and typed decoding.
+        if (model.provider !in providers) return callProviderOnce(model, task, system, parts)
+        val start = System.nanoTime()
+        val result = callProviderOnce(model, task, system, parts)
+        val elapsed = ((System.nanoTime() - start) / 1_000_000).coerceAtLeast(0)
+        try {
+            timings.record(model.id, task.id, elapsed, result is AppResult.Success)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            com.example.petu.core.common.PetuDiagnostics.failure("ai.timing", "cache_write_failed", error)
+        }
+        return result
+    }
+
+    private suspend fun <T> callProviderOnce(
         model: ModelInfo,
         task: LlmTask<T>,
         system: String?,

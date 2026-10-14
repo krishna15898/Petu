@@ -38,6 +38,7 @@ class OpenAiProvider @Inject constructor(
             ?: return AppResult.Failure(AppError.Api(401, null, ApiFailureReason.KEY_MISSING))
 
         val body = OpenAiCreateRequest(
+            maxOutputTokens = request.maxOutputTokens,
             model = request.model.id,
             instructions = request.system,
             input = listOf(OpenAiInputItem(role = "user", content = request.parts.map { it.toContentPart() })),

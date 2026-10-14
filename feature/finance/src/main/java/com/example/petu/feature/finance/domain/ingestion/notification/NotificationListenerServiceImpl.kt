@@ -1,7 +1,5 @@
 package com.example.petu.feature.finance.domain.ingestion.notification
 
-import android.content.pm.PackageManager
-import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.example.petu.core.common.PetuDiagnostics
@@ -13,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
 import kotlinx.coroutines.CancellationException
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.backup.BackupStateException
@@ -22,9 +22,8 @@ import javax.inject.Provider
 
 /**
  * Play-compliant capture path (ADR-005): reads posted notifications from
- * [NotificationSenderAllowlist]'s bank/UPI packages *and* the current default SMS app -
- * the latter captures transaction message text via the notification shade, without
- * ever requesting `READ_SMS`. No historical backfill is possible this way; history
+ * every other app. App tracking preferences gate automatic spend creation, not
+ * local capture. Never requests READ_SMS or backfills notification history; history
  * starts from whenever the user grants notification access.
  */
 @AndroidEntryPoint
@@ -32,63 +31,75 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
 
     @Inject lateinit var pipeline: Provider<IngestPipeline>
     @Inject lateinit var backupGate: BackupStateGate
+    @Inject lateinit var consentState: Provider<FinanceConsentState>
+    @Inject lateinit var apps: NotificationAppCatalog
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate() {
+        PetuDiagnostics.event("finance.listener", "create_started")
+        super.onCreate()
+        PetuDiagnostics.event("finance.listener", "create_completed")
+    }
 
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
     }
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        val generation = captureGeneration() ?: return
+        scope.launch {
+            try {
+                // This is a system IPC. A reconnect must not block the service's
+                // main-thread callback while Android builds the active snapshot.
+                val active = activeNotifications.orEmpty()
+                PetuDiagnostics.status("finance.listener", "active_snapshot_size", active.size)
+                active.forEach { notification -> scope.launch { capture(notification, generation) } }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: SecurityException) { PetuDiagnostics.failure("finance.ingest", "notification_access_changed", error) }
+            catch (error: Exception) { PetuDiagnostics.failure("finance.ingest", "active_snapshot_failed", error) }
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val packageName = sbn.packageName
-        val defaultSmsPackage = Telephony.Sms.getDefaultSmsPackage(applicationContext)
-        val isAllowlisted = NotificationSenderAllowlist.packages.contains(packageName) || packageName == defaultSmsPackage
-        if (!isAllowlisted) return
+        // Petu's own progress/backup notifications must never feed capture back into itself.
+        if (packageName == applicationContext.packageName) return
+        val generation = captureGeneration() ?: return
+        scope.launch { capture(sbn, generation) }
+    }
 
-        val bodies = extractNotificationBodies(sbn.notification)
-        if (bodies.isEmpty()) return
-
-        val sourceLabel = resolveSourceLabel(packageName, defaultSmsPackage)
-        val generation = try { backupGate.captureCommandGeneration() }
+    private fun captureGeneration(): Long? = try { backupGate.captureCommandGeneration() }
         catch (error: BackupStateException) {
             PetuDiagnostics.failure("finance.ingest", "notification_state_changed", error)
-            return
+            null
         }
-        bodies.forEach { body ->
-            val message = RawMessage(
-                sourceId = "notification",
-                sender = packageName,
-                sourceLabel = sourceLabel,
-                body = body,
-                postedAt = Instant.ofEpochMilli(sbn.postTime),
-            )
-            scope.launch {
-                // One bad message (a parser edge case, a transient DB error) must never stop
-                // the listener from processing every notification after it - SupervisorJob
-                // already isolates this launch from its siblings, but an explicit catch here
-                // also gives a log line to diagnose it by, instead of a silently swallowed
-                // uncaught-exception that looks from the outside like capture just stopped.
-                try {
-                    backupGate.withCommandGeneration(generation) { pipeline.get().process(message) }
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (changed: BackupStateException) {
-                    PetuDiagnostics.failure("finance.ingest", "notification_state_changed", changed)
-                } catch (ex: Exception) {
-                    PetuDiagnostics.failure("finance.ingest", "notification_failed", ex)
+
+    private suspend fun capture(sbn: StatusBarNotification, generation: Long) {
+        val packageName = sbn.packageName
+        if (packageName == applicationContext.packageName) return
+        try {
+            // Extras may be large or malformed. Parse them inside the IO/error
+            // boundary as well, with the callback's original restore fence.
+            val bodies = extractNotificationBodies(sbn.notification).ifEmpty { listOf("Notification text is unavailable.") }
+            val sourceLabel = apps.label(packageName)
+            val automatic = NotificationAppTracking.enabled(packageName, sourceLabel,
+                apps.defaultSmsPackage(), consentState.get().trackedApps.first())
+            backupGate.withCommandGeneration(generation) {
+                bodies.forEach { body ->
+                    pipeline.get().process(RawMessage(
+                        sourceId = "notification", sender = packageName, sourceLabel = sourceLabel,
+                        body = body, postedAt = Instant.ofEpochMilli(sbn.postTime),
+                    ), automaticTracking = automatic)
                 }
             }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (changed: BackupStateException) {
+            PetuDiagnostics.failure("finance.ingest", "notification_state_changed", changed)
+        } catch (error: Exception) {
+            PetuDiagnostics.failure("finance.ingest", "notification_failed", error)
         }
     }
-
-    /** The default SMS app is always labeled "SMS" (not its launcher name, e.g. "Messages") for a consistent, meaningful label across devices/manufacturers. Every other allowlisted package uses its real app label - "Google Pay", "PhonePe", etc. - so a newly-added package needs no separate name mapping. */
-    private fun resolveSourceLabel(packageName: String, defaultSmsPackage: String?): String {
-        if (packageName == defaultSmsPackage) return "SMS"
-        return try {
-            packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
-        } catch (_: PackageManager.NameNotFoundException) {
-            packageName
-        }
-    }
-
 }
