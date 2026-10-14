@@ -63,6 +63,9 @@ import kotlinx.coroutines.CancellationException
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.ai.task.InvalidModelSelectionException
+import com.example.petu.core.common.IoDispatcher
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import com.example.petu.feature.finance.ui.FINANCE_HISTORY_MONTH_KEY
 import com.example.petu.feature.finance.ui.FINANCE_HISTORY_SEARCH_KEY
 import com.example.petu.feature.finance.ui.formatFinanceHistoryMonth
@@ -130,6 +133,7 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val apps: com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppCatalog,
     private val consent: FinanceConsentState,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : PetuViewModel<FinanceCapturedMessagesUiState, Nothing>(
     FinanceCapturedMessagesUiState(
         selectedMonth = restoreFinanceHistoryMonth(savedState),
@@ -149,14 +153,14 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
                     (record.sourceLabel == "SMS" || record.sourceLabel == record.sender || record.sourceLabel.isNullOrBlank())
                 val packages = messages.filter(::needsLabel).map { it.sender }.distinct()
                 val names = if (packages.isEmpty()) emptyMap() else
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    kotlinx.coroutines.withContext(ioDispatcher) {
                         packages.associateWith { apps.label(it) }
                     }
                 val readable = messages.map { record ->
                     if (needsLabel(record)) record.copy(sourceLabel = names[record.sender]) else record
                 }
                 val sms = if (readable.none { it.sourceId == "notification" }) null else
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { apps.defaultSmsPackage() }
+                    kotlinx.coroutines.withContext(ioDispatcher) { apps.defaultSmsPackage() }
                 val enabled = readable.filter { record -> record.sourceId == "notification" &&
                     NotificationAppTracking.enabled(record.sender, record.sourceLabel ?: record.sender, sms, tracked)
                 }.map { it.sender }.toSet()
