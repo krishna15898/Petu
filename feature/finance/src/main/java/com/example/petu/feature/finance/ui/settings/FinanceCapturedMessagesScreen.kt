@@ -3,6 +3,12 @@ package com.example.petu.feature.finance.ui.settings
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.widthIn
 
+import com.example.petu.core.designsystem.components.PetuSelectField
+import com.example.petu.core.designsystem.components.PetuSelectOption
+import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
+import com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppTracking
+import com.example.petu.feature.finance.domain.ingestion.notification.TrackedNotificationApp
+import kotlinx.coroutines.flow.combine
 import com.example.petu.core.designsystem.components.PetuActionButton
 
 import androidx.compose.foundation.layout.Arrangement
@@ -66,21 +72,35 @@ data class FinanceCapturedMessagesUiState(
     val messages: List<RawMessageRecord> = emptyList(),
     val searchQuery: String = "",
     val processingIds: Set<Long> = emptySet(),
+    val selectedApp: String? = null,
+    val enabledApps: Set<String> = emptySet(),
+    val trackingApps: Set<String> = emptySet(),
+    val trackingLoaded: Boolean = false,
 ) {
     val monthMessages: List<RawMessageRecord>
         get() = messages.filter { it.postedAt.isInFinanceHistoryMonth(selectedMonth) }
 
+    val appChoices: List<RawMessageRecord>
+        get() = messages.distinctBy { it.appKey }.sortedBy { (it.sourceLabel ?: it.sender).lowercase() }
+
+    val selectedAppLabel: String
+        get() = appChoices.firstOrNull { it.appKey == selectedApp }?.let { it.sourceLabel ?: it.sender }
+            ?: if (selectedApp == null) "All apps" else "Selected app"
+
     val visibleMessages: List<RawMessageRecord>
         get() {
             val q = searchQuery.trim()
-            if (q.isBlank()) return monthMessages
-            return monthMessages.filter {
-                it.body.contains(q, ignoreCase = true) ||
-                    it.sender.contains(q, ignoreCase = true) ||
-                    it.sourceLabel.orEmpty().contains(q, ignoreCase = true)
+            return monthMessages.filter { record ->
+                (selectedApp == null || record.appKey == selectedApp) &&
+                    (q.isBlank() || record.body.contains(q, ignoreCase = true) ||
+                        record.sender.contains(q, ignoreCase = true) ||
+                        record.sourceLabel.orEmpty().contains(q, ignoreCase = true))
             }
         }
 }
+
+internal val RawMessageRecord.appKey: String get() = "$sourceId:$sender"
+internal const val CAPTURED_APP_FILTER = "captured_app_filter"
 
 @HiltViewModel
 class FinanceCapturedMessagesViewModel @Inject constructor(
@@ -90,16 +110,19 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
     private val backupGate: BackupStateGate,
     private val savedState: SavedStateHandle,
     private val apps: com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppCatalog,
+    private val consent: FinanceConsentState,
 ) : PetuViewModel<FinanceCapturedMessagesUiState, Nothing>(
     FinanceCapturedMessagesUiState(
         selectedMonth = restoreFinanceHistoryMonth(savedState),
         searchQuery = savedState.get<String>(FINANCE_HISTORY_SEARCH_KEY).orEmpty(),
+        selectedApp = savedState.get<String>(CAPTURED_APP_FILTER),
     ),
 ) {
 
     init {
         viewModelScope.launch {
-            repository.getAllRawMessages().collect { messages ->
+            combine(repository.getAllRawMessages(), consent.trackedApps) { messages, tracked -> messages to tracked }
+                .collect { (messages, tracked) ->
                 fun needsLabel(record: RawMessageRecord) = record.sourceId == "notification" &&
                     (record.sourceLabel == "SMS" || record.sourceLabel == record.sender || record.sourceLabel.isNullOrBlank())
                 val packages = messages.filter(::needsLabel).map { it.sender }.distinct()
@@ -110,7 +133,12 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
                 val readable = messages.map { record ->
                     if (needsLabel(record)) record.copy(sourceLabel = names[record.sender]) else record
                 }
-                setState { copy(messages = readable) }
+                val sms = if (readable.none { it.sourceId == "notification" }) null else
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { apps.defaultSmsPackage() }
+                val enabled = readable.filter { record -> record.sourceId == "notification" &&
+                    NotificationAppTracking.enabled(record.sender, record.sourceLabel ?: record.sender, sms, tracked)
+                }.map { it.sender }.toSet()
+                setState { copy(messages = readable, enabledApps = enabled, trackingLoaded = true) }
             }
         }
     }
@@ -118,6 +146,31 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
     fun onSearchQueryChanged(value: String) {
         savedState[FINANCE_HISTORY_SEARCH_KEY] = value
         setState { copy(searchQuery = value) }
+    }
+
+    fun onAppSelected(key: String?) {
+        savedState[CAPTURED_APP_FILTER] = key
+        setState { copy(selectedApp = key) }
+    }
+
+    fun onTrackApp(recordId: Long) {
+        val record = state.value.messages.firstOrNull { it.id == recordId } ?: return
+        if (!state.value.trackingLoaded || record.sourceId != "notification" ||
+            record.sender == apps.ownPackage || record.sender in state.value.enabledApps ||
+            record.sender in state.value.trackingApps) return
+        val generation = captureGeneration() ?: return
+        setState { copy(trackingApps = trackingApps + record.sender) }
+        viewModelScope.launch {
+            try {
+                backupGate.withCommandGeneration(generation) {
+                    consent.setTrackedApp(TrackedNotificationApp(record.sender, record.sourceLabel ?: record.sender, true))
+                }
+                feedback.show("App tracking enabled for future notifications")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
+            catch (_: Exception) { feedback.show("Couldn't enable app tracking. Please try again.") }
+            finally { setState { copy(trackingApps = trackingApps - record.sender) } }
+        }
     }
 
     fun onPreviousMonth() = selectMonth(state.value.selectedMonth.minusMonths(1))
@@ -167,11 +220,15 @@ fun FinanceCapturedMessagesScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var displayedMonth by remember { mutableStateOf(state.selectedMonth) }
+    var displayedApp by remember { mutableStateOf(state.selectedApp) }
     val locale = LocalConfiguration.current.locales[0]
+    val appChoices = state.appChoices
+    val labelCounts = appChoices.groupingBy { it.sourceLabel ?: it.sender }.eachCount()
 
-    LaunchedEffect(state.selectedMonth) {
-        if (displayedMonth != state.selectedMonth) {
+    LaunchedEffect(state.selectedMonth, state.selectedApp) {
+        if (displayedMonth != state.selectedMonth || displayedApp != state.selectedApp) {
             displayedMonth = state.selectedMonth
+            displayedApp = state.selectedApp
             listState.scrollToItem(0)
         }
     }
@@ -203,12 +260,17 @@ fun FinanceCapturedMessagesScreen(
                 ),
             )
 
-            Text(
-                "Notifications from other apps, grouped by app, including messages that are not tracked. " +
-                    "Tracked apps in Spends settings controls automatic spends. History starts when access is enabled; older inbox messages aren’t available.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            PetuSelectField(label = "App", value = state.selectedAppLabel, modifier = Modifier.fillMaxWidth()) { close ->
+                PetuSelectOption("All apps", selected = state.selectedApp == null, onClick = {
+                    viewModel.onAppSelected(null); close()
+                })
+                appChoices.forEach { app ->
+                    PetuSelectOption(app.sourceLabel ?: app.sender, selected = state.selectedApp == app.appKey,
+                        supportingText = app.sender.takeIf { (labelCounts[app.sourceLabel ?: app.sender] ?: 0) > 1 }, onClick = {
+                        viewModel.onAppSelected(app.appKey); close()
+                    })
+                }
+            }
 
             OutlinedTextField(
                 value = state.searchQuery,
@@ -224,10 +286,14 @@ fun FinanceCapturedMessagesScreen(
                 contentPadding = PaddingValues(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                item {
+                    Text("Captured notifications, grouped by app. App tracking applies to future notifications; track an older message individually. History starts when notification access is enabled.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (state.visibleMessages.isEmpty()) {
                     item {
                         Text(
-                            if (state.searchQuery.isBlank()) "No notifications captured this month." else "No captured notifications match.",
+                            if (state.searchQuery.isBlank() && state.selectedApp == null) "No notifications captured this month." else "No captured notifications match.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 12.dp),
@@ -245,6 +311,11 @@ fun FinanceCapturedMessagesScreen(
                         record = record,
                         processing = record.id in state.processingIds,
                         onTrack = { viewModel.onTrack(record.id) },
+                        appEnabled = record.sender in state.enabledApps,
+                        trackingApp = record.sender in state.trackingApps,
+                        onTrackApp = if (state.trackingLoaded && record.sourceId == "notification" &&
+                            record.status == RawMessageStatus.IGNORED_APP_NOT_TRACKED && record.sender !in state.enabledApps
+                        ) ({ viewModel.onTrackApp(record.id) }) else null,
                         onOpenTransaction = record.resultingTxnId?.takeIf { record.status != RawMessageStatus.DELETED }
                             ?.let { txnId -> { onOpenTransaction(txnId) } },
                     )
@@ -260,6 +331,9 @@ private fun CapturedNotificationCard(
     record: RawMessageRecord,
     processing: Boolean,
     onTrack: () -> Unit,
+    appEnabled: Boolean,
+    trackingApp: Boolean,
+    onTrackApp: (() -> Unit)?,
     onOpenTransaction: (() -> Unit)?,
 ) {
     val timestamp = CAPTURE_TIME_FORMAT.format(record.postedAt.atZone(ZoneId.systemDefault()))
@@ -270,7 +344,7 @@ private fun CapturedNotificationCard(
         processing || record.status == RawMessageStatus.PROCESSING -> "Processing"
         record.status == RawMessageStatus.FAILED_RETRYABLE -> "Processing failed"
         record.status == RawMessageStatus.IGNORED_NOT_TRANSACTION -> "Not tracked"
-        record.status == RawMessageStatus.IGNORED_APP_NOT_TRACKED -> "App not tracked"
+        record.status == RawMessageStatus.IGNORED_APP_NOT_TRACKED -> if (appEnabled) "Not tracked" else "App not tracked"
         record.status == RawMessageStatus.DISMISSED -> "Dismissed"
         record.status == RawMessageStatus.PENDING_REVIEW -> "Needs review"
         else -> record.status.name.lowercase().replace('_', ' ').replaceFirstChar { it.titlecase() }
@@ -296,6 +370,11 @@ private fun CapturedNotificationCard(
             Text(timestamp, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(record.body, style = MaterialTheme.typography.bodyMedium)
 
+            if (onTrackApp != null) {
+                PetuActionButton(onClick = onTrackApp, enabled = !trackingApp) {
+                    Text(if (trackingApp) "Enabling app tracking…" else "Track this app’s notifications")
+                }
+            }
             if (onOpenTransaction != null) {
                 PetuActionButton(onClick = onOpenTransaction) { Text("Open transaction") }
             } else {

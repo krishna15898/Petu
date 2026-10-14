@@ -120,6 +120,32 @@ About us and feedback must be reachable from Settings, remain readable at large
 fonts, and open an addressed email draft with version only and no attachments.
 Never send the draft during verification.
 
+## Photo orientation and first-run walkthrough
+
+Capture a labelled asymmetric scene in portrait and both landscape directions,
+including with Android display rotation locked. Confirm the saved detail image and
+thumbnail are upright, not cropped or stretched. Import EXIF-rotated/mirrored JPEGs
+and an already-normal landscape image; save/reopen without a second rotation. On an
+older sideways saved meal, Rotate photo must preserve nutrients/date/Fitbit ID,
+keep the original file, survive restart and travel with its chosen backup. Check
+controls at normal and 130% fonts without losing nutrient/footer access.
+
+For captured notifications, combine App with month and search, clear All apps,
+page months and recreate the screen. Two packages with the same readable label
+remain distinct. On an ignored-app message, check individual tracking separately
+from app enabling. Enabling the app must persist in Tracked apps and disappear from
+old cards without converting them; only a new notification follows automatic
+tracking. Exercise preference-write failure and explicit retry without replay.
+
+On an isolated installation with no walkthrough flag, check all three pages,
+Back/Next/Skip/Get started, large fonts and scroll extent. Completion survives
+restart. Reopen App walkthrough from Settings and Close/Done back to Settings.
+Rotation/process recreation retains the current page; a notification deep link
+received during the introduction opens its saved destination after completion.
+The walkthrough never downloads a model, asks for notification/camera permission,
+changes a provider or sends data. Verify that its offline/online copy matches the
+actual chosen-model and integration behavior.
+
 ## Integrations and failures
 
 Exercise live AI, model downloads, notifications, Fitbit or nearby sharing only with

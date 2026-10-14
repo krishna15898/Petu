@@ -23,6 +23,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
@@ -195,7 +196,7 @@ class FinanceHistoryMonthRestorationTest {
     }
 
     private fun captured(saved: SavedStateHandle): FinanceCapturedMessagesViewModel =
-        FinanceCapturedMessagesViewModel(repository(), mock<IngestPipeline>(), mock<ActionFeedback>(), mock<BackupStateGate>(), saved, com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppCatalog(org.robolectric.RuntimeEnvironment.getApplication()))
+        FinanceCapturedMessagesViewModel(repository(), mock<IngestPipeline>(), mock<ActionFeedback>(), mock<BackupStateGate>(), saved, com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppCatalog(org.robolectric.RuntimeEnvironment.getApplication()), mock<com.example.petu.feature.finance.domain.ingestion.FinanceConsentState> { on { trackedApps } doReturn kotlinx.coroutines.flow.flowOf(emptyList()) })
             .also { store.put("history-${modelCount++}", it); idle() }
 
     private fun repository(): FinanceRepository = mock<FinanceRepository>().also {

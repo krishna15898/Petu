@@ -32,6 +32,9 @@ interface LoggedMealDao {
     @Update
     suspend fun updateLoggedMeal(loggedMeal: LoggedMeal)
 
+    @Query("UPDATE logged_meals SET imageFileName = :newName WHERE id = :mealId AND imageFileName = :expectedName")
+    suspend fun replaceMealPhoto(mealId: Long, expectedName: String, newName: String): Int
+
     @Delete
     suspend fun deleteLoggedMeal(loggedMeal: LoggedMeal)
 

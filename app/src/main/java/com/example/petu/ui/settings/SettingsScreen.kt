@@ -40,6 +40,7 @@ fun SettingsScreen(
     onNavigateToEntry: (Any) -> Unit,
     onNavigateToProfile: () -> Unit,
     onNavigateToAboutUs: () -> Unit,
+    onNavigateToWalkthrough: () -> Unit,
     themeViewModel: ThemeViewModel = hiltViewModel(),
     profileViewModel: ProfileSummaryViewModel = hiltViewModel(),
 ) {
@@ -90,6 +91,8 @@ fun SettingsScreen(
             SectionLabel(text = "About us", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
             PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                 PetuListRow(title = "About Petu", subtitle = "A personal project built for privacy", onClick = onNavigateToAboutUs, trailing = { RowChevron() })
+                PetuListDivider()
+                PetuListRow(title = "App walkthrough", subtitle = "Privacy, local AI and mini-apps", onClick = onNavigateToWalkthrough, trailing = { RowChevron() })
                 PetuListDivider()
                 PetuListRow(title = "Send feedback", subtitle = "Open your email app", onClick = { sendPetuFeedback(context) }, trailing = { RowChevron() })
             }

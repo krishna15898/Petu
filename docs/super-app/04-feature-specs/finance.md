@@ -116,6 +116,16 @@ notifications and SMS inbox history remain unavailable. Missing notification tex
 shown honestly rather than invented. Notification text from enabled sources reaches
 an online model only through the disclosed automatic-analysis path.
 
+Captured notifications has an App filter built from captured sources, plus All
+apps. It combines with the month and text search, retains its exact source identity
+through screen recreation/paging, and does not conflate apps with the same label.
+Messages ignored because their app was untracked offer individual Track as
+transaction and Track this app’s notifications. The app action saves the same
+tracked-app preference used in Settings, applies only to future captures and never
+replays old messages or calls AI. Once enabled, the old message remains individually
+untracked and its app-enable shortcut disappears. Failed preference writes preserve
+the history and allow an explicit retry.
+
 App labels are resolved from Android, retained in capture records and used instead
 of the old generic SMS caption. An unavailable/uninstalled package may retain its
 last known label. Tracked package/name/enabled overrides are portable user settings
