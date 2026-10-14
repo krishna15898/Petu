@@ -310,11 +310,11 @@ fun FinanceCapturedMessagesScreen(
                                 it.sender.takeIf { _ -> (labelCounts[it.sourceLabel ?: it.sender] ?: 0) > 1 }
                             } },
                             onToggle = viewModel::onAppSelected, onClear = { viewModel.onAppSelected(null) },
-                            emptyText = "All apps", clearText = "All apps", singleLine = false,
+                            emptyText = "All apps", clearText = "All apps", singleLine = false, matchRowHeight = true,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         PetuSelectField(label = "Status", value = state.trackingFilter.label,
-                            singleLine = false, modifier = Modifier.weight(1f).fillMaxHeight()) { close ->
+                            singleLine = false, matchRowHeight = true, modifier = Modifier.weight(1f).fillMaxHeight()) { close ->
                             CapturedTrackingFilter.entries.forEach { filter ->
                                 PetuSelectOption(filter.label, selected = state.trackingFilter == filter, onClick = {
                                     viewModel.onTrackingFilterSelected(filter); close()

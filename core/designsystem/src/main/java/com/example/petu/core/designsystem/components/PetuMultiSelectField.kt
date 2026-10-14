@@ -14,6 +14,7 @@ fun <T> PetuMultiSelectField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     singleLine: Boolean = true,
+    matchRowHeight: Boolean = false,
     emptyText: String = "Choose options",
     onClear: (() -> Unit)? = null,
     clearText: String = "Clear selection",
@@ -25,6 +26,7 @@ fun <T> PetuMultiSelectField(
         modifier = modifier,
         enabled = enabled,
         singleLine = singleLine,
+        matchRowHeight = matchRowHeight,
     ) {
         onClear?.let { clear ->
             PetuSelectOption(clearText, selected = selected.isEmpty(), multiSelect = true, onClick = clear)

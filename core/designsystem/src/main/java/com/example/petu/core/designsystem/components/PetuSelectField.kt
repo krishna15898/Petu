@@ -2,6 +2,7 @@ package com.example.petu.core.designsystem.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Checkbox
@@ -35,6 +36,7 @@ fun PetuSelectField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     singleLine: Boolean = true,
+    matchRowHeight: Boolean = false,
     content: @Composable ColumnScope.(closeMenu: () -> Unit) -> Unit,
 ) {
     PetuSelectMenu(modifier, enabled, anchor = { anchorModifier, expanded ->
@@ -45,7 +47,7 @@ fun PetuSelectField(
             textStyle = MaterialTheme.typography.bodyMedium,
             shape = MaterialTheme.shapes.small,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-            modifier = anchorModifier,
+            modifier = if (matchRowHeight) anchorModifier.fillMaxHeight() else anchorModifier,
         )
     }, content = content)
 }
