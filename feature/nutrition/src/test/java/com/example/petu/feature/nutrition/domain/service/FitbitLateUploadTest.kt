@@ -123,7 +123,11 @@ class FitbitLateUploadTest {
         val meal=meal();whenever(auth.getAccessToken()).thenReturn("synthetic-token")
         whenever(auth.logFood(any())).thenReturn(Result.failure(IllegalStateException("synthetic offline")))
         service.logMealToFitbitIfConnected(meal)
-        assertEquals(meal,dao.getLoggedMealByIdOnce(meal.id));assertNull(dao.fitbitDeletionAttempts(77))
+        val retained = dao.getLoggedMealByIdOnce(meal.id)!!
+        assertEquals(meal, retained.copy(fitbitSyncError = null, fitbitSyncAttemptId = null))
+        assertEquals(FitbitLogService.FAILURE_MESSAGE, retained.fitbitSyncError)
+        assertNotNull(retained.fitbitSyncAttemptId)
+        assertNull(dao.fitbitDeletionAttempts(77))
         verify(feedback).show(any())
     }
     private fun queuedSyncAfterPhotoCorrection(existingId: Long?) = runTest {

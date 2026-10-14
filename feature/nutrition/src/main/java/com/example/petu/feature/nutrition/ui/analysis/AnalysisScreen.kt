@@ -308,7 +308,7 @@ fun AnalysisScreen(
                 configuration.orientation != Configuration.ORIENTATION_LANDSCAPE && configuration.fontScale < 1.4f
             val scrollPage: @Composable (Modifier) -> Unit = { modifier ->
                 LazyColumn(state = pageListState, modifier = modifier) {
-                    item { header() }
+                    item { header(); state.mealId?.let { MealFitbitSyncStatus(it) } }
                     if (draft != null) {
                         items(draft.rows.size) { row(it) }
                     } else if (!busy && (state.error != null || loadError != null)) {
@@ -331,6 +331,7 @@ fun AnalysisScreen(
         } else {
             Column(Modifier.fillMaxSize()) {
                 header()
+                state.mealId?.let { MealFitbitSyncStatus(it) }
                 if (draft != null) PetuOutlineCard(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                     Box(Modifier.fillMaxSize()) {
                         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = 10.dp)) {

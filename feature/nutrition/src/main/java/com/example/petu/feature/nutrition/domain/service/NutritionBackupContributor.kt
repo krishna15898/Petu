@@ -57,7 +57,7 @@ class NutritionBackupContributor @Inject constructor(
 ) : BackupContributor, LegacyV1BackupImporter {
 
     override val domain: String = "nutrition"
-    override val version: Int = 3
+    override val version: Int = 4
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -89,7 +89,8 @@ class NutritionBackupContributor @Inject constructor(
         require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<NutritionBackupPayload>(payload)
         restoreImages(decoded.meals.mapNotNull { it.imageFileName } + decoded.savedMeals.mapNotNull { it.imageUrl }, ctx)
-        mealLogger.replaceAll(decoded.meals.map { meal ->
+        mealLogger.replaceAll(decoded.meals.map { saved ->
+            val meal = saved.copy(fitbitSyncAttemptId = saved.fitbitSyncError?.let { java.util.UUID.randomUUID().toString() })
             if (meal.analysisStatus in setOf(NutritionLocalAnalysisScheduler.STATUS_PENDING,
                     NutritionLocalAnalysisScheduler.STATUS_RUNNING, NutritionLocalAnalysisScheduler.STATUS_FAILED))
                 meal.copy(analysisJobId = java.util.UUID.randomUUID().toString(),

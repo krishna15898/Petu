@@ -152,17 +152,24 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                     val latest = mealLogger.getMealById(mealId) ?: return@withStableState null
                     if (latest.analysisJobId != jobId || latest.analysisStatus !in setOf(
                             NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) return@withStableState null
+                    val needsFitbit = latest.fitbitLogId != null || latest.fitbitSyncError != null || fitbitLogService.isConnected()
                     latest.copy(
                         foodName = normalized.foodName.ifBlank { input.text ?: "Analyzed meal" },
                         nutrients = normalized.nutrients,
                         analysisStatus = null, analysisInputText = null, analysisModelId = null,
                         analysisJobId = null, analysisError = null, analysisEditInstruction = null,
+                        fitbitSyncError = if (needsFitbit) com.example.petu.feature.nutrition.domain.service.FitbitLogService.PENDING_MESSAGE else null,
+                        fitbitSyncAttemptId = if (needsFitbit) java.util.UUID.randomUUID().toString() else null,
                     ).also { mealLogger.updateMeal(it) }
                 } ?: return Result.success()
                 fitbitLogService.logMealToFitbitIfConnected(completed)
                 backupStateGate.withStableState {
                     val latest = mealLogger.getMealById(mealId)
-                    if (latest != null && latest.copy(fitbitLogId = completed.fitbitLogId) == completed) notifyCompleted(latest)
+                    if (latest != null && latest.copy(fitbitLogId = completed.fitbitLogId,
+                            fitbitSyncError = completed.fitbitSyncError, fitbitSyncAttemptId = completed.fitbitSyncAttemptId) == completed) {
+                        if (latest.fitbitSyncError == null) notifyCompleted(latest)
+                        else notifySyncFailure(latest)
+                    }
                 }
                 Result.success()
             }
@@ -176,6 +183,19 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                 } ?: return Result.success()
                 Result.failure()
             }
+        }
+    }
+
+    private fun notifySyncFailure(meal: LoggedMeal) {
+        val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
+            .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
+            .setContentTitle("Meal saved; Fitbit sync needs attention")
+            .setContentText(meal.foodName)
+            .setContentIntent(mealContentIntent(meal.id))
+            .setAutoCancel(true).build()
+        if (NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) {
+            try { NotificationManagerCompat.from(applicationContext).notify(NutritionLocalAnalysisScheduler.resultNotificationId(meal.id), notification) }
+            catch (_: SecurityException) { /* The saved retry remains available without notification permission. */ }
         }
     }
 
