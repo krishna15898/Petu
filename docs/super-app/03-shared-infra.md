@@ -474,9 +474,14 @@ injectable internally for deterministic midnight and daylight-saving tests.
 
 ---
 
-The shell's About us settings group links to About Petu, App walkthrough and Send feedback.
-The three-page walkthrough explains local records/password-encrypted backups,
-local AI versus optional internet services, and Nutrition/Spends/Period. It never
+The shell's About us group comes last in Settings, after every mini-app's settings,
+and links to About Petu, App walkthrough and Send feedback.
+The four-page walkthrough explains local records/password-encrypted backups,
+local AI versus optional internet services, Nutrition/Spends/Period, and feedback.
+Focused excerpts of real app screenshots with sample data show the relevant controls;
+accessible descriptions and short navigation captions explain where to find them.
+These offline product illustrations are bundled resources, separate from PR evidence;
+refresh their viewports when the illustrated controls change. The walkthrough never
 changes permissions, providers or connections. A full-screen first-run overlay
 keeps the existing navigation/deep-link state underneath; Skip/Get started persist
 an installation-local completion flag. Back/Next and page scroll survive recreation.

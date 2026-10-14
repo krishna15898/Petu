@@ -87,16 +87,6 @@ fun SettingsScreen(
                 PetuListRow(title = "Backup & Restore", subtitle = "Save a backup or restore from a file", onClick = onNavigateToBackupRestore, trailing = { RowChevron() })
             }
 
-            Spacer(Modifier.height(18.dp))
-            SectionLabel(text = "About us", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
-            PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                PetuListRow(title = "About Petu", subtitle = "A personal project built for privacy", onClick = onNavigateToAboutUs, trailing = { RowChevron() })
-                PetuListDivider()
-                PetuListRow(title = "App walkthrough", subtitle = "Privacy, local AI and mini-apps", onClick = onNavigateToWalkthrough, trailing = { RowChevron() })
-                PetuListDivider()
-                PetuListRow(title = "Send feedback", subtitle = "Open your email app", onClick = { sendPetuFeedback(context) }, trailing = { RowChevron() })
-            }
-
             val settingsGroupOrder = mapOf(
                 "Nutrition settings" to 0,
                 "Spends settings" to 1,
@@ -120,6 +110,16 @@ fun SettingsScreen(
                         )
                     }
                 }
+
+            Spacer(Modifier.height(18.dp))
+            SectionLabel(text = "About us", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+            PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                PetuListRow(title = "About Petu", subtitle = "A personal project built for privacy", onClick = onNavigateToAboutUs, trailing = { RowChevron() })
+                PetuListDivider()
+                PetuListRow(title = "App walkthrough", subtitle = "Privacy, local AI and mini-apps", onClick = onNavigateToWalkthrough, trailing = { RowChevron() })
+                PetuListDivider()
+                PetuListRow(title = "Send feedback", subtitle = "Open your email app", onClick = { sendPetuFeedback(context) }, trailing = { RowChevron() })
+            }
         }
     }
 }

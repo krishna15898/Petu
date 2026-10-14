@@ -89,7 +89,7 @@ data class RawMessage(
 
 | Source | Mechanism |
 |---|---|
-| `NotificationListenerServiceImpl` | Captures notifications Android exposes from every other app, including currently active notifications when the listener connects. Petu's own progress/backup notifications are excluded to prevent feedback loops. Capture is local; the editable Tracked apps preferences gate automatic spend creation and AI, not history. No READ_SMS or dismissed-notification/inbox backfill is used. Both posted callbacks and reconnect snapshots require current versioned all-app consent, in addition to Android Notification Access. Legacy consent/history/access alone cannot grant the expanded scope; upgrade and older backup imports pause capture until the user accepts the current disclosure in Spends settings. That disclosure explains all-app private/sensitive text and encrypted-backup inclusion. Permission changes never grant consent implicitly. |
+| `NotificationListenerServiceImpl` | Captures notifications Android exposes from every other app, including currently active notifications when the listener connects. Petu's own progress/backup notifications are excluded to prevent feedback loops. Capture is local; the editable Tracked apps preferences gate automatic spend creation and AI, not history. No READ_SMS or dismissed-notification/inbox backfill is used. Both posted callbacks and reconnect snapshots require current versioned all-app consent, in addition to Android Notification Access. Legacy consent/history/access alone cannot grant the expanded scope; upgrade and older backup imports pause capture until the user accepts the current disclosure in Spends settings. The concise disclosure explains all-app access, local history, encrypted backups and the online-AI transaction-text exception. Permission changes never grant consent implicitly. |
 | Manual entry | In-app form; also the output of the review queue. |
 
 `SmsInboxSource`/`READ_SMS`/the `petuFull` build flavor existed briefly (ADR-005)
@@ -116,11 +116,14 @@ notifications and SMS inbox history remain unavailable. Missing notification tex
 shown honestly rather than invented. Notification text from enabled sources reaches
 an online model only through the disclosed automatic-analysis path.
 
-Captured notifications has an App filter built from captured sources, plus All
-apps. It combines with the month and text search, retains its exact source identity
-through screen recreation/paging, and does not conflate apps with the same label.
-Messages ignored because their app was untracked offer individual Track as
-transaction and Track this app’s notifications. The app action saves the same
+Captured notifications has App and Status filters alongside month and text search.
+Status offers All, Tracked (linked to a saved transaction), and Not tracked
+(including deleted links, failures and ignored messages). Filters survive screen
+recreation/paging, retain exact source identity and do not conflate equal app labels.
+The list is newest first across apps, with record ID descending for equal timestamps;
+each card retains the human-readable app name. Messages ignored because their app
+was untracked offer **Track app** and **Track transaction** in one spaced row.
+The app action saves the same
 tracked-app preference used in Settings, applies only to future captures and never
 replays old messages or calls AI. Once enabled, the old message remains individually
 untracked and its app-enable shortcut disappears. Failed preference writes preserve
@@ -433,11 +436,11 @@ Pipeline per transaction:
 
 ## 5. Screens
 
-Spends settings > Captured notifications groups captured messages by their source app's
-human-readable label, including apps excluded from automatic spend tracking and
-messages rejected by the detector. It retains source package identity for grouping,
-search, time, body and tracking status, with Track
-as transaction for unprocessed captures and Open transaction for tracked captures.
+Spends settings > Captured notifications shows a newest-first list with each source
+app's human-readable label, including apps excluded from automatic spend tracking
+and messages rejected by the detector. It retains source package identity for
+filtering, search, time, body and tracking status, with Track transaction for
+unprocessed captures and Open transaction for tracked captures.
 Deleting a tracked transaction keeps its captured source body and old link as a
 replay tombstone. Backups retain the original stored audit status and link; the
 audit derives **Deleted** when the linked transaction is absent. It offers **Track again**, without an
@@ -456,7 +459,7 @@ notification access provides no historical SMS inbox backfill.
 |---|---|
 | Finance home (entry route) | Selected-month spend total + category breakdown, up to five recent transactions from that same month with day/month shown on each row, pending shared-expense sync |
 | Transactions | One selected month of reverse-chronological history; searchable list with Category on the left and Account on the right, usable independently or together; day/month shown at the left of every row |
-| Captured notifications | One selected month of the retained capture audit; manual Track as transaction and open tracked transaction; no Clear history action |
+| Captured notifications | One selected month, app and tracked/untracked filters, newest first; manual Track transaction and open tracked transaction; no Clear history action |
 | Accounts | Detected bank/card accounts; rename from Spends settings |
 | Analysis Rules | Full-screen current-rule editor with Back, read-only format and Edit format, editable AI prompt, all-field defaults, enable/disable/delete; no version controls |
 | People & sharing | Profile, saved people and nearby pairing |
