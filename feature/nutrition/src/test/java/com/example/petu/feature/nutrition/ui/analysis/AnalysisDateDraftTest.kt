@@ -12,6 +12,7 @@ import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.service.FitbitLogService
 import java.util.Calendar
 import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -37,6 +38,11 @@ class AnalysisDateDraftTest {
         id = 7, foodName = "Rice bowl", imageFileName = null, timestamp = timestamp,
         nutrients = listOf(NutrientDetail("Calories", 420.5, "kcal")),
     )
+
+    @Before fun disconnectedFitbit() = runBlocking {
+        whenever(fitbit.isConnected()).thenReturn(false)
+        Unit
+    }
 
     @After fun close() = store.clear()
 

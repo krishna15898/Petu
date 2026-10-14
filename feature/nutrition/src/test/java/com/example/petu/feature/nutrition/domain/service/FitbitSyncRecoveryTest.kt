@@ -11,6 +11,7 @@ import com.example.petu.feature.nutrition.domain.model.NutrientDetail
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,11 +96,15 @@ class FitbitSyncRecoveryTest {
             val service = FitbitLogService(remote, meals, ActionFeedback(), gate)
             val first = async(Dispatchers.IO) { service.logMealToFitbitIfConnected(unlinked) }
             entered.await()
-            val second = async(Dispatchers.IO) { service.logMealToFitbitIfConnected(unlinked) }
             try {
-                withTimeout(5000) { second.await() }
-                verify(remote, times(1)).logFood(any())
-                assertEquals(1, service.activeAttempts.value.size)
+                // Cover both a pre-write snapshot and the row visible before the
+                // UI has collected its RUNNING/disabled state.
+                for (snapshot in listOf(unlinked, meals.getMealById(7)!!)) {
+                    val second = async(Dispatchers.IO) { service.logMealToFitbitIfConnected(snapshot) }
+                    withTimeout(5000) { second.await() }
+                    verify(remote, times(1)).logFood(any())
+                    assertEquals(1, service.activeAttempts.value.size)
+                }
             } finally {
                 release.complete(Unit); first.await()
             }
@@ -108,6 +113,78 @@ class FitbitSyncRecoveryTest {
             assertTrue(service.activeAttempts.value.isEmpty())
             assertNull(db.loggedMealDao().fitbitDeletionAttempts(77L))
             verify(remote, times(1)).logFood(any())
+        } finally { db.close(); context.deleteDatabase(name) }
+        Unit
+    }
+
+    @Test fun newerUnlinkedEditWaitsAndUpdatesTheIdReturnedByTheOlderUpload() = queuedEdit(null)
+    @Test fun rejectedNewerLinkedEditRetainsItsOwnRetryAfterAnOlderFailure() = queuedEdit(88L, failLatest = true)
+    @Test fun cancelledQueuedEditKeepsItsRetryUntilAnExplicitAttempt() = queuedEdit(88L, cancelQueued = true)
+
+    private fun queuedEdit(existingId: Long?, failLatest: Boolean = false, cancelQueued: Boolean = false): Unit = runBlocking {
+        val name = "owned-fitbit-queued-${UUID.randomUUID()}"; val db = open(name)
+        try {
+            val gate = BackupStateGate(context); val meals = logger(db, gate)
+            val original = meal().copy(fitbitLogId = existingId); meals.logMeal(original)
+            val remote = mock<FitbitAuthRepository>()
+            whenever(remote.getAccessToken()).thenReturn("synthetic-token")
+            val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
+            doSuspendableAnswer { entered.complete(Unit); release.await(); Result.success(77L) }
+                .whenever(remote).logFood(any())
+            doSuspendableAnswer { invocation ->
+                val food = invocation.getArgument<com.example.petu.core.integrations.fitbit.FitbitFoodLogEntry>(1)
+                if (food.foodName == original.foodName) {
+                    entered.complete(Unit); release.await(); Result.failure<Unit>(IOException("older rejection"))
+                } else if (failLatest) Result.failure<Unit>(IOException("newer rejection"))
+                else Result.success(Unit)
+            }.whenever(remote).updateFoodLog(any(), any())
+            val service = FitbitLogService(remote, meals, ActionFeedback(), gate)
+            val first = async(Dispatchers.IO) { service.logMealToFitbitIfConnected(original) }
+            entered.await()
+            // Match a manual save that constructs a fresh LoggedMeal, clearing the
+            // old attempt fields while the earlier HTTP request is still running.
+            val newer = original.copy(foodName = "Two eggs", timestamp = 5678,
+                nutrients = listOf(NutrientDetail("Calories", 150.0, "kcal")),
+                fitbitSyncError = null, fitbitSyncAttemptId = null)
+            meals.updateMeal(newer)
+            val second = async(Dispatchers.IO) { service.logMealToFitbitIfConnected(newer) }
+            var queued: LoggedMeal? = null
+            try {
+                withTimeout(5000) { service.activeAttempts.first { it.size == 2 } }
+                queued = meals.getMealById(7)!!
+                assertEquals(newer, queued.copy(fitbitSyncError = null, fitbitSyncAttemptId = null))
+                assertEquals(FitbitLogService.PENDING_MESSAGE, queued.fitbitSyncError)
+                assertNotNull(queued.fitbitSyncAttemptId)
+                verify(remote, times(if (existingId == null) 1 else 0)).logFood(any())
+                verify(remote, times(if (existingId == null) 0 else 1)).updateFoodLog(any(), any())
+                if (cancelQueued) second.cancelAndJoin()
+            } finally {
+                release.complete(Unit); first.await()
+                if (!second.isCancelled) second.await()
+            }
+            if (cancelQueued) {
+                val retained = meals.getMealById(7)!!
+                assertEquals(queued!!.fitbitSyncAttemptId, retained.fitbitSyncAttemptId)
+                assertEquals(FitbitLogService.PENDING_MESSAGE, retained.fitbitSyncError)
+                assertTrue(service.activeAttempts.value.isEmpty())
+                verify(remote, times(1)).updateFoodLog(any(), any())
+                service.logMealToFitbitIfConnected(retained)
+            }
+            val saved = meals.getMealById(7)!!
+            assertEquals(newer.copy(fitbitLogId = existingId ?: 77L),
+                saved.copy(fitbitSyncError = null, fitbitSyncAttemptId = null))
+            if (failLatest) {
+                assertEquals(FitbitLogService.FAILURE_MESSAGE, saved.fitbitSyncError)
+                assertEquals(queued!!.fitbitSyncAttemptId, saved.fitbitSyncAttemptId)
+            } else { assertNull(saved.fitbitSyncError); assertNull(saved.fitbitSyncAttemptId) }
+            verify(remote, times(if (existingId == null) 1 else 0)).logFood(any())
+            verify(remote, times(if (existingId == null) 1 else 2)).updateFoodLog(any(), any())
+            val payload = argumentCaptor<com.example.petu.core.integrations.fitbit.FitbitFoodLogEntry>()
+            verify(remote, atLeastOnce()).updateFoodLog(eq(existingId ?: 77L), payload.capture())
+            assertEquals("Two eggs", payload.lastValue.foodName)
+            assertEquals(5678L, payload.lastValue.timestampMillis)
+            assertEquals(150.0, payload.lastValue.nutrients["Calories"]!!, 0.0)
+            assertNull(db.loggedMealDao().fitbitDeletionAttempts(existingId ?: 77L))
         } finally { db.close(); context.deleteDatabase(name) }
         Unit
     }

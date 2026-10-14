@@ -211,6 +211,11 @@ details expose Retry before and after process restart. The notification must say
 the meal was saved but Fitbit needs attention. Retry sends the current saved meal
 without another AI call. Hold an upload open and tap Retry twice before its UI
 state updates: only one request may be sent, with no duplicate log or cleanup intent.
+While an upload is held, save different nutrients. The newer edit must retain its
+own pending handle, wait, then update the returned remote ID without a second
+creation. Test an older failure, rejection of the newer update, and cancellation
+while queued: only explicit Retry resumes a cancelled/failed newest payload.
+Verify a manual save commits its handle before invoking the sync service.
 A delayed older failure must not overwrite a newer sync
 success; cancellation retains a retry handle. Backup/import retains the error with
 a fresh attempt identity and sends no request automatically. Use mocked remote

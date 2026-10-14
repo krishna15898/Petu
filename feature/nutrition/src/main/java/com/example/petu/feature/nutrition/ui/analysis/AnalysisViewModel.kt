@@ -274,18 +274,31 @@ class AnalysisViewModel @Inject constructor(
     }
 
     private suspend fun processMealSave(meal: LoggedMeal) {
-        val savedMealId = mealLogger.logMeal(meal)
-        val savedMeal = meal.copy(id = savedMealId)
+        val pending = pendingFitbitSync(meal)
+        val savedMealId = mealLogger.logMeal(pending)
+        val savedMeal = pending.copy(id = savedMealId)
         fitbitLogService.logMealToFitbitIfConnected(savedMeal)
         _feedbackEvent.send("Meal saved")
         _navigationEvent.send(Unit)
     }
 
     private suspend fun processMealUpdate(meal: LoggedMeal) {
-        mealLogger.updateMeal(meal)
-        fitbitLogService.logMealToFitbitIfConnected(meal)
+        val pending = pendingFitbitSync(meal)
+        mealLogger.updateMeal(pending)
+        fitbitLogService.logMealToFitbitIfConnected(pending)
         _feedbackEvent.send("Meal updated")
         _navigationEvent.send(Unit)
+    }
+
+    // Commit the retry handle with manual saves, including while an older sync is
+    // in flight. Process death before service admission must not lose the edit.
+    private suspend fun pendingFitbitSync(meal: LoggedMeal): LoggedMeal {
+        val latest = if (meal.id > 0) mealLogger.getMealById(meal.id) else null
+        val linked = meal.copy(fitbitLogId = latest?.fitbitLogId ?: meal.fitbitLogId)
+        return if (linked.fitbitLogId != null || latest?.fitbitSyncError != null || fitbitLogService.isConnected())
+            linked.copy(fitbitSyncError = FitbitLogService.PENDING_MESSAGE,
+                fitbitSyncAttemptId = java.util.UUID.randomUUID().toString())
+        else linked
     }
 
     fun updateMeal(updatedResult: ParsedNutritionResponse) {
