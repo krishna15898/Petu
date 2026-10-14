@@ -41,6 +41,10 @@ class NutritionMigrationTest {
             val columns = if (version >= 4) "(id,foodName,imageFileName,timestamp,nutrients,fitbitLogId)" else
                 "(id,foodName,imageFileName,timestamp,nutrients)"
             db.execSQL("INSERT INTO logged_meals $columns VALUES (1,'Breakfast','meal.jpg',1234,'[]'$fitbitValue)")
+            if (version >= 6) {
+                listOf("analysisStatus", "analysisInputText", "analysisModelId", "analysisJobId", "analysisError")
+                    .forEach { db.execSQL("ALTER TABLE logged_meals ADD COLUMN $it TEXT") }
+            }
             db.version = version
         }
     }
@@ -49,11 +53,14 @@ class NutritionMigrationTest {
         val name = "nutrition-migration-$origin-${UUID.randomUUID()}"
         createHistoricalDatabase(name, origin)
         val room = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
             .allowMainThreadQueries()
             .build()
         try {
             val db = room.openHelper.writableDatabase
+            db.query("SELECT count(*) FROM fitbit_meal_deletions").use { cursor ->
+                assertTrue(cursor.moveToFirst()); assertEquals(0, cursor.getInt(0))
+            }
             db.query("SELECT foodName,imageFileName,fitbitLogId FROM logged_meals WHERE id=1").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("Breakfast", cursor.getString(0))
@@ -83,7 +90,7 @@ class NutritionMigrationTest {
                 }
                 assertTrue(imageNullable)
             }
-            assertEquals(6, db.version)
+            assertEquals(7, db.version)
             db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='saved_meals'").use { cursor ->
                 assertFalse("saved_meals missing", !cursor.moveToFirst())
             }
@@ -93,8 +100,10 @@ class NutritionMigrationTest {
         }
     }
 
-    @Test fun `v1 upgrades to v6 without losing meals`() = assertUpgradeFrom(1)
-    @Test fun `v2 upgrades to v6 without losing targets`() = assertUpgradeFrom(2)
-    @Test fun `v3 upgrades to v6 after nullable image transition`() = assertUpgradeFrom(3)
-    @Test fun `v4 upgrades to v6 preserving Fitbit ids`() = assertUpgradeFrom(4)
+    @Test fun `v1 upgrades to v7 without losing meals`() = assertUpgradeFrom(1)
+    @Test fun `v2 upgrades to v7 without losing targets`() = assertUpgradeFrom(2)
+    @Test fun `v3 upgrades to v7 after nullable image transition`() = assertUpgradeFrom(3)
+    @Test fun `v5 upgrades to v7 preserving Fitbit ids`() = assertUpgradeFrom(5)
+    @Test fun `v6 upgrades to v7 preserving meals and empty cleanup outbox`() = assertUpgradeFrom(6)
+    @Test fun `v4 upgrades to v7 preserving Fitbit ids`() = assertUpgradeFrom(4)
 }

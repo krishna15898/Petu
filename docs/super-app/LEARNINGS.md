@@ -6,6 +6,15 @@ Topic-based findings that prevent repeated mistakes. Standing procedures live in
 [SDLC](SDLC.md), coding rules in [Development](DEVELOPMENT.md). Update a finding in
 place; task chronology and measurements belong in Notion/PR evidence.
 
+## Durable remote cleanup after local deletion
+
+Deleting the local row before calling WorkManager leaves a process-death/enqueue-failure
+gap. Persist a device-local outbox in the same database transaction as local removal,
+then recover retained intents at startup. Store the attempt count before sending so
+re-enqueue cannot reset a bounded retry policy. Retire success/failure before returning
+the work result and let new-format resumed work with no intent exit without sending.
+Keep cleanup outside portable archives; imported rows must not create remote deletions.
+
 ## Android and visual feedback
 
 Actual Compose rendering is possible in cloud sessions: native Robolectric graphics

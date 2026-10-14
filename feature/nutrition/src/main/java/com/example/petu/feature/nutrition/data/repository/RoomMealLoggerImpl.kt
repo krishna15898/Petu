@@ -54,7 +54,7 @@ class RoomMealLoggerImpl @Inject constructor(
     }
 
     override suspend fun deleteMealById(mealId: Long) = backupStateGate.withStableState {
-        loggedMealDao.deleteLoggedMealById(mealId)
+        loggedMealDao.deleteLoggedMealAndQueueFitbit(mealId)
         autoBackupScheduler.requestBackup()
     }
 
