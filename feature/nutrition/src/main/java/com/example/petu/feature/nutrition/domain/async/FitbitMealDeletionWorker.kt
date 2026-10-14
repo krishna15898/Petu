@@ -6,7 +6,6 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
-import com.example.petu.core.ui.feedback.ActionFeedback
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -17,7 +16,7 @@ class FitbitMealDeletionWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val fitbit: FitbitAuthRepository,
-    private val feedback: ActionFeedback,
+    private val feedback: FitbitCleanupFeedback,
     private val meals: LoggedMealDao,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -55,8 +54,8 @@ class FitbitMealDeletionWorker @AssistedInject constructor(
     }
 
     private suspend fun fail(logId: Long, durable: Boolean): Result {
+        feedback.record(logId)
         if (durable) meals.retireFitbitDeletion(logId)
-        feedback.show(FitbitMealDeletionScheduler.FAILURE_MESSAGE)
         return Result.failure()
     }
 
