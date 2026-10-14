@@ -35,9 +35,13 @@ jobs resume automatically. Photo input requires a model with implemented image s
 Fitbit errors keep local meal changes. A saved per-meal error and attempt identity
 survive process death and appear with an explicit Retry in Daily Nutrition and
 nutrient details. Retry sends the saved food payload only; it never reruns AI.
-Sync admission is atomic per meal before token lookup or database writes, so rapid
-repeated Retry taps cannot create overlapping remote uploads.
-AI completion commits the sync retry handle with the new nutrients before calling
+Sync admission rejects duplicate attempts atomically, including taps that read the
+first pending write before UI collection. Newer saved edits commit their own retry
+handle before waiting for that meal's active request. Before sending, recheck the
+saved attempt and use any remote ID returned by the preceding creation; superseded
+queued snapshots send nothing. Cancellation retains the newer retry handle. A new
+edit is new work; failed work still requires explicit Retry.
+Manual saves and AI completion commit the sync retry handle with the new nutrients before calling
 Fitbit. Rejected sync posts “Meal saved; Fitbit sync needs attention” rather than
 an unqualified completion. Startup and import never retry failed sync automatically;
 import gives retry handles fresh identities. Older responses cannot clear or replace

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.UUID
+import kotlinx.coroutines.sync.withLock
 
 @Singleton
 class FitbitLogService @Inject constructor(
@@ -29,39 +30,41 @@ class FitbitLogService @Inject constructor(
 
     suspend fun isConnected(): Boolean = !fitbitAuthRepository.getAccessToken().isNullOrBlank()
 
-    // Claim before token lookup/Room writes, while the UI may still allow another tap.
-    private val activeMeals = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    // Serialize only admission here. A newer saved edit receives its own durable
+    // handle immediately, then waits for the previous request for this meal.
+    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, LoggedMeal>()
+    private val admission = kotlinx.coroutines.sync.Mutex()
+    private val requests = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.sync.Mutex>()
 
     suspend fun logMealToFitbitIfConnected(meal: LoggedMeal) {
-        if (!activeMeals.add(meal.id)) return
-        try {
-            syncAdmittedMeal(meal)
-        } finally {
-            activeMeals.remove(meal.id)
-        }
-    }
-
-    private suspend fun syncAdmittedMeal(meal: LoggedMeal) {
-        val token = fitbitAuthRepository.getAccessToken()
-        if (token.isNullOrBlank() && meal.fitbitLogId == null && meal.fitbitSyncError == null) return
-        val admitted = backupStateGate.withStableState {
-            val current = mealLogger.getMealById(meal.id)
-            // Sync metadata/photo/link changes do not change the food payload. A new
-            // food/date edit or restore must still fence the old response.
-            if (current == null || current.copy(
-                    fitbitLogId = meal.fitbitLogId, imageFileName = meal.imageFileName,
-                    fitbitSyncError = meal.fitbitSyncError, fitbitSyncAttemptId = meal.fitbitSyncAttemptId,
-                ) != meal) null
-            else {
-                val generation = backupStateGate.captureCommandGeneration()
-                val attempt = current.copy(fitbitSyncAttemptId = UUID.randomUUID().toString(), fitbitSyncError = PENDING_MESSAGE)
-                mealLogger.updateMeal(attempt)
-                attempt to generation
-            }
+        val admitted = admission.withLock {
+            val token = fitbitAuthRepository.getAccessToken()
+            if (token.isNullOrBlank() && meal.fitbitLogId == null && meal.fitbitSyncError == null)
+                return@withLock null
+            val saved = backupStateGate.withStableState {
+                val current = mealLogger.getMealById(meal.id)
+                // Match the attempt metadata as well as the food payload: a second
+                // tap carrying the pre-admission snapshot must not claim it again.
+                if (current == null || current.copy(
+                        fitbitLogId = meal.fitbitLogId, imageFileName = meal.imageFileName,
+                    ) != meal) null
+                else {
+                    val running = current.fitbitSyncAttemptId?.let { inFlight[it] }
+                    if (running != null && current.foodName == running.foodName &&
+                        current.timestamp == running.timestamp && current.nutrients == running.nutrients)
+                        return@withStableState null
+                    val generation = backupStateGate.captureCommandGeneration()
+                    val attempt = current.copy(fitbitSyncAttemptId = UUID.randomUUID().toString(), fitbitSyncError = PENDING_MESSAGE)
+                    mealLogger.updateMeal(attempt)
+                    attempt to generation
+                }
+            } ?: return@withLock null
+            inFlight[checkNotNull(saved.first.fitbitSyncAttemptId)] = saved.first
+            active.update { it + checkNotNull(saved.first.fitbitSyncAttemptId) }
+            Triple(saved.first, saved.second, token)
         } ?: return
-        val (attempt, generation) = admitted
+        val (attempt, generation, token) = admitted
         val id = checkNotNull(attempt.fitbitSyncAttemptId)
-        active.update { it + id }
         suspend fun finish(result: Result<*>) {
             val changed = backupStateGate.withCommandGeneration(generation) {
                 backupStateGate.withStableState {
@@ -79,25 +82,38 @@ class FitbitLogService @Inject constructor(
             if (changed && result.isFailure) feedback.show(FAILURE_MESSAGE)
         }
         try {
-            if (token.isNullOrBlank()) {
-                finish(Result.failure<Unit>(IllegalStateException("Reconnect Fitbit")))
-            } else if (attempt.fitbitLogId != null) {
-                finish(fitbitAuthRepository.updateFoodLog(attempt.fitbitLogId, attempt.toFitbitFoodLogEntry()))
-            } else {
-                currentCoroutineContext().ensureActive()
-                // Preserve late remote IDs even after local deletion/caller cancellation.
-                withContext(NonCancellable) {
-                    val result = fitbitAuthRepository.logFood(attempt.toFitbitFoodLogEntry())
-                    result.getOrNull()?.let { logId ->
-                        backupStateGate.withCommandGeneration(generation) {
-                            mealLogger.attachFitbitLogOrQueueCleanup(attempt.id, logId)
+            requests.computeIfAbsent(meal.id) { kotlinx.coroutines.sync.Mutex() }.withLock {
+                val latest = backupStateGate.withCommandGeneration(generation) {
+                    backupStateGate.withStableState {
+                        mealLogger.getMealById(attempt.id)?.takeIf { current ->
+                            current.copy(imageFileName = attempt.imageFileName, fitbitLogId = attempt.fitbitLogId) == attempt
                         }
                     }
-                    finish(result)
+                } ?: return@withLock
+                // A preceding creation may have attached its remote ID while this
+                // newer snapshot was waiting. Update that log instead of creating two.
+                val linkedAttempt = attempt.copy(fitbitLogId = latest.fitbitLogId)
+                if (token.isNullOrBlank()) {
+                    finish(Result.failure<Unit>(IllegalStateException("Reconnect Fitbit")))
+                } else if (linkedAttempt.fitbitLogId != null) {
+                    finish(fitbitAuthRepository.updateFoodLog(linkedAttempt.fitbitLogId, linkedAttempt.toFitbitFoodLogEntry()))
+                } else {
+                    currentCoroutineContext().ensureActive()
+                    // Preserve late remote IDs even after local deletion/caller cancellation.
+                    withContext(NonCancellable) {
+                        val result = fitbitAuthRepository.logFood(linkedAttempt.toFitbitFoodLogEntry())
+                        result.getOrNull()?.let { logId ->
+                            backupStateGate.withCommandGeneration(generation) {
+                                mealLogger.attachFitbitLogOrQueueCleanup(attempt.id, logId)
+                            }
+                        }
+                        finish(result)
+                    }
                 }
             }
         } finally {
             // If interrupted, the durable pending message remains an explicit retry.
+            inFlight.remove(id)
             active.update { it - id }
         }
     }

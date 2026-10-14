@@ -67,4 +67,33 @@ class MealAiEditQueueTest {
         models.clear()
         assertEquals("Only one egg", stored.analysisEditInstruction)
     }
+    @Test fun manualEditPersistsItsSyncHandleBeforeCallingFitbit() = runTest {
+        val original = LoggedMeal(7, "One egg", null, 1234,
+            listOf(NutrientDetail("Calories", 75.0, "kcal")), fitbitLogId = 88)
+        var stored = original
+        val meals = mock<MealLogger>()
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
+        val admitted = kotlinx.coroutines.CompletableDeferred<LoggedMeal>()
+        doSuspendableAnswer { invocation ->
+            admitted.complete(invocation.getArgument(0))
+            kotlinx.coroutines.awaitCancellation()
+        }.whenever(fitbit).logMealToFitbitIfConnected(any())
+        val llm = mock<LlmService>()
+        val vm = AnalysisViewModel(llm, meals, mock(), fitbit, BackupStateGate(RuntimeEnvironment.getApplication()),
+            SavedStateHandle(), mock(), mock(), mock())
+        models.put("manual-editor", vm)
+        vm.loadLoggedMealById(7)
+        vm.updateMeal(ParsedNutritionResponse("Two eggs", listOf(NutrientDetail("Calories", 150.0, "kcal"))))
+        val sent = admitted.await()
+        assertEquals(stored, sent)
+        assertEquals("Two eggs", stored.foodName)
+        assertEquals(com.example.petu.feature.nutrition.domain.service.FitbitLogService.PENDING_MESSAGE, stored.fitbitSyncError)
+        assertNotNull(stored.fitbitSyncAttemptId)
+        models.clear()
+        assertEquals(sent, stored) // Cancellation does not lose the durable retry.
+        verifyNoInteractions(llm)
+    }
+
 }
