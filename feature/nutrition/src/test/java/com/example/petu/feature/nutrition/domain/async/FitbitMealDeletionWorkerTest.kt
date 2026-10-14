@@ -22,15 +22,16 @@ import org.robolectric.annotation.Config
 class FitbitMealDeletionWorkerTest {
     private val auth = mock<FitbitAuthRepository>()
     private val feedback = mock<ActionFeedback>()
-    private fun worker(attempt: Int, id: Long = 7): FitbitMealDeletionWorker {
+    private val meals = mock<com.example.petu.feature.nutrition.data.db.LoggedMealDao>()
+    private fun worker(attempt: Int, id: Long = 7, durable: Boolean = false): FitbitMealDeletionWorker {
         val params = mock<WorkerParameters>()
         whenever(params.id).thenReturn(UUID.randomUUID())
-        whenever(params.inputData).thenReturn(Data.Builder().putLong(FitbitMealDeletionScheduler.KEY_LOG_ID, id).build())
+        whenever(params.inputData).thenReturn(Data.Builder().putLong(FitbitMealDeletionScheduler.KEY_LOG_ID, id).putBoolean(FitbitMealDeletionScheduler.KEY_OUTBOX, durable).build())
         whenever(params.runAttemptCount).thenReturn(attempt)
-        return FitbitMealDeletionWorker(RuntimeEnvironment.getApplication(), params, auth, feedback)
+        return FitbitMealDeletionWorker(RuntimeEnvironment.getApplication(), params, auth, feedback, meals)
     }
 
-    @Test fun threeRetriesThenOneFailureToastWithoutAnyLocalDatabaseDependency() = runTest {
+    @Test fun legacyWorkKeepsThreeRetriesAndOneFailureToast() = runTest {
         whenever(auth.getAccessToken()).thenReturn("synthetic-token")
         whenever(auth.deleteFoodLog(7)).thenReturn(kotlin.Result.failure(IllegalStateException("offline")))
         for (attempt in 0..2) assertEquals(Result.retry(), worker(attempt).doWork())
@@ -70,6 +71,51 @@ class FitbitMealDeletionWorkerTest {
         whenever(auth.deleteFoodLog(7)).thenThrow(CancellationException("stopped"))
         try { worker(0).doWork(); fail("Expected cancellation") } catch (_: CancellationException) { }
         verifyNoInteractions(feedback)
+    }
+
+
+    @Test fun missingRetiredOutboxNeverSendsOrWarnsAgain() = runTest {
+        whenever(meals.fitbitDeletionAttempts(7)).thenReturn(null)
+        assertEquals(Result.success(), worker(0, durable = true).doWork())
+        verifyNoInteractions(auth, feedback)
+    }
+
+    @Test fun durableAttemptBudgetSurvivesFreshWorkRequestsAfterRestart() = runTest {
+        var attempts = 0
+        var present = true
+        whenever(meals.fitbitDeletionAttempts(7)).thenAnswer { if (present) attempts else null }
+        whenever(meals.claimFitbitDeletionAttempt(7)).thenAnswer { if (present && attempts < 4) { attempts++; 1 } else 0 }
+        doSuspendableAnswer { present = false; Unit }.whenever(meals).retireFitbitDeletion(7)
+        whenever(auth.getAccessToken()).thenReturn("synthetic-token")
+        whenever(auth.deleteFoodLog(7)).thenReturn(kotlin.Result.failure(IllegalStateException("offline")))
+        repeat(3) { assertEquals(Result.retry(), worker(0, durable = true).doWork()) }
+        assertEquals(Result.failure(), worker(0, durable = true).doWork())
+        assertEquals(Result.success(), worker(0, durable = true).doWork())
+        verify(auth, times(4)).deleteFoodLog(7)
+        verify(feedback, times(1)).show(FitbitMealDeletionScheduler.FAILURE_MESSAGE)
+    }
+
+    @Test fun successfulDurableWorkRetiresBeforeCommittingResult() = runTest {
+        whenever(meals.fitbitDeletionAttempts(7)).thenReturn(0)
+        whenever(meals.claimFitbitDeletionAttempt(7)).thenReturn(1)
+        whenever(auth.getAccessToken()).thenReturn("synthetic-token")
+        whenever(auth.deleteFoodLog(7)).thenReturn(kotlin.Result.success(Unit))
+        assertEquals(Result.success(), worker(0, durable = true).doWork())
+        inOrder(meals, auth) {
+            verify(meals).claimFitbitDeletionAttempt(7)
+            verify(auth).deleteFoodLog(7)
+            verify(meals).retireFitbitDeletion(7)
+        }
+        verifyNoInteractions(feedback)
+    }
+
+    @Test fun crashAfterLastClaimCannotSendAFifthRequest() = runTest {
+        whenever(meals.fitbitDeletionAttempts(7)).thenReturn(4)
+        whenever(meals.claimFitbitDeletionAttempt(7)).thenReturn(0)
+        assertEquals(Result.failure(), worker(0, durable = true).doWork())
+        verifyNoInteractions(auth)
+        verify(meals).retireFitbitDeletion(7)
+        verify(feedback).show(FitbitMealDeletionScheduler.FAILURE_MESSAGE)
     }
 
     @Test fun malformedWorkNeverCallsFitbit() = runTest {

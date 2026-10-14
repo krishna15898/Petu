@@ -128,7 +128,11 @@ checks by name and requirement. No offline fixture callback proves a real provid
 request or downloaded native model. Native inference requires a supported runtime;
 an emulator's capability label alone is not a successful image-analysis test.
 
-For Nutrition deletion, confirm both a completed linked meal in nutrient details and
+For Nutrition deletion, test the atomic outbox with a real Room commit/reopen before
+scheduling, a rejected enqueue followed by startup recovery, transaction rollback
+on a failed local delete, and a durable four-attempt limit across new work requests.
+Verify the v6-to-v7 additive migration preserves existing rows and does not populate
+cleanup from imported meals. Then confirm both a completed linked meal in nutrient details and
 an incomplete meal in Daily Nutrition. The local row/totals disappear and details
 navigate back before a delayed Fitbit response. Cancel leaves the row unchanged.
 Navigate away/restart while cleanup is pending; it must remain independent. Verify

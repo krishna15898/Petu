@@ -1,6 +1,7 @@
 package com.example.petu.feature.nutrition.domain.async
 
 import android.content.Context
+import com.example.petu.feature.nutrition.data.db.LoggedMealDao
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -17,12 +18,20 @@ class FitbitMealDeletionWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val fitbit: FitbitAuthRepository,
     private val feedback: ActionFeedback,
+    private val meals: LoggedMealDao,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val logId = inputData.getLong(FitbitMealDeletionScheduler.KEY_LOG_ID, 0)
         if (logId <= 0) return Result.failure()
-        // One initial request and at most three retries, including a bounded hung request.
-        if (runAttemptCount > MAX_RETRIES) return fail()
+        val durable = inputData.getBoolean(FitbitMealDeletionScheduler.KEY_OUTBOX, false)
+        // New work requires the retained intent. Retired work cannot send again after
+        // a process stop between retiring the outbox and committing the worker result.
+        if (durable && meals.fitbitDeletionAttempts(logId) == null) return Result.success()
+        if (durable) {
+            // Count before sending, so process death/re-enqueue cannot reset the bound.
+            if (meals.claimFitbitDeletionAttempt(logId) != 1) return fail(logId, true)
+        } else if (runAttemptCount > MAX_RETRIES) return fail(logId, false)
+        // Input without KEY_OUTBOX is already-durable work from earlier app versions.
         val deleted = try {
             withTimeoutOrNull(30_000) {
                 if (fitbit.getAccessToken().isNullOrBlank()) false
@@ -33,14 +42,20 @@ class FitbitMealDeletionWorker @AssistedInject constructor(
         } catch (_: Exception) {
             false
         }
+        val canRetry = if (durable) (meals.fitbitDeletionAttempts(logId) ?: 4) < 4
+            else runAttemptCount < MAX_RETRIES
         return when {
-            deleted -> Result.success()
-            runAttemptCount < MAX_RETRIES -> Result.retry()
-            else -> fail()
+            deleted -> {
+                if (durable) meals.retireFitbitDeletion(logId)
+                Result.success()
+            }
+            canRetry -> Result.retry()
+            else -> fail(logId, durable)
         }
     }
 
-    private fun fail(): Result {
+    private suspend fun fail(logId: Long, durable: Boolean): Result {
+        if (durable) meals.retireFitbitDeletion(logId)
         feedback.show(FitbitMealDeletionScheduler.FAILURE_MESSAGE)
         return Result.failure()
     }

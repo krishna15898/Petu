@@ -35,7 +35,10 @@ jobs resume automatically. Photo input requires a model with implemented image s
 Fitbit errors keep local meal changes and show sync guidance; expiry is checked
 before a later user attempt, without replaying a failed API request. Confirmed meal deletion from both Daily Nutrition and nutrient details removes the local
 row first and cancels its analysis/notifications without waiting for Fitbit. A linked
-Fitbit log is deleted through independent unique WorkManager work: one initial
+Fitbit cleanup intent is committed atomically with local removal in a device-local
+outbox. Startup recovers unscheduled intents into independent unique WorkManager
+work; enqueue failure cannot lose the log ID. Attempts are persisted before sending,
+and retired intents prevent late work from sending again. There is one initial
 attempt plus at most three retries, with linear 10-second backoff and a 30-second
 limit per attempt. Success (including an already-absent log) is silent; final failure
 shows “Couldn't delete this meal from Fitbit.” through app-wide toast feedback and

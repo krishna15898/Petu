@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.example.petu.feature.nutrition.data.model.FitbitMealDeletion
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import kotlinx.coroutines.flow.Flow
 
@@ -33,6 +34,29 @@ interface LoggedMealDao {
 
     @Delete
     suspend fun deleteLoggedMeal(loggedMeal: LoggedMeal)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFitbitDeletion(deletion: FitbitMealDeletion)
+
+    @Query("SELECT logId FROM fitbit_meal_deletions")
+    fun pendingFitbitDeletions(): Flow<List<Long>>
+
+    @Query("SELECT attempts FROM fitbit_meal_deletions WHERE logId = :logId")
+    suspend fun fitbitDeletionAttempts(logId: Long): Int?
+
+    @Query("UPDATE fitbit_meal_deletions SET attempts = attempts + 1 WHERE logId = :logId AND attempts < 4")
+    suspend fun claimFitbitDeletionAttempt(logId: Long): Int
+
+    @Query("DELETE FROM fitbit_meal_deletions WHERE logId = :logId")
+    suspend fun retireFitbitDeletion(logId: Long)
+
+    /** Commit the last durable remote ID and local removal together, before scheduling. */
+    @Transaction
+    suspend fun deleteLoggedMealAndQueueFitbit(mealId: Long) {
+        val meal = getLoggedMealByIdOnce(mealId) ?: return
+        meal.fitbitLogId?.takeIf { it > 0 }?.let { insertFitbitDeletion(FitbitMealDeletion(it)) }
+        deleteLoggedMealById(mealId)
+    }
 
     @Query("DELETE FROM logged_meals WHERE id = :mealId")
     suspend fun deleteLoggedMealById(mealId: Long)

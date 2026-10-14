@@ -4,7 +4,7 @@
 
 | Mini-app | DB file | Notes |
 |---|---|---|
-| Nutrition | `petu_database` | **Keeps the existing file name** so current installs keep their data through the refactor. Entities/DAOs move to `:feature:nutrition` unchanged (`LoggedMeal`, `SavedMeal`, `NutritionTarget`, `NutrientListConverter`). |
+| Nutrition | `petu_database` | **Keeps the existing file name** so current installs keep their data through the refactor. The original entities/DAOs move to `:feature:nutrition` unchanged (`LoggedMeal`, `SavedMeal`, `NutritionTarget`, `NutrientListConverter`). |
 | Finance | `finance_database` | Ledger, split queues/receipts and the retained physical `saved_people` table. |
 | Period Tracker | `period.db` | Shipped — see `04-feature-specs/period-tracker.md`. |
 
@@ -296,12 +296,18 @@ folder permission, the nearby-sharing private identity key, downloaded local-mod
 binaries, temporary download parts, caches, and derived indexes. The selected local
 model id *is* backed up; the model file is re-downloaded after restore.
 
-Nutrition's bounded Fitbit-deletion work stores only the remote log ID in device-local
-WorkManager state after the meal is removed. It is deliberately excluded from app
-archives alongside Fitbit OAuth tokens: importing an archive must not replay remote
-deletions on another installation. It survives ordinary process restarts on the same
-installation, stops after the initial attempt plus three retries, and is never
-reconstructed from imported meal rows.
+Nutrition's database v7 adds a device-local `fitbit_meal_deletions` outbox. Its remote
+log ID is inserted in the same Room transaction that removes a linked meal, so a
+process stop or rejected WorkManager enqueue cannot discard the last cleanup handle.
+Startup observes retained intents and schedules unique work; a durable attempt counter
+is incremented before each request, preserving the initial-attempt-plus-three-retry
+bound even across process stops and fresh work requests. Success or exhausted failure
+retires the intent; resumed new work with no intent sends nothing. Already queued
+work from older versions retains its original WorkManager attempt bound.
+The outbox and WorkManager state are deliberately excluded from app archives alongside
+Fitbit OAuth tokens: importing an archive never creates cleanup intents from imported
+meal rows or replays deletion work on another installation. Existing confirmed cleanup
+on the same installation remains independent of screen navigation and imports.
 
 AI run durations are a derived **device performance cache**, not portable user data.
 The ai_run_timings DataStore contains model/task IDs, elapsed milliseconds and result
