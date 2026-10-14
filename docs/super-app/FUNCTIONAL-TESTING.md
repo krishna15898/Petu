@@ -80,6 +80,16 @@ checks by name and requirement. No offline fixture callback proves a real provid
 request or downloaded native model. Native inference requires a supported runtime;
 an emulator's capability label alone is not a successful image-analysis test.
 
+For Nutrition deletion, confirm both a completed linked meal in nutrient details and
+an incomplete meal in Daily Nutrition. The local row/totals disappear and details
+navigate back before a delayed Fitbit response. Cancel leaves the row unchanged.
+Navigate away/restart while cleanup is pending; it must remain independent. Verify
+initial failure followed by success, three exhausted retries with one final toast,
+an absent remote log, and disconnected Fitbit without restoring the meal. Use
+controlled repository responses for retry timing; real Fitbit requires an authorized
+connection and allowed network access. The bounded cleanup exception does not apply
+to analysis or other integration errors.
+
 For affected failure paths verify one attempt, useful error, retained input and
 explicit user Retry. Startup, connectivity and reopening must not retry failed work.
 Notification taps must read saved status: incomplete/failed meals open today's

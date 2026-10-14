@@ -296,6 +296,13 @@ folder permission, the nearby-sharing private identity key, downloaded local-mod
 binaries, temporary download parts, caches, and derived indexes. The selected local
 model id *is* backed up; the model file is re-downloaded after restore.
 
+Nutrition's bounded Fitbit-deletion work stores only the remote log ID in device-local
+WorkManager state after the meal is removed. It is deliberately excluded from app
+archives alongside Fitbit OAuth tokens: importing an archive must not replay remote
+deletions on another installation. It survives ordinary process restarts on the same
+installation, stops after the initial attempt plus three retries, and is never
+reconstructed from imported meal rows.
+
 Pending local-AI jobs are durable **domain state**, while WorkManager executions are
 disposable scheduling state. Backups carry the source row's pending/running/failed
 status, exact local model id, original text needed to rerun, and opaque job-generation

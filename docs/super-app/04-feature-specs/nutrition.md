@@ -33,8 +33,15 @@ Existing meals/profile input and current targets survive failed attempts. Import
 preserves failed state while assigning fresh generations; only pending/interrupted
 jobs resume automatically. Photo input requires a model with implemented image support.
 Fitbit errors keep local meal changes and show sync guidance; expiry is checked
-before a later user attempt, without replaying a failed API request. A failed Fitbit deletion keeps the meal and its Fitbit log ID
-for another explicit Delete; reconnect is required if the saved link lacks credentials.
+before a later user attempt, without replaying a failed API request. Confirmed meal deletion from both Daily Nutrition and nutrient details removes the local
+row first and cancels its analysis/notifications without waiting for Fitbit. A linked
+Fitbit log is deleted through independent unique WorkManager work: one initial
+attempt plus at most three retries, with linear 10-second backoff and a 30-second
+limit per attempt. Success (including an already-absent log) is silent; final failure
+shows “Couldn't delete this meal from Fitbit.” through app-wide toast feedback and
+never restores the local meal. Leaving the screen does not cancel cleanup. This is
+the owner-authorized exception to automatic retry restrictions; AI and other Fitbit
+operations retain fail-fast behavior.
 
 Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 `NutritionPrompts`. Typed task invariants:

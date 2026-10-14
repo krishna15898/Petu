@@ -52,6 +52,7 @@ class DailyAnalysisViewModel @Inject constructor(
     private val backupStateGate: BackupStateGate,
     localDateSource: LocalDateSource,
     private val savedStateHandle: SavedStateHandle,
+    private val mealDeletion: com.example.petu.feature.nutrition.domain.service.MealDeletionService,
 ) : ViewModel() {
 
     private val _feedbackEvent = Channel<String>(Channel.BUFFERED)
@@ -126,11 +127,7 @@ class DailyAnalysisViewModel @Inject constructor(
 
     fun deleteMeal(mealId: Long) {
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { _feedbackEvent.send(it) }) {
-            backupStateGate.withStableState {
-                val meal = mealLogger.getMealById(mealId) ?: return@withStableState
-                mealLogger.deleteMealById(mealId)
-                localAnalysisScheduler.cancel(mealId, meal.analysisJobId)
-            }
+            mealDeletion.delete(mealId)
         }
     }
 
