@@ -13,6 +13,8 @@ import com.example.petu.core.designsystem.components.PetuActionButton
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -235,6 +238,7 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
 
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FinanceCapturedMessagesScreen(
     onNavigateBack: () -> Unit,
@@ -287,7 +291,12 @@ fun FinanceCapturedMessagesScreen(
                 ),
             )
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.1f) 1 else 2,
+            ) {
                 PetuSelectField(label = "App", value = state.selectedAppLabel, modifier = Modifier.weight(1f)) { close ->
                     PetuSelectOption("All apps", selected = state.selectedApp == null, onClick = {
                         viewModel.onAppSelected(null); close()

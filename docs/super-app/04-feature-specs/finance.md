@@ -117,6 +117,7 @@ shown honestly rather than invented. Notification text from enabled sources reac
 an online model only through the disclosed automatic-analysis path.
 
 Captured notifications has App and Status filters alongside month and text search.
+The shared filter fields stack at larger font sizes to keep their values readable.
 Status offers All, Tracked (linked to a saved transaction), and Not tracked
 (including deleted links, failures and ignored messages). Filters survive screen
 recreation/paging, retain exact source identity and do not conflate equal app labels.
