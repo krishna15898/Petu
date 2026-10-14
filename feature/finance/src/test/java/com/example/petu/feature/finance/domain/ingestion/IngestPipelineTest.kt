@@ -169,6 +169,25 @@ private class FakeFinanceTitleExtractor(
 
 class IngestPipelineTest {
 
+    @Test fun bodylessNotificationEventsRemainDistinctWhileReconnectDoesNotAddHistoryOrSpends() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val category = FakeFinanceCategorizer()
+        val title = FakeFinanceTitleExtractor()
+        val ingest = pipeline(repo, category, title)
+        val first = RawMessage("notification", "dev.synthetic.chat", "Notification text is unavailable.",
+            Instant.parse("2026-10-14T10:00:00Z"), "Synthetic Chat", "first-key")
+        val messages = listOf(first, first.copy(notificationKey = "second-key"), first.copy(postedAt = first.postedAt.plusMillis(1)))
+        messages.forEach { assertEquals(IngestOutcome.NotRelevant, ingest.process(it, automaticTracking = false)) }
+        messages.reversed().forEach { assertEquals(IngestOutcome.Duplicate, ingest.process(it, automaticTracking = false)) }
+        assertEquals(3, repo.rawMessages.size)
+        assertEquals(3, repo.rawMessages.map { it.contentHash }.toSet().size)
+        assertTrue(repo.rawMessages.all { it.body == first.body && it.sourceLabel == "Synthetic Chat" &&
+            it.status == RawMessageStatus.IGNORED_APP_NOT_TRACKED && it.resultingTxnId == null })
+        assertTrue(repo.txns.isEmpty())
+        assertEquals(0, category.callCount)
+        assertEquals(0, title.callCount)
+    }
+
     @Test fun unselectedAppIsCapturedLocallyWithoutAiOrTransactionCreationAndCanBeTrackedExplicitly() = runBlocking {
         val repo = FakeFinanceRepository()
         val category = FakeFinanceCategorizer()

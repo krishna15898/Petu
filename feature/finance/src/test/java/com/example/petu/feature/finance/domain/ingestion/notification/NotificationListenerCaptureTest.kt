@@ -10,6 +10,7 @@ import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
 import com.example.petu.feature.finance.domain.ingestion.IngestOutcome
 import com.example.petu.feature.finance.domain.ingestion.IngestPipeline
 import com.example.petu.feature.finance.domain.ingestion.RawMessage
+import com.example.petu.feature.finance.domain.ingestion.MessageHasher
 import javax.inject.Provider
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.flowOf
@@ -28,6 +29,41 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class NotificationListenerCaptureTest {
+    @Test fun bodylessPostsKeepAndroidIdentityAndReconnectKeepsTheSameHashes() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val pkg = "dev.synthetic.bodyless"
+        val notification = NotificationCompat.Builder(context, "fixture")
+            .setSmallIcon(android.R.drawable.ic_dialog_info).build()
+        fun event(id: Int, time: Long) = StatusBarNotification(pkg, pkg, id, null, 10001, 0, 0,
+            notification, android.os.Process.myUserHandle(), time)
+        val events = arrayOf(event(1, 1_000L), event(2, 1_000L), event(1, 1_001L))
+        val received = Channel<RawMessage>(Channel.UNLIMITED)
+        val pipeline = mock<IngestPipeline>()
+        doSuspendableAnswer { invocation ->
+            received.send(invocation.getArgument(0))
+            IngestOutcome.NotRelevant
+        }.whenever(pipeline).process(any(), any())
+        val settings = mock<FinanceConsentState>()
+        whenever(settings.consentGiven).thenReturn(flowOf(true))
+        whenever(settings.trackedApps).thenReturn(flowOf(emptyList()))
+        val listener = spy(Robolectric.buildService(NotificationListenerServiceImpl::class.java).get())
+        listener.pipeline = Provider { pipeline }
+        listener.backupGate = BackupStateGate(context)
+        listener.consentState = Provider { settings }
+        listener.apps = NotificationAppCatalog(context)
+        doReturn(events).whenever(listener).activeNotifications
+        try {
+            events.forEach(listener::onNotificationPosted)
+            val posted = withTimeout(5_000) { List(3) { received.receive() } }
+            assertTrue(posted.all { it.body == "Notification text is unavailable." && it.notificationKey != null })
+            val hashes = posted.map(MessageHasher::hash).toSet()
+            assertEquals(3, hashes.size)
+            listener.onListenerConnected()
+            val reconnected = withTimeout(5_000) { List(3) { received.receive() } }
+            assertEquals(hashes, reconnected.map(MessageHasher::hash).toSet())
+        } finally { listener.onDestroy() }
+    }
+
     private fun posted(pkg: String, checkedText: CharSequence? = null): StatusBarNotification {
         val notification = NotificationCompat.Builder(RuntimeEnvironment.getApplication(), "fixture")
             .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Payment")
@@ -108,6 +144,7 @@ class NotificationListenerCaptureTest {
             assertEquals("Synthetic Chat", message.sourceLabel)
             assertEquals("Payment: Paid INR 420 to Cafe", message.body)
             assertFalse(automatic)
+            assertNull(message.notificationKey)
         } finally { listener.onDestroy() }
     }
 

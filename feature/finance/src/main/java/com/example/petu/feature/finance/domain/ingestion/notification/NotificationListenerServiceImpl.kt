@@ -86,7 +86,8 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
             if (!consentState.get().consentGiven.first()) return
             // Extras may be large or malformed. Parse them inside the IO/error
             // boundary as well, with the callback's original restore fence.
-            val bodies = extractNotificationBodies(sbn.notification).ifEmpty { listOf("Notification text is unavailable.") }
+            val extracted = extractNotificationBodies(sbn.notification)
+            val bodies = extracted.ifEmpty { listOf("Notification text is unavailable.") }
             val sourceLabel = apps.label(packageName)
             val automatic = NotificationAppTracking.enabled(packageName, sourceLabel,
                 apps.defaultSmsPackage(), consentState.get().trackedApps.first())
@@ -97,6 +98,7 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
                         pipeline.get().process(RawMessage(
                             sourceId = "notification", sender = packageName, sourceLabel = sourceLabel,
                             body = body, postedAt = Instant.ofEpochMilli(sbn.postTime),
+                            notificationKey = sbn.key.takeIf { extracted.isEmpty() },
                         ), automaticTracking = automatic)
                     }
                 }
