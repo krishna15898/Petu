@@ -133,7 +133,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                         header("Authorization", "Bearer $accessToken")
                     }
 
-                if (response.status == HttpStatusCode.NoContent) {
+                if (response.status == HttpStatusCode.NoContent || response.status == HttpStatusCode.NotFound) {
                     Result.success(Unit)
                 } else {
                     if (response.status == HttpStatusCode.Unauthorized) expireAccessToken()

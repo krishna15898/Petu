@@ -1,0 +1,25 @@
+package com.example.petu.feature.nutrition.domain.service
+
+import com.example.petu.core.backup.BackupStateGate
+import com.example.petu.feature.nutrition.domain.async.FitbitMealDeletionScheduler
+import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
+import com.example.petu.feature.nutrition.domain.repository.MealLogger
+import javax.inject.Inject
+
+/** Both deletion entry points commit locally before scheduling any remote work. */
+class MealDeletionService @Inject constructor(
+    private val meals: MealLogger,
+    private val gate: BackupStateGate,
+    private val analysis: NutritionLocalAnalysisScheduler,
+    private val fitbit: FitbitMealDeletionScheduler,
+) {
+    suspend fun delete(mealId: Long) {
+        val deleted = gate.withStableState {
+            val meal = meals.getMealById(mealId) ?: return@withStableState null
+            meals.deleteMealById(mealId)
+            analysis.cancel(mealId, meal.analysisJobId)
+            meal
+        } ?: return
+        deleted.fitbitLogId?.let(fitbit::enqueue)
+    }
+}

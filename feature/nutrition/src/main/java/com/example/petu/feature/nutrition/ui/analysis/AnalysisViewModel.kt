@@ -42,7 +42,7 @@ class AnalysisViewModel @Inject constructor(
     private val fitbitLogService: FitbitLogService,
     private val backupStateGate: BackupStateGate,
     private val savedStateHandle: SavedStateHandle,
-    private val localAnalysisScheduler: com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler,
+    private val mealDeletion: com.example.petu.feature.nutrition.domain.service.MealDeletionService,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalysisUiState(selectedDate = savedStateHandle[SELECTED_DATE]))
@@ -269,19 +269,7 @@ class AnalysisViewModel @Inject constructor(
         }) {
             val mealIdToDelete = _uiState.value.mealId
             if (mealIdToDelete != null) {
-                val mealToDelete = mealLogger.getMealById(mealIdToDelete)
-                if (mealToDelete != null) {
-                    if (fitbitLogService.deleteLogFromFitbitIfConnected(mealToDelete).isFailure) {
-                        _uiState.update { it.copy(error = "Couldn't delete this meal from Fitbit. It has been kept on this device. Check your connection or reconnect Fitbit, then try Delete again.") }
-                        return@launchNutritionAction
-                    }
-                }
-
-                backupStateGate.withStableState {
-                    val latest = mealLogger.getMealById(mealIdToDelete)
-                    mealLogger.deleteMealById(mealIdToDelete)
-                    localAnalysisScheduler.cancel(mealIdToDelete, latest?.analysisJobId)
-                }
+                mealDeletion.delete(mealIdToDelete)
                 _feedbackEvent.send("Meal deleted")
                 _navigateBackEvent.send(Unit)
             }
