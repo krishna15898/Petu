@@ -65,8 +65,8 @@ fun WalkthroughScreen(
                 1 -> {
                     Text("AI can stay on your phone", style = MaterialTheme.typography.headlineMedium)
                     Text("Core tracking works offline. Choose Local in AI Model Settings, download a model once, then select it for on-device AI.")
-                    WalkthroughScreenshot(R.drawable.walkthrough_local_models, IntRect(42, 1490, 1038, 1767),
-                        "Settings → AI Model Settings → Local", "AI Models screenshot showing a local model and its download button on the right")
+                    WalkthroughScreenshot(R.drawable.walkthrough_local_models, IntRect(42, 515, 1038, 1030),
+                        "Settings → AI Model Settings → Local", "AI Models screenshot showing the Local provider and model selector")
                     WalkthroughCard("Choose the right model", "Most local models support text. Choose a text-and-image model for meal photos. Speed and accuracy vary; check the results.")
                     WalkthroughCard("When internet is needed", "Downloads, online AI and Fitbit need internet. Online AI sends the text or photos you analyze to your selected provider.")
                 }
