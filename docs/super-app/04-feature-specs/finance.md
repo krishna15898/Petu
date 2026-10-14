@@ -115,6 +115,9 @@ Currently active notifications can be captured on listener reconnect; dismissed 
 notifications and SMS inbox history remain unavailable. Missing notification text is
 shown honestly rather than invented. Notification text from enabled sources reaches
 an online model only through the disclosed automatic-analysis path.
+Bodyless events use Android's stable notification key plus exact posting time for
+deduplication, so distinct unavailable-text notifications survive while reconnects
+of the same event stay deduplicated. The key is hashed, never shown as message text.
 
 Captured notifications has App and Status filters alongside month and text search.
 The shared filter fields stack at larger font sizes to keep their values readable.
@@ -364,7 +367,8 @@ RawMessage
   the selected model (`03-shared-infra.md` §1.4) and never cross-fallback to a
   different provider.
 - **Dedupe**: unique index on `sha256(sender + normalizedBody + dayBucket)` kills
-  exact re-scans; a fuzzy pass collapses cross-source duplicates within ±3 min.
+  exact text re-scans; bodyless events use the notification identity described above
+  without changing existing text hashes. A fuzzy pass collapses cross-source duplicates within ±3 min.
   With an account tail it matches amount+direction+account; without an account it
   additionally requires compatible normalized-merchant identity so two unrelated
   same-value purchases are not collapsed.

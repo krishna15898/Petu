@@ -105,7 +105,11 @@ app name while it creates no spend/AI job; a recognised finance source defaults 
 Use at least two synthetic app packages with notifications posted through Android,
 including plain/expanded text. Confirm each expected ID/body in Android's
 notification manager: an activity brought to the front may not have posted a new
-notification. Include cold process start and listener reconnect. Verify app/status/search/month filtering,
+notification. Include cold process start and listener reconnect.
+For notifications without text extras, distinct IDs and a reused ID at a new posting
+time must remain separate; reconnecting the same events must not duplicate history.
+The history body remains the unavailable-text explanation, with no internal IDs.
+Verify app/status/search/month filtering,
 Tracked apps checkbox persistence, Add app search/multi-selection/Cancel/Save,
 new-notification behavior after enabling/disabling, existing history not replayed,
 listener reconnect and own-app feedback-loop exclusion. Verify backup round-trip
