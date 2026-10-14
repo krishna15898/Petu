@@ -27,7 +27,10 @@ fun WalkthroughScreen(
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     val scroll = rememberScrollState()
-    LaunchedEffect(page) { scroll.scrollTo(0) }
+    var displayedPage by rememberSaveable { mutableIntStateOf(page) }
+    LaunchedEffect(page) {
+        if (displayedPage != page) { scroll.scrollTo(0); displayedPage = page }
+    }
     fun back() { if (page > 0) page-- else onClose() }
     BackHandler(enabled = !saving) { back() }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp),
