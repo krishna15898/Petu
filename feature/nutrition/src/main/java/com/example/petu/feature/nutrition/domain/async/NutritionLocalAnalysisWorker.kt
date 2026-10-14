@@ -189,7 +189,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
     private fun notifySyncFailure(meal: LoggedMeal) {
         val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
             .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
-            .setContentTitle("Meal saved; Fitbit sync needs attention")
+            .setContentTitle(com.example.petu.feature.nutrition.domain.service.FitbitLogService.SYNC_NEEDS_ATTENTION)
             .setContentText(meal.foodName)
             .setContentIntent(mealContentIntent(meal.id))
             .setAutoCancel(true).build()

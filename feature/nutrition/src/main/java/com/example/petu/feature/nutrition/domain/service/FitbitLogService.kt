@@ -129,6 +129,7 @@ class FitbitLogService @Inject constructor(
     )
 
     companion object {
+        const val SYNC_NEEDS_ATTENTION = "Meal saved; Fitbit sync needs attention"
         const val PENDING_MESSAGE = "Fitbit sync didn't finish. Retry to sync the saved meal."
         const val FAILURE_MESSAGE = "Couldn't sync this meal with Fitbit. Your change is saved on this device. Try again or reconnect Fitbit in Settings."
     }

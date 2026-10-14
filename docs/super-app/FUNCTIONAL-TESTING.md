@@ -218,6 +218,8 @@ while queued: only explicit Retry resumes a cancelled/failed newest payload.
 Verify nutrient-editor saves and favourite quick logging commit their handles before
 invoking the sync service. Reopen the database after cancellation and confirm no
 failed sync restarts automatically; disconnected favourites keep normal local logging.
+Reject an editor/favourite sync after saving: its feedback must say the meal is
+saved but Fitbit needs attention, while navigation and the saved retry remain usable.
 A delayed older failure must not overwrite a newer sync
 success; cancellation retains a retry handle. Backup/import retains the error with
 a fresh attempt identity and sends no request automatically. Use mocked remote

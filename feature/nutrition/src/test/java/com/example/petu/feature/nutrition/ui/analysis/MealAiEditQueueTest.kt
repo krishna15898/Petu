@@ -13,6 +13,7 @@ import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisSch
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -93,6 +94,36 @@ class MealAiEditQueueTest {
         assertNotNull(stored.fitbitSyncAttemptId)
         models.clear()
         assertEquals(sent, stored) // Cancellation does not lose the durable retry.
+        verifyNoInteractions(llm)
+    }
+
+    @Test fun rejectedEditorSyncQualifiesFeedbackButKeepsTheSavedEditAndNavigation() = runTest {
+        val original = LoggedMeal(7, "One egg", null, 1234,
+            listOf(NutrientDetail("Calories", 75.0, "kcal")), fitbitLogId = 88)
+        var stored = original
+        val meals = mock<MealLogger>()
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
+        whenever(fitbit.activeAttempts).thenReturn(kotlinx.coroutines.flow.MutableStateFlow(emptySet()))
+        doSuspendableAnswer { invocation ->
+            meals.updateMeal(invocation.getArgument<LoggedMeal>(0).copy(
+                fitbitSyncError = com.example.petu.feature.nutrition.domain.service.FitbitLogService.FAILURE_MESSAGE))
+            Unit
+        }.whenever(fitbit).logMealToFitbitIfConnected(any())
+        val llm = mock<LlmService>()
+        val vm = AnalysisViewModel(llm, meals, mock(), fitbit, BackupStateGate(RuntimeEnvironment.getApplication()),
+            SavedStateHandle(), mock(), mock(), mock())
+        models.put("editor-outcome", vm); vm.loadLoggedMealById(7)
+        val feedback = kotlinx.coroutines.CoroutineScope(coroutineContext).async { vm.feedbackEvent.first() }
+        val navigation = kotlinx.coroutines.CoroutineScope(coroutineContext).async { vm.navigationEvent.first() }
+        vm.updateMeal(ParsedNutritionResponse("Two eggs", listOf(NutrientDetail("Calories", 150.0, "kcal"))))
+        assertEquals("Meal saved; Fitbit sync needs attention", feedback.await())
+        assertEquals(Unit, navigation.await())
+        assertEquals("Two eggs", stored.foodName)
+        assertEquals(150.0, stored.nutrients.single().amount, 0.0)
+        assertEquals(com.example.petu.feature.nutrition.domain.service.FitbitLogService.FAILURE_MESSAGE, stored.fitbitSyncError)
+        assertNotNull(stored.fitbitSyncAttemptId)
         verifyNoInteractions(llm)
     }
 
