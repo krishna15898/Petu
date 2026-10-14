@@ -143,6 +143,12 @@ restart. Reopen App walkthrough from Settings and Close/Done back to Settings.
 Check system-bar icon contrast on the light first-run modal, including with OS
 dark mode. Rotation/process recreation retains the current page and scroll position; a notification deep link
 received during the introduction opens its saved destination after completion.
+Simulate a completion-preference write failure: show feedback and permit entry
+without falsely persisting completion; the next launch may show the walkthrough.
+For notification upgrades, seed legacy consent with Android access already enabled;
+verify posted and active-snapshot bodies are not persisted. Review the expanded
+disclosure in Spends settings; Not now keeps capture paused, Allow saves current
+scope before opening OS settings. Restoring an older archive cannot expand consent.
 The walkthrough never downloads a model, asks for notification/camera permission,
 changes a provider or sends data. Verify that its offline/online copy matches the
 actual chosen-model and integration behavior.

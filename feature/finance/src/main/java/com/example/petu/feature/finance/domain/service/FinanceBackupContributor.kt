@@ -42,6 +42,7 @@ internal data class FinanceBackupPayload(
     val analysisRules: List<AnalysisRule> = emptyList(),
     val analysisRuleVersions: List<AnalysisRuleVersion> = emptyList(),
     val trackedApps: List<TrackedNotificationApp> = emptyList(),
+    val captureConsentVersion: Int = 0,
 )
 
 @Singleton
@@ -54,7 +55,7 @@ class FinanceBackupContributor @Inject constructor(
     private val people: PeopleRepository,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 10
+    override val version = 11
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
@@ -65,7 +66,8 @@ class FinanceBackupContributor @Inject constructor(
             FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
                 repository.getAllRawMessagesSnapshot(), repository.getAllCategoryRulesSnapshot(), consent,
                 people.backupSnapshot(), db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
-                db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot(), tracked)
+                db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot(), tracked,
+                if (consent) FinanceConsentState.ALL_APPS_CONSENT_VERSION else 0)
         }
         return json.encodeToJsonElement(payload)
     }
@@ -190,7 +192,8 @@ class FinanceBackupContributor @Inject constructor(
             if (ctx.isRollback) db.sharingDao().clearReceipts()
             db.sharingDao().restoreReceipts(decoded.splitReceipts)
         }
-        consentState.setConsentGiven(decoded.captureConsentGiven)
+        consentState.setConsentGiven(decoded.captureConsentGiven && payloadVersion >= 11 &&
+            decoded.captureConsentVersion == FinanceConsentState.ALL_APPS_CONSENT_VERSION)
         consentState.replaceTrackedApps(decoded.trackedApps)
         localAiScheduler.resumeRestoredPending()
     }

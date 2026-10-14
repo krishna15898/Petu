@@ -324,9 +324,12 @@ AI run durations are a derived **device performance cache**, not portable user d
 The ai_run_timings DataStore contains model/task IDs, elapsed milliseconds and result
 status only. It survives normal app/process restarts and is excluded from every
 contributor payload; importing a backup keeps the receiving device's measurements.
-It does not trigger automatic backups. Finance v10 separately includes tracked-app
+It does not trigger automatic backups. Finance v11 separately includes versioned all-app capture consent, tracked-app
 package/label/enabled overrides and all locally captured notification history;
 older archives use empty overrides and the current installation's finance/SMS defaults.
+Legacy capture permission does not grant all-app history: upgrade or import of an
+older consent scope pauses listener capture until the user explicitly accepts the
+current disclosure in Spends settings. Current-scope consent round-trips normally.
 
 Pending local-AI jobs are durable **domain state**, while WorkManager executions are
 disposable scheduling state. Backups carry the source row's pending/running/failed

@@ -481,8 +481,8 @@ changes permissions, providers or connections. A full-screen first-run overlay
 keeps the existing navigation/deep-link state underneath; Skip/Get started persist
 an installation-local completion flag. Back/Next and page scroll survive recreation.
 Settings replay closes back to Settings without writing that flag. Failed flag
-writes keep the introduction open for explicit retry; a failed initial flag read
-must not block access to existing data.
+writes show feedback and let the user continue without saving; the introduction
+may reappear on restart. A failed initial flag read must not block existing data.
 About explains the personal project's privacy goal alongside the actual local/optional
 online AI, captured-history backup and integration boundaries. Feedback opens an
 ACTION_SENDTO mailto draft addressed to feedback.petu@gmail.com containing the app version, never automatically

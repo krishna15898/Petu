@@ -23,7 +23,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,17 +117,14 @@ fun FinanceSettingsContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(notificationAccessEnabled) {
-        viewModel.onNotificationAccessStateChanged(notificationAccessEnabled)
-    }
-
     var showConsentDialog by remember { mutableStateOf(false) }
     if (showConsentDialog) {
         CaptureConsentDialog(
             onAllow = {
-                viewModel.onConsentGiven()
-                showConsentDialog = false
-                openCaptureSettings()
+                viewModel.onConsentGiven {
+                    showConsentDialog = false
+                    openCaptureSettings()
+                }
             },
             onDismiss = { showConsentDialog = false },
         )
@@ -141,18 +137,19 @@ fun FinanceSettingsContent(
         PetuListRow(
             title = "Notification access",
             subtitle = when {
+                !uiState.consentGiven && notificationAccessEnabled -> "Paused - review all-app capture to continue"
                 notificationAccessEnabled -> "Enabled - capturing app notifications locally"
                 uiState.consentGiven ->
                     "Disabled in Android settings - tap to re-enable. Your consent is remembered."
                 else -> "Disabled - tap to enable"
             },
             onClick = {
-                if (notificationAccessEnabled) {
-                    NotificationListenerAccess.openSettings(context)
-                } else if (uiState.consentGiven) {
-                    openCaptureSettings()
-                } else {
+                if (!uiState.consentGiven) {
                     showConsentDialog = true
+                } else if (notificationAccessEnabled) {
+                    NotificationListenerAccess.openSettings(context)
+                } else {
+                    openCaptureSettings()
                 }
             },
         )
@@ -198,17 +195,19 @@ private fun CaptureConsentDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Automatically track transactions?") },
+        title = { Text("Capture app notifications?") },
         text = {
-            Text(
-                "Petu keeps notifications from other apps in local captured history, grouped by app. " +
+            Column(Modifier.verticalScroll(rememberScrollState())) { Text(
+                "Petu saves notification text from all other apps in local history, grouped by app, " +
+                    "including apps you do not track. This can include private messages and sensitive codes. " +
+                    "Captured history is included in your encrypted backups. " +
                     "Tracked apps controls which apps can create spends automatically; recognised finance apps " +
                     "and your default SMS app start enabled. Petu uses your selected AI model for title and category " +
                     "enrichment. If you select an online model, relevant transaction text is sent to " +
                     "that provider; select a downloaded local model to keep AI processing on-device. " +
                     "Analysis may finish in the background. Allow notifications if you " +
                     "want a completion alert. You can turn automatic capture off any time from this screen.",
-            )
+            ) }
         },
         confirmButton = { PetuActionButton(onClick = onAllow) { Text("Allow") } },
         dismissButton = { PetuActionButton(onClick = onDismiss) { Text("Not now") } },

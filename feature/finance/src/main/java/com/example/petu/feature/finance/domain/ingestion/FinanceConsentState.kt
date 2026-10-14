@@ -18,6 +18,7 @@ import javax.inject.Singleton
 private object ConsentKeys {
     val TRACKED_APPS = stringPreferencesKey("tracked_notification_apps")
     val CAPTURE_CONSENT_GIVEN = booleanPreferencesKey("capture_consent_given")
+    val CAPTURE_CONSENT_VERSION = androidx.datastore.preferences.core.intPreferencesKey("capture_consent_version")
 }
 
 /**
@@ -59,10 +60,19 @@ class FinanceConsentState @Inject constructor(
         autoBackupScheduler.requestBackup()
     }
 
-    val consentGiven: Flow<Boolean> = store.data.map { it[ConsentKeys.CAPTURE_CONSENT_GIVEN] ?: false }
+    // Consent to the former bank/UPI scope must not enable all-app history on upgrade.
+    val consentGiven: Flow<Boolean> = store.data.map {
+        it[ConsentKeys.CAPTURE_CONSENT_GIVEN] == true &&
+            it[ConsentKeys.CAPTURE_CONSENT_VERSION] == ALL_APPS_CONSENT_VERSION
+    }
 
     suspend fun setConsentGiven(given: Boolean) = backupGate.withStableState {
-        store.edit { it[ConsentKeys.CAPTURE_CONSENT_GIVEN] = given }
+        store.edit {
+            it[ConsentKeys.CAPTURE_CONSENT_GIVEN] = given
+            it[ConsentKeys.CAPTURE_CONSENT_VERSION] = if (given) ALL_APPS_CONSENT_VERSION else 0
+        }
         autoBackupScheduler.requestBackup()
     }
+
+    companion object { const val ALL_APPS_CONSENT_VERSION = 2 }
 }
