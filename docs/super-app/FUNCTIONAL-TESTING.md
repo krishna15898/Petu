@@ -130,16 +130,23 @@ older sideways saved meal, Rotate photo must preserve nutrients/date/Fitbit ID,
 keep the original file, survive restart and travel with its chosen backup. Check
 controls at normal and 130% fonts without losing nutrient/footer access.
 
-For captured notifications, combine App with month and search, clear All apps,
-page months and recreate the screen. Two packages with the same readable label
-remain distinct. On an ignored-app message, check individual tracking separately
-from app enabling. Enabling the app must persist in Tracked apps and disappear from
+For captured notifications, combine App and Status (All/Tracked/Not tracked) with
+month and search, clear the filters, page months and recreate the screen. Tracked
+means linked to a saved transaction; ignored, failed and deleted links are Not
+tracked. Check newest-first ordering across apps, including equal timestamps.
+Two packages with the same readable label remain distinct. On an ignored-app message, check individual tracking separately
+from app enabling. Keep “Track app” and “Track transaction” in one spaced row at
+normal and 130% fonts on a narrow phone, with readable labels and 48dp tap targets.
+Enabling the app must persist in Tracked apps and disappear from
 old cards without converting them; only a new notification follows automatic
 tracking. Exercise preference-write failure and explicit retry without replay.
 
-On an isolated installation with no walkthrough flag, check all three pages,
+On an isolated installation with no walkthrough flag, check all four pages,
 Back/Next/Skip/Get started, large fonts and scroll extent. Completion survives
 restart. Reopen App walkthrough from Settings and Close/Done back to Settings.
+Verify the real screenshot excerpts and their navigation captions on each page;
+the last page locates feedback without opening or sending an email. About us must
+be the final Settings group after all mini-app settings, including at 130% fonts.
 Check system-bar icon contrast on the light first-run modal, including with OS
 dark mode. Rotation/process recreation retains the current page and scroll position; a notification deep link
 received during the introduction opens its saved destination after completion.

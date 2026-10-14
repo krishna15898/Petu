@@ -64,21 +64,53 @@ class CapturedAppActionsTest {
             messages = listOf(a, b.copy(sourceLabel = a.sourceLabel), a.copy(id = 3, body = "Coffee"),
                 a.copy(id = 4, postedAt = a.postedAt.minusSeconds(90 * 86400))))
         assertEquals(2, state.appChoices.size)
-        assertEquals(listOf(1L, 3L), state.copy(selectedApp = a.appKey).visibleMessages.map { it.id })
+        assertEquals(listOf(3L, 1L), state.copy(selectedApp = a.appKey).visibleMessages.map { it.id })
         assertEquals(listOf(3L), state.copy(selectedApp = a.appKey, searchQuery = "coffee").visibleMessages.map { it.id })
         assertTrue(state.copy(selectedApp = b.appKey, searchQuery = "coffee").visibleMessages.isEmpty())
         assertTrue(state.copy(selectedApp = "notification:missing.app").visibleMessages.isEmpty())
+    }
+    @Test fun trackingFilterUsesSavedTransactionsAndCombinesWithAppSearchAndMonthNewestFirst() {
+        val time = Instant.parse("2026-10-14T12:00:00Z")
+        val older = a.copy(id = 10, postedAt = time.minusSeconds(60), resultingTxnId = 91,
+            status = RawMessageStatus.AUTO_MATCHED, body = "Coffee")
+        val newer = b.copy(id = 11, postedAt = time, resultingTxnId = 92,
+            status = RawMessageStatus.AUTO_MATCHED, body = "Coffee")
+        val ignored = a.copy(id = 12, postedAt = time.plusSeconds(60))
+        val deleted = a.copy(id = 13, postedAt = time.plusSeconds(120), resultingTxnId = 93,
+            status = RawMessageStatus.DELETED)
+        val failed = a.copy(id = 14, postedAt = time.plusSeconds(120), status = RawMessageStatus.FAILED_RETRYABLE)
+        val lastMonth = older.copy(id = 15, postedAt = Instant.parse("2026-09-30T12:00:00Z"))
+        val state = FinanceCapturedMessagesUiState(selectedMonth = YearMonth.of(2026, 10),
+            messages = listOf(older, ignored, newer, deleted, failed, lastMonth))
+        assertEquals(listOf(14L, 13L, 12L, 11L, 10L), state.visibleMessages.map { it.id })
+        assertEquals(listOf(11L, 10L), state.copy(trackingFilter = CapturedTrackingFilter.TRACKED).visibleMessages.map { it.id })
+        assertEquals(listOf(14L, 13L, 12L), state.copy(trackingFilter = CapturedTrackingFilter.NOT_TRACKED).visibleMessages.map { it.id })
+        assertEquals(listOf(10L), state.copy(trackingFilter = CapturedTrackingFilter.TRACKED,
+            selectedApp = a.appKey, searchQuery = "coffee").visibleMessages.map { it.id })
+        assertTrue(state.copy(trackingFilter = CapturedTrackingFilter.NOT_TRACKED,
+            selectedApp = b.appKey, searchQuery = "coffee").visibleMessages.isEmpty())
     }
     @Test fun selectedAppSurvivesRecreationAndMonthPagingAndAllAppsClearsIt() = runTest {
         val saved = SavedStateHandle()
         val first = model(saved)
         first.onAppSelected(a.appKey); first.onSearchQueryChanged("Paid"); first.onPreviousMonth()
-        val restored = model(SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) }))
+        first.onTrackingFilterSelected(CapturedTrackingFilter.NOT_TRACKED)
+        val restoredSaved = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        val restored = model(restoredSaved)
         assertEquals(a.appKey, restored.state.value.selectedApp)
         assertEquals(first.state.value.selectedMonth, restored.state.value.selectedMonth)
         assertEquals("Paid", restored.state.value.searchQuery)
+        assertEquals(CapturedTrackingFilter.NOT_TRACKED, restored.state.value.trackingFilter)
         restored.onAppSelected(null)
         assertNull(restored.state.value.selectedApp)
+        assertEquals(CapturedTrackingFilter.NOT_TRACKED, restored.state.value.trackingFilter)
+        restored.onTrackingFilterSelected(CapturedTrackingFilter.ALL)
+        assertEquals(CapturedTrackingFilter.ALL,
+            model(SavedStateHandle(restoredSaved.keys().associateWith { restoredSaved.get<Any?>(it) })).state.value.trackingFilter)
+    }
+    @Test fun unknownSavedTrackingFilterUsesAll() {
+        assertEquals(CapturedTrackingFilter.ALL,
+            model(SavedStateHandle(mapOf(CAPTURED_TRACKING_FILTER to "retired"))).state.value.trackingFilter)
     }
     @Test fun enablingAnAppPersistsTheReadableChoiceButNeverReprocessesOldMessages() = runTest {
         doSuspendableAnswer { invocation ->

@@ -13,10 +13,13 @@ import com.example.petu.core.designsystem.components.PetuActionButton
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,7 +46,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.core.designsystem.components.PetuOutlineCard
-import com.example.petu.core.designsystem.components.SectionLabel
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.PetuMonthHeader
 import com.example.petu.core.designsystem.components.petuMonthSwipe
@@ -73,6 +76,7 @@ data class FinanceCapturedMessagesUiState(
     val searchQuery: String = "",
     val processingIds: Set<Long> = emptySet(),
     val selectedApp: String? = null,
+    val trackingFilter: CapturedTrackingFilter = CapturedTrackingFilter.ALL,
     val enabledApps: Set<String> = emptySet(),
     val trackingApps: Set<String> = emptySet(),
     val trackingLoaded: Boolean = false,
@@ -92,15 +96,27 @@ data class FinanceCapturedMessagesUiState(
             val q = searchQuery.trim()
             return monthMessages.filter { record ->
                 (selectedApp == null || record.appKey == selectedApp) &&
+                    when (trackingFilter) {
+                        CapturedTrackingFilter.ALL -> true
+                        CapturedTrackingFilter.TRACKED -> record.isTracked
+                        CapturedTrackingFilter.NOT_TRACKED -> !record.isTracked
+                    } &&
                     (q.isBlank() || record.body.contains(q, ignoreCase = true) ||
                         record.sender.contains(q, ignoreCase = true) ||
                         record.sourceLabel.orEmpty().contains(q, ignoreCase = true))
-            }
+            }.sortedWith(compareByDescending<RawMessageRecord> { it.postedAt }.thenByDescending { it.id })
         }
 }
 
+enum class CapturedTrackingFilter(val label: String) {
+    ALL("All"), TRACKED("Tracked"), NOT_TRACKED("Not tracked"),
+}
+
+private val RawMessageRecord.isTracked: Boolean
+    get() = resultingTxnId != null && status != RawMessageStatus.DELETED
 internal val RawMessageRecord.appKey: String get() = "$sourceId:$sender"
 internal const val CAPTURED_APP_FILTER = "captured_app_filter"
+internal const val CAPTURED_TRACKING_FILTER = "captured_tracking_filter"
 
 @HiltViewModel
 class FinanceCapturedMessagesViewModel @Inject constructor(
@@ -116,6 +132,9 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
         selectedMonth = restoreFinanceHistoryMonth(savedState),
         searchQuery = savedState.get<String>(FINANCE_HISTORY_SEARCH_KEY).orEmpty(),
         selectedApp = savedState.get<String>(CAPTURED_APP_FILTER),
+        trackingFilter = CapturedTrackingFilter.entries.firstOrNull {
+            it.name == savedState.get<String>(CAPTURED_TRACKING_FILTER)
+        } ?: CapturedTrackingFilter.ALL,
     ),
 ) {
 
@@ -151,6 +170,11 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
     fun onAppSelected(key: String?) {
         savedState[CAPTURED_APP_FILTER] = key
         setState { copy(selectedApp = key) }
+    }
+
+    fun onTrackingFilterSelected(filter: CapturedTrackingFilter) {
+        savedState[CAPTURED_TRACKING_FILTER] = filter.name
+        setState { copy(trackingFilter = filter) }
     }
 
     fun onTrackApp(recordId: Long) {
@@ -221,14 +245,17 @@ fun FinanceCapturedMessagesScreen(
     val listState = rememberLazyListState()
     var displayedMonth by remember { mutableStateOf(state.selectedMonth) }
     var displayedApp by remember { mutableStateOf(state.selectedApp) }
+    var displayedTrackingFilter by remember { mutableStateOf(state.trackingFilter) }
     val locale = LocalConfiguration.current.locales[0]
     val appChoices = state.appChoices
     val labelCounts = appChoices.groupingBy { it.sourceLabel ?: it.sender }.eachCount()
 
-    LaunchedEffect(state.selectedMonth, state.selectedApp) {
-        if (displayedMonth != state.selectedMonth || displayedApp != state.selectedApp) {
+    LaunchedEffect(state.selectedMonth, state.selectedApp, state.trackingFilter) {
+        if (displayedMonth != state.selectedMonth || displayedApp != state.selectedApp ||
+            displayedTrackingFilter != state.trackingFilter) {
             displayedMonth = state.selectedMonth
             displayedApp = state.selectedApp
+            displayedTrackingFilter = state.trackingFilter
             listState.scrollToItem(0)
         }
     }
@@ -260,15 +287,24 @@ fun FinanceCapturedMessagesScreen(
                 ),
             )
 
-            PetuSelectField(label = "App", value = state.selectedAppLabel, modifier = Modifier.fillMaxWidth()) { close ->
-                PetuSelectOption("All apps", selected = state.selectedApp == null, onClick = {
-                    viewModel.onAppSelected(null); close()
-                })
-                appChoices.forEach { app ->
-                    PetuSelectOption(app.sourceLabel ?: app.sender, selected = state.selectedApp == app.appKey,
-                        supportingText = app.sender.takeIf { (labelCounts[app.sourceLabel ?: app.sender] ?: 0) > 1 }, onClick = {
-                        viewModel.onAppSelected(app.appKey); close()
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PetuSelectField(label = "App", value = state.selectedAppLabel, modifier = Modifier.weight(1f)) { close ->
+                    PetuSelectOption("All apps", selected = state.selectedApp == null, onClick = {
+                        viewModel.onAppSelected(null); close()
                     })
+                    appChoices.forEach { app ->
+                        PetuSelectOption(app.sourceLabel ?: app.sender, selected = state.selectedApp == app.appKey,
+                            supportingText = app.sender.takeIf { (labelCounts[app.sourceLabel ?: app.sender] ?: 0) > 1 }, onClick = {
+                            viewModel.onAppSelected(app.appKey); close()
+                        })
+                    }
+                }
+                PetuSelectField(label = "Status", value = state.trackingFilter.label, modifier = Modifier.weight(1f)) { close ->
+                    CapturedTrackingFilter.entries.forEach { filter ->
+                        PetuSelectOption(filter.label, selected = state.trackingFilter == filter, onClick = {
+                            viewModel.onTrackingFilterSelected(filter); close()
+                        })
+                    }
                 }
             }
 
@@ -287,13 +323,14 @@ fun FinanceCapturedMessagesScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
-                    Text("Captured notifications, grouped by app. App tracking applies to future notifications; track an older message individually. History starts when notification access is enabled.",
+                    Text("Newest first. App tracking applies to future notifications.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (state.visibleMessages.isEmpty()) {
                     item {
                         Text(
-                            if (state.searchQuery.isBlank() && state.selectedApp == null) "No notifications captured this month." else "No captured notifications match.",
+                            if (state.searchQuery.isBlank() && state.selectedApp == null && state.trackingFilter == CapturedTrackingFilter.ALL)
+                                "No notifications captured this month." else "No captured notifications match.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 12.dp),
@@ -301,12 +338,7 @@ fun FinanceCapturedMessagesScreen(
                     }
                 }
 
-                state.visibleMessages.groupBy { it.sourceId + ":" + it.sender }
-                    .values.sortedBy { (it.first().sourceLabel ?: it.first().sender).lowercase() }.forEach { group ->
-                    item(key = "app:" + group.first().sourceId + ":" + group.first().sender) {
-                        SectionLabel("${group.first().sourceLabel ?: group.first().sender} (${group.size})")
-                    }
-                    items(group, key = { it.id }) { record ->
+                items(state.visibleMessages, key = { it.id }) { record ->
                     CapturedNotificationCard(
                         record = record,
                         processing = record.id in state.processingIds,
@@ -319,7 +351,6 @@ fun FinanceCapturedMessagesScreen(
                         onOpenTransaction = record.resultingTxnId?.takeIf { record.status != RawMessageStatus.DELETED }
                             ?.let { txnId -> { onOpenTransaction(txnId) } },
                     )
-                    }
                 }
             }
         }
@@ -370,22 +401,34 @@ private fun CapturedNotificationCard(
             Text(timestamp, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(record.body, style = MaterialTheme.typography.bodyMedium)
 
-            if (onTrackApp != null) {
-                PetuActionButton(onClick = onTrackApp, enabled = !trackingApp) {
-                    Text(if (trackingApp) "Enabling app tracking…" else "Track this app’s notifications")
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (onTrackApp != null) {
+                    PetuActionButton(
+                        onClick = onTrackApp,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        enabled = !trackingApp,
+                    ) {
+                        Text(if (trackingApp) "Tracking…" else "Track app", textAlign = TextAlign.Center)
+                    }
                 }
-            }
-            if (onOpenTransaction != null) {
-                PetuActionButton(onClick = onOpenTransaction) { Text("Open transaction") }
-            } else {
-                PetuActionButton(
-                    onClick = onTrack,
-                    enabled = !processing,) {
-                    Text(when {
-                        processing -> "Tracking…"
-                        record.status == RawMessageStatus.DELETED -> "Track again"
-                        else -> "Track as transaction"
-                    })
+                val transactionModifier = if (onTrackApp != null) Modifier.weight(1.5f).fillMaxHeight() else Modifier
+                if (onOpenTransaction != null) {
+                    PetuActionButton(onClick = onOpenTransaction, modifier = transactionModifier) { Text("Open transaction") }
+                } else {
+                    PetuActionButton(
+                        onClick = onTrack,
+                        modifier = transactionModifier,
+                        enabled = !processing,
+                    ) {
+                        Text(when {
+                            processing -> "Tracking…"
+                            record.status == RawMessageStatus.DELETED -> "Track again"
+                            else -> "Track transaction"
+                        }, textAlign = TextAlign.Center)
+                    }
                 }
             }
         }

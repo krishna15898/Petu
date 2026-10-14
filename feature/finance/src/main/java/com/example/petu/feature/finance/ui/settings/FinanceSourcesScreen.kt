@@ -198,15 +198,8 @@ private fun CaptureConsentDialog(
         title = { Text("Capture app notifications?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) { Text(
-                "Petu saves notification text from all other apps in local history, grouped by app, " +
-                    "including apps you do not track. This can include private messages and sensitive codes. " +
-                    "Captured history is included in your encrypted backups. " +
-                    "Tracked apps controls which apps can create spends automatically; recognised finance apps " +
-                    "and your default SMS app start enabled. Petu uses your selected AI model for title and category " +
-                    "enrichment. If you select an online model, relevant transaction text is sent to " +
-                    "that provider; select a downloaded local model to keep AI processing on-device. " +
-                    "Analysis may finish in the background. Allow notifications if you " +
-                    "want a completion alert. You can turn automatic capture off any time from this screen.",
+                "Petu can read all app notifications. History stays on your device and in encrypted backups. " +
+                    "Local AI keeps processing on-device; online AI sends transaction text to your selected provider.",
             ) }
         },
         confirmButton = { PetuActionButton(onClick = onAllow) { Text("Allow") } },
