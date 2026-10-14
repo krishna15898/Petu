@@ -52,6 +52,7 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
         val generation = captureGeneration() ?: return
         scope.launch {
             try {
+                if (!consentState.get().consentGiven.first()) return@launch
                 // This is a system IPC. A reconnect must not block the service's
                 // main-thread callback while Android builds the active snapshot.
                 val active = activeNotifications.orEmpty()
@@ -81,6 +82,8 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
         val packageName = sbn.packageName
         if (packageName == applicationContext.packageName) return
         try {
+            // Recheck for every posted item, including snapshot work queued before restore.
+            if (!consentState.get().consentGiven.first()) return
             // Extras may be large or malformed. Parse them inside the IO/error
             // boundary as well, with the callback's original restore fence.
             val bodies = extractNotificationBodies(sbn.notification).ifEmpty { listOf("Notification text is unavailable.") }
@@ -88,11 +91,14 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
             val automatic = NotificationAppTracking.enabled(packageName, sourceLabel,
                 apps.defaultSmsPackage(), consentState.get().trackedApps.first())
             backupGate.withCommandGeneration(generation) {
-                bodies.forEach { body ->
-                    pipeline.get().process(RawMessage(
-                        sourceId = "notification", sender = packageName, sourceLabel = sourceLabel,
-                        body = body, postedAt = Instant.ofEpochMilli(sbn.postTime),
-                    ), automaticTracking = automatic)
+                backupGate.withStableState {
+                    if (!consentState.get().consentGiven.first()) return@withStableState
+                    bodies.forEach { body ->
+                        pipeline.get().process(RawMessage(
+                            sourceId = "notification", sender = packageName, sourceLabel = sourceLabel,
+                            body = body, postedAt = Instant.ofEpochMilli(sbn.postTime),
+                        ), automaticTracking = automatic)
+                    }
                 }
             }
         } catch (cancelled: CancellationException) { throw cancelled }

@@ -160,6 +160,12 @@ Vision requests may contain only images with instructions in the system prompt
 do not invent a mandatory text part at the provider boundary.
 ## Notifications and backup entry
 
+An OS permission does not grant a broader product data scope on upgrade. Version
+notification-capture consent when expanding which apps are collected, check it
+before posted and reconnect-snapshot ingestion, and migrate older backups without
+implicitly granting the new scope. Existing records must never stand in for consent.
+Optional introductions must allow access to records if saving completion fails.
+
 Notifications use the shared alpha-only Petu small icon from `:core:common`, not
 Android's generic sync/download/error icons. Import chooses the file first; its
 password field applies only to encrypted files and accepts any non-empty password. Every import still

@@ -1,5 +1,6 @@
 package com.example.petu.feature.finance.domain.ingestion.notification
 
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.backup.BackupStateGate
@@ -22,6 +23,26 @@ import org.robolectric.annotation.Config
 @Config(sdk = [29], manifest = Config.NONE)
 class NotificationTrackingPreferencesTest {
     @get:Rule val files = TemporaryFolder()
+
+    @Test fun legacyPermissionDoesNotExpandAndExplicitConsentSurvivesStoreReopen() = runBlocking {
+        val file = File(files.root, "migration.preferences_pb")
+        suspend fun useStore(action: suspend (FinanceConsentState) -> Unit) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val store = PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })
+                val factory = mock<DataStoreFactory>()
+                whenever(factory.forFeature("finance")).thenReturn(store)
+                val settings = FinanceConsentState(factory, mock(), BackupStateGate(RuntimeEnvironment.getApplication()))
+                if (!file.exists()) store.edit {
+                    it[androidx.datastore.preferences.core.booleanPreferencesKey("capture_consent_given")] = true
+                }
+                action(settings)
+            } finally { scope.coroutineContext[Job]!!.cancelAndJoin() }
+        }
+        useStore { assertFalse(it.consentGiven.first()); it.setConsentGiven(true); assertTrue(it.consentGiven.first()) }
+        useStore { assertTrue(it.consentGiven.first()); it.setConsentGiven(false); assertFalse(it.consentGiven.first()) }
+        useStore { assertFalse(it.consentGiven.first()) }
+    }
 
     @Test fun concurrentAppSelectionsMergeAtomicallyAndPersistExplicitDisabledDefaults() = runBlocking {
         val context = RuntimeEnvironment.getApplication()

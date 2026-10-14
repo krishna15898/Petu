@@ -52,7 +52,7 @@ class FinanceSharingBackupTest {
     private val receiver = "00000000-0000-0000-0000-000000000002"
     private val readContext = object : BackupReadContext { override suspend fun getFile(relativePath: String): File? = null }
     private val writeContext = object : BackupWriteContext { override suspend fun putFile(relativePath: String, source: File) = Unit }
-    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>)
+    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>, val consent: MutableStateFlow<Boolean>)
 
     private suspend fun fixture(id: String): Fixture {
         val context: Context = RuntimeEnvironment.getApplication()
@@ -63,7 +63,9 @@ class FinanceSharingBackupTest {
         whenever(profiles.ensureDeviceId()).thenReturn(id)
         whenever(profiles.snapshot()).thenReturn(LocalProfile(id, if (id == sender) "Alice" else "Bob", null, true))
         val consent = mock<FinanceConsentState>()
-        whenever(consent.consentGiven).thenReturn(flowOf(true))
+        val expandedConsent = MutableStateFlow(true)
+        whenever(consent.consentGiven).thenReturn(expandedConsent)
+        whenever(consent.setConsentGiven(any())).thenAnswer { expandedConsent.value = it.getArgument(0); Unit }
         val tracked = MutableStateFlow<List<TrackedNotificationApp>>(emptyList())
         whenever(consent.trackedApps).thenReturn(tracked)
         whenever(consent.replaceTrackedApps(any())).thenAnswer { tracked.value = it.getArgument(0); Unit }
@@ -83,7 +85,21 @@ class FinanceSharingBackupTest {
             FinanceBackupContributor(repo, consent, db, profiles, mock(), people),
             gate,
             tracked,
+            expandedConsent,
         )
+    }
+
+    @Test fun versionedAllAppConsentRoundTripsButOlderArchivesNeverGrantExpandedScope() = runBlocking {
+        val from = fixture(sender)
+        val payload = from.backup.export(writeContext)
+        assertEquals(11, from.backup.version)
+        val restored = fixture(receiver)
+        restored.backup.import(payload, 11, readContext)
+        assertTrue(restored.consent.value)
+        restored.backup.import(JsonObject(payload.jsonObject - "captureConsentVersion"), 10, readContext)
+        assertFalse(restored.consent.value)
+        restored.backup.import(payload, 10, readContext)
+        assertFalse(restored.consent.value)
     }
 
     @Test fun trackedAppsAndUnselectedAppHistoryRoundTripAndOlderArchivesUseDefaults() = runBlocking {

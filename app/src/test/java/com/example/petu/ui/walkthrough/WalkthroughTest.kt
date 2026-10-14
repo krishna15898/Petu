@@ -39,20 +39,22 @@ class WalkthroughTest {
         useStore { assertFalse(it.isCompleted()); it.complete(); assertTrue(it.isCompleted()) }
         useStore { assertTrue(it.isCompleted()) }
     }
-    @Test fun firstRunRemainsVisibleOnWriteFailureUntilExplicitRetry() = runTest {
+    @Test fun failedCompletionWriteLetsUserContinueWithoutPretendingItWasSaved() = runTest {
         val settings = mock<WalkthroughSettings>()
         whenever(settings.isCompleted()).thenReturn(false)
-        whenever(settings.complete()).thenThrow(IllegalStateException("synthetic storage failure")).thenAnswer { Unit }
-        val model = WalkthroughViewModel(settings, mock())
+        whenever(settings.complete()).thenThrow(IllegalStateException("synthetic storage failure"))
+        val feedback = mock<ActionFeedback>()
+        val model = WalkthroughViewModel(settings, feedback)
         models.put("intro", model)
         assertTrue(model.state.value.showIntroduction)
         model.finish()
-        assertTrue(model.state.value.showIntroduction)
-        assertNotNull(model.state.value.error)
-        verify(settings, times(1)).complete()
-        model.finish()
         assertFalse(model.state.value.showIntroduction)
-        assertNull(model.state.value.error)
+        assertFalse(model.state.value.saving)
+        verify(feedback).show(any())
+        verify(settings, times(1)).complete()
+        val reopened = WalkthroughViewModel(settings, mock())
+        models.put("reopened", reopened)
+        assertTrue(reopened.state.value.showIntroduction)
     }
     @Test fun completedInstallDoesNotShowTheIntroductionAgain() = runTest {
         val settings = mock<WalkthroughSettings>()

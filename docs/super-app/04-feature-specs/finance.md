@@ -89,7 +89,7 @@ data class RawMessage(
 
 | Source | Mechanism |
 |---|---|
-| `NotificationListenerServiceImpl` | Captures notifications Android exposes from every other app, including currently active notifications when the listener connects. Petu's own progress/backup notifications are excluded to prevent feedback loops. Capture is local; the editable Tracked apps preferences gate automatic spend creation and AI, not history. No READ_SMS or dismissed-notification/inbox backfill is used. User enables Android Notification Access through the consent/settings flow. |
+| `NotificationListenerServiceImpl` | Captures notifications Android exposes from every other app, including currently active notifications when the listener connects. Petu's own progress/backup notifications are excluded to prevent feedback loops. Capture is local; the editable Tracked apps preferences gate automatic spend creation and AI, not history. No READ_SMS or dismissed-notification/inbox backfill is used. Both posted callbacks and reconnect snapshots require current versioned all-app consent, in addition to Android Notification Access. Legacy consent/history/access alone cannot grant the expanded scope; upgrade and older backup imports pause capture until the user accepts the current disclosure in Spends settings. That disclosure explains all-app private/sensitive text and encrypted-backup inclusion. Permission changes never grant consent implicitly. |
 | Manual entry | In-app form; also the output of the review queue. |
 
 `SmsInboxSource`/`READ_SMS`/the `petuFull` build flavor existed briefly (ADR-005)
@@ -129,7 +129,7 @@ the history and allow an explicit retry.
 App labels are resolved from Android, retained in capture records and used instead
 of the old generic SMS caption. An unavailable/uninstalled package may retain its
 last known label. Tracked package/name/enabled overrides are portable user settings
-in Finance backup v10, with automatic backup requests at their mutation boundary.
+in Finance backup v11, with automatic backup requests at their mutation boundary.
 Older archives omit overrides and use the current device's editable defaults.
 Captured history (including unselected apps) is part of the user's chosen backups.
 
@@ -520,7 +520,7 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 - Runtime notification-listener access is requested/explained by Finance's own
   Sources UI. The unused speculative `MiniApp.requiredPermissions` contract was
   removed in PR #99.
-- `backupContributor`: domain `finance` v10, including accounts/transactions,
+- `backupContributor`: domain `finance` v11, including accounts/transactions,
   captured messages/rules, saved people, outbox and replay receipts. Raw message
   bodies make the exported archive sensitive. Analysis rules, versions and applied
   prompt snapshots and tracked-app choices are included; disposable preview jobs/results are excluded.

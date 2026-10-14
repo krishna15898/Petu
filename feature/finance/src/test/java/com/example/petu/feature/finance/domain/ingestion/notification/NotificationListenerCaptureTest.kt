@@ -52,6 +52,7 @@ class NotificationListenerCaptureTest {
             IngestOutcome.NotRelevant
         }.whenever(pipeline).process(any(), any())
         val settings = mock<FinanceConsentState>()
+        whenever(settings.consentGiven).thenReturn(flowOf(true))
         whenever(settings.trackedApps).thenReturn(flowOf(emptyList()))
         val listener = spy(Robolectric.buildService(NotificationListenerServiceImpl::class.java).get())
         listener.pipeline = Provider { pipeline }
@@ -86,6 +87,7 @@ class NotificationListenerCaptureTest {
             IngestOutcome.NotRelevant
         }.whenever(pipeline).process(any(), any())
         val settings = mock<FinanceConsentState>()
+        whenever(settings.consentGiven).thenReturn(flowOf(true))
         whenever(settings.trackedApps).thenReturn(flowOf(emptyList()))
         val listener = Robolectric.buildService(NotificationListenerServiceImpl::class.java).get()
         listener.pipeline = Provider { pipeline }
@@ -106,6 +108,29 @@ class NotificationListenerCaptureTest {
             assertEquals("Synthetic Chat", message.sourceLabel)
             assertEquals("Payment: Paid INR 420 to Cafe", message.body)
             assertFalse(automatic)
+        } finally { listener.onDestroy() }
+    }
+
+    @Test fun missingExpandedConsentBlocksPostedBodiesAndTheReconnectSnapshot() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val checked = Channel<Unit>(2)
+        val settings = mock<FinanceConsentState>()
+        whenever(settings.consentGiven).thenReturn(kotlinx.coroutines.flow.flow {
+            checked.send(Unit)
+            emit(false)
+        })
+        val pipeline = mock<IngestPipeline>()
+        val listener = spy(Robolectric.buildService(NotificationListenerServiceImpl::class.java).get())
+        listener.pipeline = Provider { pipeline }
+        listener.backupGate = BackupStateGate(context)
+        listener.consentState = Provider { settings }
+        listener.apps = mock()
+        try {
+            listener.onListenerConnected()
+            listener.onNotificationPosted(posted("dev.synthetic.private"))
+            withTimeout(5_000) { repeat(2) { checked.receive() } }
+            verify(listener, never()).activeNotifications
+            verifyNoInteractions(pipeline, listener.apps)
         } finally { listener.onDestroy() }
     }
 

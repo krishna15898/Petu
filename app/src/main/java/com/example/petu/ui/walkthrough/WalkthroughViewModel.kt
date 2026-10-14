@@ -45,7 +45,10 @@ class WalkthroughViewModel @Inject constructor(
                 setState { copy(showIntroduction = false, saving = false) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
-                setState { copy(saving = false, error = "Couldn't save your choice. Please try again.") }
+                // The introduction is optional, including when device storage is full.
+                // Do not mark it completed in memory as though the write succeeded.
+                setState { copy(showIntroduction = false, saving = false) }
+                feedback.show("Couldn't save your choice. The introduction may appear again next time.")
             }
         }
     }
