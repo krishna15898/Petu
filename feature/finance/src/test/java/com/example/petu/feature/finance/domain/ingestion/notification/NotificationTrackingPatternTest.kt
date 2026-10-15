@@ -15,6 +15,7 @@ class NotificationTrackingPatternTest {
 
     @Test fun sentBankPaymentIsRelevantAndParsesItsOwnAmountRecipientAndDate() {
         assertTrue(RelevanceFilter.isLikelyTransactional(body))
+        assertTrue(RelevanceFilter.isLikelyTransactional("HDFC Bank: $body"))
         val parsed = TemplateParser.parse(message())!!
         assertEquals(5500L, parsed.amountMinor); assertEquals(Direction.DEBIT, parsed.direction)
         assertEquals("1234", parsed.accountTail); assertEquals("QA RECIPIENT", parsed.merchantRaw)
