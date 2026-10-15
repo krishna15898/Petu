@@ -198,4 +198,102 @@ class TargetSettingViewModelTest {
         assertEquals("SUCCEEDED", jobs.snapshot()!!.status)
     }
 
+    @Test fun explicitTargetRetryPinsCurrentLocalSelectionInsteadOfPreviousOnlineProvider() = runBlocking {
+        val old = jobs.queue(TargetCalculationProfile("70", "170", "30", "Male", "Sedentary", "Maintain weight"), "gemini-2.5-flash")
+        jobs.fail(old.jobId, "Previous provider failed", gate.captureCommandGeneration())
+        whenever(policy.readyModelId(NutritionTasks.computeTargets)).thenReturn(modelId)
+        val vm = com.example.petu.feature.nutrition.ui.settings.NutritionTargetsViewModel(targets, jobs, scheduler, policy, gate)
+        store.put("target-retry", vm)
+        val requested = CompletableDeferred<String>()
+        doSuspendableAnswer { invocation -> requested.complete(invocation.getArgument(0)); Unit }
+            .whenever(scheduler).enqueue(any())
+        vm.retryCalculation()
+        val requestedId = withTimeout(10_000) { requested.await() }
+        val fresh = checkNotNull(jobs.snapshot())
+        assertEquals(fresh.jobId, requestedId)
+        assertNotEquals(old.jobId, fresh.jobId)
+        assertEquals(modelId, fresh.modelId)
+        assertEquals("PENDING", fresh.status)
+        verify(scheduler).enqueue(fresh.jobId)
+        response(AppResult.Success(NutritionTargetsResponse(listOf(NutrientDetail("Calories", 2100.0, "kcal")))))
+        worker(fresh.jobId).doWork()
+        verify(llm).executeWithModelId(eq(modelId), eq(NutritionTasks.computeTargets), any(), any())
+        verify(llm, never()).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.computeTargets), any(), any())
+        assertEquals(mapOf("Calories" to 2100.0), rows())
+    }
+
+    @Test fun undownloadedCurrentSelectionNeverRetriesThePreviousOnlineModel() = runBlocking {
+        val old = jobs.queue(TargetCalculationProfile("70", "170", "30", "Male", "Sedentary", "Maintain weight"), "gemini-2.5-flash")
+        jobs.fail(old.jobId, "Previous provider failed", gate.captureCommandGeneration())
+        val failed = jobs.snapshot()
+        whenever(policy.readyModelId(NutritionTasks.computeTargets)).thenReturn(null)
+        val vm = com.example.petu.feature.nutrition.ui.settings.NutritionTargetsViewModel(targets, jobs, scheduler, policy, gate)
+        store.put("target-retry", vm)
+        vm.retryCalculation()
+        assertEquals(failed, jobs.snapshot())
+        assertTrue(vm.error.value.orEmpty().contains("Download"))
+        verifyNoInteractions(scheduler, llm)
+    }
+
+    @android.annotation.SuppressLint("RestrictedApi")
+    @Test fun realPendingTargetBackupRestoresAndSchedulesOnlyAfterRestoreBecomesStable() = runBlocking {
+        targets.saveTargets(listOf(NutritionTarget("Calories", 2400.0)))
+        val vm = model(); valid(vm); val original = queue(vm)
+        val schedulingJobs = spy(jobs)
+        whenever(schedulingJobs.state).thenReturn(jobs.state.take(1))
+        val targetScheduler = NutritionTargetScheduler(context, schedulingJobs, gate, Dispatchers.Unconfined)
+        val manager = mock<androidx.work.impl.WorkManagerImpl>()
+        val enqueued = CompletableDeferred<String>()
+        val operation = mock<Operation>()
+        whenever(operation.result).thenReturn(SettableFuture.create<Operation.State.SUCCESS>().also { it.set(Operation.SUCCESS) })
+        whenever(manager.enqueueUniqueWork(any(), any(), any<OneTimeWorkRequest>())).thenAnswer { invocation ->
+            assertTrue("No target work may be scheduled inside restore", gate.state.value.isStable)
+            enqueued.complete(invocation.getArgument<OneTimeWorkRequest>(2).workSpec.input.getString(NutritionTargetScheduler.KEY_JOB_ID)!!)
+            operation
+        }
+        androidx.work.impl.WorkManagerImpl.setDelegate(manager)
+        val release = CompletableDeferred<Unit>()
+        try {
+            val meals = mock<MealLogger>()
+            whenever(meals.getAllMeals()).thenReturn(flowOf(emptyList()))
+            whenever(meals.getAllSavedMeals()).thenReturn(flowOf(emptyList()))
+            val contributor = NutritionBackupContributor(meals, targets, preferences, mock(), jobs, targetScheduler, context)
+            val entered = CompletableDeferred<Unit>()
+            val wrapped = object : com.example.petu.core.miniapp.BackupContributor by contributor {
+                override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: com.example.petu.core.miniapp.BackupReadContext) {
+                    contributor.import(payload, payloadVersion, ctx)
+                    entered.complete(Unit)
+                    release.await()
+                }
+            }
+            val engine = com.example.petu.core.backup.BackupEngine(context, gate)
+            val archive = java.io.ByteArrayOutputStream().also {
+                assertTrue(engine.export(it, listOf(wrapped), 1) is AppResult.Success)
+            }.toByteArray()
+            val restoring = async(start = CoroutineStart.UNDISPATCHED) {
+                engine.import(java.io.ByteArrayInputStream(archive), listOf(wrapped))
+            }
+            withTimeout(10_000) {
+                kotlinx.coroutines.selects.select<Unit> {
+                    entered.onAwait { }
+                    restoring.onAwait { result -> fail("Restore failed before pending work could be retained: $result") }
+                }
+            }
+            assertTrue(gate.state.value.restoring)
+            verifyNoInteractions(manager)
+            release.complete(Unit)
+            assertTrue(restoring.await() is AppResult.Success)
+            val queuedId = withTimeout(10_000) { enqueued.await() }
+            val restored = checkNotNull(jobs.snapshot())
+            assertNotEquals(original.jobId, restored.jobId)
+            assertEquals(restored.jobId, queuedId)
+            assertEquals("PENDING", restored.status)
+            assertEquals(modelId, restored.modelId)
+            assertEquals(mapOf("Calories" to 2400.0), rows())
+        } finally {
+            release.complete(Unit)
+            androidx.work.impl.WorkManagerImpl.setDelegate(null)
+        }
+    }
+
 }

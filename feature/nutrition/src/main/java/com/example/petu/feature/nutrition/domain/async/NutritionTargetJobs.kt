@@ -60,11 +60,12 @@ class NutritionTargetJobs @Inject constructor(
         backups.requestBackup()
     }
 
-    suspend fun retry(): NutritionTargetJob = gate.withStableState {
+    suspend fun retry(modelId: String): NutritionTargetJob = gate.withStableState {
+        require(modelId.isNotBlank())
         db.withTransaction {
             val job = checkNotNull(db.nutritionTargetJobDao().snapshot())
             check(job.status == "FAILED") { "Nutrition targets are already being calculated." }
-            job.copy(jobId = UUID.randomUUID().toString(), baselineTargetsJson = baseline(), status = "PENDING", error = null)
+            job.copy(jobId = UUID.randomUUID().toString(), modelId = modelId, baselineTargetsJson = baseline(), status = "PENDING", error = null)
                 .also { db.nutritionTargetJobDao().put(it) }
         }.also { backups.requestBackup() }
     }

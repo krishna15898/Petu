@@ -212,7 +212,11 @@ pending row first, pin the exact selected model id plus an opaque job-generation
 then run through foreground WorkManager. Every worker must re-read the row and match
 that job id before applying a result; backup restore/retry creates a fresh generation
 when needed so stale WorkManager executions cannot overwrite restored or newer data.
-The unique WorkManager name includes the generation id for the same reason. Keep
+The unique WorkManager name includes the generation id for the same reason.
+Import callbacks still own the exclusive restore lease: do not capture a new UI
+command generation there. Pending-work recovery must wait for stable admission
+from an independent scope and re-read the current job before enqueueing; otherwise
+restore may fail or an early worker may exit without processing its pending row. Keep
 local inference serialized inside `LocalLlmProvider` so separate feature workers do
 not drive one LiteRT-LM engine concurrently.
 

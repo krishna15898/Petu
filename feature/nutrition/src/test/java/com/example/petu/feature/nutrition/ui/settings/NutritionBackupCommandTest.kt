@@ -44,7 +44,7 @@ class NutritionBackupCommandTest {
             gate.withStableState { rows.value = targets }
         }
     }
-    private val model = NutritionTargetsViewModel(repository, mock(), mock(), gate).also {
+    private val model = NutritionTargetsViewModel(repository, mock(), mock(), mock(), gate).also {
         store.put("targets", it)
         shadowOf(Looper.getMainLooper()).idle()
     }

@@ -239,7 +239,10 @@ deterministic generation/race assertions that UI smoke cannot establish.
 For AI targets, submit a valid profile and verify immediate return to Nutrition
 Targets with background progress. Navigate elsewhere and close/reopen Petu; work
 must finish independently with the pinned model. Reject the AI request and verify
-current targets stay unchanged and explicit Retry is available. Interrupt a running
+current targets stay unchanged and explicit Retry is available. Change from an
+online model to a downloaded local model before Retry; the new attempt must pin
+the current local choice, never send the profile to the previous provider, and keep
+the failed job unchanged when the new local choice is not downloaded. Interrupt a running
 worker, restore an encrypted archive with pending work, and verify a fresh job ID
 fences the old result. Edit targets during calculation; the late result must not
 overwrite them. Deny notification permission and confirm calculation still works.

@@ -19,20 +19,22 @@ class NutritionTargetScheduler @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var recovery: Job? = null
-    suspend fun enqueue(jobId: String) {
-        val generation = gate.captureCommandGeneration()
+    suspend fun enqueue(jobId: String) = gate.withStableState {
+        val current = jobs.snapshot()
+        if (current?.jobId != jobId || current.status !in NutritionTargetJobs.ACTIVE) return@withStableState
+        val generation = gate.state.value.generation
         try {
-        WorkManager.getInstance(context).enqueueUniqueWork("nutrition.targets.$jobId", ExistingWorkPolicy.KEEP,
-            OneTimeWorkRequestBuilder<NutritionTargetWorker>().setInputData(workDataOf(KEY_JOB_ID to jobId)).build()).await()
+            WorkManager.getInstance(context).enqueueUniqueWork("nutrition.targets.$jobId", ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<NutritionTargetWorker>().setInputData(workDataOf(KEY_JOB_ID to jobId)).build()).await()
+            Unit
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) {
             jobs.fail(jobId, "Couldn’t start background target calculation. Retry when ready.", generation)
             throw error
         }
     }
-    suspend fun resumeRestoredPending() {
-        jobs.snapshot()?.takeIf { it.status in NutritionTargetJobs.ACTIVE }?.let { enqueue(it.jobId) }
-    }
+    /** The recovery scope owns no restore lease; enqueue waits until import/rollback is stable. */
+    suspend fun resumeRestoredPending() { resumePending() }
     @Synchronized fun resumePending() {
         if (recovery?.isActive == true) return
         recovery = scope.launch {
