@@ -120,8 +120,8 @@ listener reconnect and own-app feedback-loop exclusion. Verify backup round-trip
 of choices and the older-archive defaults. Do not claim live Google Pay acceptance
 from a synthetic notification fixture.
 
-Set a monthly budget, check remaining/over-budget states and another month, cancel
-an unsaved change, restart and reopen the limit, then test removal and backup restore.
+Verify Spends has no budget controls or summary. Import an older archive with a
+saved monthly limit and confirm it stays hidden and remains export-compatible.
 
 Check AI Models before history exists, after normal request completion/failure,
 and after process restart. Inspect the last-ten overall/task windows, failure counts,
