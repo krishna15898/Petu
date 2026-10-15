@@ -463,6 +463,15 @@ create or match a transaction and replace the link. A new transaction pins the
 current matching rule versions; retracking does not rewrite existing applied
 snapshots or rule history. A stale notification or direct link to a missing
 transaction shows a terminal Deleted transaction view with Back.
+Automatic tracking normally requires an enabled source app and a relevant completed
+payment message. Anchored bank “Sent Rs…” debits qualify; OTP-only, authorisation,
+pending and promotional messages do not. **Track transaction** asks for **This
+message** or **Future matches**. The latter tracks this message and saves a
+source-package-scoped normalized format; future matching notifications bypass the
+app/relevance gates but still require notification-capture consent and the normal
+parser, dedupe and AI policy. Amounts, dates, references and recipients are read from
+each new body. Old captured history is never replayed. Saved formats are removable
+in Tracked apps and included in encrypted backup (finance payload v13).
 Explicit tracking bypasses relevance filtering while preserving parser/dedupe/local-AI
 behavior. Grouped MessagingStyle/InboxStyle bodies are captured separately. Android
 notification access provides no historical SMS inbox backfill.

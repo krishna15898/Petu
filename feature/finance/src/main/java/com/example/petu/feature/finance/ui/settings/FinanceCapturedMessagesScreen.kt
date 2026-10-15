@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
+import com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPatterns
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -221,23 +223,32 @@ class FinanceCapturedMessagesViewModel @Inject constructor(
         null
     }
 
-    fun onTrack(recordId: Long) {
+    fun onTrack(recordId: Long, futureMatches: Boolean = false) {
         if (recordId in state.value.processingIds) return
         val generation = captureGeneration() ?: return
         setState { copy(processingIds = processingIds + recordId) }
         viewModelScope.launch {
+            var formatSaved = false
             try {
-                val outcome = backupGate.withCommandGeneration(generation) { pipeline.trackCaptured(recordId) }
+                val outcome = backupGate.withCommandGeneration(generation) {
+                    if (futureMatches) {
+                        val record = repository.getRawMessageById(recordId)
+                            ?: error("This notification is no longer available.")
+                        consent.addTrackingPattern(NotificationTrackingPatterns.from(record))
+                        formatSaved = true
+                    }
+                    pipeline.trackCaptured(recordId)
+                }
                 when (outcome) {
-                    is IngestOutcome.Created -> feedback.show("Transaction added from captured notification")
-                    is IngestOutcome.MatchedExisting -> feedback.show("Matched an existing transaction")
+                    is IngestOutcome.Created -> feedback.show(if (formatSaved) "Transaction added; future matching messages will be tracked" else "Transaction added from captured notification")
+                    is IngestOutcome.MatchedExisting -> feedback.show(if (formatSaved) "Matched transaction; future matching messages will be tracked" else "Matched an existing transaction")
                     IngestOutcome.Duplicate -> feedback.show("This notification is already tracked")
                     IngestOutcome.NotRelevant -> feedback.show("Notification kept for review")
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
             catch (error: InvalidModelSelectionException) { feedback.show(error.message.orEmpty()) }
-            catch (_: Exception) { feedback.show("Couldn't track this notification") }
+            catch (_: Exception) { feedback.show(if (formatSaved) "Format saved; couldn’t track this notification. Retry when ready." else "Couldn't track this notification") }
             finally { setState { copy(processingIds = processingIds - recordId) } }
         }
     }
@@ -257,6 +268,23 @@ fun FinanceCapturedMessagesScreen(
     var displayedApp by remember { mutableStateOf(state.selectedApps) }
     var displayedTrackingFilter by remember { mutableStateOf(state.trackingFilter) }
     val locale = LocalConfiguration.current.locales[0]
+    var trackingChoice by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
+    trackingChoice?.let { id ->
+        state.messages.firstOrNull { it.id == id }?.let { record ->
+            AlertDialog(
+                onDismissRequest = { trackingChoice = null },
+                title = { Text("Track transaction") },
+                text = { Text("Track this message only, or this and future messages with the same format from ${record.sourceLabel ?: record.sender}?") },
+                confirmButton = {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PetuActionButton(onClick = { trackingChoice = null; viewModel.onTrack(id) }) { Text("This message") }
+                        PetuActionButton(onClick = { trackingChoice = null; viewModel.onTrack(id, futureMatches = true) }) { Text("Future matches") }
+                        PetuActionButton(onClick = { trackingChoice = null }) { Text("Cancel") }
+                    }
+                },
+            )
+        }
+    }
     val appChoices = state.appChoices
     val labelCounts = appChoices.groupingBy { it.sourceLabel ?: it.sender }.eachCount()
 
@@ -359,7 +387,7 @@ fun FinanceCapturedMessagesScreen(
                         CapturedNotificationCard(
                             record = record,
                             processing = record.id in state.processingIds,
-                            onTrack = { viewModel.onTrack(record.id) },
+                            onTrack = { trackingChoice = record.id },
                             appEnabled = record.sender in state.enabledApps,
                             trackingApp = record.sender in state.trackingApps,
                             onTrackApp = if (state.trackingLoaded && record.sourceId == "notification" &&

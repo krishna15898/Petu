@@ -2,6 +2,8 @@ package com.example.petu.feature.finance.domain.ingestion
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern
+import com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPatterns
 import com.example.petu.feature.finance.domain.ingestion.notification.TrackedNotificationApp
 import com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppTracking
 import kotlinx.serialization.json.Json
@@ -16,6 +18,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private object ConsentKeys {
+    val TRACKING_PATTERNS = stringPreferencesKey("notification_tracking_patterns")
     val TRACKED_APPS = stringPreferencesKey("tracked_notification_apps")
     val CAPTURE_CONSENT_GIVEN = booleanPreferencesKey("capture_consent_given")
     val CAPTURE_CONSENT_VERSION = androidx.datastore.preferences.core.intPreferencesKey("capture_consent_version")
@@ -38,6 +41,42 @@ class FinanceConsentState @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true }
     val trackedApps: Flow<List<TrackedNotificationApp>> = store.data.map { preferences ->
         preferences[ConsentKeys.TRACKED_APPS]?.let { json.decodeFromString<List<TrackedNotificationApp>>(it) }.orEmpty()
+    }
+
+    val trackingPatterns: Flow<List<NotificationTrackingPattern>> = store.data.map { prefs ->
+        prefs[ConsentKeys.TRACKING_PATTERNS]?.let { json.decodeFromString<List<NotificationTrackingPattern>>(it) }.orEmpty()
+    }
+
+    suspend fun addTrackingPattern(pattern: NotificationTrackingPattern) = backupGate.withStableState {
+        NotificationTrackingPatterns.validate(listOf(pattern))
+        store.edit { prefs ->
+            val current = prefs[ConsentKeys.TRACKING_PATTERNS]?.let { json.decodeFromString<List<NotificationTrackingPattern>>(it) }.orEmpty()
+            if (current.none { it.sourceId == pattern.sourceId && it.sender == pattern.sender && it.format == pattern.format }) {
+                val next = current + pattern
+                NotificationTrackingPatterns.validate(next)
+                prefs[ConsentKeys.TRACKING_PATTERNS] = json.encodeToString(next)
+            }
+        }
+        autoBackupScheduler.requestBackup()
+    }
+
+    suspend fun removeTrackingPattern(id: String) = backupGate.withStableState {
+        store.edit { prefs ->
+            val current = prefs[ConsentKeys.TRACKING_PATTERNS]?.let { json.decodeFromString<List<NotificationTrackingPattern>>(it) }.orEmpty()
+            val next = current.filterNot { it.id == id }
+            if (next.isEmpty()) prefs.remove(ConsentKeys.TRACKING_PATTERNS)
+            else prefs[ConsentKeys.TRACKING_PATTERNS] = json.encodeToString(next)
+        }
+        autoBackupScheduler.requestBackup()
+    }
+
+    suspend fun replaceTrackingPatterns(patterns: List<NotificationTrackingPattern>) = backupGate.withStableState {
+        NotificationTrackingPatterns.validate(patterns)
+        store.edit { prefs ->
+            if (patterns.isEmpty()) prefs.remove(ConsentKeys.TRACKING_PATTERNS)
+            else prefs[ConsentKeys.TRACKING_PATTERNS] = json.encodeToString(patterns)
+        }
+        autoBackupScheduler.requestBackup()
     }
 
     suspend fun setTrackedApp(app: TrackedNotificationApp) = setTrackedApps(listOf(app))

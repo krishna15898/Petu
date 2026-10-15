@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.*
+import org.mockito.kotlin.mock
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -43,7 +44,7 @@ class NutritionBackupCommandTest {
             gate.withStableState { rows.value = targets }
         }
     }
-    private val model = NutritionTargetsViewModel(repository, gate).also {
+    private val model = NutritionTargetsViewModel(repository, mock(), mock(), gate).also {
         store.put("targets", it)
         shadowOf(Looper.getMainLooper()).idle()
     }

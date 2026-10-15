@@ -233,6 +233,22 @@ class IngestPipelineTest {
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
 
+    @Test fun explicitFutureFormatBypassesOnlyAppAndRelevanceGatesButKeepsDedupe() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val ingest = pipeline(repo)
+        val input = sms("Wallet movement Rs.55.00 from A/c XX1234 to QA TRANSFER TEST.")
+        // Use text the static heuristic does not recognise.
+        val message = input.copy(body = "Wallet movement Rs.55.00 from A/c XX1234 to QA PERSON.")
+        assertEquals(IngestOutcome.NotRelevant, ingest.process(message, automaticTracking = false))
+        // Explicit current-message Track still handles already captured history.
+        assertTrue(ingest.trackCaptured(repo.rawMessages.single().id) is IngestOutcome.Created)
+        val future = message.copy(body = message.body.replace("55.00", "75.00"), postedAt = message.postedAt.plusSeconds(30))
+        assertTrue(ingest.process(future, automaticTracking = false, forceTracking = true) is IngestOutcome.Created)
+        assertEquals(7500L, repo.txns.last().amountMinor)
+        assertEquals(IngestOutcome.Duplicate, ingest.process(future, automaticTracking = false, forceTracking = true))
+        assertEquals(2, repo.txns.size)
+    }
+
     @Test fun deletedCaptureSuppressesAutomaticReplayAndExplicitTrackPinsCurrentRuleToFreshRow() = runBlocking {
         val repo = FakeFinanceRepository()
         val body = "Rs.4.12 debited from A/c XX8888 to QA DELETE TEST. Available balance Rs.817.99."

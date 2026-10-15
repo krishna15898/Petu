@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +27,7 @@ fun FinanceTrackedAppsScreen(
     picker: Boolean = false,
     viewModel: FinanceTrackedAppsViewModel = hiltViewModel(),
 ) {
+    val patterns by viewModel.trackingPatterns.collectAsStateWithLifecycle(initialValue = emptyList())
     val choices by viewModel.choices.collectAsStateWithLifecycle()
     val search by viewModel.search.collectAsStateWithLifecycle()
     val selected by viewModel.selected.collectAsStateWithLifecycle()
@@ -40,7 +44,7 @@ fun FinanceTrackedAppsScreen(
             contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { PetuTopBar(if (picker) "Add tracked apps" else "Tracked apps", onNavigateBack) }
             item { Text(if (picker) "Choose apps whose notifications should be considered for automatic spend tracking."
-                else "Recognised finance apps and your default SMS app start enabled. Other apps stay in captured history locally. Only enabled apps can create spends automatically; an online AI model can receive their transaction text.",
+                else "Recognised finance apps and your default SMS app start enabled. Other apps stay in captured history locally. Enabled apps and saved message formats control automatic spends. Online AI can receive transaction text.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (!picker) item { PetuOutlinedPillButton(text = "Add another app", onClick = onAddApp) }
             item { OutlinedTextField(search, viewModel::search, label = { Text("Search apps") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
@@ -59,6 +63,23 @@ fun FinanceTrackedAppsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Checkbox(checked, onCheckedChange = null)
+                    }
+                }
+            }
+            if (!picker && patterns.isNotEmpty()) {
+                item { SectionLabel("Always-track formats") }
+                items(patterns.filter { it.appLabel.contains(search, true) || it.format.contains(search, true) }, key = { "pattern." + it.id }) { pattern ->
+                    PetuOutlineCard(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(pattern.appLabel, style = MaterialTheme.typography.bodyLarge)
+                                Text(pattern.format, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { viewModel.removeTrackingPattern(pattern.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Remove saved tracking format", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
                     }
                 }
             }

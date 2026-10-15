@@ -70,4 +70,29 @@ class NotificationTrackingPreferencesTest {
             verify(backup, times(2)).requestBackup()
         } finally { scope.coroutineContext[Job]!!.cancelAndJoin() }
     }
+    @Test fun savedFormatsSurviveReopenDeduplicateAndNeverGrantCaptureConsent() = runBlocking {
+        val file = File(files.root, "formats.preferences_pb")
+        val backups = mock<AutoBackupScheduler>()
+        val pattern = NotificationTrackingPattern("owned-format", "notification", "dev.synthetic.messages", "Messages", "bank event rs.{number} to {merchant}", 1)
+        suspend fun useStore(action: suspend (FinanceConsentState) -> Unit) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val store = PreferenceDataStoreFactory.create(scope=scope, produceFile={file})
+                val factory=mock<DataStoreFactory>();whenever(factory.forFeature("finance")).thenReturn(store)
+                action(FinanceConsentState(factory,backups,BackupStateGate(RuntimeEnvironment.getApplication())))
+            } finally { scope.coroutineContext[Job]!!.cancelAndJoin() }
+        }
+        useStore {
+            it.addTrackingPattern(pattern);it.addTrackingPattern(pattern.copy(id="other-id"))
+            assertEquals(listOf(pattern),it.trackingPatterns.first());assertFalse(it.consentGiven.first())
+            assertTrue(it.trackedApps.first().isEmpty())
+        }
+        useStore {
+            assertEquals(listOf(pattern),it.trackingPatterns.first())
+            it.removeTrackingPattern(pattern.id);assertTrue(it.trackingPatterns.first().isEmpty())
+        }
+        useStore { assertTrue(it.trackingPatterns.first().isEmpty());assertFalse(it.consentGiven.first()) }
+        verify(backups, atLeast(2)).requestBackup()
+    }
+
 }

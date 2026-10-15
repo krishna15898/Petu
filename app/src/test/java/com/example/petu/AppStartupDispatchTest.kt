@@ -86,7 +86,7 @@ class AppStartupDispatchTest {
             }.whenever(runtime).initialize()
             val cleanup = mock<com.example.petu.feature.nutrition.domain.async.FitbitMealDeletionScheduler>()
             doAnswer { assertTrue(dispatcher.isRunning); null }.whenever(cleanup).resumePending()
-            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, runtime, cleanup)
+            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, runtime, mock(), cleanup)
             val app = application(initializer, dispatcher, ActionFeedback())
 
             app.initializeProcessWork()

@@ -12,7 +12,7 @@ Shared AI and Fitbit adapters live in core; feature prompts and data stay here.
   Favourite meals and Connect to Fitbit controls directly to main Settings.
   The same group is reused by `NutritionSettingsScreen`, reached via the gear
   icon on `DailyAnalysisScreen`; Fitbit retains its explicit connection action.
-- `backupContributor`: domain `nutrition` v2 — meals, **saved meals**, targets,
+- `backupContributor`: domain `nutrition` v5 — meals, **saved meals**, targets,
   profile prefs, plus meal images via `BackupWriteContext.putFile`.
 - Nav graph: `capture → analysis ⇄ dailyLog`, `savedMeals`, `textInput`, targets
   screens — converted to `@Serializable` routes; the URL-encoded-JSON argument
@@ -83,6 +83,14 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 
 - **`compute_targets` returns its own typed schema** instead of smuggling a JSON
   string through `ParsedNutritionResponse.foodName`.
+- Target calculation persists a Room job with the profile, selected model and a
+  snapshot of current goals, then returns to Nutrition Targets. Foreground
+  WorkManager owns execution across navigation/process recreation. Notification
+  permission controls alerts only. Failed calculations keep existing goals and
+  require explicit Retry; changing goals while a job runs rejects its late result.
+  Active jobs survive encrypted backup/import with fresh identities; stale workers
+  cannot change restored targets. The form explains reference-only AI estimates and
+  recommends a doctor for personalised goals.
 - Target generation accepts valid partial results: returned goals update the current
   saved goals, while every omitted custom goal stays unchanged. Unset goals keep the
   app defaults. Empty, unknown, duplicate, nonfinite or negative target results are

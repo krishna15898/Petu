@@ -206,9 +206,12 @@ connection and allowed network access. The bounded cleanup exception does not ap
 to analysis or other integration errors.
 
 For a successful AI meal edit followed by a rejected Fitbit update, retain the
-edited nutrients and a saved Fitbit error. Verify Daily Nutrition and nutrient
-details expose Retry before and after process restart. The notification must say
-the meal was saved but Fitbit needs attention. Retry sends the current saved meal
+edited nutrients and a saved Fitbit error. Verify nutrient
+details expose Retry before and after process restart. Daily Nutrition shows only a
+small Fitbit badge beside meal time while linked: red when unsynced and teal when
+synced; disconnecting hides it immediately. Cards and automatic notifications must
+not show Fitbit error paragraphs or failure popups. The meal-analysis notification
+reports the saved meal. Retry sends the current saved meal
 without another AI call. Hold an upload open and tap Retry twice before its UI
 state updates: only one request may be sent, with no duplicate log or cleanup intent.
 While an upload is held, save different nutrients. The newer edit must retain its
@@ -218,8 +221,8 @@ while queued: only explicit Retry resumes a cancelled/failed newest payload.
 Verify nutrient-editor saves and favourite quick logging commit their handles before
 invoking the sync service. Reopen the database after cancellation and confirm no
 failed sync restarts automatically; disconnected favourites keep normal local logging.
-Reject an editor/favourite sync after saving: its feedback must say the meal is
-saved but Fitbit needs attention, while navigation and the saved retry remain usable.
+Reject an editor/favourite sync after saving: its feedback must confirm the local save, while navigation and the saved detail
+retry remain usable.
 A delayed older failure must not overwrite a newer sync
 success; cancellation retains a retry handle. Backup/import retains the error with
 a fresh attempt identity and sends no request automatically. Use mocked remote
@@ -232,6 +235,24 @@ Notification taps must read saved status: incomplete/failed meals open today's
 Nutrition; successful meals show saved nutrients. Confirm cancellation/deletion does
 not allow a stale job result to revive an item. Use [TESTING](../../TESTING.md) for
 deterministic generation/race assertions that UI smoke cannot establish.
+
+For AI targets, submit a valid profile and verify immediate return to Nutrition
+Targets with background progress. Navigate elsewhere and close/reopen Petu; work
+must finish independently with the pinned model. Reject the AI request and verify
+current targets stay unchanged and explicit Retry is available. Interrupt a running
+worker, restore an encrypted archive with pending work, and verify a fresh job ID
+fences the old result. Edit targets during calculation; the late result must not
+overwrite them. Deny notification permission and confirm calculation still works.
+The input form must show brief reference-only/doctor guidance.
+
+For captured notifications, cancel Track transaction without changing records or
+formats; choose This message and verify only one message is tracked. Choose Future
+matches for a synthetic bank format, then post a new message from the same source
+with changed amount/date/reference/recipient. Verify fresh values, no duplicate
+transaction on redelivery, and no old-history replay. A different app or format must
+not match. Disable capture consent and verify a saved format cannot bypass it.
+Remove the format in Tracked apps; verify it survives backup/import beforehand and
+no longer forces tracking afterward. Spends must show no budget controls or summary.
 
 ## Downloaded local-model scenarios
 

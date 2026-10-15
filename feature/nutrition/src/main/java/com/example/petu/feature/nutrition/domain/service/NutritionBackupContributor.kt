@@ -7,6 +7,7 @@ import com.example.petu.core.miniapp.BackupWriteContext
 import com.example.petu.core.miniapp.LegacyV1BackupImporter
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.data.model.NutritionTarget
+import com.example.petu.feature.nutrition.data.model.validate
 import com.example.petu.feature.nutrition.data.model.SavedMeal
 import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
@@ -30,6 +31,7 @@ internal data class NutritionBackupPayload(
     val savedMeals: List<SavedMeal>,
     val targets: List<NutritionTarget>,
     val profile: NutritionProfilePayload,
+    val targetCalculation: com.example.petu.feature.nutrition.data.model.NutritionTargetJob? = null,
 )
 
 @Serializable
@@ -53,11 +55,13 @@ class NutritionBackupContributor @Inject constructor(
     private val targetRepository: NutritionTargetRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val localAnalysisScheduler: NutritionLocalAnalysisScheduler,
+    private val targetJobs: com.example.petu.feature.nutrition.domain.async.NutritionTargetJobs,
+    private val targetScheduler: com.example.petu.feature.nutrition.domain.async.NutritionTargetScheduler,
     @param:ApplicationContext private val context: Context,
 ) : BackupContributor, LegacyV1BackupImporter {
 
     override val domain: String = "nutrition"
-    override val version: Int = 4
+    override val version: Int = 5
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -73,6 +77,7 @@ class NutritionBackupContributor @Inject constructor(
             meals = meals,
             savedMeals = savedMeals,
             targets = targets,
+            targetCalculation = targetJobs.snapshot(),
             profile = NutritionProfilePayload(
                 weight = prefs.weight,
                 height = prefs.height,
@@ -88,6 +93,7 @@ class NutritionBackupContributor @Inject constructor(
     override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
         require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<NutritionBackupPayload>(payload)
+        decoded.targetCalculation?.validate()
         restoreImages(decoded.meals.mapNotNull { it.imageFileName } + decoded.savedMeals.mapNotNull { it.imageUrl }, ctx)
         mealLogger.replaceAll(decoded.meals.map { saved ->
             val meal = saved.copy(fitbitSyncAttemptId = saved.fitbitSyncError?.let { java.util.UUID.randomUUID().toString() })
@@ -108,6 +114,8 @@ class NutritionBackupContributor @Inject constructor(
             activityLevel = decoded.profile.activityLevel,
             goal = decoded.profile.goal,
         )
+        targetJobs.restore(decoded.targetCalculation)
+        targetScheduler.resumeRestoredPending()
         localAnalysisScheduler.resumeRestoredPending()
     }
 
@@ -118,6 +126,7 @@ class NutritionBackupContributor @Inject constructor(
         val targets = json.decodeFromJsonElement<List<NutritionTarget>>(root.getValue("targets"))
         mealLogger.replaceAll(meals)
         targetRepository.replaceAll(targets)
+        targetJobs.restore(null)
         // v1 never carried saved meals, images, or profile prefs. Its
         // userModelSelection field belongs to :core:ai, not nutrition - picking
         // that up is :core:ai's own LegacyV1BackupImporter, once P5.3 adds one.

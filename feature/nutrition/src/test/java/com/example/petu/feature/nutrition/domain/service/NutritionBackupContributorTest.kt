@@ -63,6 +63,8 @@ class NutritionBackupContributorTest {
             targetRepository = targets,
             userPreferencesRepository = preferences,
             localAnalysisScheduler = scheduler,
+            targetJobs = mock(),
+            targetScheduler = mock(),
             context = RuntimeEnvironment.getApplication(),
         )
 
@@ -111,6 +113,8 @@ class NutritionBackupContributorTest {
             targetRepository = targets,
             userPreferencesRepository = preferences,
             localAnalysisScheduler = scheduler,
+            targetJobs = mock(),
+            targetScheduler = mock(),
             context = RuntimeEnvironment.getApplication(),
         )
 
