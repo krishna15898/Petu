@@ -80,7 +80,7 @@ class MealAiEditQueueTest {
         doSuspendableAnswer { invocation ->
             admitted.complete(invocation.getArgument(0))
             kotlinx.coroutines.awaitCancellation()
-        }.whenever(fitbit).logMealToFitbitIfConnected(any())
+        }.whenever(fitbit).logMealToFitbitIfConnected(any(), eq(false))
         val llm = mock<LlmService>()
         val vm = AnalysisViewModel(llm, meals, mock(), fitbit, BackupStateGate(RuntimeEnvironment.getApplication()),
             SavedStateHandle(), mock(), mock(), mock())
@@ -110,7 +110,7 @@ class MealAiEditQueueTest {
             meals.updateMeal(invocation.getArgument<LoggedMeal>(0).copy(
                 fitbitSyncError = com.example.petu.feature.nutrition.domain.service.FitbitLogService.FAILURE_MESSAGE))
             Unit
-        }.whenever(fitbit).logMealToFitbitIfConnected(any())
+        }.whenever(fitbit).logMealToFitbitIfConnected(any(), eq(false))
         val llm = mock<LlmService>()
         val vm = AnalysisViewModel(llm, meals, mock(), fitbit, BackupStateGate(RuntimeEnvironment.getApplication()),
             SavedStateHandle(), mock(), mock(), mock())

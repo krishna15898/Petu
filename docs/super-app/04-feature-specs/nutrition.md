@@ -45,7 +45,9 @@ Manual saves (including favourite quick logging) share the pre-save intent helpe
 They and AI completion commit the sync retry handle with the new nutrients before calling
 Fitbit. Background result notifications and foreground save feedback use
 “Meal saved; Fitbit sync needs attention” after a rejected sync. A newer pending
-attempt is described as still syncing. Local success still navigates to Daily
+attempt is described as still syncing. Foreground saves own that single feedback
+message and suppress the service toast; background work and explicit Retry retain
+service failure feedback. Local success still navigates to Daily
 Nutrition, where the saved remote error and Retry remain visible. Startup and import never retry failed sync automatically;
 import gives retry handles fresh identities. Older responses cannot clear or replace
 a newer attempt, restored state or a changed food payload. Expiry is checked

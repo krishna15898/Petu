@@ -49,7 +49,7 @@ class SavedMealsViewModel @Inject constructor(
             )
             val pending = prepareMealForFitbitSync(loggedMeal, mealLogger, fitbitLogService)
             val insertedId = mealLogger.logMeal(pending)
-            fitbitLogService.logMealToFitbitIfConnected(pending.copy(id = insertedId))
+            fitbitLogService.logMealToFitbitIfConnected(pending.copy(id = insertedId), emitFailureFeedback = false)
             sendEffect(SavedMealsEffect.Feedback(mealSaveFeedback(insertedId, mealLogger, fitbitLogService, "Logged ${savedMeal.name}")))
             sendEffect(SavedMealsEffect.NavigateToLog)
         }

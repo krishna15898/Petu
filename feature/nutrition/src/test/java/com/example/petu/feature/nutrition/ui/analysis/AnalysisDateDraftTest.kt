@@ -75,13 +75,13 @@ class AnalysisDateDraftTest {
         assertEquals(timestamp, recreated.uiState.value.timestamp)
         verify(meals, never()).updateMeal(any())
         verify(meals, never()).logMeal(any())
-        verify(fitbit, never()).logMealToFitbitIfConnected(any())
+        verify(fitbit, never()).logMealToFitbitIfConnected(any(), eq(false))
 
         recreated.updateMeal(ParsedNutritionResponse(meal.foodName, meal.nutrients))
         shadowOf(Looper.getMainLooper()).idle()
         val updated = meal.copy(timestamp = picked)
         verify(meals, times(1)).updateMeal(updated)
-        verify(fitbit, times(1)).logMealToFitbitIfConnected(updated)
+        verify(fitbit, times(1)).logMealToFitbitIfConnected(updated, false)
         verify(meals, never()).logMeal(any())
         Unit
     }
