@@ -83,7 +83,7 @@ class MealPhotoRotationTest {
         whenever(targets.getAllTargets()).thenReturn(flowOf(emptyList()))
         val preferences = mock<UserPreferencesRepository>()
         whenever(preferences.userPreferences).thenReturn(flowOf(UserPreferences()))
-        val contributor = NutritionBackupContributor(meals, targets, preferences, mock(), context)
+        val contributor = NutritionBackupContributor(meals, targets, preferences, mock(), mock(), mock(), context)
         val payload = contributor.export(object : BackupWriteContext {
             override suspend fun putFile(relativePath: String, source: File) {
                 archived[relativePath] = File(context.cacheDir, "archived-photo.jpg").also { source.copyTo(it, overwrite = true) }

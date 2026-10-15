@@ -52,7 +52,7 @@ class FinanceSharingBackupTest {
     private val receiver = "00000000-0000-0000-0000-000000000002"
     private val readContext = object : BackupReadContext { override suspend fun getFile(relativePath: String): File? = null }
     private val writeContext = object : BackupWriteContext { override suspend fun putFile(relativePath: String, source: File) = Unit }
-    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>, val consent: MutableStateFlow<Boolean>, val budget: MutableStateFlow<Long?>)
+    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>, val consent: MutableStateFlow<Boolean>, val budget: MutableStateFlow<Long?>, val patterns: MutableStateFlow<List<com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern>>)
 
     private suspend fun fixture(id: String): Fixture {
         val context: Context = RuntimeEnvironment.getApplication()
@@ -67,6 +67,9 @@ class FinanceSharingBackupTest {
         whenever(consent.consentGiven).thenReturn(expandedConsent)
         whenever(consent.setConsentGiven(any())).thenAnswer { expandedConsent.value = it.getArgument(0); Unit }
         val tracked = MutableStateFlow<List<TrackedNotificationApp>>(emptyList())
+        val patterns = MutableStateFlow<List<com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern>>(emptyList())
+        whenever(consent.trackingPatterns).thenReturn(patterns)
+        whenever(consent.replaceTrackingPatterns(any())).thenAnswer { patterns.value = it.getArgument(0); Unit }
         whenever(consent.trackedApps).thenReturn(tracked)
         whenever(consent.replaceTrackedApps(any())).thenAnswer { tracked.value = it.getArgument(0); Unit }
         val budgets = mock<com.example.petu.feature.finance.domain.budget.FinanceBudgetSettings>()
@@ -91,13 +94,14 @@ class FinanceSharingBackupTest {
             tracked,
             expandedConsent,
             limit,
+            patterns,
         )
     }
 
     @Test fun versionedAllAppConsentRoundTripsButOlderArchivesNeverGrantExpandedScope() = runBlocking {
         val from = fixture(sender)
         val payload = from.backup.export(writeContext)
-        assertEquals(12, from.backup.version)
+        assertEquals(13, from.backup.version)
         val restored = fixture(receiver)
         restored.backup.import(payload, 11, readContext)
         assertTrue(restored.consent.value)
@@ -105,6 +109,18 @@ class FinanceSharingBackupTest {
         assertFalse(restored.consent.value)
         restored.backup.import(payload, 10, readContext)
         assertFalse(restored.consent.value)
+    }
+
+    @Test fun trackingFormatsRoundTripAndOlderArchivesNeverEnableThem() = runBlocking {
+        val from = fixture(sender); val into = fixture(receiver)
+        val pattern = com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern(
+            "owned-format", "notification", "dev.synthetic.messages", "Messages", "sent rs.{number} from bank account {number}", 1)
+        from.patterns.value = listOf(pattern)
+        val payload = from.backup.export(writeContext)
+        into.backup.import(payload, from.backup.version, readContext)
+        assertEquals(listOf(pattern), into.patterns.value)
+        into.backup.import(JsonObject(payload.jsonObject - "trackingPatterns"), 12, readContext)
+        assertTrue(into.patterns.value.isEmpty())
     }
 
     @Test fun trackedAppsAndUnselectedAppHistoryRoundTripAndOlderArchivesUseDefaults() = runBlocking {

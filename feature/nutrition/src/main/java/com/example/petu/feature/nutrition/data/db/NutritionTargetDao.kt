@@ -13,6 +13,9 @@ interface NutritionTargetDao {
     @Query("SELECT * FROM nutrition_targets")
     fun getAllTargets(): Flow<List<NutritionTarget>>
 
+    @Query("SELECT * FROM nutrition_targets")
+    suspend fun snapshot(): List<NutritionTarget>
+
     @Upsert
     suspend fun saveTargets(targets: List<NutritionTarget>)
 

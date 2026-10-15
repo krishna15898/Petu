@@ -25,6 +25,18 @@ class FinanceTrackedAppsViewModel @Inject constructor(
     private val feedback: ActionFeedback,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
+    val trackingPatterns = consent.trackingPatterns
+    fun removeTrackingPattern(id: String) {
+        val generation = try { gate.captureCommandGeneration() } catch (error: IllegalStateException) {
+            feedback.show(error.message ?: "Wait for restore to finish."); return
+        }
+        viewModelScope.launch {
+            try { gate.withCommandGeneration(generation) { consent.removeTrackingPattern(id) } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { feedback.show("Couldn't remove this tracking format. Please try again.") }
+        }
+    }
+
     private val available = MutableStateFlow<List<NotificationApp>>(emptyList())
     val search = saved.getStateFlow("app_search", "")
     val selected = saved.getStateFlow("apps_to_add", arrayListOf<String>())

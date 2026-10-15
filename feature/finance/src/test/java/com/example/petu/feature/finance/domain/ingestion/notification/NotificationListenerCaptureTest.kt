@@ -42,9 +42,10 @@ class NotificationListenerCaptureTest {
         doSuspendableAnswer { invocation ->
             received.send(invocation.getArgument(0))
             IngestOutcome.NotRelevant
-        }.whenever(pipeline).process(any(), any())
+        }.whenever(pipeline).process(any(), any(), any())
         val settings = mock<FinanceConsentState>()
         whenever(settings.consentGiven).thenReturn(flowOf(true))
+        whenever(settings.trackingPatterns).thenReturn(flowOf(emptyList()))
         whenever(settings.trackedApps).thenReturn(flowOf(emptyList()))
         val listener = spy(Robolectric.buildService(NotificationListenerServiceImpl::class.java).get())
         listener.pipeline = Provider { pipeline }
@@ -61,6 +62,40 @@ class NotificationListenerCaptureTest {
             listener.onListenerConnected()
             val reconnected = withTimeout(5_000) { List(3) { received.receive() } }
             assertEquals(hashes, reconnected.map(MessageHasher::hash).toSet())
+        } finally { listener.onDestroy() }
+    }
+
+    @Test fun savedFutureFormatOverridesDisabledAppButNeverCaptureConsent() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val event = posted("dev.synthetic.pattern")
+        val raw = RawMessage(sourceId = "notification", sender = event.packageName,
+            body = "Payment: Paid INR 420 to Cafe", postedAt = java.time.Instant.ofEpochMilli(event.postTime))
+        val pattern = NotificationTrackingPattern("synthetic", raw.sourceId, raw.sender, "Pattern app",
+            com.example.petu.feature.finance.domain.rules.AnalysisRules.formatFor(raw,
+                com.example.petu.feature.finance.domain.parsing.TemplateParser.parse(raw), generalizeMerchant = true), 1L)
+        val received = Channel<Pair<Boolean, Boolean>>(Channel.UNLIMITED)
+        val pipeline = mock<IngestPipeline>()
+        doSuspendableAnswer { invocation ->
+            received.send(invocation.getArgument<Boolean>(1) to invocation.getArgument<Boolean>(2))
+            IngestOutcome.NotRelevant
+        }.whenever(pipeline).process(any(), any(), any())
+        val allowed = kotlinx.coroutines.flow.MutableStateFlow(true)
+        val settings = mock<FinanceConsentState>()
+        whenever(settings.consentGiven).thenReturn(allowed)
+        whenever(settings.trackingPatterns).thenReturn(flowOf(listOf(pattern)))
+        whenever(settings.trackedApps).thenReturn(flowOf(listOf(TrackedNotificationApp(raw.sender, "Pattern app", false))))
+        val listener = spy(Robolectric.buildService(NotificationListenerServiceImpl::class.java).get())
+        listener.pipeline = Provider { pipeline }; listener.backupGate = BackupStateGate(context)
+        listener.consentState = Provider { settings }; listener.apps = NotificationAppCatalog(context)
+        try {
+            listener.onNotificationPosted(event)
+            assertEquals(false to true, withTimeout(5_000) { received.receive() })
+            allowed.value = false
+            listener.onNotificationPosted(event)
+            // Capture's consent check occurs before fetching formats or invoking the pipeline.
+            verify(settings, timeout(5_000).atLeast(3)).consentGiven
+            verify(pipeline, times(1)).process(any(), any(), any())
+            Unit
         } finally { listener.onDestroy() }
     }
 
@@ -86,9 +121,10 @@ class NotificationListenerCaptureTest {
             if (message.sender == "dev.synthetic.cancelled") throw kotlinx.coroutines.CancellationException("Cancelled one request")
             received.send(message)
             IngestOutcome.NotRelevant
-        }.whenever(pipeline).process(any(), any())
+        }.whenever(pipeline).process(any(), any(), any())
         val settings = mock<FinanceConsentState>()
         whenever(settings.consentGiven).thenReturn(flowOf(true))
+        whenever(settings.trackingPatterns).thenReturn(flowOf(emptyList()))
         whenever(settings.trackedApps).thenReturn(flowOf(emptyList()))
         val listener = spy(Robolectric.buildService(NotificationListenerServiceImpl::class.java).get())
         listener.pipeline = Provider { pipeline }
@@ -121,9 +157,10 @@ class NotificationListenerCaptureTest {
         doSuspendableAnswer { invocation ->
             received.send(invocation.getArgument<RawMessage>(0) to invocation.getArgument(1))
             IngestOutcome.NotRelevant
-        }.whenever(pipeline).process(any(), any())
+        }.whenever(pipeline).process(any(), any(), any())
         val settings = mock<FinanceConsentState>()
         whenever(settings.consentGiven).thenReturn(flowOf(true))
+        whenever(settings.trackingPatterns).thenReturn(flowOf(emptyList()))
         whenever(settings.trackedApps).thenReturn(flowOf(emptyList()))
         val listener = Robolectric.buildService(NotificationListenerServiceImpl::class.java).get()
         listener.pipeline = Provider { pipeline }

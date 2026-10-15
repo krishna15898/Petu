@@ -94,12 +94,15 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
             backupGate.withCommandGeneration(generation) {
                 backupGate.withStableState {
                     if (!consentState.get().consentGiven.first()) return@withStableState
+                    val patterns = consentState.get().trackingPatterns.first()
                     bodies.forEach { body ->
-                        pipeline.get().process(RawMessage(
+                        val message = RawMessage(
                             sourceId = "notification", sender = packageName, sourceLabel = sourceLabel,
                             body = body, postedAt = Instant.ofEpochMilli(sbn.postTime),
                             notificationKey = sbn.key.takeIf { extracted.isEmpty() },
-                        ), automaticTracking = automatic)
+                        )
+                        pipeline.get().process(message, automaticTracking = automatic,
+                            forceTracking = patterns.any { NotificationTrackingPatterns.matches(it, message) })
                     }
                 }
             }

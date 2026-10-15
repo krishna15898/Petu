@@ -46,10 +46,11 @@ class TargetSettingInitialLoadTest {
             writes.add(persisted)
         }
     }
-    private val llm = mock<LlmService>()
-    private val targets = mock<NutritionTargetRepository>()
+    private val jobs = mock<com.example.petu.feature.nutrition.domain.async.NutritionTargetJobs>()
+    private val scheduler = mock<com.example.petu.feature.nutrition.domain.async.NutritionTargetScheduler>()
+    private val policy = mock<com.example.petu.core.ai.task.LocalAiExecutionPolicy>()
 
-    private fun model() = TargetSettingViewModel(llm, targets, preferences,
+    private fun model() = TargetSettingViewModel(jobs, scheduler, policy, preferences,
         BackupStateGate(RuntimeEnvironment.getApplication())).also {
         store.put("delayed-profile", it)
         shadowOf(Looper.getMainLooper()).idle()
@@ -58,8 +59,6 @@ class TargetSettingInitialLoadTest {
     @After fun close() = store.clear()
 
     @Test fun `edits and calculation before initial preferences cannot overwrite unseen saved fields`() = runBlocking {
-        whenever(llm.execute(eq(NutritionTasks.computeTargets), anyOrNull(), any()))
-            .thenReturn(AppResult.Failure(AppError.Network(null)))
         val model = model()
         assertFalse(model.uiState.value.profileLoaded)
         assertTrue(model.uiState.value.isProfileLoading)
@@ -74,7 +73,7 @@ class TargetSettingInitialLoadTest {
         assertTrue("No incomplete whole-profile write is allowed before the first read", writes.isEmpty())
         assertEquals(saved, persisted)
         assertEquals("", model.uiState.value.weight)
-        verifyNoInteractions(llm, targets)
+        verifyNoInteractions(jobs, scheduler, policy)
 
         firstRead.complete(saved)
         shadowOf(Looper.getMainLooper()).idle()
@@ -83,7 +82,7 @@ class TargetSettingInitialLoadTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf(saved.copy(weight = "80.5")), writes)
         assertEquals(saved.copy(weight = "80.5"), persisted)
-        verifyNoInteractions(llm, targets)
+        verifyNoInteractions(jobs, scheduler, policy)
     }
 
     @Test fun `failed initial read retains profile and only explicit Retry starts another load`() {
@@ -101,7 +100,7 @@ class TargetSettingInitialLoadTest {
         assertEquals(1, reads)
         assertTrue(writes.isEmpty())
         assertEquals(saved, persisted)
-        verifyNoInteractions(llm, targets)
+        verifyNoInteractions(jobs, scheduler, policy)
 
         model.retryProfileLoad()
         model.retryProfileLoad()

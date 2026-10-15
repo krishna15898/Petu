@@ -52,7 +52,7 @@ class CapturedAppActionsTest {
     }
     @After fun close() { store.clear(); Dispatchers.resetMain() }
     private fun model(saved: SavedStateHandle = SavedStateHandle()): FinanceCapturedMessagesViewModel {
-        val repository = mock<FinanceRepository>()
+        val repository = mock<FinanceRepository> { onBlocking { getRawMessageById(a.id) } doReturn a }
         whenever(repository.getAllRawMessages()).thenReturn(flowOf(listOf(a, b)))
         return FinanceCapturedMessagesViewModel(repository, pipeline, feedback,
             BackupStateGate(RuntimeEnvironment.getApplication()), saved, catalog, consent, dispatcher).also {
@@ -139,4 +139,25 @@ class CapturedAppActionsTest {
         verifyNoInteractions(pipeline)
         verify(feedback).show("Couldn't enable app tracking. Please try again.")
     }
+    @Test fun futureChoiceSavesSourceFormatAndTracksOnlySelectedMessage() = runTest {
+        whenever(pipeline.trackCaptured(a.id)).thenReturn(com.example.petu.feature.finance.domain.ingestion.IngestOutcome.NotRelevant)
+        val model = model()
+        model.onTrack(a.id, futureMatches = true)
+        withTimeout(5_000) { model.state.first { a.id !in it.processingIds } }
+        val pattern = argumentCaptor<com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern>()
+        verify(consent).addTrackingPattern(pattern.capture())
+        assertEquals(a.sender, pattern.firstValue.sender)
+        assertEquals(a.sourceId, pattern.firstValue.sourceId)
+        verify(pipeline, times(1)).trackCaptured(a.id)
+        verify(consent, never()).setTrackedApp(any())
+    }
+    @Test fun singleMessageChoiceDoesNotSaveAFormatOrEnableItsApp() = runTest {
+        whenever(pipeline.trackCaptured(a.id)).thenReturn(com.example.petu.feature.finance.domain.ingestion.IngestOutcome.NotRelevant)
+        val model = model(); model.onTrack(a.id)
+        withTimeout(5_000) { model.state.first { a.id !in it.processingIds } }
+        verify(pipeline).trackCaptured(a.id)
+        verify(consent, never()).addTrackingPattern(any())
+        verify(consent, never()).setTrackedApp(any())
+    }
+
 }

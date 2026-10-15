@@ -118,10 +118,17 @@ object RelevanceFilter {
         return events.singleOrNull()
     }
 
+    private val sentCurrencyPayment = Regex(
+        """^\s*sent\s+(?:rs\.?|inr|₹)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?\b""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE),
+    )
+    private val bankAccountContext = Regex("""\b(?:a/?c|acct?|account)\b""", RegexOption.IGNORE_CASE)
+
     fun isLikelyTransactional(body: String): Boolean {
         val upper = body.uppercase()
         if (otpKeywords.any { upper.contains(it) }) return completedOtpTransaction(body) != null
 
+        val hasSentPayment = sentCurrencyPayment.containsMatchIn(body) && bankAccountContext.containsMatchIn(body)
         val hasStrongEvent = strongTransactionKeywords.any { upper.contains(it) }
         val hasWeakFinancialWord = weakTransactionKeywords.any { upper.contains(it) }
         val hasAmount = currencyAmountRegex.containsMatchIn(body)
@@ -131,11 +138,11 @@ object RelevanceFilter {
         // A generated bill/statement or amount-due notice is not a completed money
         // movement. Reject it unless the same notification also states that a real
         // debit/credit/payment/refund already happened.
-        if (isStatusOnly && !hasStrongEvent) return false
+        if (isStatusOnly && !hasStrongEvent && !hasSentPayment) return false
 
         // A real explicit transaction event wins even if the message also contains
         // promo-ish wording (for example, a cashback that was actually credited).
-        if (hasStrongEvent) return true
+        if (hasStrongEvent || (hasSentPayment && !looksPromotional)) return true
 
         // Weak financial terminology is accepted only when the notification also has
         // a concrete amount and doesn't read like marketing copy.
