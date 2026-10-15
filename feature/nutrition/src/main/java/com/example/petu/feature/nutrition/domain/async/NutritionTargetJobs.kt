@@ -71,9 +71,11 @@ class NutritionTargetJobs @Inject constructor(
 
     suspend fun restore(job: NutritionTargetJob?) = gate.withStableState {
         job?.validate()
-        db.nutritionTargetJobDao().clear()
-        job?.copy(id = 1, jobId = UUID.randomUUID().toString(),
-            status = if (job.status in ACTIVE) "PENDING" else job.status)?.let { db.nutritionTargetJobDao().put(it) }
+        db.withTransaction {
+            db.nutritionTargetJobDao().clear()
+            job?.copy(id = 1, jobId = UUID.randomUUID().toString(),
+                status = if (job.status in ACTIVE) "PENDING" else job.status)?.let { db.nutritionTargetJobDao().put(it) }
+        }
         backups.requestBackup()
     }
     companion object { val ACTIVE = setOf("PENDING", "RUNNING") }
