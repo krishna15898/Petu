@@ -87,8 +87,10 @@ Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
   snapshot of current goals, then returns to Nutrition Targets. Foreground
   WorkManager owns execution across navigation/process recreation. Notification
   permission controls alerts only. Failed calculations keep existing goals and
-  require explicit Retry; changing goals while a job runs rejects its late result.
-  Active jobs survive encrypted backup/import with fresh identities; stale workers
+  require explicit Retry, which captures the current selected model and a fresh job
+  identity; changing goals while a job runs rejects its late result.
+  Active jobs survive encrypted backup/import with fresh identities; rescheduling
+  waits until restore/rollback completes. Stale workers
   cannot change restored targets. The form explains reference-only AI estimates and
   recommends a doctor for personalised goals.
 - Target generation accepts valid partial results: returned goals update the current

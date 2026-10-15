@@ -33,7 +33,7 @@ class NutritionTargetsTest {
     private val store = ViewModelStore()
     private val initial = listOf(NutritionTarget("Calories", 2400.0), NutritionTarget("Protein", 50.0))
     private val targets = InMemoryTargets(initial)
-    private val model = NutritionTargetsViewModel(targets, mock(), mock(), BackupStateGate(RuntimeEnvironment.getApplication())).also {
+    private val model = NutritionTargetsViewModel(targets, mock(), mock(), mock(), BackupStateGate(RuntimeEnvironment.getApplication())).also {
         store.put("targets", it)
         shadowOf(Looper.getMainLooper()).idle()
     }
@@ -83,7 +83,7 @@ class NutritionTargetsTest {
             override suspend fun saveTargets(targets: List<NutritionTarget>) = Unit
             override suspend fun replaceAll(targets: List<NutritionTarget>) { replaced = true }
         }
-        val loadingModel = NutritionTargetsViewModel(delayed, mock(), mock(), BackupStateGate(RuntimeEnvironment.getApplication())).also { store.put("loading", it) }
+        val loadingModel = NutritionTargetsViewModel(delayed, mock(), mock(), mock(), BackupStateGate(RuntimeEnvironment.getApplication())).also { store.put("loading", it) }
         shadowOf(Looper.getMainLooper()).idle()
         assertNull(loadingModel.targets.value)
         loadingModel.saveAllTargets(emptyMap())
