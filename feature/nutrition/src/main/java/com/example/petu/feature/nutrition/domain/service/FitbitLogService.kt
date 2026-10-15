@@ -36,7 +36,9 @@ class FitbitLogService @Inject constructor(
     private val admission = kotlinx.coroutines.sync.Mutex()
     private val requests = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.sync.Mutex>()
 
-    suspend fun logMealToFitbitIfConnected(meal: LoggedMeal) {
+    // Foreground save screens own their qualified result message; background work
+    // and explicit Retry use this service's app-wide failure feedback.
+    suspend fun logMealToFitbitIfConnected(meal: LoggedMeal, emitFailureFeedback: Boolean = true) {
         val admitted = admission.withLock {
             val token = fitbitAuthRepository.getAccessToken()
             if (token.isNullOrBlank() && meal.fitbitLogId == null && meal.fitbitSyncError == null)
@@ -79,7 +81,7 @@ class FitbitLogService @Inject constructor(
                     true
                 }
             }
-            if (changed && result.isFailure) feedback.show(FAILURE_MESSAGE)
+            if (changed && result.isFailure && emitFailureFeedback) feedback.show(FAILURE_MESSAGE)
         }
         try {
             requests.computeIfAbsent(meal.id) { kotlinx.coroutines.sync.Mutex() }.withLock {

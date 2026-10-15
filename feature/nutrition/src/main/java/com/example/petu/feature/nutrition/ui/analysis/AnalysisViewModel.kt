@@ -279,7 +279,7 @@ class AnalysisViewModel @Inject constructor(
         val pending = prepareMealForFitbitSync(meal, mealLogger, fitbitLogService)
         val savedMealId = mealLogger.logMeal(pending)
         val savedMeal = pending.copy(id = savedMealId)
-        fitbitLogService.logMealToFitbitIfConnected(savedMeal)
+        fitbitLogService.logMealToFitbitIfConnected(savedMeal, emitFailureFeedback = false)
         _feedbackEvent.send(mealSaveFeedback(savedMealId, mealLogger, fitbitLogService, "Meal saved"))
         _navigationEvent.send(Unit)
     }
@@ -287,7 +287,7 @@ class AnalysisViewModel @Inject constructor(
     private suspend fun processMealUpdate(meal: LoggedMeal) {
         val pending = prepareMealForFitbitSync(meal, mealLogger, fitbitLogService)
         mealLogger.updateMeal(pending)
-        fitbitLogService.logMealToFitbitIfConnected(pending)
+        fitbitLogService.logMealToFitbitIfConnected(pending, emitFailureFeedback = false)
         _feedbackEvent.send(mealSaveFeedback(pending.id, mealLogger, fitbitLogService, "Meal updated"))
         _navigationEvent.send(Unit)
     }
