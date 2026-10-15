@@ -162,13 +162,12 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                         fitbitSyncAttemptId = if (needsFitbit) java.util.UUID.randomUUID().toString() else null,
                     ).also { mealLogger.updateMeal(it) }
                 } ?: return Result.success()
-                fitbitLogService.logMealToFitbitIfConnected(completed)
+                fitbitLogService.logMealToFitbitIfConnected(completed, emitFailureFeedback = false)
                 backupStateGate.withStableState {
                     val latest = mealLogger.getMealById(mealId)
                     if (latest != null && latest.copy(fitbitLogId = completed.fitbitLogId,
                             fitbitSyncError = completed.fitbitSyncError, fitbitSyncAttemptId = completed.fitbitSyncAttemptId) == completed) {
-                        if (latest.fitbitSyncError == null) notifyCompleted(latest)
-                        else notifySyncFailure(latest)
+                        notifyCompleted(latest)
                     }
                 }
                 Result.success()
@@ -183,19 +182,6 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                 } ?: return Result.success()
                 Result.failure()
             }
-        }
-    }
-
-    private fun notifySyncFailure(meal: LoggedMeal) {
-        val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
-            .setSmallIcon(com.example.petu.core.common.R.drawable.ic_petu_notification)
-            .setContentTitle(com.example.petu.feature.nutrition.domain.service.FitbitLogService.SYNC_NEEDS_ATTENTION)
-            .setContentText(meal.foodName)
-            .setContentIntent(mealContentIntent(meal.id))
-            .setAutoCancel(true).build()
-        if (NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) {
-            try { NotificationManagerCompat.from(applicationContext).notify(NutritionLocalAnalysisScheduler.resultNotificationId(meal.id), notification) }
-            catch (_: SecurityException) { /* The saved retry remains available without notification permission. */ }
         }
     }
 

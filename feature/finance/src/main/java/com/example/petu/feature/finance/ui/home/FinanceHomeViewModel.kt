@@ -45,18 +45,7 @@ data class FinanceHomeUiState(
     val recentTxns: List<Txn> = emptyList(),
     val people: List<SavedPerson> = emptyList(),
     val outbox: List<PendingSplit> = emptyList(),
-    val monthlyBudgetMinor: Long? = null,
-    val budgetLoaded: Boolean = false,
-    val budgetEditor: BudgetEditorState? = null,
 )
-
-data class BudgetEditorState(val amount: String, val saving: Boolean = false, val error: String? = null)
-
-internal fun parseBudgetMinor(text: String): Long? = runCatching {
-    val value = text.trim()
-    require(value.length in 1..24 && Regex("[0-9]+(?:\\.[0-9]{0,2})?").matches(value))
-    java.math.BigDecimal(value).movePointRight(2).longValueExact().takeIf { it > 0 }
-}.getOrNull()
 
 private data class PeriodCategoryTotals(val selection: PeriodSelection, val totals: List<CategoryTotal>)
 
@@ -67,8 +56,6 @@ class FinanceHomeViewModel @Inject constructor(
     private val feedback: ActionFeedback,
     private val sharing: SharingRepository,
     private val splitNetwork: NearbySharingNetwork,
-    private val budgets: com.example.petu.feature.finance.domain.budget.FinanceBudgetSettings,
-    private val backupGate: com.example.petu.core.backup.BackupStateGate,
 ) : PetuViewModel<FinanceHomeUiState, Nothing>(FinanceHomeUiState()) {
 
     private val zone = ZoneId.systemDefault()
@@ -86,8 +73,7 @@ class FinanceHomeViewModel @Inject constructor(
                 periodTotalsFlow,
                 sharing.people,
                 sharing.outbox,
-                budgets.monthlyLimitMinor,
-            ) { allTxns, periodTotals, people, outbox, budget ->
+            ) { allTxns, periodTotals, people, outbox ->
                 val (start, end) = rangeFor(periodTotals.selection)
                 FinanceHomeUiState(
                     selectedMonth = YearMonth.from(start.atZone(zone)),
@@ -100,47 +86,8 @@ class FinanceHomeViewModel @Inject constructor(
                         .take(5),
                     people = people,
                     outbox = outbox,
-                    monthlyBudgetMinor = budget,
-                    budgetLoaded = true,
                 )
-            }.collect { newState -> setState { newState.copy(budgetEditor = budgetEditor) } }
-        }
-    }
-
-    fun editBudget() {
-        if (!state.value.budgetLoaded) return
-        setState { copy(budgetEditor = BudgetEditorState(monthlyBudgetMinor?.let {
-            java.math.BigDecimal.valueOf(it, 2).stripTrailingZeros().toPlainString()
-        }.orEmpty())) }
-    }
-
-    fun changeBudgetAmount(amount: String) {
-        setState { copy(budgetEditor = budgetEditor?.takeUnless { it.saving }?.copy(amount = amount) ?: budgetEditor) }
-    }
-
-    fun dismissBudget() { setState { if (budgetEditor?.saving == true) this else copy(budgetEditor = null) } }
-
-    fun saveBudget(remove: Boolean = false) {
-        val editor = state.value.budgetEditor?.takeUnless { it.saving } ?: return
-        val limit = if (remove) null else parseBudgetMinor(editor.amount)
-        if (!remove && limit == null) {
-            setState { copy(budgetEditor = editor.copy(error = "Enter a positive amount with up to 2 decimal places.")) }
-            return
-        }
-        val generation = try { backupGate.captureCommandGeneration() }
-        catch (blocked: com.example.petu.core.backup.BackupStateException) {
-            setState { copy(budgetEditor = editor.copy(error = blocked.message)) }; return
-        }
-        setState { copy(budgetEditor = editor.copy(saving = true, error = null)) }
-        viewModelScope.launch {
-            try {
-                backupGate.withCommandGeneration(generation) { budgets.setMonthlyLimit(limit) }
-                setState { copy(budgetEditor = null) }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (error: Exception) {
-                setState { copy(budgetEditor = editor.copy(error =
-                    (error as? com.example.petu.core.backup.BackupStateException)?.message ?: "Couldn't save the budget. Please try again.")) }
-            }
+            }.collect { newState -> setState { newState } }
         }
     }
 

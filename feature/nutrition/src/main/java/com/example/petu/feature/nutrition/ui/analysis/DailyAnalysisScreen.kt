@@ -401,11 +401,14 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                         Icon(Icons.Filled.Delete, contentDescription = "Delete meal", tint = MaterialTheme.colorScheme.error)
                     }
                 }
-                Text(
-                    text = timeFormat.format(Date(meal.timestamp)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PetuInkMuted,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = timeFormat.format(Date(meal.timestamp)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PetuInkMuted,
+                    )
+                    MealFitbitBadge(meal)
+                }
                 Spacer(Modifier.height(10.dp))
 
                 when (meal.analysisStatus) {
@@ -455,7 +458,6 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                         }
                     }
                 }
-                if (meal.analysisStatus == null) MealFitbitSyncStatus(meal.id)
             }
         }
     }

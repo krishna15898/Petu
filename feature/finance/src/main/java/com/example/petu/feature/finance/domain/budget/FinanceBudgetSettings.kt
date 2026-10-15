@@ -26,3 +26,10 @@ class FinanceBudgetSettings @Inject constructor(
         backup.requestBackup()
     }
 }
+
+/** Legacy amount decoding remains covered while budget UI is deferred. */
+internal fun parseBudgetMinor(text: String): Long? = runCatching {
+    val value = text.trim()
+    require(value.length in 1..24 && Regex("[0-9]+(?:\\.[0-9]{0,2})?").matches(value))
+    java.math.BigDecimal(value).movePointRight(2).longValueExact().takeIf { it > 0 }
+}.getOrNull()

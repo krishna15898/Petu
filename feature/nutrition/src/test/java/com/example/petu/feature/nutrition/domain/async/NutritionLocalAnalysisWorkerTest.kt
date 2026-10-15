@@ -94,7 +94,7 @@ class NutritionLocalAnalysisWorkerTest {
         verify(llm).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), parts.capture())
         assertTrue((parts.firstValue.single() as com.example.petu.core.ai.provider.LlmPart.Text).text.contains("Two eggs with toast"))
         verifyNoInteractions(images)
-        verify(fitbit).logMealToFitbitIfConnected(stored)
+        verify(fitbit).logMealToFitbitIfConnected(stored, false)
     }
 
     @Test fun successfulEditWithRejectedFitbitSyncKeepsRetryWithoutRunningAiAgain() = runBlocking {
@@ -113,19 +113,21 @@ class NutritionLocalAnalysisWorkerTest {
         val remote = mock<com.example.petu.core.integrations.fitbit.FitbitAuthRepository>()
         whenever(remote.getAccessToken()).thenReturn("synthetic-token")
         whenever(remote.updateFoodLog(eq(88), any())).thenReturn(kotlin.Result.failure(java.io.IOException("synthetic rejection")))
+        val feedback = mock<com.example.petu.core.ui.feedback.ActionFeedback>()
         val service = com.example.petu.feature.nutrition.domain.service.FitbitLogService(
-            remote, meals, com.example.petu.core.ui.feedback.ActionFeedback(), gate)
+            remote, meals, feedback, gate)
         val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, mock(), service, gate)
         assertEquals(Result.success(), worker.doWork())
         assertEquals("One egg", stored.foodName)
+        verifyNoInteractions(feedback)
         assertEquals(75.0, stored.nutrients.first().amount, 0.0)
         assertNull(stored.analysisStatus)
         assertNull(stored.analysisEditInstruction)
         assertEquals(com.example.petu.feature.nutrition.domain.service.FitbitLogService.FAILURE_MESSAGE, stored.fitbitSyncError)
         assertNotNull(stored.fitbitSyncAttemptId)
         val notifications = org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications
-        assertTrue(notifications.none { it.extras.getString(android.app.Notification.EXTRA_TITLE)?.startsWith("Meal analyzed:") == true })
-        assertTrue(notifications.any { it.extras.getString(android.app.Notification.EXTRA_TITLE) == "Meal saved; Fitbit sync needs attention" })
+        assertTrue(notifications.any { it.extras.getString(android.app.Notification.EXTRA_TITLE)?.startsWith("Meal analyzed:") == true })
+        assertTrue(notifications.none { it.extras.getString(android.app.Notification.EXTRA_TITLE) == "Meal saved; Fitbit sync needs attention" })
         assertEquals(Result.success(), worker.doWork())
         verify(remote, times(1)).updateFoodLog(eq(88), any())
         whenever(remote.updateFoodLog(eq(88), any())).thenReturn(kotlin.Result.success(Unit))

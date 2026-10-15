@@ -28,6 +28,8 @@ class FitbitLogService @Inject constructor(
     private val active = MutableStateFlow<Set<String>>(emptySet())
     val activeAttempts = active.asStateFlow()
 
+    fun observeLinked() = fitbitAuthRepository.observeLinked()
+
     suspend fun isConnected(): Boolean = !fitbitAuthRepository.getAccessToken().isNullOrBlank()
 
     // Serialize only admission here. A newer saved edit receives its own durable

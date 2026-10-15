@@ -330,15 +330,11 @@ explicit Retry; new shares and saved-person edits do not clear that failure.
 Android may defer background discovery, so delivery is eventual when both apps
 are closed. People & sharing is common to all mini-apps.
 
-## Monthly budget
+## Deferred budgets
 
-Spends supports one optional recurring monthly INR limit. Set, edit or remove it
-from the monthly overview. The selected month's saved debit total drives spent,
-remaining (or over-budget) and capped progress; credits do not consume the budget.
-Changing the month changes spending, while the same limit applies to every month.
-Amounts retain exact paise and reject nonpositive, excess-precision or overflowing
-values. Writes request automatic backup; Finance backup v12 includes the limit,
-and older archives restore with no budget. Cancel makes no durable change.
+No budget controls, summaries or progress appear in the current app. Category-wise
+budgets are deferred. Preserve existing monthly-budget preference data and its
+backup/import compatibility from earlier prereleases; no upgrade clears it.
 
 ## 2. Parsing pipeline
 

@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 data class MealFitbitStatus(val error: String?, val syncing: Boolean)
-data class MealFitbitSyncUiState(val meals: Map<Long, MealFitbitStatus> = emptyMap())
+data class MealFitbitSyncUiState(val meals: Map<Long, MealFitbitStatus> = emptyMap(), val linked: Boolean = false)
 
 @HiltViewModel
 class MealFitbitSyncViewModel @Inject constructor(
@@ -34,12 +34,12 @@ class MealFitbitSyncViewModel @Inject constructor(
 ) : PetuViewModel<MealFitbitSyncUiState, Nothing>(MealFitbitSyncUiState()) {
     init {
         viewModelScope.launch {
-            combine(meals.getAllMeals(), fitbit.activeAttempts) { stored, active ->
+            combine(meals.getAllMeals(), fitbit.activeAttempts, fitbit.observeLinked()) { stored, active, linked ->
                 MealFitbitSyncUiState(stored.mapNotNull { meal ->
                     val syncing = meal.fitbitSyncAttemptId in active
                     if (meal.fitbitSyncError == null && !syncing) null
                     else meal.id to MealFitbitStatus(meal.fitbitSyncError, syncing)
-                }.toMap())
+                }.toMap(), linked)
             }.collect { next -> setState { next } }
         }
     }
@@ -56,7 +56,7 @@ class MealFitbitSyncViewModel @Inject constructor(
     }
 }
 
-/** The same durable status/retry appears in Daily Nutrition and saved nutrient details. */
+/** Detailed error and explicit retry belong in nutrient details, not meal cards. */
 @Composable
 fun MealFitbitSyncStatus(mealId: Long, viewModel: MealFitbitSyncViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -72,4 +72,27 @@ fun MealFitbitSyncStatus(mealId: Long, viewModel: MealFitbitSyncViewModel = hilt
             PetuRetryButton(onClick = { viewModel.retry(mealId) }, contentDescription = "Retry Fitbit sync")
         }
     }
+}
+
+internal enum class FitbitMealBadge { Synced, NotSynced }
+
+internal fun mealFitbitBadge(linked: Boolean, meal: com.example.petu.feature.nutrition.data.model.LoggedMeal,
+    syncing: Boolean): FitbitMealBadge? = when {
+    !linked -> null
+    meal.fitbitLogId != null && meal.fitbitSyncError == null && !syncing && meal.analysisStatus == null -> FitbitMealBadge.Synced
+    else -> FitbitMealBadge.NotSynced
+}
+
+/** Small status beside the meal time. Open the meal for details and explicit Retry. */
+@Composable
+fun MealFitbitBadge(meal: com.example.petu.feature.nutrition.data.model.LoggedMeal,
+    viewModel: MealFitbitSyncViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val badge = mealFitbitBadge(state.linked, meal, state.meals[meal.id]?.syncing == true) ?: return
+    Icon(
+        painter = androidx.compose.ui.res.painterResource(com.example.petu.core.integrations.fitbit.R.drawable.ic_fitbit),
+        contentDescription = if (badge == FitbitMealBadge.Synced) "Synced with Fitbit" else "Not synced with Fitbit",
+        tint = if (badge == FitbitMealBadge.Synced) androidx.compose.ui.graphics.Color(0xFF00B0B9) else MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(start = 6.dp).size(16.dp),
+    )
 }

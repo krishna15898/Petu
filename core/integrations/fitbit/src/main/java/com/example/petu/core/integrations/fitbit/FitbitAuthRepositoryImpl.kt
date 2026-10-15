@@ -18,6 +18,8 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,6 +62,16 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             Result.failure(e)
         }
     }
+
+    override fun observeLinked(): kotlinx.coroutines.flow.Flow<Boolean> = kotlinx.coroutines.flow.callbackFlow {
+        fun linked() = !encryptedPrefs.getString("fitbit_access_token", null).isNullOrBlank()
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == "fitbit_access_token") trySend(linked())
+        }
+        encryptedPrefs.registerOnSharedPreferenceChangeListener(listener)
+        trySend(linked())
+        awaitClose { encryptedPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
 
     override suspend fun getAccessToken(): String? {
         return encryptedPrefs.getString("fitbit_access_token", null)
