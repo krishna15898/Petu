@@ -32,23 +32,24 @@ diagnostics; raw native messages and user input are never part of that guidance.
 Existing meals/profile input and current targets survive failed attempts. Import
 preserves failed state while assigning fresh generations; only pending/interrupted
 jobs resume automatically. Photo input requires a model with implemented image support.
-Fitbit errors keep local meal changes. A saved per-meal error and attempt identity
-survive process death and appear with an explicit Retry in Daily Nutrition and
-nutrient details. Retry sends the saved food payload only; it never reruns AI.
+Fitbit failures keep local meal changes and a durable per-meal retry handle.
+Daily Nutrition shows only a small Fitbit logo beside the meal time while an account
+is linked: red until the current meal is synced, Fitbit teal after success, and
+hidden when unlinked. A remote ID alone is not success if a newer edit or sync is
+pending/failed. Connection changes update the badges live. Cards contain no Fitbit
+error paragraph or retry button; nutrient details retain the saved error and explicit
+Fitbit-only Retry. Automatic sync failures produce no failure toast and do not turn
+successful meal analysis/save feedback into an error. AI completion still reports
+the successful analysis. Retry never reruns AI.
 Sync admission rejects duplicate attempts atomically, including taps that read the
 first pending write before UI collection. Newer saved edits commit their own retry
 handle before waiting for that meal's active request. Before sending, recheck the
 saved attempt and use any remote ID returned by the preceding creation; superseded
 queued snapshots send nothing. Cancellation retains the newer retry handle. A new
-edit is new work; failed work still requires explicit Retry.
-Manual saves (including favourite quick logging) share the pre-save intent helper.
-They and AI completion commit the sync retry handle with the new nutrients before calling
-Fitbit. Background result notifications and foreground save feedback use
-“Meal saved; Fitbit sync needs attention” after a rejected sync. A newer pending
-attempt is described as still syncing. Foreground saves own that single feedback
-message and suppress the service toast; background work and explicit Retry retain
-service failure feedback. Local success still navigates to Daily
-Nutrition, where the saved remote error and Retry remain visible. Startup and import never retry failed sync automatically;
+edit is new work; failed work still requires explicit Retry. Manual saves (including
+favourite quick logging) and AI completion commit the sync retry handle with new
+nutrients before external sync. Local success still navigates to Daily Nutrition.
+Startup and import never retry failed sync automatically;
 import gives retry handles fresh identities. Older responses cannot clear or replace
 a newer attempt, restored state or a changed food payload. Expiry is checked
 before a later user attempt, without replaying a failed API request. Confirmed meal deletion from both Daily Nutrition and nutrient details removes the local

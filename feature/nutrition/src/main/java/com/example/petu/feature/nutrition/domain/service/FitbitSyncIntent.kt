@@ -17,18 +17,3 @@ internal suspend fun prepareMealForFitbitSync(
             fitbitSyncAttemptId = UUID.randomUUID().toString())
     else linked
 }
-
-/** A successful local save must describe the current remote status explicitly. */
-internal suspend fun mealSaveFeedback(
-    mealId: Long,
-    mealLogger: MealLogger,
-    fitbitLogService: FitbitLogService,
-    localSuccess: String,
-): String {
-    val saved = mealLogger.getMealById(mealId) ?: return localSuccess
-    val error = saved.fitbitSyncError ?: return localSuccess
-    return if (error == FitbitLogService.PENDING_MESSAGE &&
-        saved.fitbitSyncAttemptId in fitbitLogService.activeAttempts.value)
-        "Meal saved; syncing with Fitbit"
-    else FitbitLogService.SYNC_NEEDS_ATTENTION
-}

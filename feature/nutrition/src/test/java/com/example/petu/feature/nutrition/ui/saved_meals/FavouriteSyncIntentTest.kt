@@ -45,7 +45,7 @@ class FavouriteSyncIntentTest {
     @Test fun connectedFavouriteKeepsPendingSyncAcrossCancellationAndReopen() = persistsBeforeSync(true)
     @Test fun disconnectedFavouriteLogsLocallyWithoutAPendingFitbitError() = persistsBeforeSync(false)
 
-    @Test fun rejectedFavouriteReportsSavedMealAndFitbitAttentionThenNavigates() = runTest {
+    @Test fun rejectedFavouriteReportsLocalSuccessWithoutFitbitPopupThenNavigates() = runTest {
         val context = RuntimeEnvironment.getApplication()
         val name = "owned-favourite-outcome-${UUID.randomUUID()}"
         val db = Room.databaseBuilder(context, AppDatabase::class.java, name).allowMainThreadQueries().build()
@@ -67,7 +67,7 @@ class FavouriteSyncIntentTest {
                 listOf(NutrientDetail("Calories", 150.0, "kcal")), 150.0, 12.0, 0.0, 10.0)
             vm.logMeal(favourite)
             assertEquals(listOf(
-                SavedMealsEffect.Feedback("Meal saved; Fitbit sync needs attention"),
+                SavedMealsEffect.Feedback("Logged Two eggs"),
                 SavedMealsEffect.NavigateToLog,
             ), vm.effects.take(2).toList())
             val saved = meals.getAllMeals().first().single()

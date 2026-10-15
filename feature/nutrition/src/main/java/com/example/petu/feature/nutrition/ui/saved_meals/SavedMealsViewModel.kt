@@ -8,7 +8,6 @@ import com.example.petu.feature.nutrition.data.model.SavedMeal
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.service.FitbitLogService
 import com.example.petu.feature.nutrition.domain.service.prepareMealForFitbitSync
-import com.example.petu.feature.nutrition.domain.service.mealSaveFeedback
 import dagger.hilt.android.lifecycle.HiltViewModel
 import com.example.petu.feature.nutrition.ui.launchNutritionAction
 import kotlinx.coroutines.launch
@@ -50,7 +49,7 @@ class SavedMealsViewModel @Inject constructor(
             val pending = prepareMealForFitbitSync(loggedMeal, mealLogger, fitbitLogService)
             val insertedId = mealLogger.logMeal(pending)
             fitbitLogService.logMealToFitbitIfConnected(pending.copy(id = insertedId), emitFailureFeedback = false)
-            sendEffect(SavedMealsEffect.Feedback(mealSaveFeedback(insertedId, mealLogger, fitbitLogService, "Logged ${savedMeal.name}")))
+            sendEffect(SavedMealsEffect.Feedback("Logged ${savedMeal.name}"))
             sendEffect(SavedMealsEffect.NavigateToLog)
         }
         return savedMeal.name

@@ -97,7 +97,7 @@ class MealAiEditQueueTest {
         verifyNoInteractions(llm)
     }
 
-    @Test fun rejectedEditorSyncQualifiesFeedbackButKeepsTheSavedEditAndNavigation() = runTest {
+    @Test fun rejectedEditorSyncKeepsLocalSuccessAndSavedEditAndNavigation() = runTest {
         val original = LoggedMeal(7, "One egg", null, 1234,
             listOf(NutrientDetail("Calories", 75.0, "kcal")), fitbitLogId = 88)
         var stored = original
@@ -118,7 +118,7 @@ class MealAiEditQueueTest {
         val feedback = kotlinx.coroutines.CoroutineScope(coroutineContext).async { vm.feedbackEvent.first() }
         val navigation = kotlinx.coroutines.CoroutineScope(coroutineContext).async { vm.navigationEvent.first() }
         vm.updateMeal(ParsedNutritionResponse("Two eggs", listOf(NutrientDetail("Calories", 150.0, "kcal"))))
-        assertEquals("Meal saved; Fitbit sync needs attention", feedback.await())
+        assertEquals("Meal updated", feedback.await())
         assertEquals(Unit, navigation.await())
         assertEquals("Two eggs", stored.foodName)
         assertEquals(150.0, stored.nutrients.single().amount, 0.0)

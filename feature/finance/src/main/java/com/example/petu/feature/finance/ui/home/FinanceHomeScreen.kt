@@ -29,11 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -62,31 +57,6 @@ fun FinanceHomeScreen(
     viewModel: FinanceHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
-    uiState.budgetEditor?.let { editor ->
-        AlertDialog(
-            onDismissRequest = viewModel::dismissBudget,
-            title = { Text("Monthly budget") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("One limit for each month.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
-                        value = editor.amount, onValueChange = viewModel::changeBudgetAmount,
-                        label = { Text("Amount (₹)") }, singleLine = true, enabled = !editor.saving,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        isError = editor.error != null, modifier = Modifier.fillMaxWidth(),
-                    )
-                    editor.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    if (uiState.monthlyBudgetMinor != null) PetuActionButton(
-                        onClick = { viewModel.saveBudget(remove = true) }, enabled = !editor.saving,
-                    ) { Text("Remove budget") }
-                }
-            },
-            confirmButton = { PetuActionButton(onClick = { viewModel.saveBudget() }, enabled = !editor.saving) {
-                Text(if (editor.saving) "Saving…" else "Save")
-            } },
-            dismissButton = { PetuActionButton(onClick = viewModel::dismissBudget, enabled = !editor.saving) { Text("Cancel") } },
-        )
-    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
@@ -178,28 +148,6 @@ fun FinanceHomeScreen(
                         color = PetuInkMuted,
                         modifier = Modifier.padding(top = 14.dp),
                     )
-                }
-            }
-
-            PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Monthly budget", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        PetuActionButton(onClick = viewModel::editBudget, enabled = uiState.budgetLoaded) {
-                            Text(if (uiState.monthlyBudgetMinor == null) "Set budget" else "Edit")
-                        }
-                    }
-                    uiState.monthlyBudgetMinor?.let { limit ->
-                        val spent = uiState.periodSpendMinor
-                        Text("${formatMinorAsRupees(spent)} of ${formatMinorAsRupees(limit)} spent")
-                        LinearProgressIndicator(progress = { (spent.toDouble() / limit).toFloat().coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = if (spent > limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                        Text(if (spent > limit) "${formatMinorAsRupees(spent - limit)} over budget"
-                            else "${formatMinorAsRupees(limit - spent)} remaining",
-                            color = if (spent > limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                 }
             }
 
