@@ -119,7 +119,7 @@ object RelevanceFilter {
     }
 
     private val sentCurrencyPayment = Regex(
-        """^\s*sent\s+(?:rs\.?|inr|₹)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?\b""",
+        """^\s*(?:[^\r\n:]{1,120}:\s*)?sent\s+(?:rs\.?|inr|₹)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?\b""",
         setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE),
     )
     private val bankAccountContext = Regex("""\b(?:a/?c|acct?|account)\b""", RegexOption.IGNORE_CASE)
