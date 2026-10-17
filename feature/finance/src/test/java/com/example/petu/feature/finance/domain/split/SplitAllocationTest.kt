@@ -46,5 +46,14 @@ class SplitAllocationTest {
         assertEquals(8_481L, shares.sum())
         assertEquals(listOf(4_241L, 4_240L), shares)
     }
+
+    @Test fun `zero weights stay zero and every paise goes to the remaining participants`() {
+        assertEquals(listOf(25_677L, 0L), allocateWeightedAmounts(25_677, listOf(100, 0)))
+        assertEquals(listOf(0L, 25_677L), allocateWeightedAmounts(25_677, listOf(0, 100)))
+        assertEquals(listOf(1L, 0L, 1L), allocateWeightedAmounts(2, listOf(50, 0, 50)))
+        assertEquals(0L, allocateSplitAmounts(100, 0, listOf(100)).selfAmountMinor)
+        org.junit.Assert.assertTrue(runCatching { allocateWeightedAmounts(100, listOf(0, 0)) }.isFailure)
+        org.junit.Assert.assertTrue(runCatching { allocateSplitAmounts(100, -1, listOf(101)) }.isFailure)
+    }
 }
 

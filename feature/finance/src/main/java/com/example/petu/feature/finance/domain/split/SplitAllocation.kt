@@ -11,7 +11,7 @@ data class SplitAmounts(
 fun allocateWeightedAmounts(totalMinor: Long, weights: List<Int>): List<Long> {
     require(totalMinor > 0)
     require(weights.size in 2..8)
-    require(weights.all { it > 0 })
+    require(weights.all { it >= 0 } && weights.any { it > 0 })
     // Sum in Long: up to eight positive Int weights must not overflow an Int.
     val denominator = BigInteger.valueOf(weights.sumOf { it.toLong() })
     val total = BigInteger.valueOf(totalMinor)
@@ -27,13 +27,12 @@ fun allocateWeightedAmounts(totalMinor: Long, weights: List<Int>): List<Long> {
     val remainder = (totalMinor - result.sum()).toInt()
     val order = parts.indices.sortedWith(compareByDescending<Int> { parts[it][1] }.thenBy { it })
     repeat(remainder) { index -> result[order[index]] += 1L }
-    require(result.all { it > 0 }) { "The amount is too small for these shares." }
     return result
 }
 
 fun allocateSplitAmounts(totalMinor: Long, selfPercent: Int, peerPercents: List<Int>): SplitAmounts {
     val weights = listOf(selfPercent) + peerPercents
-    require(weights.all { it in 1..100 } && weights.sum() == 100)
+    require(weights.all { it in 0..100 } && weights.sum() == 100)
     val values = allocateWeightedAmounts(totalMinor, weights)
     return SplitAmounts(values.first(), values.drop(1))
 }

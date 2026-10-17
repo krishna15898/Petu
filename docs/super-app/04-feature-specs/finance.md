@@ -309,11 +309,22 @@ date and private note). A received shared transaction remains read-only except f
 its private device-local note, but it uses the same field geometry as every other
 transaction so shared records no longer look like a separate screen.
 
-The sender may also edit the allocation for the existing participant set using
-either **percentages or exact amounts**; amount mode again auto-fills the final
-participant from the original total. Participant add/remove is deliberately not part
-of split editing yet because
-removing a participant needs an explicit revocation contract. Every allocation edit
+The sender may edit **percentages or exact amounts**, including zero shares, and
+uncheck any participant (including themselves) to remove that person. At least one
+person must remain selected. Amount mode auto-fills the last selected participant;
+all shares stay non-negative and total the original expense. Unchecking redistributes
+the full total among the remaining people; zero percent does not uncheck a person.
+A removed participant stays as an excluded zero-share entry in the revision payload
+and history, but is omitted from the current participant summary. The sender queues
+that zero-share revision for every original recipient, including removed people, so
+their existing transaction is cleared to zero instead of retaining an old expense.
+Later edits stop sending to excluded people; an outstanding removal keeps its exact
+payload and failed state until explicit Retry, rather than sharing future changes.
+The editor reopens with exclusions intact and allows reselecting original people;
+it does not add new people. Old payloads default to included, and that default is
+omitted from encoding so legacy replay digests remain unchanged. Zero/removal
+revisions require updated peers; incompatible peers fail without reallocating shares.
+Every allocation or inclusion edit
 creates a monotonically increasing split revision with a new transfer id per
 recipient, persists the previous allocation plus its applied timestamp in the split
 history, and queues the new revision. Receivers apply only newer revisions; a late

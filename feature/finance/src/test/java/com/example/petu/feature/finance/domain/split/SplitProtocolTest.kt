@@ -29,4 +29,25 @@ class SplitProtocolTest {
         assertEquals(plan, TxnSplitCodec.decode(TxnSplitCodec.encode(plan)))
         assertNull(TxnSplitCodec.decode("not json"))
     }
+
+    @Test fun `legacy transfer encoding and replay digest do not change for included participants`() {
+        val legacy = """{"protocolVersion":2,"transferId":"$group:$recipient","recipientDeviceId":"$recipient","split":{"groupId":"$group","originalAmountMinor":100,"senderDeviceId":"$owner","senderName":"Alice","senderPhotoBase64":null,"participants":[{"deviceId":"$owner","name":"Alice","photoBase64":null,"amountMinor":50},{"deviceId":"$recipient","name":"Bob","photoBase64":null,"amountMinor":50}],"allocationPercents":null,"revision":1,"appliedAtEpochMs":0,"editHistory":[]},"merchant":"Dinner","category":"OTHER","customCategory":null,"occurredAtEpochMs":1000,"currency":"INR","sourceMessageBody":null,"originalOccurredAtEpochMs":null}"""
+        val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), legacy)
+        transfer.validate()
+        assertEquals(legacy, splitJson.encodeToString(SplitTransfer.serializer(), transfer))
+        assertEquals(java.security.MessageDigest.getInstance("SHA-256").digest(legacy.toByteArray())
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }, transfer.digest())
+        assertTrue(transfer.split.participants.all { it.included })
+    }
+
+    @Test fun `excluded participants must have zero shares and someone must remain included`() {
+        val removed = info().copy(participants = listOf(
+            SplitPerson(owner, "Alice", amountMinor = 100),
+            SplitPerson(recipient, "Bob", amountMinor = 0, included = false)), allocationPercents = listOf(100, 0))
+        removed.validate()
+        val decoded = splitJson.decodeFromString(SplitInfo.serializer(), splitJson.encodeToString(SplitInfo.serializer(), removed))
+        assertFalse(decoded.participants.last().included)
+        assertTrue(runCatching { removed.copy(participants = info().participants.map { it.copy(included = false) }).validate() }.isFailure)
+        assertTrue(runCatching { removed.copy(allocationPercents = listOf(99, 1)).validate() }.isFailure)
+    }
 }

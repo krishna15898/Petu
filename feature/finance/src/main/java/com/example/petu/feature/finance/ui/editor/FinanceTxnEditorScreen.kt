@@ -173,9 +173,9 @@ fun FinanceTxnEditorScreen(
             EditSplitDialog(
                 split = split,
                 onDismiss = { showEditSplitDialog = false },
-                onConfirm = { percentages, amountsMinor ->
+                onConfirm = { percentages, amountsMinor, includedIds ->
                     showEditSplitDialog = false
-                    viewModel.onEditSplitConfirmed(percentages, amountsMinor)
+                    viewModel.onEditSplitConfirmed(percentages, amountsMinor, includedIds)
                 },
             )
         }
@@ -585,7 +585,7 @@ private fun SharedExpenseSummary(
 ) {
     val selfDeviceId = if (isSender) split.senderDeviceId else localDeviceId
     val counterpartyNames = split.participants
-        .filterNot { it.deviceId == selfDeviceId }
+        .filter { it.included && it.deviceId != selfDeviceId }
         .map { participant ->
             people.firstOrNull { it.deviceId == participant.deviceId }?.displayName ?: participant.name
         }
@@ -596,13 +596,15 @@ private fun SharedExpenseSummary(
 
     fun revisionAllocations(participants: List<com.example.petu.feature.finance.domain.split.SplitPerson>): String =
         participants.joinToString(" · ") { person ->
-            "${displayName(person.deviceId, person.name)} ${formatMinorAsRupees(person.amountMinor)}"
+            "${displayName(person.deviceId, person.name)} ${if (person.included) formatMinorAsRupees(person.amountMinor) else "Removed"}"
         }
 
     PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = if (isSender) {
-                "You split this expense with ${counterpartyNames.joinToString(", ")}"
+                if (counterpartyNames.isEmpty()) "Only your share remains" else "You split this expense with ${counterpartyNames.joinToString(", ")}"
+            } else if (split.participants.any { it.deviceId == localDeviceId && !it.included }) {
+                "You were removed from this split"
             } else {
                 "${people.firstOrNull { it.deviceId == split.senderDeviceId }?.displayName ?: split.senderName} shared this expense with you"
             },
@@ -616,7 +618,8 @@ private fun SharedExpenseSummary(
             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
         )
 
-        split.participants.forEachIndexed { index, participant ->
+        val includedPeople = split.participants.filter { it.included }
+        includedPeople.forEachIndexed { index, participant ->
             val person = people.firstOrNull { it.deviceId == participant.deviceId }
             val name = displayName(participant.deviceId, participant.name)
             Row(
@@ -645,7 +648,7 @@ private fun SharedExpenseSummary(
                 }
                 Text(formatMinorAsRupees(participant.amountMinor), style = MaterialTheme.typography.bodyMedium)
             }
-            if (index != split.participants.lastIndex) PetuListDivider()
+            if (index != includedPeople.lastIndex) PetuListDivider()
         }
 
         if (onEditSplit != null) {
