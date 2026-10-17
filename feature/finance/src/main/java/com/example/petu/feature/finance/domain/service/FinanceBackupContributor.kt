@@ -214,6 +214,15 @@ class FinanceBackupContributor @Inject constructor(
             db.sharingDao().clearOutbox()
             db.sharingDao().restoreOutbox(outbox.map { delivered[it.transferId] ?: it })
             if (ctx.isRollback) db.sharingDao().clearReceipts()
+            else restoredReceipts.filter { it.revisionJson != null }.forEach { imported ->
+                val retained = db.sharingDao().receipt(imported.transferId)
+                if (retained != null && retained.revisionJson == null) {
+                    require(retained.payloadDigest == null || imported.payloadDigest == null ||
+                        retained.payloadDigest == imported.payloadDigest) { "Conflicting split receipt" }
+                    // Transfer identity remains stable even when restored ledger IDs differ.
+                    db.sharingDao().updateReceipt(retained.copy(revisionJson = imported.revisionJson))
+                }
+            }
             db.sharingDao().restoreReceipts(restoredReceipts)
         }
         consentState.setConsentGiven(decoded.captureConsentGiven && payloadVersion >= 11 &&
