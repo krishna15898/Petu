@@ -278,6 +278,8 @@ class SharingRepositoryTest {
         val (from, _, _) = prepare()
         from.second.editSplit(from.first.txnDao().getAllSnapshot().single(), listOf(100, 0), includedParticipantIds = setOf(senderId))
         val removal = from.first.sharingDao().outboxSnapshot().single()
+        from.second.refreshPendingSplitMetadata(from.first.txnDao().getAllSnapshot().single().copy(merchant = "Private after removal"))
+        assertEquals(removal, from.first.sharingDao().pending(removal.transferId))
         from.second.markFailed(removal.transferId)
         val failed = from.first.sharingDao().pending(removal.transferId)!!
         from.second.editSplit(from.first.txnDao().getAllSnapshot().single(), customAmountsMinor = listOf(33_920L, 0L))

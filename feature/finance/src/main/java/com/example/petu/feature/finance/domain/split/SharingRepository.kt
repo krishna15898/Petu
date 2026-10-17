@@ -263,7 +263,9 @@ class SharingRepository @Inject constructor(
                 .filter { it.groupId == groupId && it.status == "PENDING" && it.attempts == 0 }
                 .forEach { item ->
                     val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson)
-                    if (transfer.split.revision != info.revision) return@forEach
+                    if (transfer.split.revision != info.revision ||
+                        info.participants.none { it.deviceId == item.recipientDeviceId && it.included }
+                    ) return@forEach
                     val updated = transfer.copy(
                         split = info,
                         merchant = txn.merchant.trim(),
