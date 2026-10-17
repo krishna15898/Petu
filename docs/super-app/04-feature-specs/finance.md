@@ -321,7 +321,9 @@ their existing transaction is cleared to zero instead of retaining an old expens
 If the recipient has never received that group, a removal is acknowledged without
 creating a transaction. Durable receipt metadata retains the received revision and
 sender, preventing a delayed original from creating the expense later; a genuinely
-newer re-addition can create it. Receipt metadata survives backup and ledger deletion.
+newer re-addition can create it. Receipt metadata survives backup and ledger deletion. Upgrades and older-backup
+imports hydrate the matching latest legacy receipt while its transaction still
+exists, before any replacement can discard that ledger snapshot.
 Later edits stop sending to excluded people; an outstanding removal keeps its exact
 payload and failed state until explicit Retry, rather than sharing future changes.
 The editor reopens with exclusions intact and allows reselecting original people;

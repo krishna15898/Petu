@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.data.db
 
 import android.content.Context
 import androidx.room.Room
+import com.example.petu.feature.finance.domain.split.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -108,6 +109,34 @@ class FinanceMigrationTest {
             val receipt = room.sharingDao().receipt("legacy")!!
             assertEquals("digest", receipt.payloadDigest)
             assertNull(receipt.revisionJson)
+        } finally { room.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun `v13 migration backfills the matching latest received revision before ledger deletion`() = runBlocking {
+        val name = "finance-receipts-${UUID.randomUUID()}"
+        createV4(name, 0, schemaVersion = 13)
+        val sender = "00000000-0000-0000-0000-000000000001"
+        val recipient = "00000000-0000-0000-0000-000000000002"
+        val group = "00000000-0000-0000-0000-000000000003"
+        val split = SplitInfo(group, 100L, sender, "Alice", participants = listOf(
+            SplitPerson(sender, "Alice", amountMinor = 100),
+            SplitPerson(recipient, "Bob", amountMinor = 0, included = false)), revision = 2)
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use {
+            it.execSQL("UPDATE txns SET source = 'NEARBY_SPLIT', amountMinor = 0, originalAmountMinor = 100, splitGroupId = ?, splitInfoJson = ? WHERE id = 9",
+                arrayOf(group, splitJson.encodeToString(SplitInfo.serializer(), split)))
+            it.execSQL("INSERT INTO split_receipts(transferId,txnId,receivedAt) VALUES (?,9,1)", arrayOf("$group:$recipient"))
+            it.execSQL("INSERT INTO split_receipts(transferId,txnId,receivedAt) VALUES (?,9,2)", arrayOf(split.transferIdFor(recipient)))
+        }
+        val room = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
+            .addMigrations(MIGRATION_13_14).allowMainThreadQueries().build()
+        try {
+            assertNull(room.sharingDao().receipt("$group:$recipient")!!.revisionJson)
+            val receipt = room.sharingDao().receipt(split.transferIdFor(recipient))!!
+            val metadata = splitJson.decodeFromString(ReceivedSplitRevision.serializer(), receipt.revisionJson!!)
+            assertEquals(2, metadata.revision)
+            assertEquals(sender, metadata.senderDeviceId)
+            room.txnDao().deleteById(9)
+            assertEquals(receipt, room.sharingDao().revisionsForGroup("$group:%").single())
         } finally { room.close(); context.deleteDatabase(name) }
     }
 }

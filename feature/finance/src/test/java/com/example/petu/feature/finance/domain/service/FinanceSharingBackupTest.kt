@@ -395,6 +395,40 @@ class FinanceSharingBackupTest {
         assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
     }
 
+    @Test fun `legacy imported and retained receipts hydrate before an older restore removes the ledger`() = runBlocking {
+        val from = fixture(sender)
+        val first = queued(from)
+        from.splits.editSplit(from.db.txnDao().getAllSnapshot().single(), listOf(100, 0), includedParticipantIds = setOf(sender))
+        val removal = splitJson.decodeFromString(SplitTransfer.serializer(), from.db.sharingDao().outboxSnapshot().single().payloadJson)
+        val legacy = fixture(receiver)
+        val senderProfile = NearbyProfile(sender, "Alice", publicKey = testPublicKey(1))
+        legacy.splits.remember(senderProfile);legacy.splits.savePerson(sender, "Alice")
+        val txnId = legacy.db.txnDao().upsert(Txn(amountMinor = 0, direction = Direction.DEBIT,
+            merchant = "Dinner", category = Category.OTHER, occurredAt = Instant.EPOCH,
+            source = TxnSource.NEARBY_SPLIT, splitGroupId = removal.split.groupId,
+            originalAmountMinor = removal.split.originalAmountMinor,
+            splitInfoJson = splitJson.encodeToString(SplitInfo.serializer(), removal.split)))
+        legacy.db.sharingDao().insertReceipt(ReceivedSplit(removal.transferId, txnId, 1))
+        val archive = legacy.backup.export(writeContext)
+        val restored = fixture(receiver)
+        val emptyArchive = restored.backup.export(writeContext)
+        restored.backup.import(archive, 13, readContext)
+        val hydrated = restored.db.sharingDao().receipt(removal.transferId)!!
+        assertNotNull(hydrated.revisionJson)
+        assertNull(hydrated.payloadDigest)
+        restored.db.sharingDao().updateReceipt(hydrated.copy(revisionJson = null))
+        restored.backup.import(emptyArchive, 13, readContext)
+        assertTrue(restored.db.txnDao().getAllSnapshot().isEmpty())
+        assertNotNull(restored.db.sharingDao().receipt(removal.transferId)!!.revisionJson)
+        restored.splits.remember(senderProfile);restored.splits.savePerson(sender, "Alice")
+        val result = restored.splits.receiveSplit(senderProfile, first)
+        assertTrue(result.accepted)
+        assertFalse(result.created)
+        assertTrue(restored.db.txnDao().getAllSnapshot().isEmpty())
+        assertFalse(restored.splits.receiveSplit(senderProfile, removal).created)
+        assertEquals(removal.digest(), restored.db.sharingDao().receipt(removal.transferId)!!.payloadDigest)
+    }
+
     @Test fun `restoring an older sender backup keeps delivered status`() = runBlocking {
         val from = fixture(sender)
         val transfer = queued(from)

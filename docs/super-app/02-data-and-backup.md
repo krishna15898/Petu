@@ -355,7 +355,10 @@ It does not trigger automatic backups.
 
 Finance v14 retains split receipt revision metadata, including acknowledged removals
 with no transaction. Finance database v14 adds its nullable receipt column without
-changing existing receipts; older archives omit the metadata. Finance v12 includes the optional recurring monthly budget; older archives restore
+changing existing receipt IDs or digests. It backfills matching latest received
+revisions from the ledger. Older-backup imports hydrate both imported receipts and
+retained legacy receipts before replacing transactions; older archives may omit
+the metadata. Finance v12 includes the optional recurring monthly budget; older archives restore
 without a limit. Finance v11 introduced versioned all-app capture consent, tracked-app
 package/label/enabled overrides and all locally captured notification history;
 older archives use empty overrides and the current installation's finance/SMS defaults.
