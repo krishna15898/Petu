@@ -16,6 +16,7 @@ import com.example.petu.feature.finance.data.model.ReceivedSplit
 import com.example.petu.feature.finance.data.model.AnalysisRule
 import com.example.petu.feature.finance.data.model.AnalysisRuleVersion
 import com.example.petu.feature.finance.data.model.AnalysisRulePreview
+import com.example.petu.feature.finance.domain.split.forReceipt
 
 @Database(entities = [Account::class, Txn::class, RawMessageRecord::class, CategoryRule::class,
     SavedPerson::class, PendingSplit::class, ReceivedSplit::class, AnalysisRule::class,
@@ -164,5 +165,17 @@ val MIGRATION_12_13: Migration = object : Migration(12, 13) {
 val MIGRATION_13_14: Migration = object : Migration(13, 14) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE split_receipts ADD COLUMN revisionJson TEXT")
+        val revisions = mutableMapOf<Long, com.example.petu.feature.finance.domain.split.ReceivedSplitRevision?>()
+        db.query("SELECT r.transferId, r.txnId, t.splitInfoJson FROM split_receipts r JOIN txns t ON t.id = r.txnId WHERE t.source = 'NEARBY_SPLIT' AND t.splitInfoJson IS NOT NULL").use { rows ->
+            while (rows.moveToNext()) {
+                val transferId = rows.getString(0)
+                val txnId = rows.getLong(1)
+                val revision = revisions.getOrPut(txnId) {
+                    com.example.petu.feature.finance.domain.split.receivedRevisionFromSplit(rows.getString(2))
+                }
+                val metadata = revision?.forReceipt(transferId) ?: continue
+                db.execSQL("UPDATE split_receipts SET revisionJson = ? WHERE transferId = ?", arrayOf(metadata, transferId))
+            }
+        }
     }
 }

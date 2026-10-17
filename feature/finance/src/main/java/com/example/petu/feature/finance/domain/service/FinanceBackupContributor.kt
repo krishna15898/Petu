@@ -182,16 +182,24 @@ class FinanceBackupContributor @Inject constructor(
                 item
             }
         }
-        decoded.splitReceipts.forEach { receipt ->
+        val restoredReceipts = com.example.petu.feature.finance.domain.split.hydrateSplitReceiptRevisions(decoded.splitReceipts, decoded.txns)
+        restoredReceipts.forEach { receipt ->
             receipt.revisionJson?.let { raw ->
                 val split = splitJson.decodeFromString(com.example.petu.feature.finance.domain.split.ReceivedSplitRevision.serializer(), raw).also { it.validate() }
                 val recipientId = receipt.transferId.takeLast(36)
                 require(receipt.txnId >= 0 && receipt.transferId == split.transferIdFor(recipientId))
                 require(recipientId != split.senderDeviceId && recipientId in split.participantIds)
-                require(receipt.payloadDigest?.matches(Regex("[a-f0-9]{64}")) == true)
+                require(receipt.payloadDigest == null || receipt.payloadDigest.matches(Regex("[a-f0-9]{64}")))
             }
         }
         db.withTransaction {
+            if (!ctx.isRollback) {
+                // Hydrate before replacement removes a newer legacy ledger snapshot.
+                val currentReceipts = db.sharingDao().receiptSnapshot()
+                val hydrated = com.example.petu.feature.finance.domain.split.hydrateSplitReceiptRevisions(currentReceipts, db.txnDao().getAllSnapshot())
+                hydrated.zip(currentReceipts).filter { (after, before) -> after != before }
+                    .forEach { (receipt, _) -> db.sharingDao().updateReceipt(receipt) }
+            }
             // Ordinary older backups keep replay tombstones because other devices cannot
             // be rolled back. Internal recovery instead restores the exact staged state;
             // attempted-import delivery statuses must not suppress pre-import pending work.
@@ -206,7 +214,7 @@ class FinanceBackupContributor @Inject constructor(
             db.sharingDao().clearOutbox()
             db.sharingDao().restoreOutbox(outbox.map { delivered[it.transferId] ?: it })
             if (ctx.isRollback) db.sharingDao().clearReceipts()
-            db.sharingDao().restoreReceipts(decoded.splitReceipts)
+            db.sharingDao().restoreReceipts(restoredReceipts)
         }
         consentState.setConsentGiven(decoded.captureConsentGiven && payloadVersion >= 11 &&
             decoded.captureConsentVersion == FinanceConsentState.ALL_APPS_CONSENT_VERSION)

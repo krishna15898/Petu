@@ -299,6 +299,12 @@ class SharingRepository @Inject constructor(
             ?.takeIf { it.isNotBlank() }
         val result = db.withTransaction {
             dao.receipt(transfer.transferId)?.let { receipt ->
+                receipt.revisionJson?.let { raw ->
+                    val known = splitJson.decodeFromString(ReceivedSplitRevision.serializer(), raw).also { it.validate() }
+                    require(known.groupId == transfer.split.groupId && known.senderDeviceId == sender.deviceId &&
+                        known.revision == transfer.split.revision && known.participantIds == transfer.split.participants.map { it.deviceId }
+                    ) { "Conflicting replay." }
+                }
                 require(receipt.payloadDigest == null || receipt.payloadDigest == digest) { "Conflicting replay." }
                 if (receipt.payloadDigest == null) dao.updateReceipt(receipt.copy(payloadDigest = digest))
                 return@withTransaction ReceiveSplitResult(transfer.transferId, created = false)
