@@ -353,7 +353,9 @@ status only. It survives normal app/process restarts and is excluded from every
 contributor payload; importing a backup keeps the receiving device's measurements.
 It does not trigger automatic backups.
 
-Finance v12 includes the optional recurring monthly budget; older archives restore
+Finance v14 retains split receipt revision metadata, including acknowledged removals
+with no transaction. Finance database v14 adds its nullable receipt column without
+changing existing receipts; older archives omit the metadata. Finance v12 includes the optional recurring monthly budget; older archives restore
 without a limit. Finance v11 introduced versioned all-app capture consent, tracked-app
 package/label/enabled overrides and all locally captured notification history;
 older archives use empty overrides and the current installation's finance/SMS defaults.

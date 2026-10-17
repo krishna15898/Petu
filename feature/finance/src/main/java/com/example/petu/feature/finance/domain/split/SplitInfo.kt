@@ -84,9 +84,33 @@ data class SplitInfo(
     fun amountFor(deviceId: String): Long = participants.single { it.deviceId == deviceId }.amountMinor
 
     fun transferIdFor(recipientDeviceId: String): String =
-        if (revision == 1) "$groupId:$recipientDeviceId"
-        else "$groupId:r$revision:$recipientDeviceId"
+        splitTransferId(groupId, revision, recipientDeviceId)
 }
+
+/** Minimal replay watermark; receipts do not duplicate names, photos or edit history. */
+@Serializable
+data class ReceivedSplitRevision(
+    val groupId: String,
+    val senderDeviceId: String,
+    val participantIds: List<String>,
+    val revision: Int,
+) {
+    fun validate() {
+        require(UUID.fromString(groupId).toString() == groupId && revision >= 1)
+        require(participantIds.size in 2..8 && participantIds.distinct().size == participantIds.size)
+        require(participantIds.first() == senderDeviceId)
+        participantIds.forEach { require(UUID.fromString(it).toString() == it) }
+    }
+    fun transferIdFor(recipientDeviceId: String): String = splitTransferId(groupId, revision, recipientDeviceId)
+
+    companion object {
+        fun from(split: SplitInfo) = ReceivedSplitRevision(split.groupId, split.senderDeviceId,
+            split.participants.map { it.deviceId }, split.revision)
+    }
+}
+
+private fun splitTransferId(groupId: String, revision: Int, recipientDeviceId: String): String =
+    if (revision == 1) "$groupId:$recipientDeviceId" else "$groupId:r$revision:$recipientDeviceId"
 
 @Serializable
 data class SplitTransfer(

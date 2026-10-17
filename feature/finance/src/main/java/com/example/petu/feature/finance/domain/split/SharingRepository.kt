@@ -311,6 +311,24 @@ class SharingRepository @Inject constructor(
 
             val existing = dao.txnForGroup(transfer.split.groupId)
             val infoJson = splitJson.encodeToString(SplitInfo.serializer(), transfer.split)
+            val revisionJson = splitJson.encodeToString(ReceivedSplitRevision.serializer(), ReceivedSplitRevision.from(transfer.split))
+            val latestReceived = dao.revisionsForGroup("${transfer.split.groupId}:%")
+                .map { splitJson.decodeFromString(ReceivedSplitRevision.serializer(), checkNotNull(it.revisionJson)).also { revision -> revision.validate() } }
+                .maxByOrNull { it.revision }
+            latestReceived?.let { prior ->
+                require(prior.senderDeviceId == sender.deviceId &&
+                    prior.participantIds == transfer.split.participants.map { it.deviceId }
+                ) { "Conflicting expense." }
+            }
+            if (existing == null && (
+                    transfer.split.participants.none { it.deviceId == local.deviceId && it.included } ||
+                        (latestReceived != null && transfer.split.revision <= latestReceived.revision)
+                    )) {
+                // Acknowledge without creating an expense. Retain the revision so a
+                // delayed original cannot recreate a split that was already removed.
+                dao.insertReceipt(ReceivedSplit(transfer.transferId, 0L, System.currentTimeMillis(), digest, revisionJson))
+                return@withTransaction ReceiveSplitResult(transfer.transferId, created = false)
+            }
             if (existing != null) {
                 require(existing.source == TxnSource.NEARBY_SPLIT) { "Conflicting expense." }
                 val existingInfo = checkNotNull(existing.splitInfoOrNull()) { "Conflicting expense." }
@@ -320,7 +338,7 @@ class SharingRepository @Inject constructor(
                 ) { "Conflicting expense." }
 
                 when {
-                    transfer.split.revision < existingInfo.revision -> Unit
+                    transfer.split.revision < maxOf(existingInfo.revision, latestReceived?.revision ?: 0) -> Unit
                     transfer.split.revision == existingInfo.revision -> {
                         require(existing.splitInfoJson == infoJson) { "Conflicting replay." }
                     }
@@ -344,7 +362,7 @@ class SharingRepository @Inject constructor(
                         )
                     }
                 }
-                dao.insertReceipt(ReceivedSplit(transfer.transferId, existing.id, System.currentTimeMillis(), digest))
+                dao.insertReceipt(ReceivedSplit(transfer.transferId, existing.id, System.currentTimeMillis(), digest, revisionJson))
                 return@withTransaction ReceiveSplitResult(transfer.transferId, created = false)
             }
             val txnId = db.txnDao().upsert(
@@ -368,7 +386,7 @@ class SharingRepository @Inject constructor(
                     sourceMessageBody = transfer.sourceMessageBody,
                 ),
             )
-            dao.insertReceipt(ReceivedSplit(transfer.transferId, txnId, System.currentTimeMillis(), digest))
+            dao.insertReceipt(ReceivedSplit(transfer.transferId, txnId, System.currentTimeMillis(), digest, revisionJson))
             ReceiveSplitResult(transfer.transferId, created = true)
         }
         if (result.accepted) autoBackupScheduler.requestBackup()

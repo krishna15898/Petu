@@ -34,6 +34,8 @@ interface SharingDao {
 
     @Query("SELECT * FROM split_receipts WHERE transferId = :transferId") suspend fun receipt(transferId: String): ReceivedSplit?
     @Query("SELECT * FROM split_receipts") suspend fun receiptSnapshot(): List<ReceivedSplit>
+    @Query("SELECT * FROM split_receipts WHERE transferId LIKE :groupPrefix AND revisionJson IS NOT NULL")
+    suspend fun revisionsForGroup(groupPrefix: String): List<ReceivedSplit>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertReceipt(receipt: ReceivedSplit)
     @Upsert suspend fun updateReceipt(receipt: ReceivedSplit)
     @Query("DELETE FROM split_receipts") suspend fun clearReceipts()
