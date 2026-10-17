@@ -427,6 +427,27 @@ class FinanceSharingBackupTest {
         assertTrue(restored.db.txnDao().getAllSnapshot().isEmpty())
         assertFalse(restored.splits.receiveSplit(senderProfile, removal).created)
         assertEquals(removal.digest(), restored.db.sharingDao().receipt(removal.transferId)!!.payloadDigest)
+
+        // A retained legacy receipt can outlive its transaction, with a different ID
+        // from the restored ledger. Merge by transfer identity, preserving the receipt.
+        val collision = fixture(receiver)
+        val retained = ReceivedSplit(removal.transferId, txnId + 100, 123)
+        collision.db.sharingDao().insertReceipt(retained)
+        collision.backup.import(archive, 13, readContext)
+        val merged = collision.db.sharingDao().receipt(removal.transferId)!!
+        assertEquals(retained.copy(revisionJson = hydrated.revisionJson), merged)
+        collision.db.txnDao().deleteById(collision.db.txnDao().getAllSnapshot().single().id)
+        collision.splits.remember(senderProfile);collision.splits.savePerson(sender, "Alice")
+        assertFalse(collision.splits.receiveSplit(senderProfile, first).created)
+        assertTrue(collision.db.txnDao().getAllSnapshot().isEmpty())
+
+        legacy.db.sharingDao().updateReceipt(legacy.db.sharingDao().receipt(removal.transferId)!!.copy(payloadDigest = removal.digest()))
+        val conflicting = fixture(receiver)
+        val conflictingReceipt = retained.copy(payloadDigest = "f".repeat(64))
+        conflicting.db.sharingDao().insertReceipt(conflictingReceipt)
+        assertTrue(runCatching { conflicting.backup.import(legacy.backup.export(writeContext), 13, readContext) }.isFailure)
+        assertEquals(conflictingReceipt, conflicting.db.sharingDao().receipt(removal.transferId))
+        assertTrue(conflicting.db.txnDao().getAllSnapshot().isEmpty())
     }
 
     @Test fun `restoring an older sender backup keeps delivered status`() = runBlocking {
