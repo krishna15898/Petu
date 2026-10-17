@@ -87,8 +87,6 @@ fallback. Catalog/download handling remains keyed by model id:
 | Catalog entry | Model | Size | Role |
 |---|---|---|---|
 | `local-qwen3-0.6b-direct` | Qwen3 0.6B no-think INT4 | ~332 MB | **Fastest text option**; direct answers, no reasoning preamble |
-| `local-qwen3-0.6b` | Qwen3 0.6B (mixed int4) | ~475 MB | Small reasoning-capable option |
-| `local-qwen3.5-0.8b` | Qwen3.5 0.8B text INT8 | ~963 MB | Newer hybrid architecture; text-only |
 | `local-qwen2.5-1.5b` | Qwen2.5 1.5B Instruct (q8) | ~1.5 GB | Original P8 default |
 | `local-lfm2.5-1.2b-thinking` | LFM2.5 1.2B Thinking (int4) | ~700 MB | Reasoning-tuned middle ground |
 | `local-smollm3-3b` | SmolLM3 3B (q4) | ~1.9 GB | Larger text option |
