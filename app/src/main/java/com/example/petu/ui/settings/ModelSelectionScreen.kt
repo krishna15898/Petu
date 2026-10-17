@@ -40,6 +40,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.catalog.ModelInfo
+import com.example.petu.core.ai.settings.AiMiniApp
+import androidx.compose.foundation.selection.toggleable
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.ai.provider.local.ModelDownloadState
 import com.example.petu.core.designsystem.components.PetuListDivider
@@ -57,10 +59,11 @@ fun ModelSelectionScreen(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val selectedModelId by viewModel.selectedModelId.collectAsStateWithLifecycle(initialValue = null)
+    val selection by viewModel.modelSelection.collectAsStateWithLifecycle(initialValue = null)
+    val selectedMiniApp by viewModel.selectedMiniApp.collectAsStateWithLifecycle()
+    val selectedModelId = selection?.modelIdFor(selectedMiniApp)
     val timings by viewModel.modelTimings.collectAsStateWithLifecycle(initialValue = emptyList())
     var timingModelId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showPreviousDownloads by rememberSaveable { mutableStateOf(false) }
     ModelCatalog.find(timingModelId.orEmpty())?.let { model ->
         ModelRunTimesDialog(model, timings) { timingModelId = null }
     }
@@ -68,7 +71,7 @@ fun ModelSelectionScreen(
     val availableProviders = remember {
         providerDropdownChoices(ModelCatalog.models.map { it.provider })
     }
-    var selectedProvider by remember(selectedModelId) {
+    var selectedProvider by remember(selectedModelId, selectedMiniApp, selection?.useSameModelForAll) {
         mutableStateOf(persistedModel?.provider?.takeUnless { it == ProviderId.CHATGPT } ?: ModelCatalog.default.provider)
     }
     val providerModels = ModelCatalog.offeredModels.filter { it.provider == selectedProvider }
@@ -98,11 +101,40 @@ fun ModelSelectionScreen(
 
             item {
                 Text(
-                    "Choose a provider and model for AI across all mini-apps. " +
+                    "Choose an AI model for each mini app, or use one for all. " +
                         "Online models receive the text or photos you analyze; local models run on this device.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = PetuInkMuted,
                 )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().toggleable(
+                        value = selection?.useSameModelForAll ?: true,
+                        enabled = selection != null,
+                        role = Role.Switch,
+                        onValueChange = viewModel::onUseSameModelForAllChanged,
+                    ).padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Use same model for all mini apps", modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = selection?.useSameModelForAll ?: true,
+                        onCheckedChange = null, enabled = selection != null)
+                }
+            }
+            if (selection?.useSameModelForAll == false) item {
+                PetuSelectField("Mini app", selectedMiniApp.displayName, Modifier.fillMaxWidth()) { close ->
+                    AiMiniApp.entries.forEach { app ->
+                        PetuSelectOption(app.displayName, selected = app == selectedMiniApp,
+                            onClick = { close(); viewModel.onMiniAppSelected(app) })
+                    }
+                }
+            }
+
+            if (selection?.useSameModelForAll == false && selectedMiniApp == AiMiniApp.PERIOD) item {
+                Text("Period has no AI features yet.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
             }
 
             item {
@@ -170,28 +202,7 @@ fun ModelSelectionScreen(
                         }
                     }
                 }
-                item {
-                    PetuActionButton(onClick = { showPreviousDownloads = !showPreviousDownloads }) {
-                        Text(if (showPreviousDownloads) "Hide previous downloads" else "Previous downloads")
-                    }
-                }
-                if (showPreviousDownloads) item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Existing downloads are kept. New downloads use the choices above.", style = MaterialTheme.typography.bodySmall)
-                        ModelCatalog.models.filter { it.id in ModelCatalog.previousLocalModelIds }
-                            .sortedBy { it.displayName.lowercase() }.forEach { model ->
-                                val state by viewModel.modelManager.downloadState(model.id)
-                                    .collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
-                                if (state != ModelDownloadState.NotDownloaded) LocalModelRow(
-                                    modelInfo = model, timingLabel = modelTimingLabel(model.id, timings),
-                                    onShowTimings = { timingModelId = model.id }, isSelected = model.id == selectedModelId,
-                                    downloadState = state, onSelect = { viewModel.onModelSelected(model.id) },
-                                    onDownload = { viewModel.downloadLocalModel(model.id) }, onCancelDownload = { viewModel.cancelLocalModelDownload(model.id) },
-                                    onDelete = { viewModel.deleteLocalModel(model.id) },
-                                )
-                            }
-                    }
-                }
+
             } else {
                 val measuredModels = providerModels.mapNotNull { model ->
                     modelTimingLabel(model.id, timings)?.let { model to it }

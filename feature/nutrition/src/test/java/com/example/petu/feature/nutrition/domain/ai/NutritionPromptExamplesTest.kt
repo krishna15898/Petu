@@ -64,4 +64,10 @@ class NutritionPromptExamplesTest {
         }
         assertEquals(1024, NutritionTasks.analyzeText.maxOutputTokens)
     }
+    @Test fun allNutritionTasksUseTheNutritionModelIncludingTargetsAndEdits() {
+        listOf(NutritionTasks.analyzeText, NutritionTasks.analyzeImage, NutritionTasks.editWithAi, NutritionTasks.computeTargets).forEach {
+            assertEquals(com.example.petu.core.ai.settings.AiMiniApp.NUTRITION, it.miniApp)
+        }
+    }
+
 }

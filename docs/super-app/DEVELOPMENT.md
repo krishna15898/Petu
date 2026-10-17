@@ -36,13 +36,17 @@ Owner decisions for provider keys and model routing:
 
 - **AI provider secrets in owner-produced builds:** keep the current baked-key
   behavior plus per-device overrides unless the owner explicitly revisits it.
-- **Selected AI model (owner decision):** all Petu AI tasks, including
-  `finance.categorize` and `finance.extract_title`, honor the app-wide selected model.
-  Selecting an online model permits the relevant transaction text to be sent to that
-  provider; selecting a downloaded local model keeps inference on-device. There is no
-  cross-provider fallback. Normal tasks ignore legacy per-task overrides. Durable
-  jobs pin the selection when queued; explicit Retry captures the current model and
-  a fresh generation. The Finance capture consent copy must disclose this clearly.
+- **Selected AI model (owner decision):** each mini-app has a model mapping.
+  AI Model Settings defaults to “Use same model for all mini apps”; turning it off
+  enables independent Nutrition, Spends and Period choices. Turning shared mode
+  back on applies the currently displayed mini-app's model to all apps while keeping
+  individual choices for later. Every feature task declares its owning mini-app;
+  Nutrition photo capability checks use Nutrition's selection too. An online Spends
+  choice permits relevant transaction text to reach that provider; a downloaded
+  local Spends choice keeps inference on-device. There is no cross-provider fallback.
+  Normal tasks ignore legacy per-task overrides. Durable jobs pin the selection when
+  queued; explicit Retry captures that mini-app's current model and a fresh
+  generation. Mappings and shared mode survive encrypted backup/import.
 
 Other audit follow-ups that genuinely need external evidence or an owner decision
 belong in the Notion project rather than being guessed (notably the final package-id

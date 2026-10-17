@@ -7,12 +7,12 @@ import org.junit.Test
 
 class ModelCatalogTest {
 
-    @Test fun offeredTextVariantsAreCuratedButOldSelectionsRemainResolvable() {
+    @Test fun offeredTextVariantsAreCuratedAndRetiredSelectionsAreUnavailable() {
         val offered = ModelCatalog.offeredModels.filter { it.local != null }
         assertEquals(setOf("local-qwen3-0.6b-direct", "local-qwen2.5-1.5b"),
             offered.filter { it.id.startsWith("local-qwen") && !it.supportsVision }.map { it.id }.toSet())
-        ModelCatalog.previousLocalModelIds.forEach { id ->
-            assertTrue(ModelCatalog.find(id) != null)
+        setOf("local-qwen3-0.6b", "local-qwen3.5-0.8b").forEach { id ->
+            org.junit.Assert.assertNull(ModelCatalog.find(id))
             assertFalse(offered.any { it.id == id })
         }
         listOf(false, true).forEach { vision ->

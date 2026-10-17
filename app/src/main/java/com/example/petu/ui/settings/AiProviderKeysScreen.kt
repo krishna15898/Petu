@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -50,6 +51,8 @@ fun AiProviderKeysScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showHelp by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (showHelp) ApiKeyHelpDialog { showHelp = false }
 
     LaunchedEffect(Unit) {
         viewModel.messageEvent.collect { message -> snackbarHostState.showSnackbar(message) }
@@ -67,7 +70,11 @@ fun AiProviderKeysScreen(
                 .padding(horizontal = 18.dp)
                 .padding(top = 14.dp, bottom = 10.dp),
         ) {
-            PetuTopBar(title = "AI Provider Keys", onNavigateBack = onNavigateBack)
+            PetuTopBar(title = "AI Provider Keys", onNavigateBack = onNavigateBack, actions = {
+                IconButton(onClick = { showHelp = true }) {
+                    Icon(Icons.Filled.Info, contentDescription = "API key help")
+                }
+            })
 
             Column(
                 modifier = Modifier

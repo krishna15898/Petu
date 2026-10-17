@@ -64,7 +64,7 @@ class TextInputDateTest {
         val router = mock<LlmRouter>()
         val settings = mock<AiSettings>()
         val model = ModelInfo("test-vision", ProviderId.GEMINI, "Test model", supportsVision = true)
-        whenever(settings.defaultModelId).thenReturn(flowOf(model.id))
+        whenever(settings.modelIdFor(com.example.petu.core.ai.settings.AiMiniApp.NUTRITION)).thenReturn(flowOf(model.id))
         whenever(router.resolve(any())).thenReturn(model)
         whenever(meals.logMeal(any())).thenReturn(91L)
         whenever(scheduler.newJobId()).thenReturn("capture-job")
@@ -139,4 +139,16 @@ class TextInputDateTest {
         }
         Unit
     }
+    @Test fun photoAvailabilityUsesNutritionChoiceInsteadOfTheSharedDefault() = runBlocking {
+        val settings = mock<AiSettings>()
+        whenever(settings.defaultModelId).thenReturn(flowOf("local-qwen2.5-1.5b"))
+        whenever(settings.modelIdFor(com.example.petu.core.ai.settings.AiMiniApp.NUTRITION)).thenReturn(flowOf("gpt-6-sol"))
+        val model = TextInputViewModel(mock(), settings, meals, images, scheduler,
+            RuntimeEnvironment.getApplication(), BackupStateGate(RuntimeEnvironment.getApplication()), restoredTextState())
+        store.put("photo-capability", model)
+        assertTrue(model.photoAnalysisSupported.first())
+        verify(settings, org.mockito.kotlin.never()).defaultModelId
+        Unit
+    }
+
 }

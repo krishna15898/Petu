@@ -94,17 +94,37 @@ class FitbitLogService @Inject constructor(
                         }
                     }
                 } ?: return@withLock
-                // A preceding creation may have attached its remote ID while this
-                // newer snapshot was waiting. Update that log instead of creating two.
+                // Re-read the link after the preceding request. Fitbit's edit API
+                // cannot replace a food name/date/macros, so full edits delete then
+                // create, retaining the confirmed remote state between requests.
                 val linkedAttempt = attempt.copy(fitbitLogId = latest.fitbitLogId)
                 if (token.isNullOrBlank()) {
                     finish(Result.failure<Unit>(IllegalStateException("Reconnect Fitbit")))
-                } else if (linkedAttempt.fitbitLogId != null) {
-                    finish(fitbitAuthRepository.updateFoodLog(linkedAttempt.fitbitLogId, linkedAttempt.toFitbitFoodLogEntry()))
                 } else {
                     currentCoroutineContext().ensureActive()
-                    // Preserve late remote IDs even after local deletion/caller cancellation.
+                    // Finish confirmed side effects even if the screen/job is cancelled.
+                    // Each HTTP request is bounded by the client's request timeout.
                     withContext(NonCancellable) {
+                        linkedAttempt.fitbitLogId?.let { oldId ->
+                            val removed = fitbitAuthRepository.deleteFoodLog(oldId)
+                            if (removed.isFailure) {
+                                finish(removed)
+                                return@withContext
+                            }
+                            backupStateGate.withCommandGeneration(generation) {
+                                mealLogger.clearDeletedFitbitLog(attempt.id, oldId)
+                            }
+                        }
+                        val stillCurrent = backupStateGate.withCommandGeneration(generation) {
+                            backupStateGate.withStableState {
+                                mealLogger.getMealById(attempt.id)?.let { current ->
+                                    current.fitbitLogId == null && current.copy(
+                                        imageFileName = attempt.imageFileName, fitbitLogId = attempt.fitbitLogId,
+                                    ) == attempt
+                                } == true
+                            }
+                        }
+                        if (!stillCurrent) return@withContext
                         val result = fitbitAuthRepository.logFood(linkedAttempt.toFitbitFoodLogEntry())
                         result.getOrNull()?.let { logId ->
                             backupStateGate.withCommandGeneration(generation) {

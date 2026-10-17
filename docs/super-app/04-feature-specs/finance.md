@@ -37,7 +37,7 @@ matching normalized merchant.
 
 ## Durable AI enrichment
 
-The global selected model is pinned for each job. ChatGPT now uses API-key access
+The effective Spends model is pinned for each job. ChatGPT now uses API-key access
 in settings; account sign-in controls are removed (ADR-011). Legacy/restored account
 selections remain explicit and never switch to API billing automatically. All failures
 stop immediately, including network/auth/plan failures; deterministic transaction
@@ -267,6 +267,10 @@ to each applied rule snapshot without displaying its stored version.
 
 ### Shared expenses with saved people (same Wi-Fi)
 
+Shared-expense sync rows open the original local transaction by split group ID,
+including transactions outside the five recent rows or current month. Orphaned
+outbox rows have no edit action; Retry remains the explicit delivery action.
+
 Spends can split a **debit** with Petu users without accounts, phone contacts, or a
 cloud service. Each installation owns a random app-generated device ID (never a
 phone model or MAC address) plus an optional local username/profile thumbnail. A
@@ -407,7 +411,7 @@ Pipeline per transaction:
    with obvious defaults (SWIGGY/ZOMATO → food_delivery, UBER/OLA/RAPIDO →
    cabs_transport, NETFLIX/SPOTIFY → subscriptions, …).
 2. **Selected LLM** (`finance.categorize`): called **once per unseen merchant**,
-   using the app-wide selected model; result is written back into `CategoryRule` with
+   using the Spends model; result is written back into `CategoryRule` with
    `source=LLM`, so LLM cost is one call per new merchant, not per transaction.
 3. **User correction** in the UI updates the transaction *and* upgrades the rule to
    `source=USER` (never overwritten by the LLM). Self-improving loop.

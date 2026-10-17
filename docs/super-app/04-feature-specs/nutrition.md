@@ -21,7 +21,8 @@ Shared AI and Fitbit adapters live in core; feature prompts and data stay here.
 
 ## AI and Fitbit behavior
 
-AI models use the global selection and pinned meal-analysis queue. ChatGPT in
+Meal analysis, AI edits and target calculation use Nutrition’s model selection
+and pin it in their background queue. ChatGPT in
 settings uses API keys; account sign-in was removed from UI (ADR-011). Existing or
 restored account selections require an explicit change, never automatic API billing.
 All errors fail immediately and retain saved input/error for user Retry. Daily Nutrition
@@ -41,6 +42,13 @@ error paragraph or retry button; nutrient details retain the saved error and exp
 Fitbit-only Retry. Automatic sync failures produce no failure toast and do not turn
 successful meal analysis/save feedback into an error. AI completion still reports
 the successful analysis. Retry never reruns AI.
+Full meal edits replace the Fitbit entry: its edit endpoint only supports quantity
+and calories, not a new name/date/macros. Delete the saved remote ID once; only after
+success (or 404) clear that matching ID durably, then create the current saved meal
+and attach its returned ID. A failed deletion retains the old ID; a failed creation
+retains no ID, so explicit Retry creates without repeating a confirmed deletion.
+Cancellation shields confirmed side effects, concurrent edits preserve the current
+link, and superseded/deleted/restored rows cannot receive a stale replacement.
 Sync admission rejects duplicate attempts atomically, including taps that read the
 first pending write before UI collection. Newer saved edits commit their own retry
 handle before waiting for that meal's active request. Before sending, recheck the

@@ -43,19 +43,7 @@ object ModelCatalog {
                 sha256 = "2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139",
             ),
         ),
-        ModelInfo(
-            id = "local-qwen3.5-0.8b",
-            provider = ProviderId.LOCAL,
-            displayName = "Qwen3.5 0.8B · newer",
-            supportsVision = false,
-            local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/" +
-                    "03d910d3643b5ef29babed32327bdfad39fd1aef/" +
-                    "Qwen3.5-0.8B_int8.litertlm",
-                sizeMb = 963,
-                sha256 = "64ed396fcdae75e5158945c77a08142b1322ce1bbf1be4d2198783119a1169e8",
-            ),
-        ),
+
         ModelInfo(
             id = "local-smollm2-360m",
             provider = ProviderId.LOCAL,
@@ -95,19 +83,7 @@ object ModelCatalog {
                 sha256 = "7764d4deb53800578307be33039476b38a6c370fff71bedb3c0552563e23ab02",
             ),
         ),
-        ModelInfo(
-            id = "local-qwen3-0.6b",
-            provider = ProviderId.LOCAL,
-            displayName = "Qwen3 0.6B Mixed INT4",
-            supportsVision = false,
-            local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/" +
-                    "154c5de0fc0fc5002a7da570ba8c67edffa32ca2/" +
-                    "qwen3_0_6b_mixed_int4.litertlm",
-                sizeMb = 475,
-                sha256 = "7900eb4e7362d88c58782c6f9999bb7a129e03544aa98b8f338ea0cc5d8c22c1",
-            ),
-        ),
+
         ModelInfo(
             id = "local-qwen2.5-1.5b",
             provider = ProviderId.LOCAL,
@@ -151,9 +127,8 @@ object ModelCatalog {
 
     val default: ModelInfo = models.first { it.id == "gemini-3.8-flash" }
 
-    /** Keep retired variants resolvable for saved choices/jobs without offering more downloads. */
-    val previousLocalModelIds: Set<String> = setOf("local-qwen3-0.6b", "local-qwen3.5-0.8b")
-    val offeredModels: List<ModelInfo> = models.filterNot { it.id in previousLocalModelIds }
+    /** Only current catalog entries can be selected, downloaded or used by saved jobs. */
+    val offeredModels: List<ModelInfo> = models
         .sortedWith(compareBy<ModelInfo> { it.provider == ProviderId.LOCAL }
             .thenBy { if (it.provider == ProviderId.LOCAL) it.supportsVision else false }
             .thenBy { if (it.provider == ProviderId.LOCAL) it.displayName.lowercase() else "" })

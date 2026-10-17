@@ -42,14 +42,16 @@ class AiProviderKeysViewModel @Inject constructor(
     fun onOpenAiCompatBaseUrlChange(value: String) = _uiState.update { it.copy(openAiCompatBaseUrl = value) }
     fun onOpenAiCompatKeyChange(value: String) = _uiState.update { it.copy(openAiCompatKey = value) }
 
-    /** Blank fields are left untouched so saving one provider never clears another. */
+    private var savedState = _uiState.value
+
+    /** Only edited nonblank keys become overrides; unchanged build seeds stay refreshable. */
     fun save() {
         val state = _uiState.value
-        state.geminiKey.trim().takeIf(String::isNotEmpty)?.let { apiKeyStore.setKey(ProviderId.GEMINI, it) }
-        state.openAiKey.trim().takeIf(String::isNotEmpty)?.let { apiKeyStore.setKey(ProviderId.OPENAI, it) }
-        state.anthropicKey.trim().takeIf(String::isNotEmpty)?.let { apiKeyStore.setKey(ProviderId.ANTHROPIC, it) }
+        state.geminiKey.trim().takeIf { it.isNotEmpty() && it != savedState.geminiKey.trim() }?.let { apiKeyStore.setKey(ProviderId.GEMINI, it) }
+        state.openAiKey.trim().takeIf { it.isNotEmpty() && it != savedState.openAiKey.trim() }?.let { apiKeyStore.setKey(ProviderId.OPENAI, it) }
+        state.anthropicKey.trim().takeIf { it.isNotEmpty() && it != savedState.anthropicKey.trim() }?.let { apiKeyStore.setKey(ProviderId.ANTHROPIC, it) }
         state.openAiCompatBaseUrl.trim().takeIf(String::isNotEmpty)?.let(apiKeyStore::setOpenAiCompatBaseUrl)
-        state.openAiCompatKey.trim().takeIf(String::isNotEmpty)?.let { apiKeyStore.setKey(ProviderId.OPENAI_COMPAT, it) }
+        state.openAiCompatKey.trim().takeIf { it.isNotEmpty() && it != savedState.openAiCompatKey.trim() }?.let { apiKeyStore.setKey(ProviderId.OPENAI_COMPAT, it) }
         refresh()
         message("Saved")
     }
@@ -72,7 +74,8 @@ class AiProviderKeysViewModel @Inject constructor(
     }
 
     private fun refresh() {
-        _uiState.value = readState()
+        savedState = readState()
+        _uiState.value = savedState
     }
 
     private fun readState() = AiProviderKeysUiState(

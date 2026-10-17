@@ -1,5 +1,6 @@
 package com.example.petu.feature.finance.domain.ai
 
+import com.example.petu.core.ai.settings.AiMiniApp
 import com.example.petu.core.ai.task.LlmTask
 import com.example.petu.core.ai.task.RoutingPolicy
 import com.example.petu.feature.finance.data.model.Category
@@ -41,6 +42,7 @@ private fun extractTitleSchema(): JsonObject = buildJsonObject {
 
 object FinanceTasks {
     val analyzeRule = LlmTask(
+        miniApp = AiMiniApp.SPENDS,
         id = "finance.analyze_rule",
         routing = RoutingPolicy.DEFAULT,
         serializer = RuleAnalysisResult.serializer(),
@@ -61,11 +63,12 @@ object FinanceTasks {
     /**
      * Categorizes one unseen merchant - called once per merchant, not per transaction
      * (see `IngestPipeline.categorize`, which caches the result as a new `CategoryRule`).
-     * Uses the app-wide selected model. If that model is local, callers can hand the
+     * Uses the Spends model. If that model is local, callers can hand the
      * work to the durable local worker; if it is online, the selected provider runs
      * directly. Any failure still falls back to deterministic category handling.
      */
     val categorize = LlmTask(
+        miniApp = AiMiniApp.SPENDS,
         id = "finance.categorize",
         routing = RoutingPolicy.DEFAULT,
         serializer = CategorizeResponse.serializer(),
@@ -77,9 +80,10 @@ object FinanceTasks {
      * Extracts a clean, human-readable transaction title from a raw message body -
      * called once per ingested transaction (titles are message-specific, not cacheable
      * per merchant the way category is; see `FinanceTitleExtractor`). Like [categorize],
-     * this follows the same app-wide selected model; failure falls back to the regex-parsed title.
+     * this follows the same Spends model; failure falls back to the regex-parsed title.
      */
     val extractTitle = LlmTask(
+        miniApp = AiMiniApp.SPENDS,
         id = "finance.extract_title",
         routing = RoutingPolicy.DEFAULT,
         serializer = ExtractTitleResponse.serializer(),

@@ -51,7 +51,7 @@ class LlmService @Inject constructor(
 
     /**
      * Executes against the exact model captured when durable background work was
-     * queued. This prevents a user changing the global model while a job is pending
+     * queued. This prevents a user changing a mini-app model while a job is pending
      * from silently moving that already-queued input to another provider.
      */
     suspend fun <T> executeWithModelId(

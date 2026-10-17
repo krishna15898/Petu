@@ -112,7 +112,7 @@ class NutritionLocalAnalysisWorkerTest {
             .thenReturn(AppResult.Success(ParsedNutritionResponse("One egg", listOf(NutrientDetail("Calories", 75.0, "kcal")))))
         val remote = mock<com.example.petu.core.integrations.fitbit.FitbitAuthRepository>()
         whenever(remote.getAccessToken()).thenReturn("synthetic-token")
-        whenever(remote.updateFoodLog(eq(88), any())).thenReturn(kotlin.Result.failure(java.io.IOException("synthetic rejection")))
+        whenever(remote.deleteFoodLog(eq(88))).thenReturn(kotlin.Result.failure(java.io.IOException("synthetic rejection")))
         val feedback = mock<com.example.petu.core.ui.feedback.ActionFeedback>()
         val service = com.example.petu.feature.nutrition.domain.service.FitbitLogService(
             remote, meals, feedback, gate)
@@ -129,12 +129,15 @@ class NutritionLocalAnalysisWorkerTest {
         assertTrue(notifications.any { it.extras.getString(android.app.Notification.EXTRA_TITLE)?.startsWith("Meal analyzed:") == true })
         assertTrue(notifications.none { it.extras.getString(android.app.Notification.EXTRA_TITLE) == "Meal saved; Fitbit sync needs attention" })
         assertEquals(Result.success(), worker.doWork())
-        verify(remote, times(1)).updateFoodLog(eq(88), any())
-        whenever(remote.updateFoodLog(eq(88), any())).thenReturn(kotlin.Result.success(Unit))
+        verify(remote, times(1)).deleteFoodLog(eq(88))
+        whenever(remote.deleteFoodLog(eq(88))).thenReturn(kotlin.Result.success(Unit))
+        whenever(meals.clearDeletedFitbitLog(eq(7), eq(88))).thenAnswer { stored = stored.copy(fitbitLogId = null); Unit }
+        whenever(remote.logFood(any())).thenReturn(kotlin.Result.success(77L))
+        whenever(meals.attachFitbitLogOrQueueCleanup(eq(7), eq(77))).thenAnswer { stored = stored.copy(fitbitLogId = 77); Unit }
         service.logMealToFitbitIfConnected(stored)
         assertNull(stored.fitbitSyncError)
         assertNull(stored.fitbitSyncAttemptId)
-        verify(remote, times(2)).updateFoodLog(eq(88), any())
+        verify(remote, times(2)).deleteFoodLog(eq(88))
         verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any())
         Unit
     }

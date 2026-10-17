@@ -78,9 +78,10 @@ and shows capability alongside state/size; a light theme-tinted row fills horizo
 with download progress and exposes Download/Cancel/Retry/Delete icon actions.
 Local download offers are alphabetical within each capability group. The text list
 limits each lab to a light and a larger option: Qwen3 Direct/Qwen2.5, SmolLM2/SmolLM3,
-plus LFM and Phi. Older Qwen variants stay resolvable for saved choices and pending
-jobs; their existing binaries remain manageable under Previous downloads without
-offering new variant downloads. Ready rows are selectable; deletion retains a selected local model without billing
+plus LFM and Phi. Retired Qwen variants are absent from the catalog, downloads,
+selection and inference. Existing retired files are ignored; saved selections/jobs
+fail with explicit replacement guidance and never choose another provider. There is
+no Previous downloads section. Ready rows are selectable; deletion retains a selected local model without billing
 fallback. Catalog/download handling remains keyed by model id:
 
 | Catalog entry | Model | Size | Role |
@@ -233,7 +234,7 @@ on the main thread. Lifecycle diagnostics contain event IDs/counts only.
 Resolution is tried exactly once; there is no cross-provider retry. Routing policy
 is a hard provider-class boundary:
 
-Validate the saved global selection before applying any task policy or override.
+Validate the owning mini-app’s effective selection before applying any task policy or override.
 An unknown selection blocks routing until the user explicitly selects another model.
 
 1. Read a per-task override, but only honor it when it is compatible with the task's
@@ -242,9 +243,10 @@ An unknown selection blocks routing until the user explicitly selects another mo
    catalog entry that will fail locally with `LocalModelUnavailable`); it never
    substitutes an online model.
 3. `ONLINE_ONLY` rejects local overrides/defaults and chooses an online model.
-4. `DEFAULT` uses the user's global selection and ignores legacy per-task overrides.
+4. `DEFAULT` uses the task's mini-app selection and ignores legacy per-task overrides.
+   Tasks without a mini-app owner use the shared default.
 
-Finance's text tasks are `DEFAULT`; the user's globally selected model is
+Finance's text tasks are `DEFAULT`; the user's Spends model is
 therefore exactly what runs. An online selection may send the relevant transaction
 text to that provider; a downloaded local selection keeps inference on-device.
 
@@ -308,14 +310,38 @@ API keys are stored through `KeyVault` (`:core:security`,
 `EncryptedSharedPreferences`). Provider Keys supplies per-device overrides;
 the internal OpenAI-compatible adapter also supports a configured base URL.
 Owner-produced APKs seed Gemini, OpenAI and Claude defaults from `BuildConfig`
-(the matching CI secrets are `GEMINI_API_KEY`, `OPENAI_API_KEY` and
-`CLAUDE_API_KEY`). These embedded keys are extractable from an APK; this remains an
-explicit owner choice. Per-device overrides win and removing one returns to the
-current build seed. Provider Keys therefore labels each override-clearing action
+(the ignored local build inputs are `GEMINI_API_KEY`, `OPENAI_API_KEY` and
+`CLAUDE_API_KEY` in `local.properties`). Signing-only Actions does not read the
+provider secrets or change an APK's compiled credentials. Updating a GitHub secret
+cannot rotate the installed APK's key; supply the new input before a later build,
+or enter it as a per-device override. These embedded keys are extractable from an
+APK; this remains an explicit owner choice. Per-device overrides win and removing
+one returns to the current build seed. Saving Provider Keys writes only changed,
+nonblank key fields, so unchanged built-in keys do not become accidental overrides.
+OpenAI uses Responses creation and retrieval; restricted keys need both permissions.
+Missing-scope replies retain access-denied guidance even when the provider uses HTTP
+401. Provider Keys therefore labels each override-clearing action
 "Use built-in … key" and confirms that the override was removed; it must not claim
 the effective credential was removed. Fork/Dependabot builds receive no seeds.
 
-Settings > AI Models is provider-first: one dropdown selects Google Gemini, OpenAI,
+The Provider Keys info action opens scrollable setup links for Gemini/OpenAI/Claude
+and optional OpenAI data-sharing guidance. Describe the 250K daily offer as conditional
+on account/model eligibility, a positive balance and provider limits; link official
+terms, usage and data controls. Sharing may use online request/response data for
+model improvement, is project-scoped and opt-out capable, and is never enabled by
+Petu. Do not promise universal free API access or change provider/account settings.
+
+
+Settings > AI Models has a shared-model switch and, in independent mode, a Mini app
+selector for Nutrition, Spends and Period. Existing installs retain their current
+model for all apps. Turning off shared mode seeds missing mappings with that model;
+turning it on uses the displayed app's choice while preserving individual mappings.
+Period currently has no AI tasks. Unknown/restored model IDs stay saved per app until
+explicitly replaced; missing local weights never enable an online fallback. Shell
+backup v4 carries shared mode and all mappings; old archives restore shared mode and
+clear newer mappings atomically.
+
+Model selection remains provider-first: one dropdown selects Google Gemini, OpenAI,
 Anthropic, or Local, and a second dropdown is populated only with models for that
 provider. The online catalog deliberately exposes a small current tier spread
 (fast/balanced/high-quality) rather than only one or two legacy choices. Local entries

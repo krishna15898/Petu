@@ -1,6 +1,7 @@
 package com.example.petu.feature.nutrition.domain.ai
 
 import com.example.petu.core.ai.task.LlmCapability
+import com.example.petu.core.ai.settings.AiMiniApp
 import com.example.petu.core.ai.task.LlmTask
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
@@ -31,6 +32,7 @@ private fun nutritionTargetsResponseSchema(): JsonObject = buildJsonObject {
 
 object NutritionTasks {
     val analyzeImage = LlmTask(
+        miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.analyze_image",
         serializer = NutritionOutput.serializer(ParsedNutritionResponse.serializer(), "nutrients"),
         jsonSchema = parsedNutritionResponseSchema(),
@@ -38,18 +40,21 @@ object NutritionTasks {
         maxOutputTokens = 1024,
     )
     val analyzeText = LlmTask(
+        miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.analyze_text",
         serializer = NutritionOutput.serializer(ParsedNutritionResponse.serializer(), "nutrients"),
         jsonSchema = parsedNutritionResponseSchema(),
         maxOutputTokens = 1024,
     )
     val editWithAi = LlmTask(
+        miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.edit_with_ai",
         serializer = NutritionOutput.serializer(ParsedNutritionResponse.serializer(), "nutrients"),
         jsonSchema = parsedNutritionResponseSchema(),
         maxOutputTokens = 1024,
     )
     val computeTargets = LlmTask(
+        miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.compute_targets",
         serializer = NutritionOutput.serializer(NutritionTargetsResponse.serializer(), "targets"),
         jsonSchema = nutritionTargetsResponseSchema(),

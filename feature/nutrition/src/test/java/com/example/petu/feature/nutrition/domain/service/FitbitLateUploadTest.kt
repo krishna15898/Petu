@@ -70,7 +70,7 @@ class FitbitLateUploadTest {
         doSuspendableAnswer { entered.complete(Unit); response.await() }.whenever(auth).logFood(any())
         val upload=launch { service.logMealToFitbitIfConnected(meal) }
         entered.await();val newer=meal.copy(foodName="User's newer edit",timestamp=9876,fitbitLogId=existingId)
-        meals.updateMeal(newer);response.complete(Result.success(77));upload.join()
+        meals.updateMeal(newer);existingId?.let { meals.attachFitbitLogOrQueueCleanup(meal.id,it) };response.complete(Result.success(77));upload.join()
         if(existingId==null) {
             assertEquals(newer.copy(fitbitLogId=77),dao.getLoggedMealByIdOnce(meal.id));assertNull(dao.fitbitDeletionAttempts(77))
         } else {
@@ -91,12 +91,14 @@ class FitbitLateUploadTest {
         assertEquals(0,dao.fitbitDeletionAttempts(77))
     }
 
-    @Test fun staleSnapshotUsesTheNewAttachedIdForUpdateInsteadOfCreatingAgain() = runTest {
+    @Test fun staleSnapshotReplacesTheAttachedIdBeforeCreatingTheEditedLog() = runTest {
         val meal=meal();meals.attachFitbitLogOrQueueCleanup(meal.id,77)
         whenever(auth.getAccessToken()).thenReturn("synthetic-token")
-        whenever(auth.updateFoodLog(eq(77),any())).thenReturn(Result.success(Unit))
+        whenever(auth.deleteFoodLog(77)).thenReturn(Result.success(Unit))
+        whenever(auth.logFood(any())).thenReturn(Result.success(99))
         service.logMealToFitbitIfConnected(meal)
-        verify(auth).updateFoodLog(eq(77),any());verify(auth,never()).logFood(any())
+        verify(auth).deleteFoodLog(77);verify(auth).logFood(any())
+        assertEquals(99L,dao.getLoggedMealByIdOnce(meal.id)!!.fitbitLogId)
         assertNull(dao.fitbitDeletionAttempts(77))
     }
 
@@ -133,10 +135,11 @@ class FitbitLateUploadTest {
     private fun queuedSyncAfterPhotoCorrection(existingId: Long?) = runTest {
         val original = meal().copy(imageFileName = "original.jpg", fitbitLogId = existingId)
         meals.updateMeal(original)
+        existingId?.let { meals.attachFitbitLogOrQueueCleanup(original.id,it) }
         assertTrue(meals.replaceMealPhoto(original.id, "original.jpg", "corrected.jpg"))
         whenever(auth.getAccessToken()).thenReturn("synthetic-token")
-        if (existingId == null) whenever(auth.logFood(any())).thenReturn(Result.success(77))
-        else whenever(auth.updateFoodLog(any(), any())).thenReturn(Result.success(Unit))
+        whenever(auth.logFood(any())).thenReturn(Result.success(77))
+        whenever(auth.deleteFoodLog(any())).thenReturn(Result.success(Unit))
         service.logMealToFitbitIfConnected(original)
         val expected = com.example.petu.core.integrations.fitbit.FitbitFoodLogEntry(
             foodName = original.foodName, timestampMillis = original.timestamp,
@@ -144,12 +147,12 @@ class FitbitLateUploadTest {
         )
         if (existingId == null) {
             verify(auth, times(1)).logFood(expected)
-            verify(auth, never()).updateFoodLog(any(), any())
+            verify(auth, never()).deleteFoodLog(any())
         } else {
-            verify(auth, times(1)).updateFoodLog(existingId, expected)
-            verify(auth, never()).logFood(any())
+            verify(auth, times(1)).deleteFoodLog(existingId)
+            verify(auth, times(1)).logFood(expected)
         }
-        assertEquals(original.copy(imageFileName = "corrected.jpg", fitbitLogId = existingId ?: 77),
+        assertEquals(original.copy(imageFileName = "corrected.jpg", fitbitLogId = 77),
             dao.getLoggedMealByIdOnce(original.id))
         verifyNoInteractions(feedback)
     }
