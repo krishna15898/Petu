@@ -67,6 +67,10 @@ class RoomMealLoggerImpl @Inject constructor(
         autoBackupScheduler.requestBackup()
     }
 
+    override suspend fun clearDeletedFitbitLog(mealId: Long, logId: Long) = backupStateGate.withStableState {
+        if (loggedMealDao.clearDeletedFitbitLog(mealId, logId) == 1) autoBackupScheduler.requestBackup()
+    }
+
     override suspend fun attachFitbitLogOrQueueCleanup(mealId: Long, logId: Long) {
         val attached = try {
             backupStateGate.withStableState { loggedMealDao.attachFitbitLogOrQueueCleanup(mealId, logId) }

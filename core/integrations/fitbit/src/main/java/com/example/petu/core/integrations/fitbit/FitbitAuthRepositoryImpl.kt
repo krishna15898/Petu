@@ -161,46 +161,6 @@ class FitbitAuthRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun updateFoodLog(foodLogId: Long, entry: FitbitFoodLogEntry): Result<Unit> {
-        PetuDiagnostics.event("fitbit.food", "update_started")
-
-        return try {
-            withAccessToken { accessToken ->
-                val response: HttpResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log/$foodLogId.json") {
-                    header("Authorization", "Bearer $accessToken")
-                    contentType(ContentType.Application.FormUrlEncoded)
-                    setBody(FormDataContent(Parameters.build {
-                        append("food-log-id", foodLogId.toString())
-                        append("mealTypeId", "7") // "Anytime"
-                        append("amount", "1")
-                        append("unitId", "233") // "serving"
-
-                        entry.nutrients.forEach { (name, amount) ->
-                            val paramName = name.toFitbitParam()
-                            if (paramName.isNotBlank()) {
-                                append(paramName, amount.roundToInt().toString())
-                            }
-                        }
-                    }))
-                }
-
-                PetuDiagnostics.status("fitbit.food", "update_response", response.status.value)
-
-                if (response.status.isSuccess()) {
-                    Result.success(Unit)
-                } else {
-                    if (response.status == HttpStatusCode.Unauthorized) expireAccessToken()
-                    Result.failure(Exception("Fitbit API Error: ${response.status} - ${response.bodyAsText()}"))
-                }
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            PetuDiagnostics.failure("fitbit", "operation_failed", e)
-            Result.failure(e)
-        }
-    }
-
     private fun saveTokens(tokenResponse: FitbitTokenResponse) {
         require(tokenResponse.expiresIn > 0) { "Fitbit returned an expired access token." }
         encryptedPrefs.edit {

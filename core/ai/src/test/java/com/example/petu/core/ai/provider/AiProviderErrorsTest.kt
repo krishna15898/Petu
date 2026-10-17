@@ -37,6 +37,11 @@ class AiProviderErrorsTest {
             """{"error":{"message":"API key not valid"}}""").reason)
         assertEquals(ApiFailureReason.KEY_REJECTED, aiHttpError(401, "unauthorized").reason)
         assertEquals(ApiFailureReason.ACCESS_DENIED, aiHttpError(403, null).reason)
+        val restricted = aiHttpError(401,
+            """{"error":{"type":"invalid_request_error","message":"Insufficient permissions. Missing scopes: api.responses.write. synthetic-private-key"}}""")
+        assertEquals(ApiFailureReason.ACCESS_DENIED, restricted.reason)
+        assertNull(restricted.message)
+        assertFalse(restricted.toUserMessage().contains("synthetic-private-key"))
         assertTrue(AppError.Api(401, null, ApiFailureReason.KEY_MISSING).toUserMessage().contains("No API key"))
     }
 

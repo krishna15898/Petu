@@ -29,7 +29,8 @@ class SettingsViewModelTest {
         val models = mock<ModelManager>()
         val backup = mock<AutoBackupScheduler>()
         val localId = "local-gemma4-e2b"
-        whenever(settings.defaultModelId).thenReturn(flowOf(localId))
+        whenever(settings.modelSelection).thenReturn(flowOf(com.example.petu.core.ai.settings.AiModelSelection("gpt-6-sol", false,
+            mapOf(com.example.petu.core.ai.settings.AiMiniApp.SPENDS to localId))))
         val viewModel = SettingsViewModel(settings, backup, models, ActionFeedback(), mock<BackupStateGate>(), mock { on { runs } doReturn kotlinx.coroutines.flow.flowOf(emptyList()) })
         val store = ViewModelStore()
         store.put("settings", viewModel)
@@ -39,9 +40,37 @@ class SettingsViewModelTest {
             shadowOf(Looper.getMainLooper()).idle()
             verify(models).delete(localId)
             verify(settings, never()).setDefaultModelId(any())
+            verify(settings, never()).selectModel(any(), any())
             verify(backup, never()).requestBackup()
         } finally {
             store.clear()
         }
     }
+    @Test fun choicesAndSharedModeChangesStayBoundToTheMiniAppSelectedAtTapTime() = runBlocking {
+        val settings = mock<AiSettings>()
+        whenever(settings.modelSelection).thenReturn(flowOf(com.example.petu.core.ai.settings.AiModelSelection("gpt-6-sol", false)))
+        val models = mock<ModelManager>()
+        whenever(models.isDownloaded("local-gemma4-e2b")).thenReturn(true)
+        val backup = mock<AutoBackupScheduler>()
+        val vm = SettingsViewModel(settings, backup, models, ActionFeedback(),
+            BackupStateGate(org.robolectric.RuntimeEnvironment.getApplication()),
+            mock { on { runs } doReturn flowOf(emptyList()) })
+        val store = ViewModelStore(); store.put("settings", vm)
+        try {
+            vm.onMiniAppSelected(com.example.petu.core.ai.settings.AiMiniApp.SPENDS)
+            vm.onModelSelected("local-gemma4-e2b")
+            vm.onUseSameModelForAllChanged(true)
+            vm.onMiniAppSelected(com.example.petu.core.ai.settings.AiMiniApp.NUTRITION)
+            vm.onModelSelected("gpt-6-sol")
+            shadowOf(Looper.getMainLooper()).idle()
+            org.mockito.kotlin.inOrder(settings) {
+                verify(settings).selectModel(com.example.petu.core.ai.settings.AiMiniApp.SPENDS, "local-gemma4-e2b")
+                verify(settings).setUseSameModelForAll(true, com.example.petu.core.ai.settings.AiMiniApp.SPENDS)
+                verify(settings).selectModel(com.example.petu.core.ai.settings.AiMiniApp.NUTRITION, "gpt-6-sol")
+            }
+            verify(backup, org.mockito.kotlin.times(3)).requestBackup()
+            verify(settings, never()).setDefaultModelId(any())
+        } finally { store.clear() }
+    }
+
 }

@@ -53,7 +53,7 @@ class TextInputViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(TextInputUiState())
     val uiState = _uiState.asStateFlow()
-    val photoAnalysisSupported = aiSettings.defaultModelId.map { id ->
+    val photoAnalysisSupported = aiSettings.modelIdFor(com.example.petu.core.ai.settings.AiMiniApp.NUTRITION).map { id ->
         ModelCatalog.find(id)?.supportsVision == true
     }
 

@@ -123,13 +123,32 @@ from a synthetic notification fixture.
 Verify Spends has no budget controls or summary. Import an older archive with a
 saved monthly limit and confirm it stays hidden and remains export-compatible.
 
+Open a pending shared-expense sync row and confirm it opens the matching original
+transaction, including one from an older month. Verify Retry remains separate.
+In AI Provider Keys, open the info action, scroll every help section at normal and
+130% fonts, and inspect provider/data-sharing link destinations. Dismiss without
+changing keys or enabling any account data sharing.
+
 Check AI Models before history exists, after normal request completion/failure,
 and after process restart. Inspect the last-ten overall/task windows, failure counts,
 online/local choices and scrollable run-times dialog at normal and 130% fonts.
 The model dropdown shows names only; the selected-model field has no timing summary.
+There is no Previous downloads section. Retired model files cannot enable selection,
+downloads or inference; an old saved choice asks for an explicit replacement.
 Unmeasured model entries show no timing or timing action. After one device sample,
 only its model entry/dialog shows the device history; no CPU references appear.
 An emulator guard failure tests instrumentation, not native inference.
+
+In AI Models, turn off “Use same model for all mini apps” and choose an online
+Nutrition model and downloaded local Spends model. Change the Mini app dropdown,
+navigate away/back, and check each saved provider/model plus Nutrition's photo
+availability. Queue work in both apps, then change selections: pending work keeps
+its pinned model, while explicit Retry uses its app's current choice. Missing local
+weights must not route Spends online. Turn shared mode on from Spends, select a
+shared model, then turn it off and confirm individual choices remain. Round-trip
+an encrypted backup; older shell backups restore one shared choice and clear newer
+mappings. Period may save a choice but has no AI action. Use synthetic providers
+for automatic checks; live online requests need the owner's normal-use authorization.
 About us and feedback must be reachable from Settings, remain readable at large
 fonts, and open an addressed email draft with version only and no attachments.
 Never send the draft during verification.

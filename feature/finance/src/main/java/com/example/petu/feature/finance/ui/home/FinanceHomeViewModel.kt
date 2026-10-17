@@ -45,6 +45,7 @@ data class FinanceHomeUiState(
     val recentTxns: List<Txn> = emptyList(),
     val people: List<SavedPerson> = emptyList(),
     val outbox: List<PendingSplit> = emptyList(),
+    val splitTxnIds: Map<String, Long> = emptyMap(),
 )
 
 private data class PeriodCategoryTotals(val selection: PeriodSelection, val totals: List<CategoryTotal>)
@@ -86,6 +87,7 @@ class FinanceHomeViewModel @Inject constructor(
                         .take(5),
                     people = people,
                     outbox = outbox,
+                    splitTxnIds = allTxns.mapNotNull { txn -> txn.splitGroupId?.let { it to txn.id } }.toMap(),
                 )
             }.collect { newState -> setState { newState } }
         }

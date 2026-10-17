@@ -213,6 +213,9 @@ fun FinanceHomeScreen(
 
                             PetuListRow(
                                 title = transfer?.merchant?.ifBlank { "Shared expense" } ?: "Shared expense",
+                                onClick = uiState.splitTxnIds[item.groupId]?.let { txnId ->
+                                    { onNavigateToEditTxn(txnId) }
+                                },
                                 subtitle = "To ${person?.displayName ?: "saved person"} · " +
                                     if (item.status == "NEEDS_REPAIR") "Delivery paused" else item.lastError ?: "Waiting to reconnect",
                                 trailing = {

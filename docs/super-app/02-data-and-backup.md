@@ -285,7 +285,7 @@ Current coverage:
 
 | Domain | Backed up |
 |---|---|
-| Shell | accent theme, selected AI model, profile name/photo, nearby-sharing preference |
+| Shell | accent theme, shared AI model, per-mini-app models/shared-mode preference, profile name/photo, nearby-sharing preference |
 | Nutrition | logged meals (including pending local-analysis input/status/model/job generation), saved meals, targets, target-setting profile, referenced meal images |
 | Finance / Spends | accounts and transactions (including pending local-enrichment status/model/job generation), original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts |
 | Period | personal cycle/symptom rows and length overrides; partner links/key and stream bindings, received records/delete tombstones, sent-record/error state, ordered outbox/statuses and digest receipts |
@@ -295,6 +295,12 @@ provider/API secrets and Fitbit OAuth tokens, the backup password and persisted 
 folder permission, the nearby-sharing private identity key, downloaded local-model
 binaries, temporary download parts, caches, and derived indexes. The selected local
 model id *is* backed up; the model file is re-downloaded after restore.
+
+Shell backup v4 adds optional `useSameModelForAll` and `miniAppModelIds`. Import
+validates app IDs and nonblank model IDs before any writes; retired model IDs are
+preserved for explicit replacement. AI preference replacement is atomic. Older
+shell/v1 archives restore shared-model mode and clear per-app choices so device
+preferences cannot leak into a restored backup.
 
 Nutrition database v9 adds nullable Fitbit sync error and attempt identity fields.
 The v8-to-v9 migration preserves existing meals. Nutrition backup v4 carries these

@@ -65,8 +65,12 @@ interface LoggedMealDao {
     @Transaction
     suspend fun updateLoggedMealKeepingFitbitId(meal: LoggedMeal) {
         val current = getLoggedMealByIdOnce(meal.id) ?: return
-        updateLoggedMeal(meal.copy(fitbitLogId = current.fitbitLogId ?: meal.fitbitLogId))
+        updateLoggedMeal(meal.copy(fitbitLogId = current.fitbitLogId))
     }
+
+    /** Persist a confirmed remote removal without changing newer edits or another link. */
+    @Query("UPDATE logged_meals SET fitbitLogId = NULL WHERE id = :mealId AND fitbitLogId = :logId")
+    suspend fun clearDeletedFitbitLog(mealId: Long, logId: Long): Int
 
     /** Attach only the returned ID, preserving concurrent edits; otherwise retain cleanup. */
     @Transaction
