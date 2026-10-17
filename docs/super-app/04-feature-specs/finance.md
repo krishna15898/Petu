@@ -318,6 +318,10 @@ A removed participant stays as an excluded zero-share entry in the revision payl
 and history, but is omitted from the current participant summary. The sender queues
 that zero-share revision for every original recipient, including removed people, so
 their existing transaction is cleared to zero instead of retaining an old expense.
+If the recipient has never received that group, a removal is acknowledged without
+creating a transaction. Durable receipt metadata retains the received revision and
+sender, preventing a delayed original from creating the expense later; a genuinely
+newer re-addition can create it. Receipt metadata survives backup and ledger deletion.
 Later edits stop sending to excluded people; an outstanding removal keeps its exact
 payload and failed state until explicit Retry, rather than sharing future changes.
 The editor reopens with exclusions intact and allows reselecting original people;

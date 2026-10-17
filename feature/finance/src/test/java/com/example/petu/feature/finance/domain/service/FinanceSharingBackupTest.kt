@@ -101,7 +101,7 @@ class FinanceSharingBackupTest {
     @Test fun versionedAllAppConsentRoundTripsButOlderArchivesNeverGrantExpandedScope() = runBlocking {
         val from = fixture(sender)
         val payload = from.backup.export(writeContext)
-        assertEquals(13, from.backup.version)
+        assertEquals(14, from.backup.version)
         val restored = fixture(receiver)
         restored.backup.import(payload, 11, readContext)
         assertTrue(restored.consent.value)
@@ -374,6 +374,24 @@ class FinanceSharingBackupTest {
         assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
         assertEquals(1, to.db.sharingDao().receiptSnapshot().size)
         assertFalse(to.splits.receiveSplit(NearbyProfile(sender, "Alice", publicKey = testPublicKey(1)), transfer).created)
+        assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
+    }
+
+    @Test fun `first seen removal metadata survives restore and prevents a late original expense`() = runBlocking {
+        val from = fixture(sender)
+        val first = queued(from)
+        from.splits.editSplit(from.db.txnDao().getAllSnapshot().single(), listOf(100, 0), includedParticipantIds = setOf(sender))
+        val removal = splitJson.decodeFromString(SplitTransfer.serializer(), from.db.sharingDao().outboxSnapshot().single().payloadJson)
+        val to = fixture(receiver)
+        val senderProfile = NearbyProfile(sender, "Alice", publicKey = testPublicKey(1))
+        to.splits.remember(senderProfile);to.splits.savePerson(sender, "Alice")
+        assertFalse(to.splits.receiveSplit(senderProfile, removal).created)
+        assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
+        val backup = to.backup.export(writeContext)
+        to.db.sharingDao().clearReceipts()
+        to.backup.import(backup, to.backup.version, readContext)
+        assertNotNull(to.db.sharingDao().receipt(removal.transferId)!!.revisionJson)
+        assertFalse(to.splits.receiveSplit(senderProfile, first).created)
         assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
     }
 

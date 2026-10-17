@@ -19,7 +19,7 @@ import com.example.petu.feature.finance.data.model.AnalysisRulePreview
 
 @Database(entities = [Account::class, Txn::class, RawMessageRecord::class, CategoryRule::class,
     SavedPerson::class, PendingSplit::class, ReceivedSplit::class, AnalysisRule::class,
-    AnalysisRuleVersion::class, AnalysisRulePreview::class], version = 13, exportSchema = true)
+    AnalysisRuleVersion::class, AnalysisRulePreview::class], version = 14, exportSchema = true)
 @TypeConverters(FinanceConverters::class)
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
@@ -158,5 +158,11 @@ val MIGRATION_12_13: Migration = object : Migration(12, 13) {
         db.execSQL("CREATE TABLE IF NOT EXISTS analysis_rule_versions (id TEXT NOT NULL PRIMARY KEY, ruleId TEXT NOT NULL, revision INTEGER NOT NULL, snapshotJson TEXT NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_analysis_rule_versions_ruleId ON analysis_rule_versions(ruleId)")
         db.execSQL("CREATE TABLE IF NOT EXISTS analysis_rule_previews (id TEXT NOT NULL PRIMARY KEY, ruleJson TEXT NOT NULL, modelId TEXT NOT NULL, postedAtEpochMs INTEGER NOT NULL, status TEXT NOT NULL, resultJson TEXT, error TEXT)")
+    }
+}
+
+val MIGRATION_13_14: Migration = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE split_receipts ADD COLUMN revisionJson TEXT")
     }
 }

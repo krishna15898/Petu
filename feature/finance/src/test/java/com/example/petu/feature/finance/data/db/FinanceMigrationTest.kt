@@ -17,8 +17,8 @@ import java.util.UUID
 class FinanceMigrationTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
-    private fun createV4(name: String, variant: Int) {
-        val resource = "com.example.petu.feature.finance.data.db.FinanceDatabase/4.json"
+    private fun createV4(name: String, variant: Int, schemaVersion: Int = 4) {
+        val resource = "com.example.petu.feature.finance.data.db.FinanceDatabase/$schemaVersion.json"
         val schema = javaClass.classLoader!!.getResourceAsStream(resource)!!.bufferedReader().use { Json.parseToJsonElement(it.readText()) }
             .jsonObject.getValue("database").jsonObject
         context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
@@ -50,7 +50,7 @@ class FinanceMigrationTest {
                 db.execSQL("INSERT INTO split_receipts VALUES ('existing-receipt',9,1234)")
                 db.execSQL("UPDATE txns SET amountMinor = 16960, originalAmountMinor = 33920")
             }
-            db.version = if (variant == 0) 4 else 5
+            db.version = if (schemaVersion == 13) 13 else if (variant == 0) 4 else 5
         }
     }
 
@@ -58,7 +58,7 @@ class FinanceMigrationTest {
         val name = "finance-migration-${UUID.randomUUID()}"
         createV4(name, variant)
         val room = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).allowMainThreadQueries().build()
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).allowMainThreadQueries().build()
         try {
             // Opening runs Room's generated schema validation in addition to our assertions.
             val txn = room.txnDao().getById(9)!!
@@ -70,6 +70,7 @@ class FinanceMigrationTest {
             if (variant == 97) {
                 assertEquals(33_920L, txn.originalAmountMinor)
                 assertNull(room.sharingDao().receipt("existing-receipt")!!.payloadDigest)
+                assertNull(room.sharingDao().receipt("existing-receipt")!!.revisionJson)
             }
             assertNull(room.peopleDao().peopleSnapshot().firstOrNull()?.publicKey)
             assertNull(txn.aiAnalysisStatus)
@@ -86,10 +87,27 @@ class FinanceMigrationTest {
             assertNull(txn.analysisRuleJson)
             assertTrue(room.analysisRuleDao().snapshot().isEmpty())
             assertTrue(room.analysisRuleDao().versionsSnapshot().isEmpty())
-            assertEquals(13, room.openHelper.writableDatabase.version)
+            assertEquals(14, room.openHelper.writableDatabase.version)
         } finally { room.close(); context.deleteDatabase(name) }
     }
     @Test fun `v4 upgrade retains existing finance records`() = checkUpgrade(0)
     @Test fun `PR 94 v5 upgrade preserves local split plan`() = checkUpgrade(94)
     @Test fun `provisional PR 97 v5 upgrade retains shares and receipts`() = checkUpgrade(97)
+
+    @Test fun `v13 upgrade retains an existing replay receipt and adds nullable revision metadata`() = runBlocking {
+        val name = "finance-v13-${UUID.randomUUID()}"
+        createV4(name, 0, schemaVersion = 13)
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use {
+            it.execSQL("INSERT INTO split_receipts(transferId,txnId,receivedAt,payloadDigest) VALUES ('legacy',9,1234,'digest')")
+        }
+        val room = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
+            .addMigrations(MIGRATION_13_14).allowMainThreadQueries().build()
+        try {
+            assertEquals(14, room.openHelper.writableDatabase.version)
+            assertEquals(33_920L, room.txnDao().getById(9)!!.amountMinor)
+            val receipt = room.sharingDao().receipt("legacy")!!
+            assertEquals("digest", receipt.payloadDigest)
+            assertNull(receipt.revisionJson)
+        } finally { room.close(); context.deleteDatabase(name) }
+    }
 }

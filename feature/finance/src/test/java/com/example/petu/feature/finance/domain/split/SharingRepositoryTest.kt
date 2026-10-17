@@ -274,6 +274,27 @@ class SharingRepositoryTest {
         assertEquals(3, from.first.txnDao().getAllSnapshot().single().splitInfoOrNull()!!.revision)
     }
 
+    @Test fun `first seen removal acknowledges without an expense and blocks delayed originals until readded`() = runBlocking {
+        val (from, to, first) = prepare()
+        from.second.editSplit(from.first.txnDao().getAllSnapshot().single(), listOf(100, 0), includedParticipantIds = setOf(senderId))
+        val removal = splitJson.decodeFromString(SplitTransfer.serializer(), from.first.sharingDao().outboxSnapshot().single().payloadJson)
+        val result = to.second.receiveSplit(sender, removal)
+        assertTrue(result.accepted)
+        assertFalse(result.created)
+        assertTrue(to.first.txnDao().getAllSnapshot().isEmpty())
+        assertEquals(0L, to.first.sharingDao().receipt(removal.transferId)!!.txnId)
+        assertNotNull(to.first.sharingDao().receipt(removal.transferId)!!.revisionJson)
+        assertFalse(to.second.receiveSplit(sender, removal).created)
+        assertFalse(to.second.receiveSplit(sender, first).created)
+        assertTrue(to.first.txnDao().getAllSnapshot().isEmpty())
+        from.second.editSplit(from.first.txnDao().getAllSnapshot().single(), listOf(50, 50), includedParticipantIds = setOf(senderId, receiverId))
+        val readded = splitJson.decodeFromString(SplitTransfer.serializer(), from.first.sharingDao().outboxSnapshot().single().payloadJson)
+        assertTrue(to.second.receiveSplit(sender, readded).created)
+        assertEquals(16_960L, to.first.txnDao().getAllSnapshot().single().amountMinor)
+        assertFalse(to.second.receiveSplit(sender, removal).created)
+        assertEquals(16_960L, to.first.txnDao().getAllSnapshot().single().amountMinor)
+    }
+
     @Test fun `later edits preserve a failed removal without sending future details to excluded people`() = runBlocking {
         val (from, _, _) = prepare()
         from.second.editSplit(from.first.txnDao().getAllSnapshot().single(), listOf(100, 0), includedParticipantIds = setOf(senderId))

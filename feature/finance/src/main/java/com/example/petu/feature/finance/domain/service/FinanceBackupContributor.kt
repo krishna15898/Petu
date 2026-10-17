@@ -58,7 +58,7 @@ class FinanceBackupContributor @Inject constructor(
     private val budgets: com.example.petu.feature.finance.domain.budget.FinanceBudgetSettings,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 13
+    override val version = 14
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
@@ -180,6 +180,15 @@ class FinanceBackupContributor @Inject constructor(
                 )
             } else {
                 item
+            }
+        }
+        decoded.splitReceipts.forEach { receipt ->
+            receipt.revisionJson?.let { raw ->
+                val split = splitJson.decodeFromString(com.example.petu.feature.finance.domain.split.ReceivedSplitRevision.serializer(), raw).also { it.validate() }
+                val recipientId = receipt.transferId.takeLast(36)
+                require(receipt.txnId >= 0 && receipt.transferId == split.transferIdFor(recipientId))
+                require(recipientId != split.senderDeviceId && recipientId in split.participantIds)
+                require(receipt.payloadDigest?.matches(Regex("[a-f0-9]{64}")) == true)
             }
         }
         db.withTransaction {
