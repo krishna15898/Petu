@@ -296,7 +296,7 @@ class FinanceSharingBackupTest {
         val from = fixture(sender)
         queued(from)
         val original = from.db.txnDao().getAllSnapshot().single()
-        from.splits.editSplit(original, listOf(60, 40))
+        from.splits.editSplit(original, listOf(100, 0), includedParticipantIds = setOf(sender))
 
         val edited = from.db.txnDao().getAllSnapshot().single()
         val split = edited.splitInfoOrNull()!!
@@ -313,7 +313,12 @@ class FinanceSharingBackupTest {
         val restoredSplit = restored.splitInfoOrNull()!!
         assertEquals(2, restoredSplit.revision)
         assertEquals(1, restoredSplit.editHistory.size)
-        assertEquals(listOf(60, 40), restoredSplit.allocationPercents)
+        assertEquals(listOf(100, 0), restoredSplit.allocationPercents)
+        assertFalse(restoredSplit.participants.last().included)
+        assertEquals(0L, restoredSplit.participants.last().amountMinor)
+        assertTrue(restoredSplit.editHistory.single().participants.last().included)
+        val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), from.db.sharingDao().outboxSnapshot().single().payloadJson)
+        assertFalse(transfer.split.participants.last().included)
         assertEquals(original.occurredAt.toEpochMilli(), restored.originalOccurredAtEpochMs)
     }
 

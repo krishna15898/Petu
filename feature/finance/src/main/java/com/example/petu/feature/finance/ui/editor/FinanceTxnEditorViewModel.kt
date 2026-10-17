@@ -61,7 +61,7 @@ data class FinanceTxnEditorUiState(
     val parsedAmountMinor: Long? get() = runCatching {
         val value = amountText.trim()
         require(value.length in 1..24 && Regex("[0-9]+(?:\\.[0-9]{0,2})?").matches(value))
-        BigDecimal(value).movePointRight(2).longValueExact().takeIf { it > 0 }
+        BigDecimal(value).movePointRight(2).longValueExact().takeIf { it > 0 || (it == 0L && splitInfo != null) }
     }.getOrNull()
     val canSave get() =
         isLoaded &&
@@ -335,7 +335,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
             finally { setState { copy(isSaving = false) } }
         }
     }
-    fun onEditSplitConfirmed(percentages: List<Int>?, amountsMinor: List<Long>?) {
+    fun onEditSplitConfirmed(percentages: List<Int>?, amountsMinor: List<Long>?, includedIds: Set<String>? = null) {
         val current = state.value
         if (!current.canEditSplit) return
         val generation = captureGeneration() ?: return
@@ -347,6 +347,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     input = txn,
                     customPercents = percentages,
                     customAmountsMinor = amountsMinor,
+                    includedParticipantIds = includedIds,
                 )
                 network.wakePending()
                 val latest = checkNotNull(repository.getTxnById(result.txnId))

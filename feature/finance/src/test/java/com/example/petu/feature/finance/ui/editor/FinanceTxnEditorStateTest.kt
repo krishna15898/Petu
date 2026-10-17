@@ -64,4 +64,16 @@ class FinanceTxnEditorStateTest {
         val updated = editor.copy(amountText = "0").withAnalysisUpdate(pending, saved.copy(aiAnalysisStatus = null))
         assertEquals("150", updated.amountText)
     }
+
+    @Test fun zeroSharedAmountStillAllowsSavingMetadataButOrdinaryZeroAmountDoesNot() {
+        val split = com.example.petu.feature.finance.domain.split.SplitInfo(
+            groupId = "00000000-0000-0000-0000-000000000003", originalAmountMinor = 100,
+            senderDeviceId = "00000000-0000-0000-0000-000000000001", senderName = "You",
+            participants = listOf(
+                com.example.petu.feature.finance.domain.split.SplitPerson("00000000-0000-0000-0000-000000000001", "You", amountMinor = 0),
+                com.example.petu.feature.finance.domain.split.SplitPerson("00000000-0000-0000-0000-000000000002", "Other", amountMinor = 100)),
+        )
+        assertTrue(editor.copy(amountText = "0", splitInfo = split).canSave)
+        assertFalse(editor.copy(amountText = "0").canSave)
+    }
 }

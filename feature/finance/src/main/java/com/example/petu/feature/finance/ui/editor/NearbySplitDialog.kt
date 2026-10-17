@@ -20,8 +20,6 @@ import com.example.petu.core.sharing.data.model.SavedPerson
 import com.example.petu.feature.finance.domain.split.SplitInfo
 import com.example.petu.feature.finance.domain.split.equalSplitAmounts
 import com.example.petu.feature.finance.domain.split.equalSplitPercentages
-import java.math.BigDecimal
-import kotlin.math.roundToInt
 
 private const val SELF_ID = "__self__"
 
@@ -94,32 +92,21 @@ fun NearbySplitDialog(
     val peerPercents = ordered.map { percentages[it.deviceId]?.toIntOrNull() ?: 0 }
     val percentTotal = selfPercent + peerPercents.sum()
 
-    val editableAmountIds = participantIds.dropLast(1)
-    val enteredAmounts = editableAmountIds.map { parseSplitAmountMinor(amountTexts[it].orEmpty()) }
-    val enteredAmountTotal = enteredAmounts.filterNotNull().sum()
-    val remainingAmount = if (
-        participantIds.size >= 2 &&
-        enteredAmounts.size == enteredAmounts.count { it != null }
-    ) {
-        totalAmountMinor - enteredAmountTotal
-    } else {
-        null
-    }
-    val customAmounts = remainingAmount
-        ?.takeIf { it > 0 }
-        ?.let { enteredAmounts.filterNotNull() + it }
+    val customAmounts = splitEditorAmounts(totalAmountMinor, List(participantIds.size) { true }, participantIds.map { amountTexts[it].orEmpty() })
+    val remainingAmount = customAmounts?.lastOrNull()
 
     val valid = when (mode) {
         SplitMode.EQUAL -> ordered.isNotEmpty() && totalAmountMinor > 0
         SplitMode.PERCENT ->
             ordered.isNotEmpty() &&
-                selfPercent in 1..100 &&
-                peerPercents.all { it in 1..100 } &&
+                participantIds.all { percentages[it]?.toIntOrNull() != null } &&
+                selfPercent in 0..100 &&
+                peerPercents.all { it in 0..100 } &&
                 percentTotal == 100
         SplitMode.AMOUNT ->
             ordered.isNotEmpty() &&
                 customAmounts?.size == participantIds.size &&
-                customAmounts.all { it > 0 } &&
+                customAmounts.all { it >= 0 } &&
                 customAmounts.sum() == totalAmountMinor
     } && ordered.size <= 7
 
@@ -153,13 +140,13 @@ fun NearbySplitDialog(
                     percentage = if (mode == SplitMode.PERCENT) percentages[SELF_ID].orEmpty() else null,
                     onPercentage = { percentages = percentages + (SELF_ID to it) },
                     amount = if (mode == SplitMode.AMOUNT) {
-                        if (selfIsAuto) remainingAmount?.takeIf { it > 0 }?.let(::formatSplitAmountMinor).orEmpty()
+                        if (selfIsAuto) remainingAmount?.takeIf { it >= 0 }?.let(::formatSplitAmountMinor).orEmpty()
                         else amountTexts[SELF_ID].orEmpty()
                     } else {
                         null
                     },
                     amountReadOnly = selfIsAuto,
-                    amountError = mode == SplitMode.AMOUNT && selfIsAuto && remainingAmount != null && remainingAmount <= 0,
+                    amountError = mode == SplitMode.AMOUNT && selfIsAuto && remainingAmount != null && remainingAmount < 0,
                     onAmount = { amountTexts = amountTexts + (SELF_ID to it) },
                 )
 
@@ -196,13 +183,13 @@ fun NearbySplitDialog(
                         },
                         onPercentage = { percentages = percentages + (person.deviceId to it) },
                         amount = if (mode == SplitMode.AMOUNT && selected) {
-                            if (isAutoAmount) remainingAmount?.takeIf { it > 0 }?.let(::formatSplitAmountMinor).orEmpty()
+                            if (isAutoAmount) remainingAmount?.takeIf { it >= 0 }?.let(::formatSplitAmountMinor).orEmpty()
                             else amountTexts[person.deviceId].orEmpty()
                         } else {
                             null
                         },
                         amountReadOnly = isAutoAmount,
-                        amountError = isAutoAmount && remainingAmount != null && remainingAmount <= 0,
+                        amountError = isAutoAmount && remainingAmount != null && remainingAmount < 0,
                         onAmount = { amountTexts = amountTexts + (person.deviceId to it) },
                     )
                 }
@@ -217,10 +204,10 @@ fun NearbySplitDialog(
                         )
                     }
                     mode == SplitMode.AMOUNT && ordered.isNotEmpty() -> {
-                        val message = if (remainingAmount != null && remainingAmount > 0) {
+                        val message = if (remainingAmount != null && remainingAmount >= 0) {
                             "Last share auto-fills to ₹${formatSplitAmountMinor(remainingAmount)} · total ₹${formatSplitAmountMinor(totalAmountMinor)}"
                         } else {
-                            "Entered shares must leave at least ₹0.01 for the last person."
+                            "Shares must add up to the original total."
                         }
                         Text(
                             message,
@@ -319,62 +306,42 @@ private fun ShareRow(
 fun EditSplitDialog(
     split: SplitInfo,
     onDismiss: () -> Unit,
-    onConfirm: (percents: List<Int>?, amountsMinor: List<Long>?) -> Unit,
+    onConfirm: (percents: List<Int>?, amountsMinor: List<Long>?, includedIds: Set<String>) -> Unit,
 ) {
-    val initialPercents = remember(split.revision) {
-        split.allocationPercents ?: run {
-            val derived = split.participants.map {
-                ((it.amountMinor.toDouble() * 100.0) / split.originalAmountMinor.toDouble())
-                    .roundToInt()
-                    .coerceAtLeast(1)
-            }.toMutableList()
-            if (derived.isNotEmpty()) {
-                derived[0] = (derived[0] + (100 - derived.sum())).coerceAtLeast(1)
-            }
-            derived
-        }
+    val initialPercents = remember(split.groupId, split.revision) {
+        split.allocationPercents ?: splitEditorInitialPercents(split.participants.map { it.amountMinor }, split.originalAmountMinor)
     }
-    val initialAmounts = remember(split.revision) { split.participants.map { it.amountMinor } }
-    var mode by remember(split.revision) {
+    val initialAmounts = remember(split.groupId, split.revision) { split.participants.map { it.amountMinor } }
+    val initialIncluded = remember(split.groupId, split.revision) { split.participants.map { it.included } }
+    var included by remember(split.groupId, split.revision) { mutableStateOf(initialIncluded) }
+    var mode by remember(split.groupId, split.revision) {
         mutableStateOf(if (split.allocationPercents == null) SplitMode.AMOUNT else SplitMode.PERCENT)
     }
-    var percentValues by remember(split.revision) {
-        mutableStateOf(initialPercents.map(Int::toString))
-    }
-    var amountValues by remember(split.revision) {
-        mutableStateOf(initialAmounts.map(::formatSplitAmountMinor))
+    var percentValues by remember(split.groupId, split.revision) { mutableStateOf(initialPercents.map(Int::toString)) }
+    var amountValues by remember(split.groupId, split.revision) { mutableStateOf(initialAmounts.map(::formatSplitAmountMinor)) }
+
+    fun select(index: Int, checked: Boolean) {
+        included = included.toMutableList().also { it[index] = checked }
+        val indices = included.indices.filter { included[it] }
+        if (indices.isEmpty()) return
+        val percents = equalSplitPercentages(indices.size)
+        val amounts = if (indices.size == 1) listOf(split.originalAmountMinor)
+            else equalSplitAmounts(split.originalAmountMinor, indices.size)
+        percentValues = included.indices.map { i -> indices.indexOf(i).takeIf { it >= 0 }?.let { percents[it].toString() } ?: "0" }
+        amountValues = included.indices.map { i -> formatSplitAmountMinor(indices.indexOf(i).takeIf { it >= 0 }?.let { amounts[it] } ?: 0L) }
     }
 
-    val parsedPercents = percentValues.map { it.toIntOrNull() ?: 0 }
-    val percentValid =
-        parsedPercents.size == split.participants.size &&
-            parsedPercents.all { it in 1..100 } &&
-            parsedPercents.sum() == 100
-
-    val editableAmountCount = (split.participants.size - 1).coerceAtLeast(0)
-    val enteredAmounts = amountValues.take(editableAmountCount).map(::parseSplitAmountMinor)
-    val enteredTotal = enteredAmounts.filterNotNull().sum()
-    val remaining = if (enteredAmounts.size == enteredAmounts.count { it != null }) {
-        split.originalAmountMinor - enteredTotal
-    } else {
-        null
-    }
-    val parsedAmounts = remaining
-        ?.takeIf { it > 0 }
-        ?.let { enteredAmounts.filterNotNull() + it }
-    val amountValid =
-        parsedAmounts?.size == split.participants.size &&
-            parsedAmounts.all { it > 0 } &&
-            parsedAmounts.sum() == split.originalAmountMinor
-
-    val changed = when (mode) {
-        SplitMode.PERCENT -> percentValid && parsedPercents != initialPercents
-        SplitMode.AMOUNT -> amountValid && parsedAmounts != initialAmounts
+    val parsedPercents = splitEditorPercents(included, percentValues)
+    val parsedAmounts = splitEditorAmounts(split.originalAmountMinor, included, amountValues)
+    val lastIncluded = included.indexOfLast { it }
+    val changed = included != initialIncluded || when (mode) {
+        SplitMode.PERCENT -> parsedPercents != split.allocationPercents
+        SplitMode.AMOUNT -> parsedAmounts != initialAmounts || split.allocationPercents != null
         SplitMode.EQUAL -> false
     }
     val valid = when (mode) {
-        SplitMode.PERCENT -> percentValid
-        SplitMode.AMOUNT -> amountValid
+        SplitMode.PERCENT -> parsedPercents != null
+        SplitMode.AMOUNT -> parsedAmounts != null
         SplitMode.EQUAL -> false
     }
 
@@ -383,66 +350,39 @@ fun EditSplitDialog(
         title = { Text("Edit split") },
         text = {
             Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    "Adjust each person's share. The last amount auto-fills so the split always matches the original total.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                SplitModeSelector(
-                    mode = mode,
-                    onSelect = { mode = it },
-                    options = listOf(SplitMode.AMOUNT, SplitMode.PERCENT),
-                )
+                Text("Uncheck anyone to remove them, or enter a zero share. The last amount fills automatically.", style = MaterialTheme.typography.bodyMedium)
+                SplitModeSelector(mode = mode, onSelect = { mode = it }, options = listOf(SplitMode.AMOUNT, SplitMode.PERCENT))
                 split.participants.forEachIndexed { index, person ->
-                    val isLast = index == split.participants.lastIndex
+                    val isLast = index == lastIncluded
                     ShareRow(
                         name = person.name,
                         photo = person.photoBase64,
-                        subtitle = if (index == 0) "You" else "Shared participant",
-                        selected = true,
-                        onSelect = null,
-                        percentage = if (mode == SplitMode.PERCENT) {
-                            percentValues.getOrElse(index) { "" }
-                        } else {
-                            null
-                        },
-                        onPercentage = { next ->
-                            percentValues = percentValues.toMutableList().also { list -> list[index] = next }
-                        },
-                        amount = if (mode == SplitMode.AMOUNT) {
-                            if (isLast) remaining?.takeIf { it > 0 }?.let(::formatSplitAmountMinor).orEmpty()
-                            else amountValues.getOrElse(index) { "" }
-                        } else {
-                            null
-                        },
+                        subtitle = if (!included[index]) "Not in split" else if (index == 0) "You" else "Shared participant",
+                        selected = included[index],
+                        onSelect = { select(index, it) },
+                        percentage = if (mode == SplitMode.PERCENT && included[index]) percentValues[index] else null,
+                        onPercentage = { next -> percentValues = percentValues.toMutableList().also { it[index] = next } },
+                        amount = if (mode == SplitMode.AMOUNT && included[index]) {
+                            if (isLast) parsedAmounts?.get(index)?.let(::formatSplitAmountMinor).orEmpty() else amountValues[index]
+                        } else null,
                         amountReadOnly = mode == SplitMode.AMOUNT && isLast,
-                        amountError = mode == SplitMode.AMOUNT && isLast && remaining != null && remaining <= 0,
-                        onAmount = { next ->
-                            amountValues = amountValues.toMutableList().also { list -> list[index] = next }
-                        },
+                        amountError = mode == SplitMode.AMOUNT && isLast && parsedAmounts == null,
+                        onAmount = { next -> amountValues = amountValues.toMutableList().also { it[index] = next } },
                     )
                 }
-                when (mode) {
-                    SplitMode.PERCENT -> Text(
-                        "Total: ${parsedPercents.sum()}%",
-                        color = if (percentValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
-                    SplitMode.AMOUNT -> Text(
-                        if (remaining != null && remaining > 0) {
-                            "Last share auto-fills to ₹${formatSplitAmountMinor(remaining)} · total ₹${formatSplitAmountMinor(split.originalAmountMinor)}"
-                        } else {
-                            "Entered shares must leave at least ₹0.01 for the last person."
-                        },
-                        color = if (amountValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    SplitMode.EQUAL -> Unit
-                }
+                Text(
+                    when {
+                        included.none { it } -> "Select at least one person."
+                        mode == SplitMode.PERCENT -> "Total: ${included.indices.sumOf { if (included[it]) percentValues[it].toIntOrNull() ?: 0 else 0 }}%"
+                        parsedAmounts != null -> "Last share ₹${formatSplitAmountMinor(parsedAmounts[lastIncluded])} · total ₹${formatSplitAmountMinor(split.originalAmountMinor)}"
+                        else -> "Shares must add up to the original total."
+                    },
+                    color = if (valid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         },
         confirmButton = {
@@ -452,18 +392,11 @@ fun EditSplitDialog(
                     onConfirm(
                         if (mode == SplitMode.PERCENT) parsedPercents else null,
                         if (mode == SplitMode.AMOUNT) parsedAmounts else null,
+                        split.participants.filterIndexed { index, _ -> included[index] }.map { it.deviceId }.toSet(),
                     )
-                }, style = PetuActionStyle.Primary) { Text("Save split") }
+                }, style = PetuActionStyle.Primary,
+            ) { Text("Save split") }
         },
         dismissButton = { PetuActionButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
-
-private fun parseSplitAmountMinor(raw: String): Long? = runCatching {
-    val value = raw.trim()
-    require(value.length in 1..24 && Regex("[0-9]+(?:\\.[0-9]{0,2})?").matches(value))
-    BigDecimal(value).movePointRight(2).longValueExact().takeIf { it > 0 }
-}.getOrNull()
-
-private fun formatSplitAmountMinor(amountMinor: Long): String =
-    BigDecimal.valueOf(amountMinor, 2).stripTrailingZeros().toPlainString()

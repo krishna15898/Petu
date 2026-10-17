@@ -3,16 +3,22 @@ package com.example.petu.feature.finance.domain.split
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Txn
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.util.UUID
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SplitPerson(
     val deviceId: String,
     val name: String,
     val photoBase64: String? = null,
     val amountMinor: Long,
+    /** Retained at zero after removal so revision delivery can clear an older peer share. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val included: Boolean = true,
 )
 
 @Serializable
@@ -46,7 +52,8 @@ data class SplitInfo(
         require(appliedAtEpochMs >= 0)
         allocationPercents?.let { percents ->
             require(percents.size == participants.size)
-            require(percents.all { it in 1..100 } && percents.sum() == 100)
+            require(percents.all { it in 0..100 } && percents.sum() == 100)
+            require(participants.indices.all { participants[it].included || percents[it] == 0 })
         }
         validateSplitPerson(senderDeviceId, senderName, senderPhotoBase64)
         validateParticipants(participants)
@@ -63,10 +70,12 @@ data class SplitInfo(
     private fun validateParticipants(value: List<SplitPerson>) {
         require(value.size in 2..8 && value.map { it.deviceId }.distinct().size == value.size)
         require(value.first().deviceId == senderDeviceId)
+        require(value.any { it.included })
         var remaining = originalAmountMinor
         value.forEach { person ->
             validateSplitPerson(person.deviceId, person.name, person.photoBase64)
-            require(person.amountMinor > 0 && person.amountMinor <= remaining)
+            require(person.amountMinor >= 0 && person.amountMinor <= remaining)
+            require(person.included || person.amountMinor == 0L)
             remaining -= person.amountMinor
         }
         require(remaining == 0L)
