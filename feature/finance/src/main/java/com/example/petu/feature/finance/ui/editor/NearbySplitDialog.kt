@@ -12,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.petu.core.designsystem.components.PetuAvatar
 import com.example.petu.core.designsystem.components.PetuSelectField
@@ -259,7 +261,8 @@ private fun ShareRow(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                Checkbox(selected, onCheckedChange = onSelect)
+                Checkbox(selected, onCheckedChange = onSelect,
+                    modifier = Modifier.semantics { contentDescription = "Include $name in split" })
             }
             PetuAvatar(name, photo, size = 32.dp)
             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
