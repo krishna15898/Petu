@@ -975,4 +975,21 @@ class IngestPipelineTest {
         assertEquals(138L, txn.sourceAmountMinor)
     }
 
+    @Test fun rememberedAccountUsesStableIdAcrossRenamesAndDoesNotGuessAnotherArchivedAccount() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val id = repo.upsertAccount(Account(name = "Swiggy money", type = AccountType.WALLET))
+        val body = "INR 420 debited from A/c XX1234 to SWIGGY on 22-Jul-26."
+        val rule = AnalysisRule(id = "wallet", name = "Swiggy", matchText = AnalysisRules.fingerprint(body),
+            fields = "title", prompt = "Title: Swiggy", exampleMessage = body, accountId = id)
+        val ingest = pipeline(repo, rules = listOf(rule))
+        assertTrue(ingest.process(sms(body)) is IngestOutcome.Created)
+        assertEquals(id, repo.txns.last().accountId)
+        repo.upsertAccount(repo.accounts.single().copy(name = "Swiggy wallet"))
+        assertTrue(ingest.process(sms(body.replace("420", "500"), postedAt = Instant.parse("2026-07-22T11:00:00Z"))) is IngestOutcome.Created)
+        assertEquals(id, repo.txns.last().accountId)
+        repo.archiveAccount(id)
+        assertTrue(ingest.process(sms(body.replace("420", "600"), postedAt = Instant.parse("2026-07-22T12:00:00Z"))) is IngestOutcome.Created)
+        assertTrue(repo.txns.last().accountId != id)
+    }
+
 }

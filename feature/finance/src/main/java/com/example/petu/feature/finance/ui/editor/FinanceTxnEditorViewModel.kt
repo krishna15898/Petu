@@ -41,7 +41,7 @@ data class FinanceTxnEditorUiState(
     val accountId: Long? = null, val accounts: List<Account> = emptyList(), val occurredAt: Instant = Instant.now(),
     val recentCategoryLabels: List<String> = emptyList(), val customCategoryLabels: List<String> = emptyList(),
     val originalOccurredAtEpochMs: Long? = Instant.now().toEpochMilli(), val note: String = "",
-    val isLoaded: Boolean = false, val isDeleted: Boolean = false, val isSaving: Boolean = false, val needsReview: Boolean = false, val categoryEdited: Boolean = false,
+    val isCreatingAccount: Boolean = false, val isLoaded: Boolean = false, val isDeleted: Boolean = false, val isSaving: Boolean = false, val needsReview: Boolean = false, val categoryEdited: Boolean = false,
     val source: TxnSource = TxnSource.MANUAL, val sourceApp: String? = null, val categorySource: CategorySource = CategorySource.USER,
     val rawMessageHash: String? = null, val sourceMessageBody: String? = null, val currency: String = "INR",
     val sourceCurrency: String? = null, val sourceAmountMinor: Long? = null,
@@ -238,6 +238,24 @@ class FinanceTxnEditorViewModel @Inject constructor(
             }
         }
     }
+    fun createAccount(name: String, type: AccountType, onCreated: () -> Unit) {
+        val clean = name.trim().take(80)
+        if (clean.isBlank() || state.value.isCreatingAccount || state.value.isIncomingShared) return
+        val generation = captureGeneration() ?: return
+        setState { copy(isCreatingAccount = true, error = null) }
+        launchCommand(generation) {
+            try {
+                val account = Account(name = clean, type = type)
+                val id = repository.upsertAccount(account)
+                setState { copy(accounts = (accounts + account.copy(id = id)).sortedBy { it.name.lowercase() }, accountId = id) }
+                onCreated()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(error = error.message) } }
+            catch (_: Exception) { setState { copy(error = "Couldn't create account.") } }
+            finally { setState { copy(isCreatingAccount = false) } }
+        }
+    }
+
     fun onAccountSelected(value: Long?) = setState {
         if (isIncomingShared || isSaving) this else copy(accountId = value)
     }
@@ -335,7 +353,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
             finally { setState { copy(isSaving = false) } }
         }
     }
-    fun onEditSplitConfirmed(percentages: List<Int>?, amountsMinor: List<Long>?, includedIds: Set<String>? = null) {
+    fun onEditSplitConfirmed(percentages: List<Int>?, amountsMinor: List<Long>?, includedIds: Set<String>? = null, participantIds: List<String>? = null) {
         val current = state.value
         if (!current.canEditSplit) return
         val generation = captureGeneration() ?: return
@@ -348,6 +366,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     customPercents = percentages,
                     customAmountsMinor = amountsMinor,
                     includedParticipantIds = includedIds,
+                    participantIds = participantIds,
                 )
                 network.wakePending()
                 val latest = checkNotNull(repository.getTxnById(result.txnId))

@@ -58,7 +58,7 @@ class FinanceBackupContributor @Inject constructor(
     private val budgets: com.example.petu.feature.finance.domain.budget.FinanceBudgetSettings,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 14
+    override val version = 15
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
@@ -83,7 +83,10 @@ class FinanceBackupContributor @Inject constructor(
         require(decoded.monthlyBudgetMinor == null || decoded.monthlyBudgetMinor > 0) { "Invalid monthly budget." }
         NotificationAppTracking.validate(decoded.trackedApps)
         com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPatterns.validate(decoded.trackingPatterns)
-        decoded.analysisRules.forEach(AnalysisRules::validate)
+        decoded.analysisRules.forEach { rule ->
+            AnalysisRules.validate(rule)
+            require(rule.accountId == null || decoded.accounts.any { it.id == rule.accountId }) { "Rule account is missing from backup." }
+        }
         require(decoded.analysisRules.map { it.id }.distinct().size == decoded.analysisRules.size) { "Duplicate analysis rules in backup." }
         require(decoded.analysisRuleVersions.map { it.id }.distinct().size == decoded.analysisRuleVersions.size) { "Duplicate analysis rule versions in backup." }
         decoded.analysisRuleVersions.forEach { version ->

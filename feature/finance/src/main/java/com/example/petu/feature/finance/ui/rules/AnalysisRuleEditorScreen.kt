@@ -154,6 +154,17 @@ fun AnalysisRuleEditorScreen(
                         value = draft.prompt, onValueChange = { value -> viewModel.change { it.copy(prompt = value.take(16_000)) } },
                         label = { Text("AI prompt") }, minLines = 3, modifier = fieldModifier("prompt"), enabled = !state.isSaving,
                     )
+                    com.example.petu.core.designsystem.components.PetuSelectField(
+                        label = "Account", value = state.accounts.firstOrNull { it.id == draft.accountId }?.name ?: "Read from message",
+                        enabled = !state.isSaving, modifier = Modifier.fillMaxWidth(),
+                    ) { close ->
+                        com.example.petu.core.designsystem.components.PetuSelectOption("Read from message", selected = draft.accountId == null,
+                            onClick = { viewModel.change { it.copy(accountId = null) }; close() })
+                        state.accounts.filter { !it.isArchived }.forEach { account ->
+                            com.example.petu.core.designsystem.components.PetuSelectOption(account.name, selected = draft.accountId == account.id,
+                                onClick = { viewModel.change { it.copy(accountId = account.id) }; close() })
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Enabled", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Switch(checked = draft.enabled, enabled = !state.isSaving,

@@ -35,6 +35,7 @@ class RuleAnalysisService @Inject constructor(private val llm: LlmService) {
         parsed: ParsedTxn?,
         modelId: String,
     ): AppResult<RuleAnalysisResult> {
+        if (AnalysisRules.fields(rule).isEmpty()) return AppResult.Success(RuleAnalysisResult())
         val result = try { llm.executeWithModelId(
             modelId = modelId,
             task = FinanceTasks.analyzeRule,

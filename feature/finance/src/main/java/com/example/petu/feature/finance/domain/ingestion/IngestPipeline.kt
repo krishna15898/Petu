@@ -218,7 +218,10 @@ class IngestPipeline @Inject constructor(
             parsed.amountMinor
         }
         val amountMinor = convertedAmountMinor ?: 0L
-        val accountId = resolveAccount(parsed)
+        val mappedAccount = AnalysisRules.effective(rules).firstNotNullOfOrNull { it.accountId }
+        val accountId = mappedAccount?.takeIf { id ->
+            repository.getAllAccountsSnapshot().any { it.id == id && !it.isArchived }
+        } ?: resolveAccount(parsed)
         val merchantRaw = parsed.merchantRaw
         val merchantNormalized = merchantRaw?.let { MerchantNormalizer.normalize(it) }.orEmpty()
 

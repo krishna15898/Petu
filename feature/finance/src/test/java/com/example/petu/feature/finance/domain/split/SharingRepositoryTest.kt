@@ -260,18 +260,18 @@ class SharingRepositoryTest {
         assertTrue(restored.splitInfoOrNull()!!.participants.last().included)
     }
 
-    @Test fun `zero share can remain included and then be removed without changing amounts`() = runBlocking {
+    @Test fun `zero share removes the recipient and cannot be reselected without a positive share`() = runBlocking {
         val (from, _, _) = prepare()
         val original = from.first.txnDao().getAllSnapshot().single()
         from.second.editSplit(original, listOf(100, 0))
         val zero = from.first.txnDao().getAllSnapshot().single()
-        assertTrue(zero.splitInfoOrNull()!!.participants.last().included)
-        from.second.editSplit(zero, listOf(100, 0), includedParticipantIds = setOf(senderId))
-        val removed = from.first.txnDao().getAllSnapshot().single().splitInfoOrNull()!!
-        assertFalse(removed.participants.last().included)
-        assertEquals(3, removed.revision)
+        assertFalse(zero.splitInfoOrNull()!!.participants.last().included)
+        assertEquals(2, zero.splitInfoOrNull()!!.revision)
+        val pending = from.first.sharingDao().outboxSnapshot()
+        assertTrue(runCatching { from.second.editSplit(zero, listOf(100, 0), includedParticipantIds = setOf(senderId, receiverId)) }.isFailure)
         assertTrue(runCatching { from.second.editSplit(zero, listOf(100, 0), includedParticipantIds = emptySet()) }.isFailure)
-        assertEquals(3, from.first.txnDao().getAllSnapshot().single().splitInfoOrNull()!!.revision)
+        assertEquals(pending, from.first.sharingDao().outboxSnapshot())
+        assertEquals(2, from.first.txnDao().getAllSnapshot().single().splitInfoOrNull()!!.revision)
     }
 
     @Test fun `first seen removal acknowledges without an expense and blocks delayed originals until readded`() = runBlocking {
@@ -432,6 +432,97 @@ class SharingRepositoryTest {
         assertEquals(1, due.size)
         assertNotEquals(transfer.transferId, due.single().transferId)
         assertNotNull(from.first.sharingDao().pending(transfer.transferId)?.lastError)
+    }
+
+    @Test fun `edit replaces membership and preserves clearing delivery without sending later edits`() = runBlocking {
+        val (from, to, first) = prepare()
+        to.second.receiveSplit(sender, first)
+        val newcomerId = "00000000-0000-0000-0000-000000000003"
+        val newcomer = NearbyProfile(newcomerId, "Meera", publicKey = testPublicKey(3))
+        val newStore = store(newcomerId, "Meera")
+        newStore.second.remember(sender); newStore.second.savePerson(senderId, "Friend")
+        from.second.remember(newcomer); from.second.savePerson(newcomerId, "Private nickname")
+        val txn = from.first.txnDao().getAllSnapshot().single()
+        from.second.editSplit(txn, listOf(60, 0, 40), includedParticipantIds = setOf(senderId, newcomerId),
+            participantIds = listOf(senderId, receiverId, newcomerId))
+        val second = from.first.sharingDao().outboxSnapshot().map { splitJson.decodeFromString(SplitTransfer.serializer(), it.payloadJson) }
+        val clear = second.single { it.recipientDeviceId == receiverId }
+        val added = second.single { it.recipientDeviceId == newcomerId }
+        assertFalse(clear.split.participants.single { it.deviceId == receiverId }.included)
+        assertTrue(newStore.second.receiveSplit(sender, added).created)
+        to.second.receiveSplit(sender, clear)
+        assertEquals(0L, to.first.txnDao().getAllSnapshot().single().amountMinor)
+        assertEquals(13_568L, newStore.first.txnDao().getAllSnapshot().single().amountMinor)
+        val latest = from.first.txnDao().getAllSnapshot().single()
+        from.second.editSplit(latest, listOf(50, 50, 0), includedParticipantIds = setOf(senderId, newcomerId),
+            participantIds = latest.splitInfoOrNull()!!.participants.map { it.deviceId })
+        val pending = from.first.sharingDao().outboxSnapshot().map { splitJson.decodeFromString(SplitTransfer.serializer(), it.payloadJson) }
+        assertEquals(clear, pending.single { it.recipientDeviceId == receiverId })
+        val third = pending.single { it.recipientDeviceId == newcomerId }
+        assertEquals(listOf(senderId, newcomerId), third.split.participants.map { it.deviceId })
+        newStore.second.receiveSplit(sender, third)
+        assertEquals(16_960L, newStore.first.txnDao().getAllSnapshot().single().amountMinor)
+        assertEquals(2, third.split.editHistory.size)
+        assertFalse(newStore.second.receiveSplit(sender, added).created)
+        assertEquals(16_960L, newStore.first.txnDao().getAllSnapshot().single().amountMinor)
+    }
+
+    @Test fun `replacing all seven peers fits one clearing revision and does not accumulate tombstones`() = runBlocking {
+        val (db, repo) = store(senderId, sender.name)
+        val old = (10..16).map { "00000000-0000-0000-0000-${it.toString().padStart(12, '0')}" }
+        val fresh = (20..26).map { "00000000-0000-0000-0000-${it.toString().padStart(12, '0')}" }
+        (old + fresh).forEachIndexed { index, id -> repo.remember(NearbyProfile(id, "Peer $index", publicKey = testPublicKey(index + 10))); repo.savePerson(id, "") }
+        repo.queueSplit(transaction(), old)
+        val ids = listOf(senderId) + old + fresh
+        repo.editSplit(db.txnDao().getAllSnapshot().single(), listOf(30) + List(7) { 0 } + List(7) { 10 },
+            includedParticipantIds = (listOf(senderId) + fresh).toSet(), participantIds = ids)
+        val revised = db.txnDao().getAllSnapshot().single().splitInfoOrNull()!!
+        assertEquals(15, revised.participants.size)
+        assertEquals(8, revised.participants.count { it.included })
+        val nextIds = revised.participants.map { it.deviceId }
+        repo.editSplit(db.txnDao().getAllSnapshot().single(), listOf(65) + List(7) { 5 } + List(7) { 0 },
+            includedParticipantIds = (listOf(senderId) + fresh).toSet(), participantIds = nextIds)
+        assertEquals(8, db.txnDao().getAllSnapshot().single().splitInfoOrNull()!!.participants.size)
+    }
+
+    @Test fun `initial zero shares and sub-paise rounding do not send empty expenses`() = runBlocking {
+        val (db, repo) = store(senderId, sender.name)
+        repo.remember(receiver);repo.savePerson(receiverId, "")
+        for ((total, weights) in listOf(33920L to listOf(100, 0), 1L to listOf(50, 50))) {
+            repo.queueSplit(transaction().copy(amountMinor = total), listOf(receiverId), weights)
+            val txn = db.txnDao().getAllSnapshot().first { it.originalAmountMinor == total }
+            val split = txn.splitInfoOrNull()!!
+            assertEquals(total, txn.amountMinor)
+            assertFalse(split.participants.last().included)
+            assertEquals(listOf(100, 0), split.allocationPercents)
+            assertTrue(db.sharingDao().outboxSnapshot().isEmpty())
+        }
+    }
+
+    @Test fun `legacy zero recipient does not receive subsequent metadata edits`() = runBlocking {
+        val (from, _, transfer) = prepare()
+        val original = from.first.txnDao().getAllSnapshot().single()
+        val zero = transfer.split.copy(participants = transfer.split.participants.map {
+            it.copy(amountMinor = if (it.deviceId == senderId) transfer.split.originalAmountMinor else 0)
+        }, allocationPercents = listOf(100, 0))
+        from.second.refreshPendingSplitMetadata(original.copy(
+            merchant = "Private later title", splitInfoJson = splitJson.encodeToString(SplitInfo.serializer(), zero),
+        ))
+        assertEquals(transfer, splitJson.decodeFromString(SplitTransfer.serializer(), from.first.sharingDao().outboxSnapshot().single().payloadJson))
+    }
+
+    @Test fun `legacy included zero delivery acknowledges without creating an expense`() = runBlocking {
+        val (from, to, first) = prepare()
+        val zero = first.copy(split = first.split.copy(participants = first.split.participants.map {
+            it.copy(amountMinor = if (it.deviceId == senderId) first.split.originalAmountMinor else 0)
+        }, allocationPercents = listOf(100, 0)))
+        assertTrue(to.second.receiveSplit(sender, zero).accepted)
+        assertTrue(to.first.txnDao().getAllSnapshot().isEmpty())
+        assertNotNull(to.first.sharingDao().receipt(zero.transferId)!!.revisionJson)
+        from.second.editSplit(from.first.txnDao().getAllSnapshot().single(), listOf(60, 40))
+        val update = splitJson.decodeFromString(SplitTransfer.serializer(), from.first.sharingDao().outboxSnapshot().single().payloadJson)
+        assertTrue(to.second.receiveSplit(sender, update).created)
+        assertEquals(13_568L, to.first.txnDao().getAllSnapshot().single().amountMinor)
     }
 
 }

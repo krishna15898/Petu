@@ -308,22 +308,29 @@ private fun ShareRow(
 @Composable
 fun EditSplitDialog(
     split: SplitInfo,
+    people: List<SavedPerson> = emptyList(),
+    onManagePeople: () -> Unit = {},
     onDismiss: () -> Unit,
-    onConfirm: (percents: List<Int>?, amountsMinor: List<Long>?, includedIds: Set<String>) -> Unit,
+    onConfirm: (percents: List<Int>?, amountsMinor: List<Long>?, includedIds: Set<String>, participantIds: List<String>) -> Unit,
 ) {
-    val initialPercents = remember(split.groupId, split.revision) {
-        split.allocationPercents ?: splitEditorInitialPercents(split.participants.map { it.amountMinor }, split.originalAmountMinor)
+    val candidates = remember(split.groupId, split.revision) {
+        split.participants + people.filter { it.isSaved && it.deviceId != split.senderDeviceId && split.participants.none { p -> p.deviceId == it.deviceId } }
+            .sortedBy { it.displayName.lowercase() }.map { com.example.petu.feature.finance.domain.split.SplitPerson(it.deviceId, it.profileName, it.photoBase64, 0, included = false) }
     }
-    val initialAmounts = remember(split.groupId, split.revision) { split.participants.map { it.amountMinor } }
-    val initialIncluded = remember(split.groupId, split.revision) { split.participants.map { it.included } }
-    var included by remember(split.groupId, split.revision) { mutableStateOf(initialIncluded) }
-    var mode by remember(split.groupId, split.revision) {
+    val initialPercents = remember(split.groupId, split.revision, candidates.map { it.deviceId }) {
+        split.allocationPercents?.let { it + List(candidates.size - split.participants.size) { 0 } } ?: splitEditorInitialPercents(candidates.map { it.amountMinor }, split.originalAmountMinor)
+    }
+    val initialAmounts = remember(split.groupId, split.revision, candidates.map { it.deviceId }) { candidates.map { it.amountMinor } }
+    val initialIncluded = remember(split.groupId, split.revision, candidates.map { it.deviceId }) { candidates.map { it.included && it.amountMinor > 0 } }
+    var included by remember(split.groupId, split.revision, candidates.map { it.deviceId }) { mutableStateOf(initialIncluded) }
+    var mode by remember(split.groupId, split.revision, candidates.map { it.deviceId }) {
         mutableStateOf(if (split.allocationPercents == null) SplitMode.AMOUNT else SplitMode.PERCENT)
     }
-    var percentValues by remember(split.groupId, split.revision) { mutableStateOf(initialPercents.map(Int::toString)) }
-    var amountValues by remember(split.groupId, split.revision) { mutableStateOf(initialAmounts.map(::formatSplitAmountMinor)) }
+    var percentValues by remember(split.groupId, split.revision, candidates.map { it.deviceId }) { mutableStateOf(initialPercents.map(Int::toString)) }
+    var amountValues by remember(split.groupId, split.revision, candidates.map { it.deviceId }) { mutableStateOf(initialAmounts.map(::formatSplitAmountMinor)) }
 
     fun select(index: Int, checked: Boolean) {
+        if (checked && index != 0 && included.drop(1).count { it } >= 7) return
         included = included.toMutableList().also { it[index] = checked }
         val indices = included.indices.filter { included[it] }
         if (indices.isEmpty()) return
@@ -338,7 +345,7 @@ fun EditSplitDialog(
     val parsedAmounts = splitEditorAmounts(split.originalAmountMinor, included, amountValues)
     val lastIncluded = included.indexOfLast { it }
     val changed = included != initialIncluded || when (mode) {
-        SplitMode.PERCENT -> parsedPercents != split.allocationPercents
+        SplitMode.PERCENT -> split.allocationPercents == null || parsedPercents != initialPercents
         SplitMode.AMOUNT -> parsedAmounts != initialAmounts || split.allocationPercents != null
         SplitMode.EQUAL -> false
     }
@@ -358,10 +365,10 @@ fun EditSplitDialog(
             ) {
                 Text("Uncheck anyone to remove them, or enter a zero share. The last amount fills automatically.", style = MaterialTheme.typography.bodyMedium)
                 SplitModeSelector(mode = mode, onSelect = { mode = it }, options = listOf(SplitMode.AMOUNT, SplitMode.PERCENT))
-                split.participants.forEachIndexed { index, person ->
+                candidates.forEachIndexed { index, person ->
                     val isLast = index == lastIncluded
                     ShareRow(
-                        name = person.name,
+                        name = people.firstOrNull { it.deviceId == person.deviceId }?.displayName ?: person.name,
                         photo = person.photoBase64,
                         subtitle = if (!included[index]) "Not in split" else if (index == 0) "You" else "Shared participant",
                         selected = included[index],
@@ -376,8 +383,10 @@ fun EditSplitDialog(
                         onAmount = { next -> amountValues = amountValues.toMutableList().also { it[index] = next } },
                     )
                 }
+                PetuActionButton(onClick = onManagePeople) { Text("Manage people") }
                 Text(
                     when {
+                        included.drop(1).count { it } > 7 -> "Choose up to seven other people."
                         included.none { it } -> "Select at least one person."
                         mode == SplitMode.PERCENT -> "Total: ${included.indices.sumOf { if (included[it]) percentValues[it].toIntOrNull() ?: 0 else 0 }}%"
                         parsedAmounts != null -> "Last share ₹${formatSplitAmountMinor(parsedAmounts[lastIncluded])} · total ₹${formatSplitAmountMinor(split.originalAmountMinor)}"
@@ -390,12 +399,13 @@ fun EditSplitDialog(
         },
         confirmButton = {
             PetuActionButton(
-                enabled = valid && changed,
+                enabled = valid && changed && included.drop(1).count { it } <= 7,
                 onClick = {
                     onConfirm(
                         if (mode == SplitMode.PERCENT) parsedPercents else null,
                         if (mode == SplitMode.AMOUNT) parsedAmounts else null,
-                        split.participants.filterIndexed { index, _ -> included[index] }.map { it.deviceId }.toSet(),
+                        candidates.filterIndexed { index, _ -> included[index] }.map { it.deviceId }.toSet(),
+                        candidates.map { it.deviceId },
                     )
                 }, style = PetuActionStyle.Primary,
             ) { Text("Save split") }
