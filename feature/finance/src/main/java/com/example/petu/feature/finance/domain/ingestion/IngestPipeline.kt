@@ -178,6 +178,7 @@ class IngestPipeline @Inject constructor(
                 merchant = fixed.title ?: title,
                 category = category?.first ?: Category.OTHER,
                 customCategory = category?.second,
+                accountId = resolveRuleAccount(rules),
                 categorySource = if (category != null) CategorySource.USER else CategorySource.RULE,
                 occurredAt = message.postedAt,
                 originalOccurredAtEpochMs = message.postedAt.toEpochMilli(),
@@ -218,10 +219,7 @@ class IngestPipeline @Inject constructor(
             parsed.amountMinor
         }
         val amountMinor = convertedAmountMinor ?: 0L
-        val mappedAccount = AnalysisRules.effective(rules).firstNotNullOfOrNull { it.accountId }
-        val accountId = mappedAccount?.takeIf { id ->
-            repository.getAllAccountsSnapshot().any { it.id == id && !it.isArchived }
-        } ?: resolveAccount(parsed)
+        val accountId = resolveRuleAccount(rules) ?: resolveAccount(parsed)
         val merchantRaw = parsed.merchantRaw
         val merchantNormalized = merchantRaw?.let { MerchantNormalizer.normalize(it) }.orEmpty()
 
@@ -294,6 +292,11 @@ class IngestPipeline @Inject constructor(
         val zone = ZoneId.systemDefault()
         val postedAtZoned = message.postedAt.atZone(zone)
         return statedDate.atTime(postedAtZoned.toLocalTime()).atZone(zone).toInstant()
+    }
+
+    private suspend fun resolveRuleAccount(rules: List<AnalysisRule>): Long? {
+        val id = AnalysisRules.effective(rules).firstNotNullOfOrNull { it.accountId } ?: return null
+        return id.takeIf { repository.getAllAccountsSnapshot().any { account -> account.id == id && !account.isArchived } }
     }
 
     private suspend fun resolveAccount(parsed: ParsedTxn): Long? {

@@ -169,7 +169,7 @@ manual entries and shared ledger edits are one-off; an amount correction is
 learnable only when it uniquely identifies a currency amount in the source message.
 Category edits no longer silently update the merchant cache.
 
-Accounts can be created directly from the transaction Account dropdown, with a name and account type. The rule editor offers an optional Account selector. Mappings use stable account IDs, survive account renames and encrypted backups, and apply deterministically before AI without sending the account ID to the model. Archived or missing mappings are ignored; only normal parsed-account matching can choose an account.
+Accounts can be created directly from the transaction Account dropdown, with a name and account type. The rule editor offers an optional Account selector. Mappings use stable account IDs, survive account renames and encrypted backups, and apply deterministically before AI without sending the account ID to the model. Both parsed and unparsed captures receive the valid mapping before analysis is queued. Archived or missing mappings are ignored; only normal parsed-account matching can choose an account.
 
 The rule editor keeps validation feedback with its Save action. Fields scroll within the fixed page so an invalid Save explains the error without losing the draft. It shows only the latest rule settings, with no version-history or restore controls. Immutable versions remain stored and included in backups.
 

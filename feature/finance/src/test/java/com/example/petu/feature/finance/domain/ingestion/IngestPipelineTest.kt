@@ -975,6 +975,30 @@ class IngestPipelineTest {
         assertEquals(138L, txn.sourceAmountMinor)
     }
 
+    @Test fun unparsedCapturedMessageKeepsItsRuleAccountWhileAiIsQueued() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val id = repo.upsertAccount(Account(name = "Swiggy money", type = AccountType.WALLET))
+        val body = "Spent 703.00 INR from Swiggy Money."
+        val input = sms(body)
+        assertEquals(null, com.example.petu.feature.finance.domain.parsing.TemplateParser.parse(input))
+        val rule = AnalysisRule(id = "wallet", name = "Swiggy", matchText = AnalysisRules.fingerprint(body),
+            fields = "title", prompt = "Title: Swiggy", exampleMessage = body, accountId = id)
+        val scheduler = mock<FinanceLocalAiScheduler>()
+        val ingest = pipeline(repo, localModelId = "selected-local-model", scheduler = scheduler, rules = listOf(rule))
+        assertEquals(IngestOutcome.NotRelevant, ingest.process(input, automaticTracking = false))
+        assertTrue(ingest.trackCaptured(repo.rawMessages.single().id) is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(id, txn.accountId)
+        assertEquals(0L, txn.amountMinor)
+        assertTrue(txn.needsReview)
+        assertEquals(FinanceLocalAiScheduler.STATUS_PENDING, txn.aiAnalysisStatus)
+        assertEquals(id, AnalysisRules.decodeAll(txn.analysisRuleJson).single().accountId)
+        verify(scheduler).enqueue(txn.id, "job-1")
+        repo.archiveAccount(id)
+        assertTrue(ingest.process(input.copy(body = body.replace("703", "704"), postedAt = input.postedAt.plusSeconds(3600)), forceTracking = true) is IngestOutcome.Created)
+        assertEquals(null, repo.txns.last().accountId)
+    }
+
     @Test fun rememberedAccountUsesStableIdAcrossRenamesAndDoesNotGuessAnotherArchivedAccount() = runBlocking {
         val repo = FakeFinanceRepository()
         val id = repo.upsertAccount(Account(name = "Swiggy money", type = AccountType.WALLET))
