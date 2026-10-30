@@ -29,6 +29,13 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -57,6 +64,41 @@ fun FinanceHomeScreen(
     viewModel: FinanceHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
+    var showingPending by rememberSaveable { mutableStateOf(false) }
+    var showingCategories by rememberSaveable { mutableStateOf(false) }
+    if (showingPending || showingCategories) {
+        BackHandler { showingPending = false; showingCategories = false }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            PetuTopBar(if (showingPending) "Pending sync" else "Category breakdown", onNavigateBack = { showingPending = false; showingCategories = false })
+            if (showingPending) {
+                PetuActionButton(onClick = viewModel::retrySharedExpenses) { Text("Retry sync") }
+                if (uiState.pendingExpenses.isEmpty()) Text("No transactions pending sync.")
+                uiState.pendingExpenses.forEach { expense ->
+                    PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
+                        PetuListRow(title = expense.txn.merchant, onClick = { onNavigateToEditTxn(expense.txn.id) },
+                            trailing = { Text(formatMinorAsRupees(expense.txn.originalAmountMinor ?: expense.txn.amountMinor)) })
+                        expense.deliveries.forEach { delivery ->
+                            val person = uiState.people.firstOrNull { it.deviceId == delivery.recipientDeviceId }
+                            Text("To ${person?.displayName ?: "saved person"} · ${delivery.lastError ?: "Waiting to reconnect"}",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            } else {
+                Text(uiState.periodLabel, style = MaterialTheme.typography.titleMedium)
+                val categories = uiState.categoryTotals.filter { it.total != 0L }
+                if (categories.isEmpty()) Text("No spending for this month.")
+                PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
+                    categories.forEachIndexed { index, entry ->
+                        PetuListRow(title = entry.displayLabel, onClick = { onNavigateToTransactions(entry.displayLabel, uiState.selectedMonth) },
+                            trailing = { Text(formatMinorAsRupees(entry.total)) })
+                        if (index != categories.lastIndex) PetuListDivider()
+                    }
+                }
+            }
+        }
+        return
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
@@ -105,7 +147,7 @@ fun FinanceHomeScreen(
                 }
 
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "View category breakdown") { showingCategories = true }.padding(top = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -185,55 +227,13 @@ fun FinanceHomeScreen(
                 }
             }
 
-            val pendingShares = uiState.outbox.filterNot { it.status == "DELIVERED" }
-            if (pendingShares.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SectionLabel(text = "Shared expense sync", modifier = Modifier.weight(1f))
-                        PetuActionButton(onClick = viewModel::retrySharedExpenses) { Text("Retry") }
-                    }
-                    PetuOutlineCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    ) {
-                        pendingShares.forEachIndexed { index, item ->
-                            val person = uiState.people.firstOrNull { it.deviceId == item.recipientDeviceId }
-                            val transfer = remember(item.payloadJson) {
-                                runCatching {
-                                    splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson)
-                                }.getOrNull()
-                            }
-                            val amount = transfer?.split?.participants
-                                ?.firstOrNull { it.deviceId == item.recipientDeviceId }
-                                ?.amountMinor
-
-                            PetuListRow(
-                                title = transfer?.merchant?.ifBlank { "Shared expense" } ?: "Shared expense",
-                                onClick = uiState.splitTxnIds[item.groupId]?.let { txnId ->
-                                    { onNavigateToEditTxn(txnId) }
-                                },
-                                subtitle = "To ${person?.displayName ?: "saved person"} · " +
-                                    if (item.status == "NEEDS_REPAIR") "Delivery paused" else item.lastError ?: "Waiting to reconnect",
-                                trailing = {
-                                    if (amount != null) {
-                                        Text(
-                                            text = formatMinorAsRupees(amount),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                        )
-                                    }
-                                },
-                            )
-                            if (index != pendingShares.lastIndex) PetuListDivider()
-                        }
-                    }
-                }
+            if (uiState.outbox.any { it.status != "DELIVERED" }) {
+                PetuOutlinedPillButton(
+                    text = "Pending sync (${uiState.pendingExpenses.size})",
+                    onClick = { showingPending = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-
-
         }
     }
 }

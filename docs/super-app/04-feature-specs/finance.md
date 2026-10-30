@@ -164,10 +164,12 @@ offers **Use this correction for similar messages?**. **Just this spend** create
 no preference. **Review rule** opens a reusable-rule editor with its name,
 read-only message format, an **Edit format** button and the full editable AI prompt.
 The full-screen editor returns through **Back** and cannot be dragged down or dismissed by tapping outside. Back while typing
-clears focus and closes the keyboard, keeping the rule editor open. Notes, account/date edits,
+clears focus and closes the keyboard, keeping the rule editor open. Account corrections can be reviewed as a fixed account mapping for future matching messages. Notes/date edits,
 manual entries and shared ledger edits are one-off; an amount correction is
 learnable only when it uniquely identifies a currency amount in the source message.
 Category edits no longer silently update the merchant cache.
+
+Accounts can be created directly from the transaction Account dropdown, with a name and account type. The rule editor offers an optional Account selector. Mappings use stable account IDs, survive account renames and encrypted backups, and apply deterministically before AI without sending the account ID to the model. Archived or missing mappings are ignored; only normal parsed-account matching can choose an account.
 
 The rule editor keeps validation feedback with its Save action. Fields scroll within the fixed page so an invalid Save explains the error without losing the draft. It shows only the latest rule settings, with no version-history or restore controls. Immutable versions remain stored and included in backups.
 
@@ -267,9 +269,7 @@ to each applied rule snapshot without displaying its stored version.
 
 ### Shared expenses with saved people (same Wi-Fi)
 
-Shared-expense sync rows open the original local transaction by split group ID,
-including transactions outside the five recent rows or current month. Orphaned
-outbox rows have no edit action; Retry remains the explicit delivery action.
+Spends home shows a Pending sync button with the number of transactions, rather than individual delivery rows. The destination groups positive, current recipient shares by transaction and opens the original ledger entry across all months. Zero-share and superseded positive deliveries are omitted from the visible list/count, while clearing payloads remain stored for delivery and explicit Retry. The destination retains Retry even when only invisible clearing work remains. Clicking the monthly total opens all categories with nonzero totals for that selected month; category rows open their transactions.
 
 Spends can split a **debit** with Petu users without accounts, phone contacts, or a
 cloud service. Each installation owns a random app-generated device ID (never a
@@ -326,8 +326,7 @@ imports hydrate the matching latest legacy receipt while its transaction still
 exists, before any replacement can discard that ledger snapshot.
 Later edits stop sending to excluded people; an outstanding removal keeps its exact
 payload and failed state until explicit Retry, rather than sharing future changes.
-The editor reopens with exclusions intact and allows reselecting original people;
-it does not add new people. Old payloads default to included, and that default is
+The editor includes all saved people, so the sender can add new participants, reselect previous ones or remove current ones. A zero amount/percentage removes the participant. Current revisions contain at most seven active peers plus the sender and up to seven newly removed clearing recipients; older exclusions remain in history and their own pending payloads instead of accumulating indefinitely. Receivers accept changing membership only from the same approved sender with revision/replay checks. Updated peers are required for membership edits. The main transaction page and row show only current positive shares, hide the split summary when no peer has a positive share, and never render split history; immutable revisions remain in the database/backup. Save transaction precedes Split with people/Edit split, followed by Add note. Old payloads default to included, and that default is
 omitted from encoding so legacy replay digests remain unchanged. Zero/removal
 revisions require updated peers; incompatible peers fail without reallocating shares.
 Every allocation or inclusion edit

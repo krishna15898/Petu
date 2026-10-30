@@ -409,7 +409,7 @@ and Period. Extend an existing primitive before adding a feature-local variation
 | Selection fields, filters and inline selectors | `PetuSelectField` or `PetuSelectMenu` + `PetuSelectOption`; read-only anchor, field-width popup, shared typography/white surface/selected tint |
 | Detail headings with actions | `PetuTopBar`; retain 48dp icon targets and move actions below the heading when the remaining width would split a title word |
 | Inline amount/title/nutrient editing | `PetuEditableRow`; give labels 60% of the row, whole row focuses the value, 56dp field hit area, select-all on initial focus, normal cursor editing after that |
-| Date picking | `PetuDatePickerDialog`; feature-specific state/date restrictions stay in the caller; header groups wrap on narrow/large-font layouts |
+| Date picking | `PetuDatePickerDialog`; feature-specific state/date restrictions stay in the caller; month/year selectors stay between edge-aligned arrows on one compact row, including narrow/large-font layouts |
 | Multiple selection | `PetuMultiSelectField` reuses the selection field/menu/options above with checkbox semantics, selected tint and a count; choices stay open until Back/outside dismissal |
 | Month browsing | `PetuMonthHeader` with a centered month label and balanced 48dp previous/next arrows; a null callback disables that arrow. Use `petuMonthSwipe` on the chosen month surface: physical left opens the next month and right opens the previous, including RTL; vertical scroll, taps and cancelled gestures do not change months |
 | Enabled state | Theme-default `Switch` in a center-aligned row, label weighted to fill remaining width |
@@ -429,8 +429,11 @@ IME insets on older Android versions. Modal dialogs/sheets own their window inse
 navigation-bar or IME spacers to compensate for a double-inset bug. Check popup
 width, field selection, keyboard gap, enabled/action alignment, theme accents,
 large text and RTL on a physical device; compilation does not prove geometry.
-Group date-picker navigation buttons together in a wrapping header so selector
-padding, icons and long localized month names cannot clip the next-month control.
+Date-picker navigation puts Previous at the leading edge and Next at the trailing
+edge, with separate month/year dropdowns on the same row. Compact padding and short
+month labels preserve full hit targets and numeric years on narrow/large-font
+screens; dropdown entries keep full month names. Do not move the arrows below the
+selectors. Other grouped actions may wrap instead of clipping.
 
 **The blessed ViewModel pattern** — today `BaseViewModel`/`UiState` are dead code and
 each VM improvises. The standard, in `:core:ui`:

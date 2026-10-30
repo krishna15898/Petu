@@ -353,6 +353,8 @@ status only. It survives normal app/process restarts and is excluded from every
 contributor payload; importing a backup keeps the receiving device's measurements.
 It does not trigger automatic backups.
 
+Finance database/backup v15 adds nullable rule account mappings. Migration14→15 preserves existing rules with no mapping; backups carry the chosen account ID alongside accounts. Older rule snapshots default to no mapping; invalid current-rule references reject import before replacement.
+
 Finance v14 retains split receipt revision metadata, including acknowledged removals
 with no transaction. Finance database v14 adds its nullable receipt column without
 changing existing receipt IDs or digests. It backfills matching latest received

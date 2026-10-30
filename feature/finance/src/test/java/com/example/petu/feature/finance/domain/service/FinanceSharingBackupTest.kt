@@ -101,7 +101,7 @@ class FinanceSharingBackupTest {
     @Test fun versionedAllAppConsentRoundTripsButOlderArchivesNeverGrantExpandedScope() = runBlocking {
         val from = fixture(sender)
         val payload = from.backup.export(writeContext)
-        assertEquals(14, from.backup.version)
+        assertEquals(15, from.backup.version)
         val restored = fixture(receiver)
         restored.backup.import(payload, 11, readContext)
         assertTrue(restored.consent.value)
@@ -574,6 +574,22 @@ class FinanceSharingBackupTest {
         assertTrue(other.splits.dueFor(receiver).isEmpty())
         other.splits.retryPending()
         assertEquals(transfer.transferId, other.splits.dueFor(receiver).single().transferId)
+    }
+
+    @Test fun `account mapping roundtrips with its account and old rule snapshots remain readable`() = runBlocking {
+        val from = fixture(sender)
+        from.db.accountDao().upsert(com.example.petu.feature.finance.data.model.Account(id = 7, name = "Swiggy money", type = com.example.petu.feature.finance.data.model.AccountType.WALLET))
+        val rule = com.example.petu.feature.finance.data.model.AnalysisRule(id = "wallet", name = "Swiggy", matchText = "swiggy", fields = "title", prompt = "Title: Swiggy", exampleMessage = "swiggy", accountId = 7)
+        from.db.analysisRuleDao().upsert(rule)
+        val to = fixture(receiver)
+        to.backup.import(from.backup.export(writeContext), from.backup.version, readContext)
+        assertEquals(7L, to.db.analysisRuleDao().snapshot().single().accountId)
+        assertEquals("Swiggy money", to.db.accountDao().getAllSnapshot().single().name)
+        from.db.accountDao().deleteAll()
+        assertTrue(runCatching { to.backup.import(from.backup.export(writeContext), from.backup.version, readContext) }.isFailure)
+        assertEquals("Swiggy money", to.db.accountDao().getAllSnapshot().single().name)
+        val oldJson = "{\"id\":\"old\",\"name\":\"Old\",\"matchText\":\"swiggy\",\"fields\":\"title\",\"prompt\":\"Title: Swiggy\",\"exampleMessage\":\"swiggy\"}"
+        assertNull(com.example.petu.feature.finance.domain.rules.AnalysisRules.decode(oldJson)!!.accountId)
     }
 
 }

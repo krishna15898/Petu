@@ -10,7 +10,7 @@ data class SplitAmounts(
 /** Largest-remainder allocation. Every paise is retained, including for thirds. */
 fun allocateWeightedAmounts(totalMinor: Long, weights: List<Int>): List<Long> {
     require(totalMinor > 0)
-    require(weights.size in 2..8)
+    require(weights.isNotEmpty() && weights.count { it > 0 } in 1..8)
     require(weights.all { it >= 0 } && weights.any { it > 0 })
     // Sum in Long: up to eight positive Int weights must not overflow an Int.
     val denominator = BigInteger.valueOf(weights.sumOf { it.toLong() })

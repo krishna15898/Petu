@@ -140,8 +140,9 @@ remain rows/cells. The root shell owns and consumes system/bottom-bar insets;
 embedded Scaffolds use zero content insets and editable pages apply residual IME
 padding once. Dialog/sheet windows own their insets. Check large fonts, theme accents,
 RTL, keyboard geometry and accessibility on a phone for visual changes. Button
-padding/icons participate in width measurement: wrap grouped controls rather than
-clipping date-picker selectors/navigation to fit a narrow or large-font header.
+padding/icons participate in width measurement. Keep the shared date picker's
+edge arrows and compact month/year selectors on one row at narrow/large font
+sizes; other grouped controls may wrap rather than clip.
 
 Full-screen dialogs own a separate Android window. Match their status/navigation
 bar icon appearance to Petu’s light surface even when the OS uses dark mode;

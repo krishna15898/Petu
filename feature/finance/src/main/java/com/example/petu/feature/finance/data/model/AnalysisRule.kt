@@ -25,6 +25,8 @@ data class AnalysisRule(
     val revision: Int = 0,
     val createdAtEpochMs: Long = 0,
     val updatedAtEpochMs: Long = 0,
+    /** User-selected account; independent of AI output and stable across account renames. */
+    val accountId: Long? = null,
 ) {
     companion object {
         const val FORMAT = "FORMAT"

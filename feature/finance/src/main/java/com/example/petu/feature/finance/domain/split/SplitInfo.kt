@@ -68,8 +68,9 @@ data class SplitInfo(
     }
 
     private fun validateParticipants(value: List<SplitPerson>) {
-        require(value.size in 2..8 && value.map { it.deviceId }.distinct().size == value.size)
+        require(value.size in 1..15 && value.map { it.deviceId }.distinct().size == value.size)
         require(value.first().deviceId == senderDeviceId)
+        require(value.count { it.included && it.deviceId != senderDeviceId } <= 7)
         require(value.any { it.included })
         var remaining = originalAmountMinor
         value.forEach { person ->
@@ -97,7 +98,7 @@ data class ReceivedSplitRevision(
 ) {
     fun validate() {
         require(UUID.fromString(groupId).toString() == groupId && revision >= 1)
-        require(participantIds.size in 2..8 && participantIds.distinct().size == participantIds.size)
+        require(participantIds.size in 1..15 && participantIds.distinct().size == participantIds.size)
         require(participantIds.first() == senderDeviceId)
         participantIds.forEach { require(UUID.fromString(it).toString() == it) }
     }

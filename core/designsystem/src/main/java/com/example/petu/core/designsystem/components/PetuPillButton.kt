@@ -28,6 +28,7 @@ fun PetuActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     style: PetuActionStyle = PetuActionStyle.Secondary,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -43,7 +44,7 @@ fun PetuActionButton(
                 disabledContainerColor = colors.primaryContainer.copy(alpha = 0.45f),
                 disabledContentColor = colors.onPrimaryContainer.copy(alpha = 0.45f),
             ),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp), content = content,
+            contentPadding = contentPadding, content = content,
         )
     } else {
         OutlinedButton(
@@ -55,7 +56,7 @@ fun PetuActionButton(
                 disabledContentColor = foreground.copy(alpha = 0.45f),
             ),
             border = BorderStroke(1.dp, foreground.copy(alpha = if (enabled) 1f else 0.35f)),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp), content = content,
+            contentPadding = contentPadding, content = content,
         )
     }
 }
