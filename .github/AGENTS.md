@@ -1,54 +1,49 @@
 # Actions workflow rules
 
-Start at root `AGENTS.md`; [SDLC](../docs/super-app/SDLC.md) owns the development,
-review and release loop. Full local verification passes before pushing a completed
-batch. Ready PRs then run hosted verification; verified merges publish signed APKs.
+Start at root `AGENTS.md`; [SDLC](../docs/super-app/SDLC.md) owns local verification,
+review and releases. Test locally first, build the APK on the PR, then promote that
+same compiled candidate after merge. Main must never compile a fallback APK.
 
-- `verify-pr` runs only on ready PRs and explicit manual dispatch, never main pushes.
-  Main pushes run only `publish-main`; it has no dependency on the skipped PR job.
-  Skip drafts and cancel superseded PR runs, including returning to draft. Main runs serialize
-  without cancelling publication. Explicit reruns use the existing Actions run;
-  labels do not start or cancel verification.
-- Run all unit/helper/integration/device tests, lint and androidTest compilation
-  locally only; retain every existing test. Hosted jobs build debug/release R8 APKs
-  with source guards and packaged JNI/navigation/version checks. `verify-pr`
-  requires a successful APK build; skipped, failed or cancelled builds cannot pass.
-  Do not add hosted test or lint jobs to this build-only workflow.
-- PR verification uses read-only repository permissions and empty provider keys.
-  Never use `pull_request_target` or give PR code production credentials. Test the
-  merge result. Use one APK-build runner, which also owns shared Gradle cache writes.
-  Cross-run configuration state requires dedicated encryption; never cache its
-  default keystore. Strict configuration caching fails on incompatibility.
-- `publish-main` requires a main push in the owner repository, an exact SHA checkout
-  and a merged PR with changed build inputs. Build only the production release APK
-  there, then validate it before signing; do not repeat PR debug/release verification.
-  A failed production build must stop signing and publication. Main-only build
-  steps use the existing Fitbit/Gemini/OpenAI/Claude secrets. Signing secrets reach
-  only the signing step after the main APK has passed its contracts. No paid API
-  calls are verification. Never print or retrieve secret values through GitHub's API.
-- Use the existing production signing identity and check its certificate, APK
-  package/version, alignment and packaged JNI. Version codes exceed all previously
-  signed deliveries, including local prereleases. Never uninstall/clear data,
-  generate a new key, overwrite a Release/tag or forge `verify-pr` success.
-- Stable tags derive from the merged PR's semantic version rules. Reserve the
-  exact tag/source during release planning, before the long production build, and
-  check it again before signing/creation/publication. Fail early on tag/API write
-  rejection; never overwrite an existing tag or silently retarget to newer main.
-  Upload only the
-  signed APK, checksum and signed provenance to a final draft; download and verify
-  before publishing. No unsigned Release staging, PR publication, automatic tag
-  builds, Actions APK artifact promotion, paid larger runners or paid cache service.
-  Leave partial signed drafts unpublished on failure; inspect rather than overwrite.
-  Use explicit repository API endpoints and structured JSON for release mutations.
-  Report HTTP status and GitHub rejection details with configured credentials/URLs
-  redacted; keep secret-bearing signer commands behind the generic output guard.
-- Local staging/manual signing dispatch is retired. Legacy delivery helpers/tests
-  remain for compatibility history; do not invoke them for the active pipeline.
-- Run `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`, validate
-  workflow YAML/embedded shell and use actionlint after helper/workflow changes.
-- Dependency submission remains separate: fresh resolution without configuration
-  cache and read-only shared Gradle restoration. Keep optional encrypted state
-  separate from its default keystore; do not request an encryption secret again.
-- GitHub managed dependency submission, spending controls and required checks are
-  repository settings. Never claim source edits changed them. Verify latest-head
-  hosted results before claiming success; no merge is authorized by CI green.
+- `verify-pr` builds debug/release R8 APKs only on ready PRs and explicit manual
+  requests. Drafts skip Android work; stale draft events cannot cancel ready builds.
+  Main pushes run only `publish-main`; main runs serialize without cancellation.
+- All unit/helper/integration/device tests, lint and androidTest compilation remain
+  local. Retain every test. Hosted builds check source/module guards and packaged
+  JNI/navigation/version contracts; do not add hosted test/lint jobs.
+- Owner-triggered same-repository PR builds may bundle the existing provider
+  defaults under the owner's ADR-003 exception. Fork and unapproved builds get
+  empty defaults and cannot supply production candidates. Production signing
+  credentials are confined to main's signing step and never enter PR jobs/caches.
+- Retain a required candidate artifact for each eligible PR run/attempt for three
+  days: unsigned APK plus manifest, no executable helpers. Use unique artifact
+  names; never overwrite prior assets. Failed candidate upload fails PR CI.
+- Candidate provenance binds PR/head, tested merge, workflow/run/attempt, APK hash,
+  release version, source-tree fingerprint and provider-input fingerprint. Hosted
+  candidate version codes are 1000 plus the workflow run number, above former
+  local deliveries. Package/version checks must agree with the actual APK.
+- Main reads only successful owner-controlled producers in this repository/workflow.
+  Reject expired artifacts, changed inputs/source, tampered bytes, stale versions
+  and mismatched PR/head/run metadata. Extract only the two bounded candidate files;
+  never execute artifact scripts. Missing/stale candidates fail before signing;
+  main never rebuilds them or silently falls back to another artifact/provider.
+- Main installs only JDK/signing tools, validates the downloaded APK and signs it
+  with the existing production identity. Record producer and merged-source evidence.
+  Validate the stable tag/source, certificate, APK identity and uploaded-byte
+  readback before publishing only the signed APK, checksum and provenance.
+- Use explicit repository API requests and the returned release ID, not an immediate
+  release-list lookup. Preserve HTTP rejection details with credentials/URLs redacted.
+  Keep secret-bearing signer output guarded. Preserve partial drafts/tags on failure;
+  never overwrite or retarget them. Never uninstall/clear app data or replace keys.
+- An owner can refresh a candidate through manual dispatch from main with `pr_number`
+  (including Dependabot PRs lacking secrets). Refresh before merge when inputs,
+  version or base source change. Artifact retention is three days. Explicit recovery
+  can refresh an expired merged candidate, then rerun only the failed main job.
+- Keep strict Gradle configuration caching and one PR cache writer. Cross-run project
+  state requires dedicated encryption; never cache its default keystore. No paid
+  larger runners, paid cache services or unsigned staging Releases.
+- Run `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`, actionlint and
+  local link/shell validation for workflow/helper changes. APK artifact promotion is
+  active; older local-staging/manual-signing delivery remains retired.
+- Dependency submission remains separate. Managed workflow/billing/required-check
+  settings are administration operations. Verify latest-head CI before claiming
+  hosted success; a passing build/release does not authorize merging.

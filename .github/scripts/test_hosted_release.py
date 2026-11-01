@@ -60,16 +60,22 @@ class HostedReleaseTest(unittest.TestCase):
 
     def test_tag_creation_pins_exact_source_before_build(self):
         response = dict(ref="refs/tags/v2.19.0", object=dict(type="commit", sha="a" * 40))
-        with patch.object(release, "release_api", return_value=response) as request:
+        with patch.object(release, "release_api", side_effect=[release.PublicationError("404", "not found"), response]) as request:
             release.create_release_tag("v2.19.0", "a" * 40)
-        request.assert_called_once_with("POST", "git/refs",
-                                        dict(ref="refs/tags/v2.19.0", sha="a" * 40))
+        self.assertEqual(request.call_args.args, ("POST", "git/refs",
+                                        dict(ref="refs/tags/v2.19.0", sha="a" * 40)))
 
     def test_tag_moved_to_another_source_blocks_publication(self):
         response = dict(ref="refs/tags/v2.19.0", object=dict(type="commit", sha="b" * 40))
-        with patch.object(release.ci, "api", return_value=response), \
+        with patch.object(release, "release_api", return_value=response), \
                 self.assertRaisesRegex(ValueError, "tag changed"):
             release.assert_release_tag("v2.19.0", "a" * 40)
+
+    def test_retry_reuses_matching_tag_without_overwriting_it(self):
+        response = dict(ref="refs/tags/v2.19.0", object=dict(type="commit", sha="a" * 40))
+        with patch.object(release, "release_api", return_value=response) as request:
+            release.create_release_tag("v2.19.0", "a" * 40)
+        request.assert_called_once_with("GET", "git/ref/tags/v2.19.0")
 
     def test_main_publication_rejects_pr_fork_other_ref_and_wrong_checkout(self):
         good = dict(GITHUB_REPOSITORY=release.delivery.REPO, GITHUB_EVENT_NAME="push",
@@ -130,20 +136,46 @@ class HostedReleaseTest(unittest.TestCase):
     def test_plan_uses_task_owned_variable_not_reserved_github_env(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory, "env")
-            version = Path(directory, "version.json")
-            version.write_text(json.dumps(dict(tag="v2.19.0")))
+            candidate = dict(manifest=dict(version_code=1747,
+                             version_info=dict(tag="v2.19.0", version="2.19.0")))
             with patch.dict(os.environ, GITHUB_ENV=str(target), GITHUB_SHA="a" * 40), \
                     patch.object(release, "main_source_guard"), patch.object(release.ci, "plan"), \
-                    patch.object(release.ci, "load_plan", return_value=dict(required=True, pr=dict(number=1))), \
-                    patch.object(release.ci, "version"), patch.object(release.ci, "output"), \
-                    patch.object(release.ci, "temp_file", return_value=version), \
+                    patch.object(release.ci, "load_plan", return_value=dict(required=True, pr=dict(number=1), source_fingerprint="fp")), \
+                    patch.object(release.ci, "source_fingerprint", return_value="fp"), \
+                    patch.object(release.ci, "output"), \
+                    patch.object(release.ci, "temp_file", side_effect=lambda name: Path(directory, name)), \
+                    patch.object(release.candidates, "select", return_value=candidate), \
                     patch.object(release.delivery, "require_absent_release"), \
                     patch.object(release, "create_release_tag") as tag, \
                     patch.object(release, "published_releases", return_value=[]), \
                     patch.object(release, "next_version_code", return_value=747):
                 release.plan()
                 tag.assert_called_once_with("v2.19.0", "a" * 40)
-            self.assertEqual(target.read_text(), "PETU_VERSION_CODE=747\n")
+            self.assertEqual(target.read_text(), "PETU_VERSION_CODE=1747\nPETU_VERSION_NAME=2.19.0\n")
+
+    def test_stale_candidate_version_stops_before_tag_creation(self):
+        candidate = dict(manifest=dict(version_code=1747,
+                         version_info=dict(tag="v2.19.0", version="2.19.0")))
+        with patch.object(release, "main_source_guard"), patch.object(release.ci, "plan"), \
+                patch.object(release.ci, "load_plan", return_value=dict(required=True,
+                    pr=dict(number=141), source_fingerprint="fp")), \
+                patch.object(release.ci, "source_fingerprint", return_value="fp"), \
+                patch.object(release.ci, "output"), patch.object(release.candidates, "select", return_value=candidate), \
+                patch.object(release, "published_releases", return_value=[dict(tag_name="v2.20.0")]), \
+                patch.object(release, "create_release_tag") as tag, self.assertRaisesRegex(ValueError, "version is stale"):
+            release.plan()
+        tag.assert_not_called()
+
+    def test_obsolete_push_cannot_publish_older_app_inputs(self):
+        with patch.object(release, "main_source_guard"), patch.object(release.ci, "plan"), \
+                patch.object(release.ci, "load_plan", return_value=dict(required=True,
+                    pr=dict(number=141), source_fingerprint="older")), \
+                patch.object(release.ci, "source_fingerprint", return_value="latest"), \
+                patch.object(release.ci, "summary"), patch.object(release.ci, "output") as output, \
+                patch.object(release.candidates, "select") as select:
+            release.plan()
+        output.assert_called_once_with("publish", False)
+        select.assert_not_called()
 
     def test_publication_rejects_advanced_version_before_signing(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -172,7 +204,12 @@ class HostedReleaseTest(unittest.TestCase):
             root = Path(directory)
             version, unsigned = root / "version.json", root / "app-release-unsigned.apk"
             version.write_text(json.dumps(dict(tag="v2.19.0", version="2.19.0")))
+            promotion = root / "promotion.json"
             unsigned.write_bytes(b"synthetic unsigned APK")
+            promotion.write_text(json.dumps(dict(path=str(unsigned), artifact_id=7,
+                producer=dict(id=123, run_attempt=1), manifest=dict(
+                    apk_sha256=release.delivery.digest(unsigned), pr_head_sha="a" * 40,
+                    tested_merge_sha="b" * 40, source_fingerprint="fp", inputs_sha256="inputs"))))
             uploaded = {}
             published = dict(draft=False, prerelease=False, html_url="https://example.test/release")
             draft = dict(id=7, tag_name="v2.19.0", draft=True, target_commitish="a" * 40,
@@ -191,14 +228,16 @@ class HostedReleaseTest(unittest.TestCase):
                     Path(destination, name).write_bytes(uploaded[name] + (b"tampered" if tamper else b""))
 
             def render(args, **kwargs):
-                Path(args[args.index("--output") + 1]).write_text("Synthetic release notes")
+                if "--output" in args:
+                    Path(args[args.index("--output") + 1]).write_text("Synthetic release notes")
+                return subprocess.CompletedProcess(args, 1, "", "unsigned")
 
             with patch.dict(os.environ, GITHUB_SHA="a" * 40, PETU_VERSION_CODE="747",
                             GITHUB_RUN_ID="123", KEYSTORE_BASE64="dGVzdA==", RELEASE_KEY_ALIAS="synthetic"), \
                     patch.object(release, "main_source_guard"), \
                     patch.object(release.ci, "load_plan", return_value=dict(required=True,
                         pr=dict(number=137, title="feat: test", body="test notes"))), \
-                    patch.object(release.ci, "temp_file", return_value=version), \
+                    patch.object(release.ci, "temp_file", side_effect=lambda name: version if name == "petu-ci-version.json" else promotion), \
                     patch.object(release.delivery, "require_absent_release"), \
                     patch.object(release, "published_releases", return_value=[]), \
                     patch.object(release, "next_version_code", return_value=747), \
@@ -210,8 +249,8 @@ class HostedReleaseTest(unittest.TestCase):
                     patch.object(release.delivery, "upload_host_guard"), \
                     patch.object(release.delivery, "run", side_effect=run), \
                     patch.object(release.subprocess, "run", side_effect=render), \
-                    patch.object(release, "release_api", side_effect=[draft | {"assets": []}, published]) as requests, \
-                    patch.object(release.delivery, "require_release", side_effect=[draft, published]), \
+                    patch.object(release, "release_api", side_effect=[draft | {"assets": []}, draft, published, published]) as requests, \
+                    patch.object(release.delivery, "require_release", side_effect=AssertionError("New drafts must be read by returned ID")), \
                     patch.object(release.delivery, "upload_assets", side_effect=upload), \
                     patch.object(release.delivery, "download_assets", side_effect=download):
                 if tamper:
@@ -224,6 +263,9 @@ class HostedReleaseTest(unittest.TestCase):
             self.assertTrue(requests.call_args_list[0].args[2]["draft"])
             if not tamper:
                 self.assertEqual(edits[0].args, ("PATCH", "releases/7", dict(draft=False, make_latest="true")))
+                self.assertEqual([(call.args[0], call.args[1]) for call in requests.call_args_list],
+                                 [("POST", "releases"), ("GET", "releases/7"),
+                                  ("PATCH", "releases/7"), ("GET", "releases/7")])
             self.assertEqual(set(uploaded), {"petu-release.apk", "signed-build.json", "SHA256SUMS"})
 
 

@@ -12,18 +12,29 @@ import subprocess
 import tempfile
 
 import ci_support as ci
+import candidate_delivery as candidates
 import release_delivery as delivery
+from resolve_release_version import Version
 
 
-def release_api(method, path, payload):
+class PublicationError(RuntimeError):
+    def __init__(self, status, message):
+        self.status = status
+        super().__init__(message)
+
+
+def release_api(method, path, payload=None):
     """Use the explicit repository API; keep release rejections diagnosable."""
     allowed = ((method == "POST" and path in {"git/refs", "releases"})
+               or (method == "GET" and re.fullmatch(r"(?:git/ref/tags/v\d+\.\d+\.\d+|releases/\d+)", path))
                or (method == "PATCH" and re.fullmatch(r"releases/\d+", path)))
     if not allowed:
         raise ValueError("Unexpected release API operation")
-    result = subprocess.run(["gh", "api", "--method", method,
-                             f"repos/{delivery.REPO}/{path}", "--input", "-"],
-                            input=json.dumps(payload), text=True, capture_output=True)
+    args = ["gh", "api", "--method", method, f"repos/{delivery.REPO}/{path}"]
+    if payload is not None:
+        args += ["--input", "-"]
+    result = subprocess.run(args, input=json.dumps(payload) if payload is not None else None,
+                            text=True, capture_output=True)
     try:
         data = json.loads(result.stdout)
     except (ValueError, TypeError):
@@ -49,7 +60,7 @@ def release_api(method, path, payload):
         if not re.fullmatch(r"[45]\d\d", status):
             found = re.search(r"HTTP\s+(\d{3})", result.stderr)
             status = found[1] if found else "unknown"
-        raise RuntimeError(f"GitHub publication {method} failed (HTTP {status}): {reason[:500]}")
+        raise PublicationError(status, f"GitHub publication {method} failed (HTTP {status}): {reason[:500]}")
     if not isinstance(data, dict):
         raise ValueError("GitHub returned an invalid release response")
     return data
@@ -60,14 +71,19 @@ def create_release_tag(tag, sha):
         raise ValueError("Invalid release tag/source")
     # Reserve the immutable source before a long build. A later main merge must
     # not turn release creation into a request to create a tag for old workflows.
-    result = release_api("POST", "git/refs", dict(ref=f"refs/tags/{tag}", sha=sha))
+    try:
+        result = release_api("GET", f"git/ref/tags/{tag}")
+    except PublicationError as error:
+        if error.status != "404":
+            raise
+        result = release_api("POST", "git/refs", dict(ref=f"refs/tags/{tag}", sha=sha))
     if (result.get("ref") != f"refs/tags/{tag}" or result.get("object", {}).get("sha") != sha
             or result.get("object", {}).get("type") != "commit"):
         raise ValueError("Created release tag/source mismatch; tag retained")
 
 
 def assert_release_tag(tag, sha):
-    result = ci.api(f"repos/{delivery.REPO}/git/ref/tags/{tag}")
+    result = release_api("GET", f"git/ref/tags/{tag}")
     if (result.get("ref") != f"refs/tags/{tag}" or result.get("object", {}).get("sha") != sha
             or result.get("object", {}).get("type") != "commit"):
         raise ValueError("Release tag changed while building; refusing publication")
@@ -124,18 +140,30 @@ def plan():
     ci.plan()
     current = ci.load_plan()
     publish = bool(current["required"] and current["pr"])
+    if publish and current["source_fingerprint"] != ci.source_fingerprint("origin/main"):
+        ci.summary("Newer main has different build inputs; its release run supersedes this push.")
+        publish = False
     ci.output("publish", publish)
     if not publish:
         return
-    ci.version()
-    version = json.loads(ci.temp_file("petu-ci-version.json").read_text())
+    candidate = candidates.select(current["pr"], current["source_fingerprint"], ci.input_fingerprint())
+    version = candidate["manifest"]["version_info"]
+    releases = published_releases()
+    candidate_version = Version.from_tag(version["tag"])
+    stable = [value for item in releases if (value := Version.from_tag(item["tag_name"])) is not None]
+    if candidate_version is None or (stable and candidate_version <= max(stable)):
+        raise ValueError("PR APK release version is stale; refresh the PR candidate")
+    ci.temp_file("petu-ci-version.json").write_text(json.dumps(version))
+    code = candidate["manifest"]["version_code"]
+    if code < next_version_code(releases):
+        raise ValueError("PR APK version code is stale; refresh the PR candidate")
+    ci.temp_file("petu-promotion.json").write_text(json.dumps(candidate))
     delivery.require_absent_release(version["tag"])
     create_release_tag(version["tag"], os.environ["GITHUB_SHA"])
-    code = next_version_code(published_releases())
     # GITHUB_* variables cannot be changed through GITHUB_ENV. The build and
     # APK verifier both read this explicit task-owned version first.
     with open(os.environ["GITHUB_ENV"], "a") as output:
-        output.write(f"PETU_VERSION_CODE={code}\n")
+        output.write(f"PETU_VERSION_CODE={code}\nPETU_VERSION_NAME={version['version']}\n")
 
 
 def publish():
@@ -149,14 +177,18 @@ def publish():
     code = int(os.environ["PETU_VERSION_CODE"])
     if code < next_version_code(published_releases()):
         raise ValueError("Published deliveries advanced; refusing a stale version code")
-    apks = list(Path("app/build/outputs/apk/release").glob("*-unsigned.apk"))
-    if len(apks) != 1:
-        raise ValueError("Expected one unsigned release APK")
-    unsigned = apks[0]
+    candidate = json.loads(ci.temp_file("petu-promotion.json").read_text())
+    unsigned = Path(candidate["path"])
+    if delivery.digest(unsigned) != candidate["manifest"]["apk_sha256"]:
+        raise ValueError("PR APK bytes changed after candidate validation")
     expected = dict(package=delivery.PACKAGE, version_code=code, version_name=values["version"])
     if delivery.apk_info(unsigned) != expected:
         raise ValueError("Release APK package/version differs from the plan")
     assert_release_tag(tag, sha)
+    if subprocess.run([str(delivery.tools() / "apksigner"), "verify", str(unsigned)],
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+        raise ValueError("PR candidate must be unsigned before production signing")
+    delivery.run("python3", Path(__file__).with_name("verify_litertlm_apk.py"), unsigned)
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
         keystore = directory / "release.keystore"
@@ -178,7 +210,15 @@ def publish():
         manifest.write_text(json.dumps(dict(expected, tag=tag, source_sha=sha,
             signed_sha256=delivery.digest(signed), certificate_sha256=delivery.CERT,
             signing_run_id=os.environ["GITHUB_RUN_ID"],
-            verification_scope="GitHub Actions: APK build/R8 and packaged contracts; tests and lint run locally"), indent=2) + "\n")
+            candidate_run_id=candidate["producer"]["id"],
+            candidate_run_attempt=candidate["producer"]["run_attempt"],
+            candidate_artifact_id=candidate["artifact_id"],
+            candidate_head_sha=candidate["manifest"]["pr_head_sha"],
+            candidate_merge_sha=candidate["manifest"]["tested_merge_sha"],
+            candidate_unsigned_sha256=candidate["manifest"]["apk_sha256"],
+            candidate_inputs_sha256=candidate["manifest"]["inputs_sha256"],
+            source_fingerprint=candidate["manifest"]["source_fingerprint"],
+            verification_scope="PR APK build/R8; main validates, signs and publishes the same candidate; tests/lint local"), indent=2) + "\n")
         sums = directory / "SHA256SUMS"
         sums.write_text(f"{delivery.digest(signed)}  {signed.name}\n{delivery.digest(manifest)}  {manifest.name}\n")
         body, notes = directory / "pr.md", directory / "notes.md"
@@ -193,7 +233,7 @@ def publish():
         assert_release_tag(tag, sha)
         release = create_signed_draft(tag, sha, notes.read_text())
         delivery.upload_assets(release, [signed, manifest, sums])
-        release = delivery.require_release(tag)
+        release = release_api("GET", f"releases/{release['id']}")
         if (not release["draft"] or release["target_commitish"] != sha
                 or {a["name"] for a in release["assets"]} != {signed.name, manifest.name, sums.name}):
             raise ValueError("Signed draft changed; refusing publication")
@@ -205,7 +245,7 @@ def publish():
             delivery.certificate(Path(back) / signed.name)
         assert_release_tag(tag, sha)
         release_api("PATCH", f"releases/{release['id']}", dict(draft=False, make_latest="true"))
-        published = delivery.require_release(tag)
+        published = release_api("GET", f"releases/{release['id']}")
         if published["draft"] or published["prerelease"]:
             raise ValueError("Release publication readback failed")
         print(published["html_url"])

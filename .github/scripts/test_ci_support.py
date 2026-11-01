@@ -298,13 +298,13 @@ class WorkflowContractTest(unittest.TestCase):
     def test_hosted_verification_keeps_production_secrets_and_publication_separate(self):
         workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text().split("  publish-main:\n", 1)[0]
         self.assertIn("contents: read", workflow)
-        for forbidden in ("secrets.", "pull_request_target:", "contents: write", "release_delivery.py",
-                          "actions/upload-artifact", "actions/download-artifact", "ciUnitTest",
+        for forbidden in ("secrets.KEYSTORE_BASE64", "secrets.RELEASE_STORE_PASSWORD", "secrets.RELEASE_KEY_PASSWORD",
+                          "pull_request_target:", "contents: write", "release_delivery.py", "ciUnitTest",
                           "lintLocal", "unittest discover", "connectedDebugAndroidTest"):
             self.assertNotIn(forbidden, workflow)
         for required in ("pull_request:", "ready_for_review", "converted_to_draft", "synchronize",
                          "github.event_name == 'pull_request' && github.event.pull_request.draft == false",
-                         "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+                         "cancel-in-progress: ${{ github.event_name == 'pull_request' ||",
                          ":app:assembleDebug :app:assembleRelease",
                          "verifyModuleBoundaries verifySourceHygiene", "ci_support.py check-routes",
                          "ci_support.py check-jni", "ci_support.py check-versions"):
@@ -322,11 +322,15 @@ class WorkflowContractTest(unittest.TestCase):
         # Main skips verify-pr, so publication must not depend on that skipped job.
         self.assertNotIn("needs:", release)
         self.assertNotIn(":app:assembleDebug", release)
-        self.assertIn(":app:assembleRelease", release)
-        release_build = release.split("      - name: Build release with production inputs and verify APK contracts\n", 1)[1].split("      - name:", 1)[0]
-        self.assertNotIn("continue-on-error", release_build)
-        self.assertIn("ci_support.py check-jni", release_build)
-        # Normal step success gates keep failed production builds from signing.
+        self.assertNotIn("./gradlew", release)
+        self.assertNotIn("setup-gradle", release)
+        self.assertNotIn("uses: ./.github/actions/setup-android", release)
+        self.assertIn("hosted_release.py plan", release)
+        self.assertIn("hosted_release.py publish", release)
+        self.assertIn("actions: read", release)
+        self.assertIn("actions/upload-artifact", build)
+        self.assertIn("candidate_delivery.py pack", build)
+        # Main validates a retained candidate and never compiles a fallback.
         self.assertNotIn("always()", release)
 
     def test_encrypted_configuration_state_never_shares_the_default_decryption_keystore(self):
@@ -361,8 +365,8 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("ref: ${{ github.sha }}", release)
         self.assertIn("hosted_release.py publish", release)
         self.assertNotIn("release_delivery.py sign", text)
-        self.assertNotIn("actions/upload-artifact", text)
-        self.assertNotIn("actions/download-artifact", text)
+        self.assertNotIn("actions/upload-artifact", release)
+        self.assertNotIn("./gradlew", release)
 
     def test_required_check_enforces_event_specific_results(self):
         workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"

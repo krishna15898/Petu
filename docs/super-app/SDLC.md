@@ -38,8 +38,8 @@ before each batched push. Return to draft before further planned development.
 Ready PRs run `Android CI` APK builds automatically on open, synchronization,
 reopen and readiness. Draft PRs skip Android jobs; returning to draft cancels
 obsolete verification. Labels do not start or cancel CI. Explicit manual dispatch
-can verify APKs too. Main merges skip `verify-pr` entirely and run only production
-release publication, without a debug build. Superseded PR runs cancel; main runs
+can verify APKs too. Main merges skip `verify-pr` entirely and promote the retained PR APK without
+running Gradle or compiling any APK. Superseded PR runs cancel; main runs
 serialize so publication is not interrupted.
 
 All unit, helper, integration, instrumentation and device tests run locally only,
@@ -53,12 +53,16 @@ and packaged JNI/navigation/version contracts, in the `verify-pr` build job. It 
 unit/helper/device tests or run lint. Skipped, failed or cancelled builds cannot
 satisfy the build gate. [Workflow rules](../../.github/AGENTS.md) own the implementation.
 Keep build caching and strict Gradle configuration caching; incompatibilities fail.
-Use standard Ubuntu x64 runners and empty provider keys in PR jobs.
+Use standard Ubuntu x64 runners. Owner-triggered same-repository PR candidates
+bundle the existing provider defaults under the ADR-003 exception; fork/unapproved
+builds use empty defaults. PR jobs never receive production signing credentials.
 
-After a verified merge to main, CI builds with the existing owner provider inputs,
-signs with the existing production key and publishes a signed semantic Release.
-PR jobs cannot publish or access production secrets. No unsigned Release staging
-or APK artifact promotion is used. Local passes, hosted builds and signing are
+After merge, CI validates source/input fingerprints and the exact successful PR
+artifact, signs with the existing production key and publishes a signed Release.
+The main job never rebuilds a missing or stale candidate. PR jobs cannot publish.
+Retain candidate artifacts for three days; use an owner manual run from main with
+`pr_number` to refresh a candidate when necessary. No unsigned Release staging is
+used. Local passes, hosted builds and signing are
 separate evidence. Existing branch protection is an owner/admin setting; restoring
 CI does not authorize a merge.
 
@@ -107,28 +111,27 @@ Local-only unsigned Release staging and manual signing dispatch are retired.
 
 1. Run all retained unit/helper tests, affected integrations/device acceptance,
    production/unit/androidTest compilation, R8, lint and package checks locally.
-   Push the verified batch; ready PR CI builds APKs and checks packaged contracts.
-2. Resolve Codex review findings and verify the latest PR head. Main merges skip
-   the PR verification job. A separate production release-only build must succeed
-   before signing/publication; there is no dependency on the skipped PR job.
-   Direct pushes without a merged PR and documentation-only merges do not release.
-3. CI resolves and reserves a stable semantic tag at the exact merged source before
-   the long build, instead of creating the tag during post-build Release creation.
-   An API rejection stops before compilation with a safely redacted reason. Preserve
-   a reserved tag on later failure and use a fresh semantic version; never overwrite
-   it. Build with the existing Fitbit/Gemini/OpenAI/Claude GitHub build secrets. No paid live calls are tests.
-   Its version code exceeds all signed deliveries, including previous local
-   prereleases, so the APK can update the installed app without losing data.
-4. A main-only job signs with the existing production key, checks the certificate,
-   package/version, alignment and actual packaged JNI contract. Never generate a
-   replacement key, uninstall/clear app data, expose credentials or overwrite an
-   existing Release/tag to work around failure.
-5. Upload only `petu-release.apk`, `signed-build.json` and `SHA256SUMS` to the final
-   signed draft. Download and verify the bytes/certificate before publishing it.
-   No unsigned APK or unsigned staging Release is published. If signing/upload or
-   verification fails, leave any partial signed draft unpublished for inspection;
-   do not retry by deleting or overwriting it. Hosted success must be verified from
-   the exact main run, separately from local and physical-device acceptance.
+   Push the verified batch. Ready PR CI builds debug/release APKs and validates them.
+2. An owner-triggered same-repository run bundles the configured provider defaults
+   and retains its unsigned release APK plus provenance as a required artifact.
+   Version and version code are fixed by this candidate. Signing keys stay on main.
+   The version code is 1000 plus the workflow run number, above old local deliveries.
+3. After an authorized merge, main selects the exact successful owner-built PR/head
+   candidate with matching source-tree/input fingerprints and intact bytes. Skip
+   an obsolete push if newer main has different build inputs. Reject
+   stale versions, expired/missing artifacts or changed defaults before signing.
+   Main does not run Gradle or compile a fallback. Refresh the PR candidate before
+   merging when needed; explicit manual dispatch from main accepts `pr_number` for
+   owner-built Dependabot/recovery candidates. Artifacts expire after three days.
+4. Main binds the stable tag to the exact merged source, validates actual APK
+   package/version and JNI contracts, then signs with the existing production key.
+   Record both candidate run/tested merge and actual merged-source provenance.
+   Never generate a replacement key, uninstall/clear data or retarget a tag.
+5. Create the final draft through the explicit repository API and keep its returned
+   ID. Upload only `petu-release.apk`, `signed-build.json` and `SHA256SUMS`; fetch by
+   ID and download/verify bytes/certificate before publishing. Avoid immediate
+   release-list lookup after creation. Report safely redacted API errors; preserve
+   partial drafts/tags rather than overwrite them. No unsigned Release is published.
 
 `android-ci.yml` owns this path; dependency submission stays separate. Standard
 Ubuntu x64 runners and existing GitHub secrets suffice. Legacy local-delivery
@@ -136,7 +139,9 @@ helpers/tests remain as compatibility history, not an active release path.
 
 Version order: release:major/minor/patch labels; then Release-Bump body override;
 then breaking conventional title/body (major), feat title (minor), otherwise patch.
-Bump the highest existing vX.Y.Z tag; v0.1.0 applies only without semantic history.
+Resolve the version during candidate build from the highest existing vX.Y.Z tag;
+v0.1.0 applies only without semantic history. Changed release-bump intent requires
+a fresh candidate; main keeps the version already compiled into the APK.
 Line counts are not a SemVer signal. Keep `## Release notes` concrete: features,
 fixes and meaningful runtime upgrades; main publishes that section. Routine
 Dependabot updates stay one weekly Gradle/Actions roll-up unless isolation is needed.
