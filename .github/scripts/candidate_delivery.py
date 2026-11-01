@@ -52,7 +52,13 @@ def plan_pr():
     if pr:
         if pr.get("base", {}).get("ref") != "main" or not ci.SHA.fullmatch(pr["head"]["sha"]):
             raise ValueError("Candidate PR must target main with an exact head")
-        if subprocess.run(["git", "merge-base", "--is-ancestor", pr["head"]["sha"], "HEAD"]).returncode:
+        if kind == "workflow_dispatch" and pr.get("merged"):
+            # Squash/rebase merges do not retain the original PR head in main's
+            # ancestry. The resolver checks out the recorded merged commit.
+            merged = pr.get("merge_commit_sha", "")
+            if not ci.SHA.fullmatch(merged) or ci.run("git", "rev-parse", "HEAD") != merged:
+                raise ValueError("Checked-out candidate differs from the recorded merged commit")
+        elif subprocess.run(["git", "merge-base", "--is-ancestor", pr["head"]["sha"], "HEAD"]).returncode:
             raise ValueError("Checked-out candidate does not contain the PR head")
     plan = dict(event=kind, pr=pr, required=True, source_fingerprint=ci.source_fingerprint())
     ci.temp_file("petu-ci-plan.json").write_text(json.dumps(plan))

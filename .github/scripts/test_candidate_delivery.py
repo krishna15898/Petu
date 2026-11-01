@@ -143,6 +143,54 @@ class CandidateDeliveryTest(unittest.TestCase):
             self.assertEqual(saved["version_info"], manifest["version_info"])
             self.assertEqual(saved["apk_sha256"], hashlib.sha256(apk).hexdigest())
 
+    def test_merged_manual_refresh_accepts_real_squash_without_pr_head_ancestry(self):
+        with tempfile.TemporaryDirectory() as directory, working_directory(directory):
+            root = Path(directory)
+
+            def git(*args):
+                return subprocess.check_output(["git", "-c", "user.name=Test", "-c",
+                    "user.email=test@example.invalid", *args], text=True, stderr=subprocess.PIPE).strip()
+
+            git("init", "-b", "main")
+            (root / "source").write_text("base")
+            git("add", "source")
+            git("commit", "-m", "base")
+            base = git("rev-parse", "HEAD")
+            git("checkout", "-b", "feature")
+            (root / "source").write_text("feature")
+            git("commit", "-am", "feature")
+            head = git("rev-parse", "HEAD")
+            git("checkout", "main")
+            git("merge", "--squash", "feature")
+            git("commit", "-m", "squashed feature")
+            merged = git("rev-parse", "HEAD")
+            self.assertEqual(subprocess.run(["git", "merge-base", "--is-ancestor", head, merged]).returncode, 1)
+            pr = fixtures()[0] | dict(merged=True, merge_commit_sha=merged,
+                head=dict(sha=head, repo=dict(full_name=REPO)))
+            event = root / "event.json"
+            event.write_text(json.dumps(dict(inputs=dict(pr_number="141"))))
+            env = dict(GITHUB_EVENT_PATH=str(event), GITHUB_EVENT_NAME="workflow_dispatch",
+                       GITHUB_REF="refs/heads/main", GITHUB_REPOSITORY=REPO,
+                       GITHUB_RUN_NUMBER="800", GITHUB_ENV=str(root / "env"), RUNNER_TEMP=directory)
+            with patch.dict(os.environ, env), patch.object(candidate.ci, "api", return_value=pr), \
+                    patch.object(candidate.ci, "output"), patch.object(candidate.ci, "version"):
+                candidate.plan_pr()
+                self.assertEqual(candidate.ci.load_plan()["pr"]["head"]["sha"], head)
+                git("checkout", "--detach", base)
+                with self.assertRaisesRegex(ValueError, "recorded merged commit"):
+                    candidate.plan_pr()
+
+    def test_open_pr_still_requires_original_head_ancestry(self):
+        pr = fixtures()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            event = Path(directory) / "event.json"
+            event.write_text(json.dumps(dict(pull_request=pr)))
+            with patch.dict(os.environ, GITHUB_EVENT_PATH=str(event), GITHUB_EVENT_NAME="pull_request",
+                            GITHUB_REPOSITORY=REPO), \
+                    patch.object(candidate.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)):
+                with self.assertRaisesRegex(ValueError, "does not contain the PR head"):
+                    candidate.plan_pr()
+
 
 if __name__ == "__main__":
     unittest.main()
