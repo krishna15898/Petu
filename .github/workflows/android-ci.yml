@@ -9,6 +9,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Optional PR number for an owner-built or refreshed release candidate
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -16,8 +22,8 @@ permissions:
 concurrency:
   # A delayed draft synchronize event must not cancel the ready build. Actual
   # converted_to_draft events still share the active group and cancel old work.
-  group: android-verification-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.draft && github.event.action != 'converted_to_draft' && 'draft' || 'active' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: android-verification-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && (inputs.pr_number || 'manual')) || github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.draft && github.event.action != 'converted_to_draft' && 'draft' || 'active' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.pr_number != '') }}
 
 defaults:
   run:
@@ -34,18 +40,60 @@ jobs:
       (github.event_name == 'pull_request' && github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
     timeout-minutes: 50
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      TRUSTED_CANDIDATE: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.actor == github.repository_owner || github.triggering_actor == github.repository_owner)) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && inputs.pr_number != '') }}
     steps:
+      - name: Resolve an explicitly requested PR candidate
+        if: github.event_name == 'workflow_dispatch' && inputs.pr_number != ''
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          python3 - <<'PY_SOURCE'
+          import json, os, subprocess
+          number = os.environ["PR_NUMBER"]
+          if not number.isdigit() or int(number) < 1:
+              raise SystemExit("A positive PR number is required")
+          pr = json.loads(subprocess.check_output(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{int(number)}"], text=True))
+          if pr.get("head", {}).get("repo", {}).get("full_name") != os.environ["GITHUB_REPOSITORY"] or pr.get("base", {}).get("ref") != "main":
+              raise SystemExit("Candidate must be a same-repository PR targeting main")
+          ref = pr["merge_commit_sha"] if pr.get("merged") else f"refs/pull/{int(number)}/merge"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"ref={ref}\n")
+          PY_SOURCE
+
       - name: Checkout tested merge result
         uses: actions/checkout@v7
         with:
+          ref: ${{ steps.source.outputs.ref || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Plan candidate source and release version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/candidate_delivery.py plan
+
+      - name: Prepare owner-authorized provider defaults
+        id: inputs
+        env:
+          FITBIT_CLIENT_ID: ${{ env.TRUSTED_CANDIDATE == 'true' && secrets.FITBIT_CLIENT_ID || '' }}
+          GEMINI_API_KEY: ${{ env.TRUSTED_CANDIDATE == 'true' && secrets.GEMINI_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ env.TRUSTED_CANDIDATE == 'true' && secrets.OPENAI_API_KEY || '' }}
+          CLAUDE_API_KEY: ${{ env.TRUSTED_CANDIDATE == 'true' && secrets.CLAUDE_API_KEY || '' }}
+        run: python3 .github/scripts/ci_support.py prepare-inputs
 
       - name: Set up Android build
         id: android
         uses: ./.github/actions/setup-android
 
-      # Verification uses empty provider keys. Production credentials and APK
-      # publication are restricted to the verified main-only release job below.
+      # Only owner-triggered same-repository candidates contain the deliberately
+      # bundled provider defaults. Signing credentials remain on main only.
       - name: Build debug and release R8 APKs
         run: ./gradlew :app:assembleDebug :app:assembleRelease verifyModuleBoundaries verifySourceHygiene --max-workers=2 --stacktrace --console=plain
 
@@ -54,6 +102,25 @@ jobs:
           python3 .github/scripts/ci_support.py check-routes
           python3 .github/scripts/ci_support.py check-jni
           python3 .github/scripts/ci_support.py check-versions
+
+      - name: Package the verified release candidate
+        if: env.TRUSTED_CANDIDATE == 'true' && steps.inputs.outputs.candidate_ready == 'true' && steps.plan.outputs.pr_number != '0'
+        env:
+          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+        run: python3 .github/scripts/candidate_delivery.py pack
+
+      - name: Retain the exact PR release candidate
+        if: env.TRUSTED_CANDIDATE == 'true' && steps.inputs.outputs.candidate_ready == 'true' && steps.plan.outputs.pr_number != '0'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-candidate-pr-${{ steps.plan.outputs.pr_number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release-candidate/
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
 
       - name: Stop Gradle before cache snapshot
         if: always()
@@ -75,10 +142,11 @@ jobs:
   publish-main:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'krishna15898/Petu'
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 15
     permissions:
       contents: write
       pull-requests: read
+      actions: read
     steps:
       - name: Checkout verified main source
         uses: actions/checkout@v7
@@ -87,31 +155,30 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Plan merged release and monotonic version
+      - name: Validate and download the merged PR candidate
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/hosted_release.py plan
-
-      - name: Prepare existing production build inputs
-        if: steps.release.outputs.publish == 'true'
-        env:
           FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
-        run: python3 .github/scripts/ci_support.py prepare-inputs
+        run: python3 .github/scripts/hosted_release.py plan
 
-      - name: Set up production build
+      - name: Set up signing JDK
         if: steps.release.outputs.publish == 'true'
-        uses: ./.github/actions/setup-android
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
 
-      - name: Build release with production inputs and verify APK contracts
+      - name: Install Android signing tools only
         if: steps.release.outputs.publish == 'true'
-        run: |
-          ./gradlew :app:assembleRelease verifyModuleBoundaries verifySourceHygiene --max-workers=2 --stacktrace --console=plain
-          python3 .github/scripts/ci_support.py check-routes
-          python3 .github/scripts/ci_support.py check-jni
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: 'false'
 
       - name: Sign with existing identity and publish signed APK only
         if: steps.release.outputs.publish == 'true'

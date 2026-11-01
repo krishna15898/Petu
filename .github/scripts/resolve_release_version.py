@@ -79,8 +79,8 @@ def latest_release_tag() -> str:
         return ""
 
 
-def labels() -> set[str]:
-    raw = os.environ.get("PR_LABELS_JSON", "[]")
+def labels(raw=None) -> set[str]:
+    raw = os.environ.get("PR_LABELS_JSON", "[]") if raw is None else raw
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError:
@@ -95,10 +95,10 @@ def labels() -> set[str]:
     return values
 
 
-def bump_type() -> tuple[str, str]:
-    current_labels = labels()
-    title = os.environ.get("PR_TITLE", "").strip()
-    body = os.environ.get("PR_BODY", "")
+def bump_type(*, title=None, body=None, label_values=None) -> tuple[str, str]:
+    current_labels = labels() if label_values is None else labels(json.dumps(label_values))
+    title = (os.environ.get("PR_TITLE", "") if title is None else title).strip()
+    body = os.environ.get("PR_BODY", "") if body is None else body
 
     if "release:major" in current_labels:
         return "major", "release:major label"

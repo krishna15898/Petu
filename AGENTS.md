@@ -43,7 +43,8 @@ needed for the task, plus applicable directory `AGENTS.md` files.
 - Develop locally/in draft, batch verified changes, resolve conflicts before push.
   Always mark the completed batch ready and address Codex review. Pass the complete
   local gate first; all tests and lint stay local. Ready PRs run hosted APK/R8
-  builds and packaged-contract checks only. Verified merges to main automatically publish signed Releases.
+  builds and packaged-contract checks only. Main promotes the retained PR APK into
+  a signed Release without recompiling it.
   Retain all unit tests. Read SDLC's release/signing procedure.
 - Poll review comments, iterate and resolve satisfied threads. Save reusable accepted
   feedback. Ask the owner when a comment conflicts with saved instructions.
