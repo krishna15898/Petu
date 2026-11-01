@@ -106,7 +106,7 @@ def publish():
         manifest.write_text(json.dumps(dict(expected, tag=tag, source_sha=sha,
             signed_sha256=delivery.digest(signed), certificate_sha256=delivery.CERT,
             signing_run_id=os.environ["GITHUB_RUN_ID"],
-            verification_scope="GitHub Actions: all retained units, build/R8, lint and APK contracts"), indent=2) + "\n")
+            verification_scope="GitHub Actions: APK build/R8 and packaged contracts; tests and lint run locally"), indent=2) + "\n")
         sums = directory / "SHA256SUMS"
         sums.write_text(f"{delivery.digest(signed)}  {signed.name}\n{delivery.digest(manifest)}  {manifest.name}\n")
         body, notes = directory / "pr.md", directory / "notes.md"

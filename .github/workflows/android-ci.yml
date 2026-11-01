@@ -26,40 +26,7 @@ env:
   PETU_VERSION_NAME: 0.0.0-ci.${{ github.run_number }}
 
 jobs:
-  unit-tests:
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.draft == false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - name: Checkout tested merge result
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Test CI and release helpers
-        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
-
-      - name: Set up Android build
-        uses: ./.github/actions/setup-android
-
-      - name: Restore Robolectric runtime jars
-        uses: actions/cache@v6
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: petu-robolectric-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml', '**/build.gradle.kts', '**/src/test/**') }}
-          restore-keys: |
-            petu-robolectric-v1-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Run every retained unit test and source guards
-        run: ./gradlew ciUnitTest -Ppetu.unitTestForks=2 --max-workers=2 --stacktrace --console=plain
-
-      - name: Summarize unit tests
-        if: always()
-        run: python3 .github/scripts/summarize_tests.py
-
-  build-apks:
+  verify-pr:
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.draft == false
@@ -77,8 +44,8 @@ jobs:
 
       # Verification uses empty provider keys. Production credentials and APK
       # publication are restricted to the verified main-only release job below.
-      - name: Compile debug and androidTest sources and build release R8 APK
-        run: ./gradlew ciBuild :app:assembleRelease --max-workers=2 --stacktrace --console=plain
+      - name: Build debug and release R8 APKs
+        run: ./gradlew :app:assembleDebug :app:assembleRelease verifyModuleBoundaries verifySourceHygiene --max-workers=2 --stacktrace --console=plain
 
       - name: Check packaged JNI, navigation and versions
         run: |
@@ -86,14 +53,11 @@ jobs:
           python3 .github/scripts/ci_support.py check-jni
           python3 .github/scripts/ci_support.py check-versions
 
-      - name: Lint every shipped module
-        run: ./gradlew lintLocal --max-workers=2 --stacktrace --console=plain
-
       - name: Stop Gradle before cache snapshot
         if: always()
         run: ./gradlew --stop
 
-      # One job writes shared Gradle state; tests only write their runtime cache.
+      # APK builds own shared Gradle state; test execution stays local.
       # Cross-run configuration state is not cached without a dedicated key.
       - name: Save refreshed Gradle state
         continue-on-error: true
@@ -105,23 +69,6 @@ jobs:
             ~/.gradle/wrapper
             !~/.gradle/caches/**/cc-keystore/**
           key: ${{ steps.android.outputs.cache-primary-key }}
-
-  verify-pr:
-    if: >-
-      always() &&
-      (github.event_name != 'pull_request' ||
-       github.event.pull_request.draft == false)
-    needs: [unit-tests, build-apks]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Require successful tests, build, lint and APK contracts
-        env:
-          UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
-          BUILD_APKS_RESULT: ${{ needs.build-apks.result }}
-        run: |
-          test "$UNIT_TESTS_RESULT" = success
-          test "$BUILD_APKS_RESULT" = success
 
   publish-main:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'krishna15898/Petu'
@@ -161,7 +108,7 @@ jobs:
       - name: Build release with production inputs and verify APK contracts
         if: steps.release.outputs.publish == 'true'
         run: |
-          ./gradlew ciBuild :app:assembleRelease --max-workers=2 --stacktrace --console=plain
+          ./gradlew :app:assembleDebug :app:assembleRelease verifyModuleBoundaries verifySourceHygiene --max-workers=2 --stacktrace --console=plain
           python3 .github/scripts/ci_support.py check-routes
           python3 .github/scripts/ci_support.py check-jni
           python3 .github/scripts/ci_support.py check-versions

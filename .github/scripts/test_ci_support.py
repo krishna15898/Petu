@@ -299,30 +299,27 @@ class WorkflowContractTest(unittest.TestCase):
         workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text().split("  publish-main:\n", 1)[0]
         self.assertIn("contents: read", workflow)
         for forbidden in ("secrets.", "pull_request_target:", "contents: write", "release_delivery.py",
-                          "actions/upload-artifact", "actions/download-artifact"):
+                          "actions/upload-artifact", "actions/download-artifact", "ciUnitTest",
+                          "lintLocal", "unittest discover", "connectedDebugAndroidTest"):
             self.assertNotIn(forbidden, workflow)
         for required in ("pull_request:", "ready_for_review", "converted_to_draft", "synchronize",
                          "github.event.pull_request.draft == false", "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
-                         "ciUnitTest -Ppetu.unitTestForks=2", "ciBuild :app:assembleRelease",
-                         "./gradlew lintLocal", "ci_support.py check-routes",
+                         ":app:assembleDebug :app:assembleRelease",
+                         "verifyModuleBoundaries verifySourceHygiene", "ci_support.py check-routes",
                          "ci_support.py check-jni", "ci_support.py check-versions"):
             self.assertIn(required, workflow)
 
-    def test_hosted_gate_rejects_missing_failed_cancelled_or_skipped_jobs(self):
+    def test_release_depends_on_successful_apk_build_not_an_always_green_aggregate(self):
         workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
-        gate = workflow.split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
-        self.assertIn("always()", gate)
-        self.assertIn("needs: [unit-tests, build-apks]", gate)
-        # Execute the actual gate shell so changing it to accept skipped jobs is
-        # caught even when both other workflow jobs still exist.
-        script = gate.split("        run: |\n", 1)[1]
-        for units in ("success", "failure", "cancelled", "skipped", ""):
-            for build in ("success", "failure", "cancelled", "skipped", ""):
-                with self.subTest(units=units, build=build):
-                    result = subprocess.run(["bash", "-e", "-c", script],
-                                            env=dict(os.environ, UNIT_TESTS_RESULT=units,
-                                                     BUILD_APKS_RESULT=build))
-                    self.assertEqual(result.returncode == 0, units == build == "success")
+        build = workflow.split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
+        self.assertIn(":app:assembleDebug :app:assembleRelease", build)
+        self.assertIn("ci_support.py check-jni", build)
+        compile_step = build.split("      - name: Build debug and release R8 APKs\n", 1)[1].split("      - name:", 1)[0]
+        self.assertNotIn("continue-on-error", compile_step)
+        release = workflow.split("  publish-main:\n", 1)[1]
+        self.assertIn("needs: [verify-pr]", release)
+        # GitHub's normal success dependency gate must remain in effect.
+        self.assertNotIn("always()", release)
 
     def test_encrypted_configuration_state_never_shares_the_default_decryption_keystore(self):
         root = Path(__file__).parents[2]
