@@ -26,10 +26,10 @@ class FinanceDashboardViewModel @Inject constructor(
         val monthStart = LocalDate.now(zone).withDayOfMonth(1).atStartOfDay(zone).toInstant()
         val monthEnd = LocalDate.now(zone).withDayOfMonth(1).plusMonths(1).atStartOfDay(zone).toInstant().minusMillis(1)
         viewModelScope.launch {
-            combine(repository.getCategoryTotalsForRange(monthStart, monthEnd), sharing.outbox) { totals, outbox ->
+            combine(repository.getCategoryTotalsForRange(monthStart, monthEnd), repository.getAllTxns(), sharing.outbox) { totals, txns, outbox ->
                 FinanceDashboardSummary(
                     monthSpendMinor = totals.sumOf { it.total },
-                    pendingShares = outbox.count { it.status != "DELIVERED" },
+                    pendingShares = com.example.petu.feature.finance.ui.home.pendingSharedExpenses(txns, outbox).size,
                 )
             }.collect { setState { it } }
         }

@@ -3,11 +3,10 @@ package com.example.petu.feature.nutrition.ui.analysis
 import com.example.petu.core.designsystem.components.PetuActionButton
 import com.example.petu.core.designsystem.components.PetuActionStyle
 
-import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.net.Uri
+import com.example.petu.feature.nutrition.util.decodeMealBitmap
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +24,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -101,7 +101,7 @@ fun AnalysisScreen(
         draft, originalDraft, state.selectedDate, state.timestamp,
     )
     val parsed = draft?.parsedOrNull()
-    val busy = state.isLoading || readingImage
+    val busy = state.isLoading || state.isRotatingPhoto || readingImage
     fun updateDraft(value: NutritionDraft) { draftJson = Json.encodeToString(NutritionDraft.serializer(), value) }
 
     LaunchedEffect(state.analysisResult, state.isLoading, state.error, state.aiResultRevision) {
@@ -149,7 +149,7 @@ fun AnalysisScreen(
             LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus(); keyboard?.show() }
         }, confirmButton = {
             PetuActionButton(enabled = prompt.isNotBlank() && parsed != null && !busy, onClick = {
-                parsed?.let { viewModel.editWithAi(prompt.trim(), it) }; showAi = false; keyboard?.hide()
+                parsed?.let { viewModel.editWithAi(prompt.trim(), it, bitmap) }; showAi = false; keyboard?.hide()
             }, style = PetuActionStyle.Primary) { Text("Apply") }
         }, dismissButton = { PetuActionButton(onClick = { showAi = false; keyboard?.hide() }) { Text("Cancel") } })
     }
@@ -194,8 +194,15 @@ fun AnalysisScreen(
             // instead of leaving a small photo above a mostly-empty page.
             if (uri != null && terminalError == null) {
                 val painter = rememberAsyncImagePainter(uri)
-                if (painter.state !is AsyncImagePainter.State.Error) Image(painter, contentDescription = "Meal photo", contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().height(photoHeight).clip(RoundedCornerShape(16.dp)))
+                if (painter.state !is AsyncImagePainter.State.Error) Box(Modifier.fillMaxWidth().height(photoHeight)) {
+                    Image(painter, contentDescription = "Meal photo", contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)))
+                    if (state.imageFileName != null) IconButton(
+                        onClick = viewModel::rotatePhoto, enabled = !busy,
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                    ) { Icon(Icons.Default.RotateRight, contentDescription = "Rotate photo") }
+                }
             }
             if (draft != null) {
                 BasicTextField(draft.name, { updateDraft(draft.copy(name = it.take(200))) }, readOnly = !editing || busy,
@@ -301,7 +308,7 @@ fun AnalysisScreen(
                 configuration.orientation != Configuration.ORIENTATION_LANDSCAPE && configuration.fontScale < 1.4f
             val scrollPage: @Composable (Modifier) -> Unit = { modifier ->
                 LazyColumn(state = pageListState, modifier = modifier) {
-                    item { header() }
+                    item { header(); state.mealId?.let { MealFitbitSyncStatus(it) } }
                     if (draft != null) {
                         items(draft.rows.size) { row(it) }
                     } else if (!busy && (state.error != null || loadError != null)) {
@@ -324,6 +331,7 @@ fun AnalysisScreen(
         } else {
             Column(Modifier.fillMaxSize()) {
                 header()
+                state.mealId?.let { MealFitbitSyncStatus(it) }
                 if (draft != null) PetuOutlineCard(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                     Box(Modifier.fillMaxSize()) {
                         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = 10.dp)) {
@@ -450,13 +458,5 @@ private fun NutrientScrollbar(state: LazyListState, modifier: Modifier) {
         val thumb = maxHeight * fraction
         Box(Modifier.offset(y = (maxHeight - thumb) * offset.toFloat().coerceIn(0f, 1f)).width(4.dp).height(thumb)
             .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(2.dp)))
-    }
-}
-
-private fun decodeMealBitmap(context: Context, uri: Uri): Bitmap {
-    return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-        val scale = minOf(1f, 1600f / maxOf(info.size.width, info.size.height).coerceAtLeast(1))
-        decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
-        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
     }
 }

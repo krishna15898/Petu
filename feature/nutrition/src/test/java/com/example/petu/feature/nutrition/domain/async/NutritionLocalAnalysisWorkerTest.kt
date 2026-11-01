@@ -67,6 +67,104 @@ class NutritionLocalAnalysisWorkerTest {
         verify(llm, times(1)).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any())
         Unit
     }
+    @Test fun editUsesPinnedTaskAndSavedDraftThenPreservesMealIdentity() = runBlocking {
+        val meals = mock<MealLogger>()
+        val original = LoggedMeal(id = 7, foodName = "Two eggs", imageFileName = "photo.jpg", timestamp = 1234,
+            nutrients = listOf(NutrientDetail("Calories", 150.0, "kcal")), fitbitLogId = 88,
+            analysisModelId = "local-gemma4-e2b", analysisJobId = "job", analysisStatus = "PENDING",
+            analysisInputText = "{\"foodName\":\"Two eggs with toast\",\"nutrients\":[]}",
+            analysisEditInstruction = "Only one egg")
+        var stored = original
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val llm = mock<LlmService>()
+        val edited = ParsedNutritionResponse("One egg", listOf(NutrientDetail("Calories", 75.0, "kcal")))
+        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any()))
+            .thenReturn(AppResult.Success(edited))
+        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
+        val images = mock<com.example.petu.feature.nutrition.domain.repository.ImagePersistor>()
+        val worker = NutritionLocalAnalysisWorker(RuntimeEnvironment.getApplication(), params(), llm, meals,
+            images, fitbit, BackupStateGate(RuntimeEnvironment.getApplication()))
+        assertEquals(Result.success(), worker.doWork())
+        assertEquals(original.id, stored.id); assertEquals(original.timestamp, stored.timestamp)
+        assertEquals(original.imageFileName, stored.imageFileName); assertEquals(original.fitbitLogId, stored.fitbitLogId)
+        assertEquals("One egg", stored.foodName); assertEquals(75.0, stored.nutrients.first().amount, 0.0)
+        assertNull(stored.analysisStatus); assertNull(stored.analysisEditInstruction); assertNull(stored.analysisInputText)
+        val parts = argumentCaptor<List<com.example.petu.core.ai.provider.LlmPart>>()
+        verify(llm).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), parts.capture())
+        assertTrue((parts.firstValue.single() as com.example.petu.core.ai.provider.LlmPart.Text).text.contains("Two eggs with toast"))
+        verifyNoInteractions(images)
+        verify(fitbit).logMealToFitbitIfConnected(stored, false)
+    }
+
+    @Test fun successfulEditWithRejectedFitbitSyncKeepsRetryWithoutRunningAiAgain() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val gate = BackupStateGate(context)
+        val meals = mock<MealLogger>()
+        var stored = LoggedMeal(id = 7, foodName = "Two eggs", imageFileName = null, timestamp = 1234,
+            nutrients = listOf(NutrientDetail("Calories", 150.0, "kcal")), fitbitLogId = 88,
+            analysisModelId = "local-gemma4-e2b", analysisJobId = "job", analysisStatus = "PENDING",
+            analysisEditInstruction = "Only one egg")
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val llm = mock<LlmService>()
+        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any()))
+            .thenReturn(AppResult.Success(ParsedNutritionResponse("One egg", listOf(NutrientDetail("Calories", 75.0, "kcal")))))
+        val remote = mock<com.example.petu.core.integrations.fitbit.FitbitAuthRepository>()
+        whenever(remote.getAccessToken()).thenReturn("synthetic-token")
+        whenever(remote.deleteFoodLog(eq(88))).thenReturn(kotlin.Result.failure(java.io.IOException("synthetic rejection")))
+        val feedback = mock<com.example.petu.core.ui.feedback.ActionFeedback>()
+        val service = com.example.petu.feature.nutrition.domain.service.FitbitLogService(
+            remote, meals, feedback, gate)
+        val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, mock(), service, gate)
+        assertEquals(Result.success(), worker.doWork())
+        assertEquals("One egg", stored.foodName)
+        verifyNoInteractions(feedback)
+        assertEquals(75.0, stored.nutrients.first().amount, 0.0)
+        assertNull(stored.analysisStatus)
+        assertNull(stored.analysisEditInstruction)
+        assertEquals(com.example.petu.feature.nutrition.domain.service.FitbitLogService.FAILURE_MESSAGE, stored.fitbitSyncError)
+        assertNotNull(stored.fitbitSyncAttemptId)
+        val notifications = org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications
+        assertTrue(notifications.any { it.extras.getString(android.app.Notification.EXTRA_TITLE)?.startsWith("Meal analyzed:") == true })
+        assertTrue(notifications.none { it.extras.getString(android.app.Notification.EXTRA_TITLE) == "Meal saved; Fitbit sync needs attention" })
+        assertEquals(Result.success(), worker.doWork())
+        verify(remote, times(1)).deleteFoodLog(eq(88))
+        whenever(remote.deleteFoodLog(eq(88))).thenReturn(kotlin.Result.success(Unit))
+        whenever(meals.clearDeletedFitbitLog(eq(7), eq(88))).thenAnswer { stored = stored.copy(fitbitLogId = null); Unit }
+        whenever(remote.logFood(any())).thenReturn(kotlin.Result.success(77L))
+        whenever(meals.attachFitbitLogOrQueueCleanup(eq(7), eq(77))).thenAnswer { stored = stored.copy(fitbitLogId = 77); Unit }
+        service.logMealToFitbitIfConnected(stored)
+        assertNull(stored.fitbitSyncError)
+        assertNull(stored.fitbitSyncAttemptId)
+        verify(remote, times(2)).deleteFoodLog(eq(88))
+        verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any())
+        Unit
+    }
+
+    @Test fun failedEditRetainsInstructionAndOriginalNutrientsWithoutAutomaticRetry() = runBlocking {
+        val meals = mock<MealLogger>()
+        val original = LoggedMeal(id = 7, foodName = "Two eggs", imageFileName = null, timestamp = 1234,
+            nutrients = listOf(NutrientDetail("Calories", 150.0, "kcal")),
+            analysisModelId = "local-gemma4-e2b", analysisJobId = "job", analysisStatus = "PENDING",
+            analysisEditInstruction = "Only one egg")
+        var stored = original
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val llm = mock<LlmService>()
+        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any()))
+            .thenReturn(AppResult.Failure(AppError.Network(null)))
+        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
+        val worker = NutritionLocalAnalysisWorker(RuntimeEnvironment.getApplication(), params(), llm, meals,
+            mock(), fitbit, BackupStateGate(RuntimeEnvironment.getApplication()))
+        assertEquals(Result.failure(), worker.doWork())
+        assertEquals("FAILED", stored.analysisStatus); assertEquals(original.nutrients, stored.nutrients)
+        assertEquals(original.analysisEditInstruction, stored.analysisEditInstruction)
+        assertEquals(Result.success(), worker.doWork())
+        verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any())
+        verifyNoInteractions(fitbit)
+    }
+
     private fun params(): WorkerParameters {
         val params = mock<WorkerParameters>()
         whenever(params.id).thenReturn(UUID.randomUUID())
@@ -167,6 +265,40 @@ class NutritionLocalAnalysisWorkerTest {
         assertEquals("Restored eggs", stored.analysisInputText)
         verify(llm, times(1)).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any())
         Unit
+    }
+
+    @Test fun deletedMealCannotPublishLateSuccessFailureOrException() = runBlocking {
+        for (outcome in listOf("success", "failure", "exception")) {
+            val context: Context = RuntimeEnvironment.getApplication()
+            val meals = mock<MealLogger>()
+            var stored: LoggedMeal? = LoggedMeal(id = 7, foodName = "Synthetic meal", imageFileName = null,
+                timestamp = 0, nutrients = emptyList(), analysisInputText = "Synthetic meal",
+                analysisModelId = "gemini-2.5-flash", analysisJobId = "job", analysisStatus = "PENDING")
+            whenever(meals.getMealById(7)).thenAnswer { stored }
+            whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+            val llm = mock<LlmService>()
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any())) doSuspendableAnswer {
+                entered.complete(Unit); release.await()
+                when (outcome) {
+                    "success" -> AppResult.Success(ParsedNutritionResponse("Synthetic result", emptyList()))
+                    "failure" -> AppResult.Failure(AppError.Network(null))
+                    else -> throw IllegalStateException("synthetic failure")
+                }
+            }
+            val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
+            val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, mock(), fitbit, BackupStateGate(context))
+            val running = async { worker.doWork() }
+            entered.await()
+            stored = null
+            release.complete(Unit)
+            running.await()
+            assertNull(stored)
+            verify(meals, times(1)).updateMeal(any()) // RUNNING only, no resurrection.
+            verifyNoInteractions(fitbit)
+            assertTrue(org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications.isEmpty())
+        }
     }
 
 }

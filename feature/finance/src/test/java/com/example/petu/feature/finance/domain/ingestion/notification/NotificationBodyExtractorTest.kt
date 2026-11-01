@@ -18,6 +18,12 @@ class NotificationBodyExtractorTest {
         NotificationCompat.Builder(RuntimeEnvironment.getApplication(), "capture-test")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
 
+    @Test fun blankExpandedTextDoesNotHideTheNormalPaymentText() {
+        val notification = builder().setContentTitle("Google Pay").setContentText("Paid INR 420 to Cafe").build()
+        notification.extras.putCharSequence(Notification.EXTRA_BIG_TEXT, "   ")
+        assertEquals(listOf("Google Pay: Paid INR 420 to Cafe"), extractNotificationBodies(notification))
+    }
+
     @Test
     fun `Android 10 captures current and historic messages without duplicating inbox lines`() {
         val sender = Person.Builder().setName("Bank").build()

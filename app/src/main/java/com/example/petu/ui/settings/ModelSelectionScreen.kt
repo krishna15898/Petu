@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,9 +40,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.catalog.ModelInfo
+import com.example.petu.core.ai.settings.AiMiniApp
+import androidx.compose.foundation.selection.toggleable
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.ai.provider.local.ModelDownloadState
 import com.example.petu.core.designsystem.components.PetuListDivider
+import com.example.petu.core.designsystem.components.PetuListRow
 import com.example.petu.core.designsystem.components.PetuOutlineCard
 import com.example.petu.core.designsystem.components.PetuSelectField
 import com.example.petu.core.designsystem.components.PetuSelectOption
@@ -54,16 +59,23 @@ fun ModelSelectionScreen(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val selectedModelId by viewModel.selectedModelId.collectAsStateWithLifecycle(initialValue = null)
+    val selection by viewModel.modelSelection.collectAsStateWithLifecycle(initialValue = null)
+    val selectedMiniApp by viewModel.selectedMiniApp.collectAsStateWithLifecycle()
+    val selectedModelId = selection?.modelIdFor(selectedMiniApp)
+    val timings by viewModel.modelTimings.collectAsStateWithLifecycle(initialValue = emptyList())
+    var timingModelId by rememberSaveable { mutableStateOf<String?>(null) }
+    ModelCatalog.find(timingModelId.orEmpty())?.let { model ->
+        ModelRunTimesDialog(model, timings) { timingModelId = null }
+    }
     val persistedModel = ModelCatalog.find(selectedModelId.orEmpty())
     val availableProviders = remember {
         providerDropdownChoices(ModelCatalog.models.map { it.provider })
     }
-    var selectedProvider by remember(selectedModelId) {
+    var selectedProvider by remember(selectedModelId, selectedMiniApp, selection?.useSameModelForAll) {
         mutableStateOf(persistedModel?.provider?.takeUnless { it == ProviderId.CHATGPT } ?: ModelCatalog.default.provider)
     }
-    val providerModels = ModelCatalog.models.filter { it.provider == selectedProvider }
-    val selectedProviderModel = providerModels.firstOrNull { it.id == selectedModelId }
+    val providerModels = ModelCatalog.offeredModels.filter { it.provider == selectedProvider }
+    val selectedProviderModel = persistedModel?.takeIf { it.provider == selectedProvider }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -89,11 +101,40 @@ fun ModelSelectionScreen(
 
             item {
                 Text(
-                    "Choose a provider and model for AI across all mini-apps. " +
+                    "Choose an AI model for each mini app, or use one for all. " +
                         "Online models receive the text or photos you analyze; local models run on this device.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = PetuInkMuted,
                 )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().toggleable(
+                        value = selection?.useSameModelForAll ?: true,
+                        enabled = selection != null,
+                        role = Role.Switch,
+                        onValueChange = viewModel::onUseSameModelForAllChanged,
+                    ).padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Use same model for all mini apps", modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = selection?.useSameModelForAll ?: true,
+                        onCheckedChange = null, enabled = selection != null)
+                }
+            }
+            if (selection?.useSameModelForAll == false) item {
+                PetuSelectField("Mini app", selectedMiniApp.displayName, Modifier.fillMaxWidth()) { close ->
+                    AiMiniApp.entries.forEach { app ->
+                        PetuSelectOption(app.displayName, selected = app == selectedMiniApp,
+                            onClick = { close(); viewModel.onMiniAppSelected(app) })
+                    }
+                }
+            }
+
+            if (selection?.useSameModelForAll == false && selectedMiniApp == AiMiniApp.PERIOD) item {
+                Text("Period has no AI features yet.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
             }
 
             item {
@@ -147,6 +188,8 @@ fun ModelSelectionScreen(
                                     .collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
                                 LocalModelRow(
                                     modelInfo = model,
+                                    timingLabel = modelTimingLabel(model.id, timings),
+                                    onShowTimings = { timingModelId = model.id },
                                     isSelected = model.id == selectedModelId,
                                     downloadState = downloadState,
                                     onSelect = { viewModel.onModelSelected(model.id) },
@@ -156,6 +199,22 @@ fun ModelSelectionScreen(
                                 )
                                 if (index != models.lastIndex) PetuListDivider()
                             }
+                        }
+                    }
+                }
+
+            } else {
+                val measuredModels = providerModels.mapNotNull { model ->
+                    modelTimingLabel(model.id, timings)?.let { model to it }
+                }
+                if (measuredModels.isNotEmpty()) item {
+                    SectionLabel("Model run times", Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+                    PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                        measuredModels.forEachIndexed { index, (model, label) ->
+                            PetuListRow(title = model.displayName, subtitle = label,
+                                onClick = { timingModelId = model.id },
+                                trailing = { Icon(Icons.Filled.Timer, contentDescription = null) })
+                            if (index != measuredModels.lastIndex) PetuListDivider()
                         }
                     }
                 }
@@ -185,21 +244,15 @@ private fun ModelDropdown(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionLabel("Model", Modifier.padding(horizontal = 4.dp))
         PetuSelectField("AI model", selected?.displayName ?: "Select a model", Modifier.fillMaxWidth()) { close ->
-            val groups = if (models.all { it.provider == ProviderId.LOCAL }) localModelGroups(models)
-                else listOf("" to models)
-            groups.forEach { (label, group) ->
-                if (label.isNotEmpty()) SectionLabel(label, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                group.forEach { model ->
-                    if (model.provider == ProviderId.LOCAL) {
-                        val state by modelManager.downloadState(model.id).collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
-                        PetuSelectOption(model.displayName, selected = model.id == selected?.id,
-                            enabled = state == ModelDownloadState.Downloaded,
-                            supportingText = "${modelCapabilityLabel(model)} · ${localModelMenuSubtitle(model, state)}",
-                            onClick = { close(); onSelected(model) })
-                    } else {
-                        PetuSelectOption(model.displayName, selected = model.id == selected?.id,
-                            supportingText = modelCapabilityLabel(model), onClick = { close(); onSelected(model) })
-                    }
+            models.forEach { model ->
+                if (model.provider == ProviderId.LOCAL) {
+                    val state by modelManager.downloadState(model.id).collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
+                    PetuSelectOption(model.displayName, selected = model.id == selected?.id,
+                        enabled = state == ModelDownloadState.Downloaded,
+                        onClick = { close(); onSelected(model) })
+                } else {
+                    PetuSelectOption(model.displayName, selected = model.id == selected?.id,
+                        onClick = { close(); onSelected(model) })
                 }
             }
         }
@@ -208,7 +261,7 @@ private fun ModelDropdown(
 
 internal fun localModelGroups(models: List<ModelInfo>): List<Pair<String, List<ModelInfo>>> =
     listOf(false, true).mapNotNull { vision ->
-        models.filter { it.supportsVision == vision }.takeIf { it.isNotEmpty() }
+        models.filter { it.supportsVision == vision }.sortedBy { it.displayName.lowercase() }.takeIf { it.isNotEmpty() }
             ?.let { (if (vision) "Text and picture" else "Text only") to it }
     }
 
@@ -242,6 +295,8 @@ private fun localModelMenuSubtitle(
 @Composable
 private fun LocalModelRow(
     modelInfo: ModelInfo,
+    timingLabel: String?,
+    onShowTimings: () -> Unit,
     isSelected: Boolean,
     downloadState: ModelDownloadState,
     onSelect: () -> Unit,
@@ -296,8 +351,14 @@ private fun LocalModelRow(
                 Text(modelInfo.displayName, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
                 Text("${modelCapabilityLabel(modelInfo)} · ${localModelMenuSubtitle(modelInfo, downloadState)}",
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                timingLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
                 if (downloadState is ModelDownloadState.Failed) Text(downloadState.message,
                     style = MaterialTheme.typography.bodySmall, color = colors.error)
+            }
+            if (timingLabel != null) {
+                IconButton(onClick = onShowTimings) {
+                    Icon(Icons.Filled.Timer, "Run times: ${modelInfo.displayName}", tint = colors.primary)
+                }
             }
             IconButton(onClick = {
                 when (downloadState) {

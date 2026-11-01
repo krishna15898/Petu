@@ -97,7 +97,7 @@ class NutritionLocalDayTest {
 
     @Test fun explicitPastSelectionStaysAbsoluteWhileTodayAndCapturedZoneRefresh() = runBlocking {
         val model = DailyAnalysisViewModel(logger, targets, mock(), mock(),
-            BackupStateGate(RuntimeEnvironment.getApplication()), dates, SavedStateHandle())
+            BackupStateGate(RuntimeEnvironment.getApplication()), dates, SavedStateHandle(), mock())
         store.put("daily", model)
         assertEquals(day1, model.uiState.value.selectedDate)
         assertEquals(day1, model.uiState.value.today)
@@ -136,7 +136,7 @@ class NutritionLocalDayTest {
     @Test fun recreatedDailyRetainsPastSelectionWhileNewEntryStartsOnCurrentDay() = runBlocking {
         val saved = SavedStateHandle()
         val model = DailyAnalysisViewModel(logger, targets, mock(), mock(),
-            BackupStateGate(RuntimeEnvironment.getApplication()), dates, saved)
+            BackupStateGate(RuntimeEnvironment.getApplication()), dates, saved, mock())
         store.put("original", model)
         model.selectDate(past)
         shadowOf(Looper.getMainLooper()).idle()
@@ -146,7 +146,7 @@ class NutritionLocalDayTest {
         store.clear()
         days.value = LocalDay(day2, losAngeles)
         val recreated = DailyAnalysisViewModel(logger, targets, mock(), mock(),
-            BackupStateGate(RuntimeEnvironment.getApplication()), dates, restored)
+            BackupStateGate(RuntimeEnvironment.getApplication()), dates, restored, mock())
         store.put("recreated", recreated)
         assertEquals(past, recreated.uiState.value.selectedDate)
         val collection = launch(Dispatchers.Main.immediate) { recreated.uiState.collect { } }
@@ -158,7 +158,7 @@ class NutritionLocalDayTest {
             assertEquals(1000f, recreated.uiState.value.dailyTotals.calories.first, 0f)
 
             val fresh = DailyAnalysisViewModel(logger, targets, mock(), mock(),
-                BackupStateGate(RuntimeEnvironment.getApplication()), dates, SavedStateHandle())
+                BackupStateGate(RuntimeEnvironment.getApplication()), dates, SavedStateHandle(), mock())
             store.put("fresh", fresh)
             assertEquals(day2, fresh.uiState.value.selectedDate)
             verify(logger, never()).updateMeal(any())

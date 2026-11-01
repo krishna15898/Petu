@@ -1,5 +1,8 @@
 package com.example.petu.core.backup
 
+import com.example.petu.core.miniapp.BackupContributor
+import com.example.petu.core.miniapp.BackupWriteContext
+import com.example.petu.core.miniapp.BackupReadContext
 import android.app.Application
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
@@ -82,7 +85,6 @@ class AutoBackupWorkerTest {
         val preferences = preferences()
         whenever(preferences.lastError).thenReturn(error)
         whenever(preferences.folderUri).thenReturn(flowOf("content://backup/tree/folder"))
-        whenever(preferences.shouldOverride).thenReturn(flowOf(false))
         whenever(preferences.setLastError(anyOrNull())).thenAnswer {
             error.value = it.getArgument(0)
             Unit
@@ -93,12 +95,18 @@ class AutoBackupWorkerTest {
         whenever(registry.all).thenReturn(emptyList())
         val directory = mock<DocumentFile>()
         val file = mock<DocumentFile>()
+        val previous = mock<DocumentFile>()
+        whenever(directory.findFile("petu_auto_backup.petu")).thenReturn(previous)
         val fileUri = Uri.parse("content://backup/document/export")
         whenever(directory.canWrite()).thenReturn(true)
         whenever(directory.createFile(any(), any())).thenReturn(file)
         whenever(file.uri).thenReturn(fileUri)
         val bytes = ByteArrayOutputStream()
         shadowOf(context.contentResolver).registerOutputStream(fileUri, bytes)
+        whenever(previous.delete()).thenAnswer {
+            assertTrue("Keep the old backup until the encrypted replacement is complete", bytes.size() > 0)
+            true
+        }
 
         Mockito.mockStatic(DocumentFile::class.java).use { documents ->
             documents.`when`<DocumentFile> {
@@ -113,8 +121,47 @@ class AutoBackupWorkerTest {
 
             val later = AutoBackupWorker(context, parameters(), engine, crypto, passphrase, registry, preferences, gate)
             assertEquals(Result.success(), later.doWork())
-            verify(directory, times(2)).createFile(any(), any())
+            verify(directory, times(2)).createFile(eq("application/octet-stream"), argThat { startsWith("petu_auto_backup_") && endsWith(".petu") })
+            verify(previous, times(2)).delete()
+            verify(file, times(2)).renameTo("petu_auto_backup.petu")
             verify(preferences, times(2)).setLastError(null)
+        }
+    }
+
+    @Test fun failedReplacementKeepsPreviousBackupAndRemovesOnlyPartialArchive() = runBlocking {
+        val context: Application = RuntimeEnvironment.getApplication()
+        val preferences = preferences()
+        whenever(preferences.folderUri).thenReturn(flowOf("content://backup/tree/folder"))
+        val passphrase = mock<BackupPassphraseStore>()
+        whenever(passphrase.getPassphrase()).thenReturn("synthetic8")
+        val contributor = object : BackupContributor {
+            override val domain = "fixture"
+            override val version = 1
+            override suspend fun export(ctx: BackupWriteContext): kotlinx.serialization.json.JsonElement =
+                throw java.io.IOException("Synthetic snapshot failure")
+            override suspend fun import(payload: kotlinx.serialization.json.JsonElement, payloadVersion: Int, ctx: BackupReadContext) = Unit
+        }
+        val registry = mock<BackupContributorRegistry>()
+        whenever(registry.all).thenReturn(listOf(contributor))
+        val directory = mock<DocumentFile>()
+        val partial = mock<DocumentFile>()
+        val previous = mock<DocumentFile>()
+        whenever(directory.canWrite()).thenReturn(true)
+        whenever(directory.createFile(any(), any())).thenReturn(partial)
+        whenever(directory.findFile("petu_auto_backup.petu")).thenReturn(previous)
+        val uri = Uri.parse("content://backup/document/partial")
+        whenever(partial.uri).thenReturn(uri)
+        shadowOf(context.contentResolver).registerOutputStream(uri, ByteArrayOutputStream())
+        Mockito.mockStatic(DocumentFile::class.java).use { documents ->
+            documents.`when`<DocumentFile> {
+                DocumentFile.fromTreeUri(context, Uri.parse("content://backup/tree/folder"))
+            }.thenReturn(directory)
+            val worker = AutoBackupWorker(context, parameters(), BackupEngine(context, gate), BackupCrypto(), passphrase, registry, preferences, gate)
+            assertTrue(worker.doWork() is Result.Failure)
+            verify(partial).delete()
+            verifyNoInteractions(previous)
+            verify(partial, never()).renameTo(any())
+            verify(preferences).setLastError("Couldn't export the automatic backup. Your previous backup has been kept. Try again.")
         }
     }
 

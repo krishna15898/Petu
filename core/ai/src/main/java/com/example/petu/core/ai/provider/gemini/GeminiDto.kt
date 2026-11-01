@@ -28,6 +28,7 @@ data class GeminiInlineData(
 
 @Serializable
 data class GeminiGenerationConfig(
+    val maxOutputTokens: Int,
     val responseMimeType: String? = null,
     val responseSchema: JsonObject? = null,
 )

@@ -37,7 +37,7 @@ matching normalized merchant.
 
 ## Durable AI enrichment
 
-The global selected model is pinned for each job. ChatGPT now uses API-key access
+The effective Spends model is pinned for each job. ChatGPT now uses API-key access
 in settings; account sign-in controls are removed (ADR-011). Legacy/restored account
 selections remain explicit and never switch to API billing automatically. All failures
 stop immediately, including network/auth/plan failures; deterministic transaction
@@ -89,13 +89,58 @@ data class RawMessage(
 
 | Source | Mechanism |
 |---|---|
-| `NotificationListenerServiceImpl` | Captures posted notifications from an allowlisted set of packages: bank apps, UPI apps, and the default SMS app (reading the SMS app's *notifications* captures transaction SMS content without `READ_SMS`). User grants Notification Access via a guided settings redirect (`PermissionSpec.specialAccess`), gated by an in-app consent dialog first. Backfill is impossible for notifications ⇒ history starts at enable time, permanently - see ADR-009's Consequences for why this is now an accepted, permanent product characteristic rather than a flavor-specific limitation. |
+| `NotificationListenerServiceImpl` | Captures notifications Android exposes from every other app, including currently active notifications when the listener connects. Petu's own progress/backup notifications are excluded to prevent feedback loops. Capture is local; the editable Tracked apps preferences gate automatic spend creation and AI, not history. No READ_SMS or dismissed-notification/inbox backfill is used. Both posted callbacks and reconnect snapshots require current versioned all-app consent, in addition to Android Notification Access. Legacy consent/history/access alone cannot grant the expanded scope; upgrade and older backup imports pause capture until the user accepts the current disclosure in Spends settings. The concise disclosure explains all-app access, local history, encrypted backups and the online-AI transaction-text exception. Permission changes never grant consent implicitly. |
 | Manual entry | In-app form; also the output of the review queue. |
 
 `SmsInboxSource`/`READ_SMS`/the `petuFull` build flavor existed briefly (ADR-005)
 and were removed (ADR-009) - two APKs to maintain plus Google Play Protect blocking
 the sideloaded build on-device (independent of Play Store review) cost more than
 the historical-backfill capability delivered.
+
+### Tracked apps and local notification history
+
+Spends settings > Tracked apps lists recognised finance apps, the default SMS app,
+and user-added apps. Checkboxes enable/disable automatic spend consideration; Add
+another app opens a searchable multi-app picker. App discovery uses visible launcher
+apps and observed notification sources, without QUERY_ALL_PACKAGES. Android exposes
+no reliable finance category: known finance packages and conservative readable-label
+keywords seed editable defaults. Explicit choices override every default, including
+SMS. Newly installed recognised finance apps get the default unless overridden.
+
+Every other app's notifications remain in captured history locally. Unselected
+sources use IGNORED_APP_NOT_TRACKED and stop before rule lookup, AI or spend creation;
+manual Track is an explicit override. Enabling an app does not replay history or
+failed analyses. Linked/deleted/failed capture dedupe semantics remain unchanged.
+Currently active notifications can be captured on listener reconnect; dismissed older
+notifications and SMS inbox history remain unavailable. Missing notification text is
+shown honestly rather than invented. Notification text from enabled sources reaches
+an online model only through the disclosed automatic-analysis path.
+Bodyless events use Android's stable notification key plus exact posting time for
+deduplication, so distinct unavailable-text notifications survive while reconnects
+of the same event stay deduplicated. The key is hashed, never shown as message text.
+
+Captured notifications has App and Status filters alongside month and text search.
+App is a multi-select limited to sources present in captured history; no selected apps means all apps.
+App and Status share one compact row. Month, filters and search collapse as the list
+scrolls down and progressively reappear on upward scrolling, even deep in the list.
+Status offers All, Tracked (linked to a saved transaction), and Not tracked
+(including deleted links, failures and ignored messages). Filters survive screen
+recreation/paging, retain exact source identity and do not conflate equal app labels.
+The list is newest first across apps, with record ID descending for equal timestamps;
+each card retains the human-readable app name. Messages ignored because their app
+was untracked offer **Track app** and **Track transaction** in one spaced row.
+The app action saves the same
+tracked-app preference used in Settings, applies only to future captures and never
+replays old messages or calls AI. Once enabled, the old message remains individually
+untracked and its app-enable shortcut disappears. Failed preference writes preserve
+the history and allow an explicit retry.
+
+App labels are resolved from Android, retained in capture records and used instead
+of the old generic SMS caption. An unavailable/uninstalled package may retain its
+last known label. Tracked package/name/enabled overrides are portable user settings
+in Finance backup v11, with automatic backup requests at their mutation boundary.
+Older archives omit overrides and use the current device's editable defaults.
+Captured history (including unselected apps) is part of the user's chosen backups.
 
 ### Foreign-currency capture
 
@@ -118,17 +163,18 @@ Saving a correction to a captured, non-shared spend saves that spend first, then
 offers **Use this correction for similar messages?**. **Just this spend** creates
 no preference. **Review rule** opens a reusable-rule editor with its name,
 read-only message format, an **Edit format** button and the full editable AI prompt.
-The sheet uses **Cancel**, rather than a Just this spend action. Back while typing
-clears focus and closes the keyboard, keeping the rule editor open. Notes, account/date edits,
+The full-screen editor returns through **Back** and cannot be dragged down or dismissed by tapping outside. Back while typing
+clears focus and closes the keyboard, keeping the rule editor open. Account corrections can be reviewed as a fixed account mapping for future matching messages. Notes/date edits,
 manual entries and shared ledger edits are one-off; an amount correction is
 learnable only when it uniquely identifies a currency amount in the source message.
 Category edits no longer silently update the merchant cache.
 
-The rule editor keeps validation feedback with its Save and Cancel actions; fields and version history scroll separately so an invalid Save explains the error without losing the draft.
+Accounts can be created directly from the transaction Account dropdown, with a name and account type. The rule editor offers an optional Account selector. Mappings use stable account IDs, survive account renames and encrypted backups, and apply deterministically before AI without sending the account ID to the model. Both parsed and unparsed captures receive the valid mapping before analysis is queued. Archived or missing mappings are ignored; only normal parsed-account matching can choose an account.
+
+The rule editor keeps validation feedback with its Save action. Fields scroll within the fixed page so an invalid Save explains the error without losing the draft. It shows only the latest rule settings, with no version-history or restore controls. Immutable versions remain stored and included in backups.
 
 **Spends settings → Analysis Rules** supports creating, reviewing, editing,
-enabling/disabling and deleting rules, as well as reviewing a previous version
-before saving it as a new revision. The prompt explains how future matching
+enabling/disabling and deleting rules. The prompt explains how future matching
 messages are classified. New rules and explicitly edited rules use format matching
 across senders/source apps and may change title, category, amount and type. The
 editor has no scope, sender/source, field-selection, example, preview-test or priority
@@ -174,7 +220,7 @@ matching message format. Generated prompt text stays brief: `When the message
 matches this format:`, Category/Direction and relevant Title/Amount-field correction
 lines. Editing compacts only exact old generated boilerplate in the draft; custom
 prose and persisted/applied revisions remain unchanged until an explicit save.
-The Enabled row is center-aligned; Save/Cancel use full-width shared action pills.
+The Enabled row is center-aligned; Save uses a full-width shared action pill, and Back returns from the full-screen editor.
 Directives take precedence, selected fields bound the effect, and amount/type
 validation rejects impossible output. The request schema uses scalar types supported
 by the shared providers, including Gemini's `responseSchema`; empty/zero values for
@@ -199,7 +245,7 @@ preferences create a separate format rule. Correction proposals select the rule 
 owned the corrected field in the spend snapshot, then resolve its current revision
 for user review (or propose a new rule when it was deleted); missing capture origin suppresses automatic suggestions.
 Deselected amount directives do not affect validation. A spend's applied-rule link
-shows its immutable snapshot and revision even after the current rule is edited or
+shows the rule name and immutable settings snapshot without a revision number even after the current rule is edited or
 deleted; editing current rules remains available in Analysis Rules settings.
 
 The editor no longer offers example messages or a Test prompt action. Previously
@@ -219,9 +265,11 @@ the current settings and atomically guard writes by job generation, so a manual
 edit or restore cannot be overwritten by stale analysis. Restore assigns a fresh
 job generation atomically while retaining the pinned model and prompt snapshots.
 Captured spends link back
-to each applied rule/version.
+to each applied rule snapshot without displaying its stored version.
 
 ### Shared expenses with saved people (same Wi-Fi)
+
+Spends home shows a Pending sync button with the number of transactions, rather than individual delivery rows. The destination groups positive, current recipient shares by transaction and opens the original ledger entry across all months. Zero-share and superseded positive deliveries are omitted from the visible list/count, while clearing payloads remain stored for delivery and explicit Retry. The destination retains Retry even when only invisible clearing work remains. Clicking the monthly total opens all categories with nonzero totals for that selected month; category rows open their transactions.
 
 Spends can split a **debit** with Petu users without accounts, phone contacts, or a
 cloud service. Each installation owns a random app-generated device ID (never a
@@ -261,11 +309,27 @@ date and private note). A received shared transaction remains read-only except f
 its private device-local note, but it uses the same field geometry as every other
 transaction so shared records no longer look like a separate screen.
 
-The sender may also edit the allocation for the existing participant set using
-either **percentages or exact amounts**; amount mode again auto-fills the final
-participant from the original total. Participant add/remove is deliberately not part
-of split editing yet because
-removing a participant needs an explicit revocation contract. Every allocation edit
+The sender may edit **percentages or exact amounts**, including zero shares, and
+uncheck any participant (including themselves) to remove that person. At least one
+person must remain selected. Amount mode auto-fills the last selected participant;
+all shares stay non-negative and total the original expense. Unchecking redistributes
+the full total among the remaining people; zero percent does not uncheck a person.
+A removed participant stays as an excluded zero-share entry in the revision payload
+and history, but is omitted from the current participant summary. The sender queues
+that zero-share revision for every original recipient, including removed people, so
+their existing transaction is cleared to zero instead of retaining an old expense.
+If the recipient has never received that group, a removal is acknowledged without
+creating a transaction. Durable receipt metadata retains the received revision and
+sender, preventing a delayed original from creating the expense later; a genuinely
+newer re-addition can create it. Receipt metadata survives backup and ledger deletion. Upgrades and older-backup
+imports hydrate the matching latest legacy receipt while its transaction still
+exists, before any replacement can discard that ledger snapshot.
+Later edits stop sending to excluded people; an outstanding removal keeps its exact
+payload and failed state until explicit Retry, rather than sharing future changes.
+The editor includes all saved people, so the sender can add new participants, reselect previous ones or remove current ones. A zero amount/percentage removes the participant. Current revisions contain at most seven active peers plus the sender and up to seven newly removed clearing recipients; older exclusions remain in history and their own pending payloads instead of accumulating indefinitely. Receivers accept changing membership only from the same approved sender with revision/replay checks. Updated peers are required for membership edits. The main transaction page and row show only current positive shares, hide the split summary when no peer has a positive share, and never render split history; immutable revisions remain in the database/backup. Save transaction precedes Split with people/Edit split, followed by Add note. Old payloads default to included, and that default is
+omitted from encoding so legacy replay digests remain unchanged. Zero/removal
+revisions require updated peers; incompatible peers fail without reallocating shares.
+Every allocation or inclusion edit
 creates a monotonically increasing split revision with a new transfer id per
 recipient, persists the previous allocation plus its applied timestamp in the split
 history, and queues the new revision. Receivers apply only newer revisions; a late
@@ -286,7 +350,27 @@ explicit Retry; new shares and saved-person edits do not clear that failure.
 Android may defer background discovery, so delivery is eventual when both apps
 are closed. People & sharing is common to all mini-apps.
 
-## 2. Parsing pipeline (deterministic first, LLM fallback)
+## Deferred budgets
+
+No budget controls, summaries or progress appear in the current app. Category-wise
+budgets are deferred. Preserve existing monthly-budget preference data and its
+backup/import compatibility from earlier prereleases; no upgrade clears it.
+
+## 2. Parsing pipeline
+
+The implemented capture path parses currency amounts, debit/credit keywords,
+merchant text, account tails and dates locally, applies fixed directives from enabled
+matching analysis rules, then saves a transaction before background AI runs. Without
+an analysis rule, AI changes the title and only an unresolved Other category without
+a cached mapping. A matching rule can change its selected title/category/amount/direction
+fields; fixed directives override AI proposals, and an amount must be present in the
+new message. Account, date, note and original message are outside this AI result.
+Failures preserve parsed values. Explicit editor saves invalidate an older job, and
+live results preserve unsaved drafts. The spend badge and applied-rule details show
+the rule name without a revision number; stored capture snapshots/history remain intact.
+
+The following full-field extractor is a historical design sketch, not the active
+capture pipeline:
 
 ```
 RawMessage
@@ -311,7 +395,8 @@ RawMessage
   the selected model (`03-shared-infra.md` §1.4) and never cross-fallback to a
   different provider.
 - **Dedupe**: unique index on `sha256(sender + normalizedBody + dayBucket)` kills
-  exact re-scans; a fuzzy pass collapses cross-source duplicates within ±3 min.
+  exact text re-scans; bodyless events use the notification identity described above
+  without changing existing text hashes. A fuzzy pass collapses cross-source duplicates within ±3 min.
   With an account tail it matches amount+direction+account; without an account it
   additionally requires compatible normalized-merchant identity so two unrelated
   same-value purchases are not collapsed.
@@ -342,7 +427,7 @@ Pipeline per transaction:
    with obvious defaults (SWIGGY/ZOMATO → food_delivery, UBER/OLA/RAPIDO →
    cabs_transport, NETFLIX/SPOTIFY → subscriptions, …).
 2. **Selected LLM** (`finance.categorize`): called **once per unseen merchant**,
-   using the app-wide selected model; result is written back into `CategoryRule` with
+   using the Spends model; result is written back into `CategoryRule` with
    `source=LLM`, so LLM cost is one call per new merchant, not per transaction.
 3. **User correction** in the UI updates the transaction *and* upgrades the rule to
    `source=USER` (never overwritten by the LLM). Self-improving loop.
@@ -384,10 +469,11 @@ Pipeline per transaction:
 
 ## 5. Screens
 
-Spends settings > Capture & notifications > Captured notifications lists every body
-received from enabled bank/UPI/default-SMS notification sources, including messages
-rejected by the detector. It shows source, time, body and tracking status, with Track
-as transaction for unprocessed captures and Open transaction for tracked captures.
+Spends settings > Captured notifications shows a newest-first list with each source
+app's human-readable label, including apps excluded from automatic spend tracking
+and messages rejected by the detector. It retains source package identity for
+filtering, search, time, body and tracking status, with Track transaction for
+unprocessed captures and Open transaction for tracked captures.
 Deleting a tracked transaction keeps its captured source body and old link as a
 replay tombstone. Backups retain the original stored audit status and link; the
 audit derives **Deleted** when the linked transaction is absent. It offers **Track again**, without an
@@ -397,6 +483,15 @@ create or match a transaction and replace the link. A new transaction pins the
 current matching rule versions; retracking does not rewrite existing applied
 snapshots or rule history. A stale notification or direct link to a missing
 transaction shows a terminal Deleted transaction view with Back.
+Automatic tracking normally requires an enabled source app and a relevant completed
+payment message. Anchored bank “Sent Rs…” debits qualify; OTP-only, authorisation,
+pending and promotional messages do not. **Track transaction** asks for **This
+message** or **Future matches**. The latter tracks this message and saves a
+source-package-scoped normalized format; future matching notifications bypass the
+app/relevance gates but still require notification-capture consent and the normal
+parser, dedupe and AI policy. Amounts, dates, references and recipients are read from
+each new body. Old captured history is never replayed. Saved formats are removable
+in Tracked apps and included in encrypted backup (finance payload v13).
 Explicit tracking bypasses relevance filtering while preserving parser/dedupe/local-AI
 behavior. Grouped MessagingStyle/InboxStyle bodies are captured separately. Android
 notification access provides no historical SMS inbox backfill.
@@ -406,9 +501,9 @@ notification access provides no historical SMS inbox backfill.
 |---|---|
 | Finance home (entry route) | Selected-month spend total + category breakdown, up to five recent transactions from that same month with day/month shown on each row, pending shared-expense sync |
 | Transactions | One selected month of reverse-chronological history; searchable list with Category on the left and Account on the right, usable independently or together; day/month shown at the left of every row |
-| Captured notifications | One selected month of the retained capture audit; manual Track as transaction and open tracked transaction; no Clear history action |
+| Captured notifications | One selected month, app and tracked/untracked filters, newest first; manual Track transaction and open tracked transaction; no Clear history action |
 | Accounts | Detected bank/card accounts; rename from Spends settings |
-| Analysis Rules | Read-only format with Edit format, editable AI prompt, all-field defaults, enable/disable/delete, version review |
+| Analysis Rules | Full-screen current-rule editor with Back, read-only format and Edit format, editable AI prompt, all-field defaults, enable/disable/delete; no version controls |
 | People & sharing | Profile, saved people and nearby pairing |
 | Spends settings (via `settingsEntries`) | One group containing Notification access, Captured notifications, Analysis Rules and Accounts directly on main Settings; the standalone page retains a common People & sharing shortcut. App-wide AI selection stays in general Settings |
 
@@ -426,8 +521,7 @@ their absolute selected month and search input in navigation saved state through
 rotation and process recreation. Transactions also retain the chosen category and
 account filters, including an explicitly cleared category and **No account**.
 Transaction selection is not restored. Their month headers share the calendar month
-control and accessible arrows. A physical swipe left opens the previous, older
-month; right opens the next, including in RTL. Spends home uses the same swipe direction while retaining its
+control and accessible arrows. A physical swipe left opens the next month; right opens the previous, including in RTL. Spends home uses the same swipe direction while retaining its
 current-month navigation boundary. Each history page stops at that month's start
 rather than continuing into older months. Transactions use their occurrence time;
 captures use their posting time. Month boundaries follow the device time zone, with
@@ -471,10 +565,10 @@ Dashboard card: current-month spend + tiny category sparkline; tap → finance h
 - Runtime notification-listener access is requested/explained by Finance's own
   Sources UI. The unused speculative `MiniApp.requiredPermissions` contract was
   removed in PR #99.
-- `backupContributor`: domain `finance` v9, including accounts/transactions,
+- `backupContributor`: domain `finance` v11, including accounts/transactions,
   captured messages/rules, saved people, outbox and replay receipts. Raw message
   bodies make the exported archive sensitive. Analysis rules, versions and applied
-  prompt snapshots are included; disposable preview jobs/results are excluded.
+  prompt snapshots and tracked-app choices are included; disposable preview jobs/results are excluded.
 - AI routing: categorization/title extraction are `DEFAULT` tasks and honor the
   selected model. There is no automatic provider switch on failure; deterministic
   handling remains the fallback (ADR-003's update).

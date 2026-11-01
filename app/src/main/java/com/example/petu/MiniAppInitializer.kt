@@ -25,8 +25,12 @@ class MiniAppInitializer @Inject constructor(
     private val miniAppRegistry: MiniAppRegistry,
     private val autoBackupScheduler: AutoBackupScheduler,
     private val nearbySharingRuntime: NearbySharingRuntime,
+    private val targetScheduler: com.example.petu.feature.nutrition.domain.async.NutritionTargetScheduler,
+    private val fitbitDeletion: com.example.petu.feature.nutrition.domain.async.FitbitMealDeletionScheduler,
 ) {
     fun initialize() {
+        fitbitDeletion.resumePending()
+        targetScheduler.resumePending()
         cleanupRetiredFeatures()
         registerNotificationChannels()
         enqueueWorkers()

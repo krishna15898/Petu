@@ -33,7 +33,7 @@ class MealNotificationRoutingTest {
     private fun model(saved: LoggedMeal?) = runBlocking {
         val meals = mock<MealLogger>()
         whenever(meals.getMealById(7)).thenReturn(saved)
-        AnalysisViewModel(mock(), meals, mock(), mock(), BackupStateGate(RuntimeEnvironment.getApplication()), SavedStateHandle()).also {
+        AnalysisViewModel(mock(), meals, mock(), mock(), BackupStateGate(RuntimeEnvironment.getApplication()), SavedStateHandle(), mock(), mock(), mock()).also {
             store.put("analysis", it)
             it.loadLoggedMealById(7)
             shadowOf(Looper.getMainLooper()).idle()

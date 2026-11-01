@@ -15,7 +15,7 @@ class LlmRouter @Inject constructor(
     private val modelManager: ModelManager,
 ) {
     /**
-     * Normal tasks use the global selection, ignoring legacy per-task overrides.
+     * Normal tasks use their mini-app selection, ignoring legacy per-task overrides.
      * Restricted tasks still enforce their declared routing policy. Whatever
      * comes back is tried exactly once by [LlmService]; there is no cross-provider
      * fallback if it fails - the model the user selected is the model that runs.
@@ -23,7 +23,9 @@ class LlmRouter @Inject constructor(
     suspend fun resolve(task: LlmTask<*>): ModelInfo {
         // A restored/retired selection remains the user's choice until they replace
         // it explicitly. Validate before applying even a restricted task's policy.
-        val selected = ModelCatalog.find(aiSettings.defaultModelId.first())
+        val modelId = task.miniApp?.let { aiSettings.modelIdFor(it).first() }
+            ?: aiSettings.defaultModelId.first()
+        val selected = ModelCatalog.find(modelId)
             ?: throw InvalidModelSelectionException()
         val override = aiSettings.taskOverride(task.id).first()?.let(ModelCatalog::find)
         return when (task.routing) {

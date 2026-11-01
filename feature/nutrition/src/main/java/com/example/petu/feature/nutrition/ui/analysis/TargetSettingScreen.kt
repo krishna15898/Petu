@@ -1,6 +1,12 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
 import android.widget.Toast
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,10 +39,18 @@ fun TargetSettingScreen(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
 
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        // Work is already persisted; denying alerts never cancels calculation.
+        onNavigateBack()
+    }
     LaunchedEffect(Unit) {
         viewModel.navigationEvent.collectLatest { result ->
             Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
-            onGeneratedTargets(result.targetsJson)
+            if (result.targetsJson != null) onGeneratedTargets(result.targetsJson)
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else onNavigateBack()
         }
     }
 
@@ -117,6 +131,10 @@ fun TargetSettingScreen(
                     onOptionSelected = viewModel::onGoalChange
                 )
 
+                Text("AI targets are reference estimates, not medical advice. Local models run on your phone. Consult a doctor for personalised goals.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Calculation continues in the background using your selected AI model.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 PetuPillButton(

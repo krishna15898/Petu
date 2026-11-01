@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
-/** Physical left opens the previous month; right opens the next, including in RTL. */
+/** Physical left opens the next month; right opens the previous, including in RTL. */
 @Composable
 fun Modifier.petuMonthSwipe(
     enabled: Boolean = true,
@@ -43,8 +43,8 @@ fun Modifier.petuMonthSwipe(
                 if (horizontal) {
                     change.consume()
                     if (!change.pressed) {
-                        if (distance.x <= -minimumDistance) previous()
-                        else if (distance.x >= minimumDistance) next()
+                        if (distance.x <= -minimumDistance) next()
+                        else if (distance.x >= minimumDistance) previous()
                         break
                     }
                 }

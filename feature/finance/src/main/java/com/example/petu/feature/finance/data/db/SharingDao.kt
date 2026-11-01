@@ -28,10 +28,14 @@ interface SharingDao {
     @Query("DELETE FROM split_outbox") suspend fun clearOutbox()
     @Query("DELETE FROM split_outbox WHERE groupId = :groupId AND status = 'PENDING'")
     suspend fun deletePendingForGroup(groupId: String)
+    @Query("DELETE FROM split_outbox WHERE groupId = :groupId AND recipientDeviceId IN (:recipientIds) AND status = 'PENDING'")
+    suspend fun deletePendingForRecipients(groupId: String, recipientIds: List<String>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreOutbox(items: List<PendingSplit>)
 
     @Query("SELECT * FROM split_receipts WHERE transferId = :transferId") suspend fun receipt(transferId: String): ReceivedSplit?
     @Query("SELECT * FROM split_receipts") suspend fun receiptSnapshot(): List<ReceivedSplit>
+    @Query("SELECT * FROM split_receipts WHERE transferId LIKE :groupPrefix AND revisionJson IS NOT NULL")
+    suspend fun revisionsForGroup(groupPrefix: String): List<ReceivedSplit>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertReceipt(receipt: ReceivedSplit)
     @Upsert suspend fun updateReceipt(receipt: ReceivedSplit)
     @Query("DELETE FROM split_receipts") suspend fun clearReceipts()

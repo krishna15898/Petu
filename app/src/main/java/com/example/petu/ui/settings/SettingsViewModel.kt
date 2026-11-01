@@ -12,6 +12,11 @@ import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.ui.feedback.ActionFeedback
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.example.petu.core.ai.settings.AiMiniApp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
@@ -23,9 +28,21 @@ class SettingsViewModel @Inject constructor(
     val modelManager: ModelManager,
     private val feedback: ActionFeedback,
     private val backupStateGate: BackupStateGate,
+    private val modelRunTimings: com.example.petu.core.ai.timing.ModelRunTimings,
 ) : ViewModel() {
 
-    val selectedModelId = aiSettings.defaultModelId
+    val modelSelection = aiSettings.modelSelection
+    private val selectedApp = MutableStateFlow(AiMiniApp.NUTRITION)
+    val selectedMiniApp = selectedApp.asStateFlow()
+    private val settingsChanges = Mutex()
+
+    fun onMiniAppSelected(miniApp: AiMiniApp) { selectedApp.value = miniApp }
+
+    fun onUseSameModelForAllChanged(enabled: Boolean) {
+        val app = selectedApp.value
+        saveSelection("AI model preferences saved") { aiSettings.setUseSameModelForAll(enabled, app) }
+    }
+    val modelTimings = modelRunTimings.runs
     fun onModelSelected(modelId: String) {
         val model = ModelCatalog.find(modelId) ?: return
         if (model.provider == ProviderId.LOCAL && !modelManager.isDownloaded(modelId)) {
@@ -36,6 +53,11 @@ class SettingsViewModel @Inject constructor(
             feedback.show("ChatGPT account sign-in is no longer available. Choose another model explicitly.")
             return
         }
+        val app = selectedApp.value
+        saveSelection("AI model selected") { aiSettings.selectModel(app, modelId) }
+    }
+
+    private fun saveSelection(message: String, change: suspend () -> Unit) {
         val generation = try {
             backupStateGate.captureCommandGeneration()
         } catch (blocked: BackupStateException) {
@@ -44,9 +66,11 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                backupStateGate.withStableState(generation) { aiSettings.setDefaultModelId(modelId) }
-                autoBackupScheduler.requestBackup()
-                feedback.show("AI model selected")
+                settingsChanges.withLock {
+                    backupStateGate.withStableState(generation) { change() }
+                    autoBackupScheduler.requestBackup()
+                }
+                feedback.show(message)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (blocked: BackupStateException) {
@@ -70,7 +94,8 @@ class SettingsViewModel @Inject constructor(
     fun deleteLocalModel(modelId: String) {
         modelManager.delete(modelId)
         viewModelScope.launch {
-            feedback.show(if (aiSettings.defaultModelId.first() == modelId)
+            val selection = aiSettings.modelSelection.first()
+            feedback.show(if (selection.defaultModelId == modelId || modelId in selection.miniAppModelIds.values)
                 "Selected model deleted · download it again or choose another model" else "Local model deleted")
         }
     }

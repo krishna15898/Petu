@@ -1,38 +1,21 @@
 package com.example.petu.feature.nutrition.domain.ai
 
 import com.example.petu.core.ai.task.LlmCapability
+import com.example.petu.core.ai.settings.AiMiniApp
 import com.example.petu.core.ai.task.LlmTask
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
-import com.example.petu.feature.nutrition.domain.model.Nutrients
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 @Serializable
 data class NutritionTargetsResponse(val targets: List<NutrientDetail>)
 
-private fun nutrientDetailSchema(): JsonObject = buildJsonObject {
-    put("type", "object")
-    putJsonObject("properties") {
-        putJsonObject("name") {
-            put("type", "string")
-            putJsonArray("enum") { Nutrients.allNutrients.forEach { add(it) } }
-        }
-        putJsonObject("amount") { put("type", "number") }
-        putJsonObject("unit") { put("type", "string") }
-    }
-    putJsonArray("required") { add("name"); add("amount"); add("unit") }
-    put("additionalProperties", false)
-}
-
 private fun parsedNutritionResponseSchema(): JsonObject = buildJsonObject {
     put("type", "object")
     putJsonObject("properties") {
         putJsonObject("foodName") { put("type", "string") }
-        putJsonObject("nutrients") {
-            put("type", "array")
-            put("items", nutrientDetailSchema())
-        }
+        put("nutrients", NutritionOutput.amountsSchema())
     }
     putJsonArray("required") { add("foodName"); add("nutrients") }
     put("additionalProperties", false)
@@ -41,34 +24,40 @@ private fun parsedNutritionResponseSchema(): JsonObject = buildJsonObject {
 private fun nutritionTargetsResponseSchema(): JsonObject = buildJsonObject {
     put("type", "object")
     putJsonObject("properties") {
-        putJsonObject("targets") {
-            put("type", "array")
-            put("items", nutrientDetailSchema())
-        }
+        put("targets", NutritionOutput.amountsSchema())
     }
     putJsonArray("required") { add("targets") }
+    put("additionalProperties", false)
 }
 
 object NutritionTasks {
     val analyzeImage = LlmTask(
+        miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.analyze_image",
-        serializer = ParsedNutritionResponse.serializer(),
+        serializer = NutritionOutput.serializer(ParsedNutritionResponse.serializer(), "nutrients"),
         jsonSchema = parsedNutritionResponseSchema(),
         requiredCapabilities = setOf(LlmCapability.VISION),
+        maxOutputTokens = 1024,
     )
     val analyzeText = LlmTask(
+        miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.analyze_text",
-        serializer = ParsedNutritionResponse.serializer(),
+        serializer = NutritionOutput.serializer(ParsedNutritionResponse.serializer(), "nutrients"),
         jsonSchema = parsedNutritionResponseSchema(),
+        maxOutputTokens = 1024,
     )
     val editWithAi = LlmTask(
+        miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.edit_with_ai",
-        serializer = ParsedNutritionResponse.serializer(),
+        serializer = NutritionOutput.serializer(ParsedNutritionResponse.serializer(), "nutrients"),
         jsonSchema = parsedNutritionResponseSchema(),
+        maxOutputTokens = 1024,
     )
     val computeTargets = LlmTask(
+        miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.compute_targets",
-        serializer = NutritionTargetsResponse.serializer(),
+        serializer = NutritionOutput.serializer(NutritionTargetsResponse.serializer(), "targets"),
         jsonSchema = nutritionTargetsResponseSchema(),
+        maxOutputTokens = 1024,
     )
 }

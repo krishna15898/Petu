@@ -77,7 +77,7 @@ import com.example.petu.feature.finance.domain.split.SplitInfo
 import com.example.petu.feature.finance.ui.home.formatMinorAsRupees
 import com.example.petu.feature.finance.ui.rules.AnalysisRulesViewModel
 import com.example.petu.feature.finance.ui.rules.AnalysisRulesEffect
-import com.example.petu.feature.finance.ui.rules.AnalysisRuleReviewSheet
+import com.example.petu.feature.finance.ui.rules.AnalysisRuleEditorScreen
 import com.example.petu.feature.finance.domain.rules.AnalysisRules
 import java.math.BigDecimal
 import java.time.Instant
@@ -115,7 +115,7 @@ fun FinanceTxnEditorScreen(
             viewModel.finishRuleReview()
         }
         if (reviewingRule) {
-            AnalysisRuleReviewSheet(rulesViewModel, onDismiss = ::keepThisSpendOnly)
+            AnalysisRuleEditorScreen(rulesViewModel, onDismiss = ::keepThisSpendOnly)
         } else {
             AlertDialog(
                 onDismissRequest = ::keepThisSpendOnly,
@@ -136,10 +136,19 @@ fun FinanceTxnEditorScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var showSplitDialog by remember { mutableStateOf(false) }
     var showEditSplitDialog by remember { mutableStateOf(false) }
+    var showCreateAccount by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var editingNote by remember(state.txnId, state.isLoaded) { mutableStateOf(false) }
     var noteDraft by remember(state.txnId, state.isLoaded) { mutableStateOf(state.note) }
 
+    if (showCreateAccount) {
+        com.example.petu.feature.finance.ui.components.FinanceAccountDialog(
+            saving = state.isCreatingAccount,
+            error = state.error,
+            onDismiss = { if (!state.isCreatingAccount) showCreateAccount = false },
+            onSave = { name, type -> viewModel.createAccount(name, type) { showCreateAccount = false } },
+        )
+    }
     if (showDatePicker) {
         PetuDatePickerDialog(
             initialDate = state.occurredAt.atZone(ZoneId.systemDefault()).toLocalDate(),
@@ -172,10 +181,12 @@ fun FinanceTxnEditorScreen(
         state.splitInfo?.let { split ->
             EditSplitDialog(
                 split = split,
+                people = state.people,
+                onManagePeople = { showEditSplitDialog = false; onManagePeople() },
                 onDismiss = { showEditSplitDialog = false },
-                onConfirm = { percentages, amountsMinor ->
+                onConfirm = { percentages, amountsMinor, includedIds, participantIds ->
                     showEditSplitDialog = false
-                    viewModel.onEditSplitConfirmed(percentages, amountsMinor)
+                    viewModel.onEditSplitConfirmed(percentages, amountsMinor, includedIds, participantIds)
                 },
             )
         }
@@ -292,7 +303,7 @@ fun FinanceTxnEditorScreen(
             }
         }
 
-        state.splitInfo?.let { split ->
+        state.splitInfo?.takeIf { it.participants.any { person -> person.included && person.amountMinor > 0 && person.deviceId != it.senderDeviceId } }?.let { split ->
             SharedExpenseSummary(
                 split = split,
                 localDeviceId = state.profile.deviceId,
@@ -300,7 +311,6 @@ fun FinanceTxnEditorScreen(
                 people = state.people,
                 outbox = state.outbox,
                 occurredAtLabel = EDITOR_DATE_FORMAT.format(state.occurredAt.atZone(ZoneId.systemDefault())),
-                onEditSplit = if (state.canEditSplit) ({ showEditSplitDialog = true }) else null,
             )
         }
 
@@ -363,13 +373,14 @@ fun FinanceTxnEditorScreen(
                 enabled = fieldsEditable,
                 onSelected = viewModel::onCategorySelected,
             )
-            if (state.accounts.isNotEmpty() || state.isShared) {
+            run {
                 PetuListDivider()
                 AccountDropdownField(
                     accounts = state.accounts,
                     selectedId = state.accountId,
                     enabled = fieldsEditable,
                     onSelected = viewModel::onAccountSelected,
+                    onCreate = { showCreateAccount = true },
                 )
             }
             PetuListDivider()
@@ -380,19 +391,24 @@ fun FinanceTxnEditorScreen(
                 onClick = { showDatePicker = true },
             )
         }
-        if (!state.isShared && state.direction == Direction.DEBIT && state.source != TxnSource.NEARBY_SPLIT) {
-            PetuOutlinedPillButton(
-                text = "Split with people",
-                onClick = {
-                    if (state.people.none { it.isSaved }) onManagePeople() else showSplitDialog = true
-                },
-                enabled = state.canSplit,
+        if (!state.isIncomingShared) {
+            PetuPillButton(
+                text = if (state.isSaving) "Saving…" else if (state.isEditingExisting) "Save transaction" else "Add transaction",
+                onClick = viewModel::onSave,
+                enabled = state.canSave,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text(
-                "Saved people remain available even when they are offline. Their share syncs when Petu reconnects on the same Wi-Fi.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+
+        if (state.direction == Direction.DEBIT && !state.isIncomingShared) {
+            PetuOutlinedPillButton(
+                text = if (state.splitInfo?.let { split -> split.participants.any { it.included && it.amountMinor > 0 && it.deviceId != split.senderDeviceId } } == true) "Edit split" else "Split with people",
+                onClick = {
+                    if (state.canEditSplit) showEditSplitDialog = true
+                    else if (state.people.none { it.isSaved }) onManagePeople() else showSplitDialog = true
+                },
+                enabled = state.canEditSplit || state.canSplit,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
@@ -426,18 +442,11 @@ fun FinanceTxnEditorScreen(
             )
         }
 
-        if (!state.isIncomingShared) {
-            PetuPillButton(
-                text = if (state.isSaving) "Saving…" else if (state.isEditingExisting) "Save transaction" else "Add transaction",
-                onClick = viewModel::onSave,
-                enabled = state.canSave,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+
 
         AnalysisRules.decodeAll(state.analysisRuleJson).forEach { rule ->
             PetuActionButton(onClick = { onNavigateToAnalysisRule(rule.id) }) {
-                Text("Analysis rule: ${rule.name} · version ${rule.revision}")
+                Text("Analysis rule: ${rule.name}")
             }
         }
         state.sourceMessageBody?.let { sourceMessage ->
@@ -581,11 +590,10 @@ private fun SharedExpenseSummary(
     people: List<SavedPerson>,
     outbox: List<com.example.petu.feature.finance.data.model.PendingSplit>,
     occurredAtLabel: String,
-    onEditSplit: (() -> Unit)?,
 ) {
     val selfDeviceId = if (isSender) split.senderDeviceId else localDeviceId
     val counterpartyNames = split.participants
-        .filterNot { it.deviceId == selfDeviceId }
+        .filter { it.included && it.amountMinor > 0 && it.deviceId != selfDeviceId }
         .map { participant ->
             people.firstOrNull { it.deviceId == participant.deviceId }?.displayName ?: participant.name
         }
@@ -594,15 +602,12 @@ private fun SharedExpenseSummary(
         if (deviceId == selfDeviceId) "You"
         else people.firstOrNull { it.deviceId == deviceId }?.displayName ?: fallback
 
-    fun revisionAllocations(participants: List<com.example.petu.feature.finance.domain.split.SplitPerson>): String =
-        participants.joinToString(" · ") { person ->
-            "${displayName(person.deviceId, person.name)} ${formatMinorAsRupees(person.amountMinor)}"
-        }
-
     PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = if (isSender) {
-                "You split this expense with ${counterpartyNames.joinToString(", ")}"
+                if (counterpartyNames.isEmpty()) "Only your share remains" else "You split this expense with ${counterpartyNames.joinToString(", ")}"
+            } else if (split.participants.any { it.deviceId == localDeviceId && !it.included }) {
+                "You were removed from this split"
             } else {
                 "${people.firstOrNull { it.deviceId == split.senderDeviceId }?.displayName ?: split.senderName} shared this expense with you"
             },
@@ -616,7 +621,8 @@ private fun SharedExpenseSummary(
             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
         )
 
-        split.participants.forEachIndexed { index, participant ->
+        val includedPeople = split.participants.filter { it.included && it.amountMinor > 0 }
+        includedPeople.forEachIndexed { index, participant ->
             val person = people.firstOrNull { it.deviceId == participant.deviceId }
             val name = displayName(participant.deviceId, participant.name)
             Row(
@@ -645,65 +651,23 @@ private fun SharedExpenseSummary(
                 }
                 Text(formatMinorAsRupees(participant.amountMinor), style = MaterialTheme.typography.bodyMedium)
             }
-            if (index != split.participants.lastIndex) PetuListDivider()
+            if (index != includedPeople.lastIndex) PetuListDivider()
         }
 
-        if (onEditSplit != null) {
-            PetuOutlinedPillButton(
-                text = "Edit split",
-                onClick = onEditSplit,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
-        }
 
-        if (split.editHistory.isNotEmpty() || split.revision > 1) {
-            PetuListDivider(modifier = Modifier.padding(vertical = 10.dp))
-            Text("Split edit history", style = MaterialTheme.typography.titleSmall)
-            split.editHistory.forEach { snapshot ->
-                val stamp = snapshot.appliedAtEpochMs.takeIf { it > 0 }?.let {
-                    EDITOR_TIMESTAMP_FORMAT.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))
-                } ?: "Original split"
-                Text(
-                    "Revision ${snapshot.revision} · $stamp",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                Text(
-                    revisionAllocations(snapshot.participants),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (split.revision > 1) {
-                val stamp = split.appliedAtEpochMs.takeIf { it > 0 }?.let {
-                    EDITOR_TIMESTAMP_FORMAT.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))
-                } ?: "Latest edit"
-                Text(
-                    "Revision ${split.revision} · $stamp",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                Text(
-                    revisionAllocations(split.participants),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
     }
 }
 
 @Composable
 private fun AccountDropdownField(
-    accounts: List<Account>, selectedId: Long?, enabled: Boolean, onSelected: (Long?) -> Unit,
+    accounts: List<Account>, selectedId: Long?, enabled: Boolean, onSelected: (Long?) -> Unit, onCreate: () -> Unit,
 ) {
     PetuSelectMenu(enabled = enabled, anchor = { modifier, _ ->
         EditorPickerRow("Account", accounts.firstOrNull { it.id == selectedId }?.editorLabel() ?: "No account",
             enabled = enabled, modifier = modifier, onClick = null)
     }) { close ->
         PetuSelectOption("No account", selected = selectedId == null, onClick = { onSelected(null); close() })
+        PetuSelectOption("Create account", onClick = { close(); onCreate() })
         accounts.forEach { account ->
             PetuSelectOption(account.editorLabel(), selected = account.id == selectedId, onClick = { onSelected(account.id); close() })
         }

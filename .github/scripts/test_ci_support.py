@@ -147,23 +147,26 @@ class ConfigurationCacheTest(unittest.TestCase):
 
 class ApkVersionTest(unittest.TestCase):
     def test_cached_build_must_emit_current_versions_for_both_apks(self):
-        with tempfile.TemporaryDirectory() as root, working_directory(root), \
-                patch.dict(os.environ, {"GITHUB_RUN_NUMBER": "812", "PETU_VERSION_NAME": "1.2.3"}):
-            paths = [Path(f"app/build/outputs/apk/{variant}/output-metadata.json")
-                     for variant in ("debug", "release")]
-            valid = {"elements": [{"versionCode": 812, "versionName": "1.2.3"}]}
-            for path in paths:
-                path.parent.mkdir(parents=True)
-                path.write_text(json.dumps(valid))
-            CI.check_versions()
-            for path in paths:
-                for invalid in [{"versionCode": 811, "versionName": "1.2.3"},
-                                {"versionCode": 812, "versionName": "1.2.2"}]:
-                    with self.subTest(path=path, invalid=invalid):
-                        path.write_text(json.dumps({"elements": [invalid]}))
-                        with self.assertRaises(RuntimeError):
-                            CI.check_versions()
-                        path.write_text(json.dumps(valid))
+        for explicit_code in ("", "901"):
+            with self.subTest(explicit_code=explicit_code), tempfile.TemporaryDirectory() as root, \
+                    working_directory(root), patch.dict(os.environ, GITHUB_RUN_NUMBER="812",
+                                                       PETU_VERSION_NAME="1.2.3", PETU_VERSION_CODE=explicit_code):
+                expected = int(explicit_code or "812")
+                paths = [Path(f"app/build/outputs/apk/{variant}/output-metadata.json")
+                         for variant in ("debug", "release")]
+                valid = {"elements": [{"versionCode": expected, "versionName": "1.2.3"}]}
+                for path in paths:
+                    path.parent.mkdir(parents=True)
+                    path.write_text(json.dumps(valid))
+                CI.check_versions()
+                for path in paths:
+                    for invalid in [{"versionCode": expected - 1, "versionName": "1.2.3"},
+                                    {"versionCode": expected, "versionName": "1.2.2"}]:
+                        with self.subTest(path=path, invalid=invalid):
+                            path.write_text(json.dumps({"elements": [invalid]}))
+                            with self.assertRaises(RuntimeError):
+                                CI.check_versions()
+                            path.write_text(json.dumps(valid))
 
 
 class FingerprintTest(unittest.TestCase):
@@ -292,11 +295,37 @@ class CandidateTest(unittest.TestCase):
 
 
 class WorkflowContractTest(unittest.TestCase):
+    def test_hosted_verification_keeps_production_secrets_and_publication_separate(self):
+        workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text().split("  publish-main:\n", 1)[0]
+        self.assertIn("contents: read", workflow)
+        for forbidden in ("secrets.", "pull_request_target:", "contents: write", "release_delivery.py",
+                          "actions/upload-artifact", "actions/download-artifact", "ciUnitTest",
+                          "lintLocal", "unittest discover", "connectedDebugAndroidTest"):
+            self.assertNotIn(forbidden, workflow)
+        for required in ("pull_request:", "ready_for_review", "converted_to_draft", "synchronize",
+                         "github.event.pull_request.draft == false", "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+                         ":app:assembleDebug :app:assembleRelease",
+                         "verifyModuleBoundaries verifySourceHygiene", "ci_support.py check-routes",
+                         "ci_support.py check-jni", "ci_support.py check-versions"):
+            self.assertIn(required, workflow)
+
+    def test_release_depends_on_successful_apk_build_not_an_always_green_aggregate(self):
+        workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
+        build = workflow.split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
+        self.assertIn(":app:assembleDebug :app:assembleRelease", build)
+        self.assertIn("ci_support.py check-jni", build)
+        compile_step = build.split("      - name: Build debug and release R8 APKs\n", 1)[1].split("      - name:", 1)[0]
+        self.assertNotIn("continue-on-error", compile_step)
+        release = workflow.split("  publish-main:\n", 1)[1]
+        self.assertIn("needs: [verify-pr]", release)
+        # GitHub's normal success dependency gate must remain in effect.
+        self.assertNotIn("always()", release)
+
     def test_encrypted_configuration_state_never_shares_the_default_decryption_keystore(self):
         root = Path(__file__).parents[2]
         workflow = (root / ".github/workflows/android-ci.yml").read_text()
-        self.assertNotIn("actions/cache", workflow)
         self.assertNotIn(".gradle/configuration-cache", workflow)
+        self.assertIn("!~/.gradle/caches/**/cc-keystore/**", workflow)
         setup = (root / ".github/actions/setup-android/action.yml").read_text()
         self.assertIn("if: steps.configuration.outputs.enabled == 'true'", setup)
         self.assertIn("${{ github.job }}", setup)
@@ -314,16 +343,18 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("cache-provider: external", text)
         self.assertNotIn("cache/save", text)
 
-    def test_signing_only_workflow_has_no_app_builds_or_artifact_storage(self):
+    def test_automatic_release_only_runs_on_verified_main(self):
         text = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
-        self.assertEqual(text.count("runs-on: ubuntu-24.04"), 1)
-        for forbidden in ("./gradlew", "verify-pr:", "pull_request:", "  push:", "actions/upload-artifact", "actions/download-artifact", "vars.PETU_RUNNER"):
-            self.assertNotIn(forbidden, text)
-        for required in ("workflow_dispatch:", "release_delivery.py sign", "manifest_sha256:", "source_sha:", "cancel-in-progress: false", "path: signer", "path: candidate", "persist-credentials: false", "github.triggering_actor == github.repository_owner", "--trusted-signer-sha", "--candidate-directory candidate"):
-            self.assertIn(required, text)
-        self.assertRegex(text, r'ref: [a-f0-9]{40}\n')
-        self.assertIn('python3 signer/.github/scripts/release_delivery.py sign', text)
-        self.assertNotIn('python3 candidate/', text)
+        release = text.split("  publish-main:\n", 1)[1]
+        self.assertIn("github.event_name == 'push'", release)
+        self.assertIn("github.ref == 'refs/heads/main'", release)
+        self.assertIn("github.repository == 'krishna15898/Petu'", release)
+        self.assertIn("needs: [verify-pr]", release)
+        self.assertIn("ref: ${{ github.sha }}", release)
+        self.assertIn("hosted_release.py publish", release)
+        self.assertNotIn("release_delivery.py sign", text)
+        self.assertNotIn("actions/upload-artifact", text)
+        self.assertNotIn("actions/download-artifact", text)
 
     def test_required_check_enforces_event_specific_results(self):
         workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"

@@ -22,7 +22,10 @@ data class PendingSplit(
 @Entity(tableName = "split_receipts")
 data class ReceivedSplit(
     @PrimaryKey val transferId: String,
+    /** Zero for an acknowledged update that intentionally created no ledger row. */
     val txnId: Long,
     val receivedAt: Long,
     val payloadDigest: String? = null,
+    /** Received revision metadata survives ledger deletion and first-seen removal. */
+    val revisionJson: String? = null,
 )

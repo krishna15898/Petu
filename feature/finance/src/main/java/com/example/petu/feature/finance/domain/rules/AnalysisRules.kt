@@ -157,10 +157,14 @@ object AnalysisRules {
     /** Precedence is per field so a format's amount correction can coexist with a merchant category. */
     fun effective(rules: List<AnalysisRule>): List<AnalysisRule> {
         val claimed = mutableSetOf<String>()
+        var accountClaimed = false
         return rules.mapNotNull { rule ->
             val remaining = fields(rule) - claimed
             claimed.addAll(remaining)
-            rule.copy(fields = remaining.joinToString(",")).takeIf { remaining.isNotEmpty() }
+            val account = rule.accountId?.takeUnless { accountClaimed }
+            if (account != null) accountClaimed = true
+            rule.copy(fields = remaining.joinToString(","), accountId = account)
+                .takeIf { remaining.isNotEmpty() || account != null }
         }
     }
 
@@ -261,12 +265,13 @@ object AnalysisRules {
     }
 
     fun validate(rule: AnalysisRule) {
+        require(rule.accountId == null || rule.accountId > 0) { "Choose a valid account." }
         require(rule.id.isNotBlank() && rule.name.isNotBlank()) { "Give this rule a name." }
         require(rule.name.length <= 120 && rule.prompt.length in 1..16_000) { "Keep the name under 120 characters and the prompt under 16,000." }
         require(rule.scope in setOf(AnalysisRule.FORMAT, AnalysisRule.MERCHANT)) { "Choose a matching scope." }
         require(rule.matchText.isNotBlank() && rule.matchText.length <= 8_000) { "Provide the message format or merchant to match." }
         require(rule.exampleMessage.length <= 8_000) { "Keep the saved message under 8,000 characters." }
-        require(fields(rule).isNotEmpty() && fields(rule).all { it in availableFields }) { "Select the fields this rule can change." }
+        require((fields(rule).isNotEmpty() || rule.accountId != null) && fields(rule).all { it in availableFields }) { "Select the fields this rule can change." }
         directive(rule.prompt, "Amount field")?.takeIf { "amount" in fields(rule) }?.let { value ->
             require(value.toIntOrNull()?.let { it > 0 } == true) { "Amount field must be a positive index, counting currency amounts from 1." }
             require(rule.scope == AnalysisRule.FORMAT) { "Amount extraction must match a message format." }
@@ -301,9 +306,11 @@ object AnalysisRules {
             if (original.category != corrected.category || original.customCategory != corrected.customCategory) add("category")
             if (original.amountMinor != corrected.amountMinor && original.sourceCurrency == null) add("amount")
             if (original.direction != corrected.direction) add("direction")
+            if (original.accountId != corrected.accountId) add("account")
         }
-        val owners = changed.mapNotNull { field -> effective(matches).firstOrNull { field in fields(it) }?.id }.distinct()
+        val owners = changed.mapNotNull { field -> effective(matches).firstOrNull { if (field == "account") it.accountId != null else field in fields(it) }?.id }.distinct()
         return owners.singleOrNull()?.let { id -> matches.firstOrNull { it.id == id } }
+            ?: matches.firstOrNull().takeIf { changed == setOf("account") }
     }
 
     fun propose(original: Txn, corrected: Txn, message: RawMessage, existing: AnalysisRule?): AnalysisRule? {
@@ -314,19 +321,20 @@ object AnalysisRules {
             if (original.category != corrected.category || original.customCategory != corrected.customCategory) add("category")
             if (original.amountMinor != corrected.amountMinor && original.sourceCurrency == null) add("amount")
             if (original.direction != corrected.direction) add("direction")
+            if (original.accountId != corrected.accountId) add("account")
         }
         if (changed.isEmpty()) return null
         val amountField = amounts(message.body).mapIndexedNotNull { index, value ->
             (index + 1).takeIf { value.currency == "INR" && value.amountMinor == corrected.amountMinor }
         }.singleOrNull()
         val title = titleTemplate(corrected.merchant, message.body)
-        val learnable = changed.filter { (it != "amount" || amountField != null) && (it != "title" || title != null) }
+        val learnable = changed.filter { (it != "account" || corrected.accountId != null || existing?.accountId != null) && (it != "amount" || amountField != null) && (it != "title" || title != null) }
         if (learnable.isEmpty()) return null
         // A personal correction must not silently widen an existing cross-merchant extractor.
         val reusable = existing?.takeUnless {
             (it.scope == AnalysisRule.MERCHANT && "amount" in learnable) ||
             it.scope == AnalysisRule.FORMAT && fingerprint(it.matchText).contains("{merchant}") &&
-                learnable.any { field -> field == "title" || field == "category" }
+                learnable.any { field -> field == "title" || field == "category" || field == "account" }
         }
         val directives = buildList {
             if ("title" in learnable) add("Title: $title")
@@ -345,13 +353,14 @@ object AnalysisRules {
             name = "${corrected.merchant.take(80)} messages",
             sourceId = message.sourceId.takeIf { it.isNotBlank() },
             sender = message.sender.takeIf { it.isNotBlank() },
-            matchText = formatFor(message, TemplateParser.parse(message), learnable.none { it == "title" || it == "category" }),
+            matchText = formatFor(message, TemplateParser.parse(message), learnable.none { it == "title" || it == "category" || it == "account" }),
             fields = "",
             prompt = "",
             exampleMessage = message.body,
         )).copy(
-            fields = (reusable?.let(::fields).orEmpty() + learnable).joinToString(","),
+            fields = (reusable?.let(::fields).orEmpty() + learnable.filter { it != "account" }).joinToString(","),
             prompt = prompt,
+            accountId = if ("account" in learnable) corrected.accountId else reusable?.accountId,
             exampleMessage = message.body,
         )
     }

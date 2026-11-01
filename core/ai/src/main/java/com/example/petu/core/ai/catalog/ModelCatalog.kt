@@ -6,18 +6,18 @@ object ModelCatalog {
 
     val models: List<ModelInfo> = listOf(
         ModelInfo("gemini-3.8-flash", ProviderId.GEMINI, "Gemini 3.8 Flash · latest", supportsVision = true),
-        ModelInfo("gemini-3.1-pro-preview", ProviderId.GEMINI, "Gemini 3.1 Pro · highest quality", supportsVision = true),
+        ModelInfo("gemini-3.1-pro-preview", ProviderId.GEMINI, "Gemini 3.1 Pro", supportsVision = true),
         ModelInfo("gemini-3.5-flash", ProviderId.GEMINI, "Gemini 3.5 Flash · balanced", supportsVision = true),
-        ModelInfo("gemini-3.5-flash-lite", ProviderId.GEMINI, "Gemini 3.5 Flash-Lite · fastest", supportsVision = true),
+        ModelInfo("gemini-3.5-flash-lite", ProviderId.GEMINI, "Gemini 3.5 Flash-Lite", supportsVision = true),
         ModelInfo("gemini-2.5-flash", ProviderId.GEMINI, "Gemini 2.5 Flash · legacy", supportsVision = true),
-        ModelInfo("gpt-6-astra", ProviderId.OPENAI, "GPT-6 Astra · highest quality", supportsVision = true),
+        ModelInfo("gpt-6-astra", ProviderId.OPENAI, "GPT-6 Astra", supportsVision = true),
         ModelInfo("gpt-6-sol", ProviderId.OPENAI, "GPT-6 Sol · balanced", supportsVision = true),
-        ModelInfo("gpt-6-luna", ProviderId.OPENAI, "GPT-6 Luna · fastest", supportsVision = true),
+        ModelInfo("gpt-6-luna", ProviderId.OPENAI, "GPT-6 Luna", supportsVision = true),
         ModelInfo("gpt-5", ProviderId.OPENAI, "GPT-5 · legacy", supportsVision = true),
-        ModelInfo("claude-fable-5-1", ProviderId.ANTHROPIC, "Claude Fable 5.1 · highest quality", supportsVision = true),
+        ModelInfo("claude-fable-5-1", ProviderId.ANTHROPIC, "Claude Fable 5.1", supportsVision = true),
         ModelInfo("claude-opus-5-5", ProviderId.ANTHROPIC, "Claude Opus 5.5 · deep reasoning", supportsVision = true),
         ModelInfo("claude-sonnet-5-5", ProviderId.ANTHROPIC, "Claude Sonnet 5.5 · balanced", supportsVision = true),
-        ModelInfo("claude-haiku-4-5", ProviderId.ANTHROPIC, "Claude Haiku 4.5 · fastest", supportsVision = true),
+        ModelInfo("claude-haiku-4-5", ProviderId.ANTHROPIC, "Claude Haiku 4.5", supportsVision = true),
         // ADR-004's original picks (Gemma 3 1B/Gemma 2 2B) are gated on Hugging Face
         // (login + license acceptance), including the Gemma 3 270M variant checked
         // during that investigation. Newer Gemma families need their own artifact,
@@ -33,7 +33,7 @@ object ModelCatalog {
         ModelInfo(
             id = "local-qwen3-0.6b-direct",
             provider = ProviderId.LOCAL,
-            displayName = "Qwen3 0.6B Direct · fastest",
+            displayName = "Qwen3 0.6B Direct",
             supportsVision = false,
             local = LocalModelSpec(
                 downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/" +
@@ -43,19 +43,7 @@ object ModelCatalog {
                 sha256 = "2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139",
             ),
         ),
-        ModelInfo(
-            id = "local-qwen3.5-0.8b",
-            provider = ProviderId.LOCAL,
-            displayName = "Qwen3.5 0.8B · newer",
-            supportsVision = false,
-            local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/" +
-                    "03d910d3643b5ef29babed32327bdfad39fd1aef/" +
-                    "Qwen3.5-0.8B_int8.litertlm",
-                sizeMb = 963,
-                sha256 = "64ed396fcdae75e5158945c77a08142b1322ce1bbf1be4d2198783119a1169e8",
-            ),
-        ),
+
         ModelInfo(
             id = "local-smollm2-360m",
             provider = ProviderId.LOCAL,
@@ -95,19 +83,7 @@ object ModelCatalog {
                 sha256 = "7764d4deb53800578307be33039476b38a6c370fff71bedb3c0552563e23ab02",
             ),
         ),
-        ModelInfo(
-            id = "local-qwen3-0.6b",
-            provider = ProviderId.LOCAL,
-            displayName = "Qwen3 0.6B Mixed INT4",
-            supportsVision = false,
-            local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/" +
-                    "154c5de0fc0fc5002a7da570ba8c67edffa32ca2/" +
-                    "qwen3_0_6b_mixed_int4.litertlm",
-                sizeMb = 475,
-                sha256 = "7900eb4e7362d88c58782c6f9999bb7a129e03544aa98b8f338ea0cc5d8c22c1",
-            ),
-        ),
+
         ModelInfo(
             id = "local-qwen2.5-1.5b",
             provider = ProviderId.LOCAL,
@@ -137,7 +113,7 @@ object ModelCatalog {
         ModelInfo(
             id = "local-smollm3-3b",
             provider = ProviderId.LOCAL,
-            displayName = "SmolLM3 3B · highest quality",
+            displayName = "SmolLM3 3B",
             supportsVision = false,
             local = LocalModelSpec(
                 downloadUrl = "https://huggingface.co/litert-community/SmolLM3-3B/resolve/" +
@@ -150,6 +126,12 @@ object ModelCatalog {
     )
 
     val default: ModelInfo = models.first { it.id == "gemini-3.8-flash" }
+
+    /** Only current catalog entries can be selected, downloaded or used by saved jobs. */
+    val offeredModels: List<ModelInfo> = models
+        .sortedWith(compareBy<ModelInfo> { it.provider == ProviderId.LOCAL }
+            .thenBy { if (it.provider == ProviderId.LOCAL) it.supportsVision else false }
+            .thenBy { if (it.provider == ProviderId.LOCAL) it.displayName.lowercase() else "" })
 
     fun find(id: String): ModelInfo? = models.find { it.id == id } ?: chatGptModel(id)
 

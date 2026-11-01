@@ -2,6 +2,7 @@ package com.example.petu.feature.finance.data.db
 
 import android.content.Context
 import androidx.room.Room
+import com.example.petu.feature.finance.domain.split.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -17,8 +18,8 @@ import java.util.UUID
 class FinanceMigrationTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
-    private fun createV4(name: String, variant: Int) {
-        val resource = "com.example.petu.feature.finance.data.db.FinanceDatabase/4.json"
+    private fun createV4(name: String, variant: Int, schemaVersion: Int = 4) {
+        val resource = "com.example.petu.feature.finance.data.db.FinanceDatabase/$schemaVersion.json"
         val schema = javaClass.classLoader!!.getResourceAsStream(resource)!!.bufferedReader().use { Json.parseToJsonElement(it.readText()) }
             .jsonObject.getValue("database").jsonObject
         context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
@@ -50,7 +51,7 @@ class FinanceMigrationTest {
                 db.execSQL("INSERT INTO split_receipts VALUES ('existing-receipt',9,1234)")
                 db.execSQL("UPDATE txns SET amountMinor = 16960, originalAmountMinor = 33920")
             }
-            db.version = if (variant == 0) 4 else 5
+            db.version = if (schemaVersion != 4) schemaVersion else if (variant == 0) 4 else 5
         }
     }
 
@@ -58,7 +59,7 @@ class FinanceMigrationTest {
         val name = "finance-migration-${UUID.randomUUID()}"
         createV4(name, variant)
         val room = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).allowMainThreadQueries().build()
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15).allowMainThreadQueries().build()
         try {
             // Opening runs Room's generated schema validation in addition to our assertions.
             val txn = room.txnDao().getById(9)!!
@@ -70,6 +71,7 @@ class FinanceMigrationTest {
             if (variant == 97) {
                 assertEquals(33_920L, txn.originalAmountMinor)
                 assertNull(room.sharingDao().receipt("existing-receipt")!!.payloadDigest)
+                assertNull(room.sharingDao().receipt("existing-receipt")!!.revisionJson)
             }
             assertNull(room.peopleDao().peopleSnapshot().firstOrNull()?.publicKey)
             assertNull(txn.aiAnalysisStatus)
@@ -86,10 +88,71 @@ class FinanceMigrationTest {
             assertNull(txn.analysisRuleJson)
             assertTrue(room.analysisRuleDao().snapshot().isEmpty())
             assertTrue(room.analysisRuleDao().versionsSnapshot().isEmpty())
-            assertEquals(13, room.openHelper.writableDatabase.version)
+            assertEquals(15, room.openHelper.writableDatabase.version)
         } finally { room.close(); context.deleteDatabase(name) }
     }
     @Test fun `v4 upgrade retains existing finance records`() = checkUpgrade(0)
     @Test fun `PR 94 v5 upgrade preserves local split plan`() = checkUpgrade(94)
     @Test fun `provisional PR 97 v5 upgrade retains shares and receipts`() = checkUpgrade(97)
+
+    @Test fun `v13 upgrade retains an existing replay receipt and adds nullable revision metadata`() = runBlocking {
+        val name = "finance-v13-${UUID.randomUUID()}"
+        createV4(name, 0, schemaVersion = 13)
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use {
+            it.execSQL("INSERT INTO split_receipts(transferId,txnId,receivedAt,payloadDigest) VALUES ('legacy',9,1234,'digest')")
+        }
+        val room = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
+            .addMigrations(MIGRATION_13_14, MIGRATION_14_15).allowMainThreadQueries().build()
+        try {
+            assertEquals(15, room.openHelper.writableDatabase.version)
+            assertEquals(33_920L, room.txnDao().getById(9)!!.amountMinor)
+            val receipt = room.sharingDao().receipt("legacy")!!
+            assertEquals("digest", receipt.payloadDigest)
+            assertNull(receipt.revisionJson)
+        } finally { room.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun `v13 migration backfills the matching latest received revision before ledger deletion`() = runBlocking {
+        val name = "finance-receipts-${UUID.randomUUID()}"
+        createV4(name, 0, schemaVersion = 13)
+        val sender = "00000000-0000-0000-0000-000000000001"
+        val recipient = "00000000-0000-0000-0000-000000000002"
+        val group = "00000000-0000-0000-0000-000000000003"
+        val split = SplitInfo(group, 100L, sender, "Alice", participants = listOf(
+            SplitPerson(sender, "Alice", amountMinor = 100),
+            SplitPerson(recipient, "Bob", amountMinor = 0, included = false)), revision = 2)
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use {
+            it.execSQL("UPDATE txns SET source = 'NEARBY_SPLIT', amountMinor = 0, originalAmountMinor = 100, splitGroupId = ?, splitInfoJson = ? WHERE id = 9",
+                arrayOf(group, splitJson.encodeToString(SplitInfo.serializer(), split)))
+            it.execSQL("INSERT INTO split_receipts(transferId,txnId,receivedAt) VALUES (?,9,1)", arrayOf("$group:$recipient"))
+            it.execSQL("INSERT INTO split_receipts(transferId,txnId,receivedAt) VALUES (?,9,2)", arrayOf(split.transferIdFor(recipient)))
+        }
+        val room = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
+            .addMigrations(MIGRATION_13_14, MIGRATION_14_15).allowMainThreadQueries().build()
+        try {
+            assertNull(room.sharingDao().receipt("$group:$recipient")!!.revisionJson)
+            val receipt = room.sharingDao().receipt(split.transferIdFor(recipient))!!
+            val metadata = splitJson.decodeFromString(ReceivedSplitRevision.serializer(), receipt.revisionJson!!)
+            assertEquals(2, metadata.revision)
+            assertEquals(sender, metadata.senderDeviceId)
+            room.txnDao().deleteById(9)
+            assertEquals(receipt, room.sharingDao().revisionsForGroup("$group:%").single())
+        } finally { room.close(); context.deleteDatabase(name) }
+    }
+    @Test fun `v14 migration preserves existing rules and adds nullable account mapping`() = runBlocking {
+        val name = "finance-account-${UUID.randomUUID()}"
+        createV4(name, 0, schemaVersion = 14)
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use {
+            it.execSQL("INSERT INTO analysis_rules(id,name,scope,matchText,fields,prompt,exampleMessage,enabled,priority,revision,createdAtEpochMs,updatedAtEpochMs) VALUES ('wallet','Swiggy','FORMAT','swiggy','title','Title: Swiggy','swiggy',1,0,1,1,1)")
+        }
+        val room = Room.databaseBuilder(context, FinanceDatabase::class.java, name).addMigrations(MIGRATION_14_15).allowMainThreadQueries().build()
+        try {
+            val rule = room.analysisRuleDao().snapshot().single()
+            assertNull(rule.accountId)
+            room.analysisRuleDao().upsert(rule.copy(accountId = 7))
+            assertEquals(7L, room.analysisRuleDao().snapshot().single().accountId)
+            assertEquals("SBI Card", room.accountDao().getAllSnapshot().single().name)
+        } finally { room.close(); context.deleteDatabase(name) }
+    }
+
 }

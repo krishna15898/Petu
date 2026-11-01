@@ -64,9 +64,9 @@ class IngestPipeline @Inject constructor(
     private val dedupeWindow: Duration = Duration.ofMinutes(3)
     private val processingMutex = Mutex()
 
-    suspend fun process(message: RawMessage): IngestOutcome = processingMutex.withLock {
+    suspend fun process(message: RawMessage, automaticTracking: Boolean = true, forceTracking: Boolean = false): IngestOutcome = processingMutex.withLock {
         val hash = MessageHasher.hash(message)
-        val relevant = RelevanceFilter.isLikelyTransactional(message.body)
+        val relevant = forceTracking || RelevanceFilter.isLikelyTransactional(message.body)
         val insertedId = repository.insertRawMessageIfNew(
             RawMessageRecord(
                 sourceId = message.sourceId,
@@ -75,14 +75,18 @@ class IngestPipeline @Inject constructor(
                 body = message.body,
                 postedAt = message.postedAt,
                 contentHash = hash,
-                status = if (relevant) RawMessageStatus.PROCESSING else RawMessageStatus.IGNORED_NOT_TRANSACTION,
+                status = when {
+                    !automaticTracking && !forceTracking -> RawMessageStatus.IGNORED_APP_NOT_TRACKED
+                    relevant -> RawMessageStatus.PROCESSING
+                    else -> RawMessageStatus.IGNORED_NOT_TRANSACTION
+                },
             ),
         )
 
-        // Keep every notification received from an allowed source in the audit list,
-        // even when the relevance heuristic rejects it. The user can explicitly track
-        // one of these later from Spends settings.
-        if (!relevant) {
+        // Keep every other app's notification in local history, even when that app
+        // is not selected or the relevance heuristic rejects it. Explicit tracking
+        // from captured history remains available without replaying old messages.
+        if ((!automaticTracking && !forceTracking) || !relevant) {
             return@withLock if (insertedId != null) IngestOutcome.NotRelevant else IngestOutcome.Duplicate
         }
 
@@ -174,6 +178,7 @@ class IngestPipeline @Inject constructor(
                 merchant = fixed.title ?: title,
                 category = category?.first ?: Category.OTHER,
                 customCategory = category?.second,
+                accountId = resolveRuleAccount(rules),
                 categorySource = if (category != null) CategorySource.USER else CategorySource.RULE,
                 occurredAt = message.postedAt,
                 originalOccurredAtEpochMs = message.postedAt.toEpochMilli(),
@@ -214,7 +219,7 @@ class IngestPipeline @Inject constructor(
             parsed.amountMinor
         }
         val amountMinor = convertedAmountMinor ?: 0L
-        val accountId = resolveAccount(parsed)
+        val accountId = resolveRuleAccount(rules) ?: resolveAccount(parsed)
         val merchantRaw = parsed.merchantRaw
         val merchantNormalized = merchantRaw?.let { MerchantNormalizer.normalize(it) }.orEmpty()
 
@@ -287,6 +292,11 @@ class IngestPipeline @Inject constructor(
         val zone = ZoneId.systemDefault()
         val postedAtZoned = message.postedAt.atZone(zone)
         return statedDate.atTime(postedAtZoned.toLocalTime()).atZone(zone).toInstant()
+    }
+
+    private suspend fun resolveRuleAccount(rules: List<AnalysisRule>): Long? {
+        val id = AnalysisRules.effective(rules).firstNotNullOfOrNull { it.accountId } ?: return null
+        return id.takeIf { repository.getAllAccountsSnapshot().any { account -> account.id == id && !account.isArchived } }
     }
 
     private suspend fun resolveAccount(parsed: ParsedTxn): Long? {

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class ChatCompletionRequest(
+    @SerialName("max_tokens") val maxTokens: Int,
     val model: String,
     val messages: List<ChatMessage>,
     @SerialName("response_format") val responseFormat: ChatResponseFormat? = null,

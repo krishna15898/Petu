@@ -13,7 +13,7 @@ class NutritionMiniAppTest {
     fun `startup metadata does not construct backup dependencies`() {
         var requests = 0
         val contributor = mock<NutritionBackupContributor>()
-        val app = NutritionMiniApp(Provider { requests++; contributor })
+        val app = NutritionMiniApp(Provider { requests++; contributor }, Provider { mock() })
 
         assertEquals("nutrition", app.manifest.id)
         assertNotNull(app.dashboardCard)

@@ -25,6 +25,8 @@ import kotlinx.serialization.json.encodeToJsonElement
 import javax.inject.Inject
 import javax.inject.Singleton
 import java.util.UUID
+import com.example.petu.feature.finance.domain.ingestion.notification.TrackedNotificationApp
+import com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppTracking
 
 @Serializable
 internal data class FinanceBackupPayload(
@@ -39,6 +41,10 @@ internal data class FinanceBackupPayload(
     val ownerDeviceId: String? = null,
     val analysisRules: List<AnalysisRule> = emptyList(),
     val analysisRuleVersions: List<AnalysisRuleVersion> = emptyList(),
+    val trackedApps: List<TrackedNotificationApp> = emptyList(),
+    val captureConsentVersion: Int = 0,
+    val monthlyBudgetMinor: Long? = null,
+    val trackingPatterns: List<com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern> = emptyList(),
 )
 
 @Singleton
@@ -49,19 +55,24 @@ class FinanceBackupContributor @Inject constructor(
     private val profiles: ProfileStore,
     private val localAiScheduler: FinanceLocalAiScheduler,
     private val people: PeopleRepository,
+    private val budgets: com.example.petu.feature.finance.domain.budget.FinanceBudgetSettings,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 9
+    override val version = 15
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
         val owner = profiles.ensureDeviceId()
         val consent = consentState.consentGiven.first()
+        val tracked = consentState.trackedApps.first()
+        val patterns = consentState.trackingPatterns.first()
+        val monthlyBudget = budgets.monthlyLimitMinor.first()
         val payload = db.withTransaction {
             FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
                 repository.getAllRawMessagesSnapshot(), repository.getAllCategoryRulesSnapshot(), consent,
                 people.backupSnapshot(), db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
-                db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot())
+                db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot(), tracked,
+                if (consent) FinanceConsentState.ALL_APPS_CONSENT_VERSION else 0, monthlyBudget, patterns)
         }
         return json.encodeToJsonElement(payload)
     }
@@ -69,7 +80,13 @@ class FinanceBackupContributor @Inject constructor(
     override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
         require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<FinanceBackupPayload>(payload)
-        decoded.analysisRules.forEach(AnalysisRules::validate)
+        require(decoded.monthlyBudgetMinor == null || decoded.monthlyBudgetMinor > 0) { "Invalid monthly budget." }
+        NotificationAppTracking.validate(decoded.trackedApps)
+        com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPatterns.validate(decoded.trackingPatterns)
+        decoded.analysisRules.forEach { rule ->
+            AnalysisRules.validate(rule)
+            require(rule.accountId == null || decoded.accounts.any { it.id == rule.accountId }) { "Rule account is missing from backup." }
+        }
         require(decoded.analysisRules.map { it.id }.distinct().size == decoded.analysisRules.size) { "Duplicate analysis rules in backup." }
         require(decoded.analysisRuleVersions.map { it.id }.distinct().size == decoded.analysisRuleVersions.size) { "Duplicate analysis rule versions in backup." }
         decoded.analysisRuleVersions.forEach { version ->
@@ -168,7 +185,24 @@ class FinanceBackupContributor @Inject constructor(
                 item
             }
         }
+        val restoredReceipts = com.example.petu.feature.finance.domain.split.hydrateSplitReceiptRevisions(decoded.splitReceipts, decoded.txns)
+        restoredReceipts.forEach { receipt ->
+            receipt.revisionJson?.let { raw ->
+                val split = splitJson.decodeFromString(com.example.petu.feature.finance.domain.split.ReceivedSplitRevision.serializer(), raw).also { it.validate() }
+                val recipientId = receipt.transferId.takeLast(36)
+                require(receipt.txnId >= 0 && receipt.transferId == split.transferIdFor(recipientId))
+                require(recipientId != split.senderDeviceId && recipientId in split.participantIds)
+                require(receipt.payloadDigest == null || receipt.payloadDigest.matches(Regex("[a-f0-9]{64}")))
+            }
+        }
         db.withTransaction {
+            if (!ctx.isRollback) {
+                // Hydrate before replacement removes a newer legacy ledger snapshot.
+                val currentReceipts = db.sharingDao().receiptSnapshot()
+                val hydrated = com.example.petu.feature.finance.domain.split.hydrateSplitReceiptRevisions(currentReceipts, db.txnDao().getAllSnapshot())
+                hydrated.zip(currentReceipts).filter { (after, before) -> after != before }
+                    .forEach { (receipt, _) -> db.sharingDao().updateReceipt(receipt) }
+            }
             // Ordinary older backups keep replay tombstones because other devices cannot
             // be rolled back. Internal recovery instead restores the exact staged state;
             // attempted-import delivery statuses must not suppress pre-import pending work.
@@ -183,9 +217,22 @@ class FinanceBackupContributor @Inject constructor(
             db.sharingDao().clearOutbox()
             db.sharingDao().restoreOutbox(outbox.map { delivered[it.transferId] ?: it })
             if (ctx.isRollback) db.sharingDao().clearReceipts()
-            db.sharingDao().restoreReceipts(decoded.splitReceipts)
+            else restoredReceipts.filter { it.revisionJson != null }.forEach { imported ->
+                val retained = db.sharingDao().receipt(imported.transferId)
+                if (retained != null && retained.revisionJson == null) {
+                    require(retained.payloadDigest == null || imported.payloadDigest == null ||
+                        retained.payloadDigest == imported.payloadDigest) { "Conflicting split receipt" }
+                    // Transfer identity remains stable even when restored ledger IDs differ.
+                    db.sharingDao().updateReceipt(retained.copy(revisionJson = imported.revisionJson))
+                }
+            }
+            db.sharingDao().restoreReceipts(restoredReceipts)
         }
-        consentState.setConsentGiven(decoded.captureConsentGiven)
+        consentState.setConsentGiven(decoded.captureConsentGiven && payloadVersion >= 11 &&
+            decoded.captureConsentVersion == FinanceConsentState.ALL_APPS_CONSENT_VERSION)
+        consentState.replaceTrackedApps(decoded.trackedApps)
+        consentState.replaceTrackingPatterns(decoded.trackingPatterns)
+        budgets.setMonthlyLimit(decoded.monthlyBudgetMinor)
         localAiScheduler.resumeRestoredPending()
     }
 }

@@ -3,6 +3,7 @@ package com.example.petu.backup
 import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.ai.settings.AiSettings
+import com.example.petu.core.ai.settings.AiModelSelection
 import com.example.petu.core.datastore.profile.LocalProfile
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.designsystem.theme.AccentColor
@@ -18,7 +19,7 @@ class ChatGptSelectionBackupTest {
     @Test fun `shell export import preserves a discovered ChatGPT model without credentials`() = runBlocking {
         val modelId = "chatgpt/future-account-model"
         val sourceAi = mock<AiSettings>()
-        whenever(sourceAi.defaultModelId).thenReturn(flowOf(modelId))
+        whenever(sourceAi.modelSelection).thenReturn(flowOf(AiModelSelection(modelId)))
         val theme = mock<ThemeSettings>()
         whenever(theme.accentColor).thenReturn(flowOf(AccentColor.entries.first()))
         val profile = mock<ProfileStore>()
@@ -29,7 +30,7 @@ class ChatGptSelectionBackupTest {
         val restoredAi = mock<AiSettings>()
         val restored = ShellBackupContributor(theme, restoredAi, profile)
         restored.import(archived, source.version, mock())
-        verify(restoredAi).setDefaultModelId(modelId)
+        verify(restoredAi).restoreModelSelection(AiModelSelection(modelId))
         assertEquals(ProviderId.CHATGPT, ModelCatalog.find(modelId)?.provider)
         val payload = Json.decodeFromString<ShellBackupPayload>(exported.toString())
         assertEquals(modelId, payload.defaultModelId)

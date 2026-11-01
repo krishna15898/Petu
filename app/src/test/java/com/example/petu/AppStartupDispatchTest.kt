@@ -84,7 +84,9 @@ class AppStartupDispatchTest {
                 order += "runtime"
                 null
             }.whenever(runtime).initialize()
-            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, runtime)
+            val cleanup = mock<com.example.petu.feature.nutrition.domain.async.FitbitMealDeletionScheduler>()
+            doAnswer { assertTrue(dispatcher.isRunning); null }.whenever(cleanup).resumePending()
+            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, runtime, mock(), cleanup)
             val app = application(initializer, dispatcher, ActionFeedback())
 
             app.initializeProcessWork()
@@ -93,6 +95,7 @@ class AppStartupDispatchTest {
             assertEquals(WorkInfo.State.ENQUEUED, manager.getWorkInfoById(retired.id).get()?.state)
             verify(backups, never()).requestBackup()
             verify(runtime, never()).initialize()
+            verify(cleanup, never()).resumePending()
 
             dispatcher.runAll()
 
@@ -102,6 +105,7 @@ class AppStartupDispatchTest {
             dispatcher.runAll()
             verify(backups, times(1)).requestBackup()
             verify(runtime, times(1)).initialize()
+            verify(cleanup, times(1)).resumePending()
         } finally {
             WorkManagerTestInitHelper.closeWorkDatabase()
         }

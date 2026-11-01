@@ -6,6 +6,19 @@ Topic-based findings that prevent repeated mistakes. Standing procedures live in
 [SDLC](SDLC.md), coding rules in [Development](DEVELOPMENT.md). Update a finding in
 place; task chronology and measurements belong in Notion/PR evidence.
 
+## Durable remote cleanup after local deletion
+
+Deleting the local row before calling WorkManager leaves a process-death/enqueue-failure
+gap. Persist a device-local outbox in the same database transaction as local removal,
+then recover retained intents at startup. Store the attempt count before sending so
+re-enqueue cannot reset a bounded retry policy. Retire success/failure before returning
+the work result and let new-format resumed work with no intent exit without sending.
+Keep cleanup outside portable archives; imported rows must not create remote deletions.
+An upload can return a new ID after the meal has disappeared. Atomically attach
+only that ID to live state or queue cleanup; never write the old meal snapshot back.
+Protect the already-started bounded creation/ID-retention section from caller
+cancellation, and queue stale-generation results without attaching to restored rows.
+
 ## Android and visual feedback
 
 Actual Compose rendering is possible in cloud sessions: native Robolectric graphics
@@ -16,13 +29,19 @@ See [cloud UI testing](CLOUD-UI-TESTING.md); adoption remains optional/local.
 A headless API 29 x86_64 emulator can boot without KVM and accept
 real ADB navigation, keyboards, saves and screenshot capture. Software CPU/graphics
 is slow; inspect activity/logs after wait timeouts before treating them as crashes.
-ModalBottomSheet owns a separate window Back callback. Route its dismiss request
-through the current editor focus/keyboard handler; an Activity BackHandler alone
-may not receive platform Back. Verify the keyboard is visibly open, then Back
-hides it without leaving the rule sheet. A swipe invokes dismissal after the sheet
-has transitioned to Hidden: complete that dismissal and clear the draft. Do not
-reuse the focus-only Back handler for a completed hide or the mounted editor can
-become unreachable. Verify both Back-with-keyboard and swipe-dismiss/reopen.
+Keep ANR reasons, trace timestamps and lifecycle events distinct: a later framework
+window-attachment stack does not identify earlier service-startup work or prove an
+emulator-resource cause. Keep notification snapshot IPC and extras parsing off the
+main callback thread, preserving its original restore fence.
+
+An `am start` success can merely bring an existing fixture task forward. Verify the
+expected notification ID/body in Android's notification manager before counting a
+capture or ignored-notification case; an unposted event proves neither behavior.
+
+The analysis-rule editor uses a full-screen dialog, with no draggable sheet or
+swipe-to-dismiss path. Its own window receives platform Back: first clear focus and
+hide the keyboard, then a subsequent Back leaves the editor. Do not restore the old
+sheet hide/dismiss behavior. Verify keyboard Back, page Back and reopening the draft.
 
 Native inference is deliberately guarded on emulators after a native SIGILL.
 [Functional testing](FUNCTIONAL-TESTING.md) owns the reusable interaction procedure.
@@ -83,10 +102,35 @@ Capabilities describe the exact artifact and adapter, not the model-family name.
 Nutrition's photo caller can send image-only content with system instructions;
 capability tests must cover that real shape rather than requiring invented text.
 
+LiteRT 0.17.1 gives llguidance raw SentencePiece/BPE vocabulary spellings (#3510).
+A required literal space can fail at token commit; formatting whitespace can instead
+consume the context limit. Test the exact task schema, not just a one-number demo.
+Use the owning adapter's tokenizer-aware whitespace annotation, compact ASCII
+nutrition keys and strict canonical conversion; do not drop JSON constraints or
+repair an incomplete reply. Disable MTP before engine construction for constrained
+calls (#3944). Avoid repeating the schema in a small model's prompt and bound output.
+Actual schema/serializer success still does not establish useful values: test changed
+amounts, quantity edits and macros, including the exact failing input. Keep measured
+quality failures visible and distinguish live Linux execution from Android acceptance.
+
+Cancelling a coroutine does not interrupt a synchronous native inference call.
+LiteRT 0.17.1 documents CancelProcess for async inference only, with a reported
+mid-decode cancellation teardown hang (upstream #2422); single-use async conversations
+also can omit terminal callbacks (#3266). Retain synchronous generation on its
+dedicated inference thread and preserve ownership until native returns normally.
+Discard results/errors after cancellation. Durable row deletion and notification
+clearing are immediate, but do not claim already-running native CPU work is stopped.
+Test with an actually blocked call, including late success/failure and cancellation
+before admission. Use an interrupted-native path only after its exact SDK lifecycle
+is verified; coroutine cancellation alone proves neither safe interruption nor cleanup.
+
 Cold WorkManager startup exposed a cleanup regression's five-second wall-clock
 assumption on a real runner. Use WorkManagerTestInitHelper with synchronous executors
 for its real database/cancellation assertions; close its test database afterward.
 Fix scheduling nondeterminism instead of masking it with automatic retries.
+Likewise, a `runTest` timeout can advance before hardcoded `Dispatchers.IO` work
+returns. Inject the existing IO dispatcher and share the test's scheduler when
+awaiting notification-label/tracking state; do not lengthen or retry the timeout.
 
 Compose formatting must read observable configuration locale, so date/time labels
 update on locale changes. New lint rules exposed non-observable reads in the shared
@@ -103,10 +147,19 @@ before decoding; Fitbit 401 expires credentials without replaying the failed cal
 
 Shared-expense retry is a versioned/idempotent ledger operation; allocation edits
 must not mutate a delivered revision in place. Retain remote-operation handles
-until success, including local records needed to retry synced-item deletion.
+until success, including local records needed to retry synced-item deletion. Nutrition meal deletion
+is the owner exception: remove locally first and retain only the remote ID in bounded,
+device-local WorkManager cleanup.
 Generation checks reject stale AI results after retry/delete/import. Precisely
 cleaning retired stores includes WAL/SHM/journal and DataStore scratch sidecars,
 while retaining live domains and backup archives.
+
+Provider-level limits must be asserted at the serialized HTTP boundary. A new
+LlmRequest field is ineffective if an adapter omits it from its DTO; verify both
+structured and ordinary request shapes without live paid calls. Performance data
+must keep task, outcome, sample count and hardware scope visible: a short failed
+attempt is not evidence of fast successful inference, and desktop timings are not
+phone measurements.
 
 ## Live state, release evidence and documentation
 
@@ -118,13 +171,11 @@ fallback with separate core-hour allowance and limited admin permissions.
 
 Actions artifact quota can fail publication after successful APK compilation.
 A successful assembly is not hosted CI success or a downloadable artifact. Direct
-Release delivery keeps app verification local. When secure local signing credentials
-are absent, dispatch existing-key signing from the reviewed default-branch workflow.
-Pinning signer scripts does not protect candidate-controlled workflow YAML; pass
-candidate SHAs as data and merge reviewed workflow changes before signing. Execute
-signer/verifier code from a reviewed immutable pin, separately from candidate evidence,
-and record its SHA. The alternative needs configured owner-reviewed environment
-protection; a YAML environment name alone may create an unprotected environment.
+Release uploads avoid duplicate APK artifact storage. Verify locally before
+ready-PR APK builds; tests and lint stay local, and main publication follows its
+successful build gate.
+Production secrets belong only to trusted merged-main release jobs, never PR
+workflow code. A YAML environment name alone does not prove reviewer protection.
 Verify repository settings. Install SDK command-line/signing tools explicitly rather
 than assuming `sdkmanager` is on the hosted runner's PATH. Preserve exact
 source/version/checksum and certificate gates; signing success does not establish

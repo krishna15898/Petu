@@ -36,6 +36,13 @@ class FitbitTokenExpiryTest {
     private val tokenBody = """{"access_token":"rotated-access","refresh_token":"rotated-refresh","expires_in":3600,"scope":"nutrition","token_type":"Bearer","user_id":"user"}"""
     private fun client(engine: MockEngine) = HttpClient(engine) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
 
+    @Test fun alreadyDeletedLogIsSuccessfulForBackgroundCleanup() = runBlocking {
+        val storage = Storage(expired = false)
+        val client = client(MockEngine { respond("", HttpStatusCode.NotFound) })
+        assertTrue(FitbitAuthRepositoryImpl(client, storage.prefs).deleteFoodLog(7).isSuccess)
+        client.close()
+    }
+
     @Test fun expiredTokenIsRenewedBeforeOneExplicitApiAttempt() = runBlocking {
         val storage = Storage(expired = true)
         val paths = mutableListOf<String>()

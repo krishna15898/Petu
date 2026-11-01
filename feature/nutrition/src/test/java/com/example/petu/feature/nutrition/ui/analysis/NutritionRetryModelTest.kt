@@ -45,7 +45,7 @@ class NutritionRetryModelTest {
         whenever(router.resolve(NutritionTasks.analyzeText)).thenThrow(InvalidModelSelectionException())
         val dates = mock<LocalDateSource>()
         whenever(dates.current).thenReturn(MutableStateFlow(LocalDay(LocalDate.of(2026, 10, 9), ZoneId.of("UTC"))))
-        val model = DailyAnalysisViewModel(meals, mock(), scheduler, router, BackupStateGate(RuntimeEnvironment.getApplication()), dates, SavedStateHandle())
+        val model = DailyAnalysisViewModel(meals, mock(), scheduler, router, BackupStateGate(RuntimeEnvironment.getApplication()), dates, SavedStateHandle(), mock())
         store.put("daily", model)
         model.retryAnalysis(7)
         shadowOf(Looper.getMainLooper()).idle()
@@ -56,4 +56,26 @@ class NutritionRetryModelTest {
         assertEquals("Two eggs", meals.getMealById(7)?.analysisInputText)
         Unit
     }
+    @Test fun deletingRunningMealInvalidatesRowBeforeCancellingItsGeneration() = runBlocking {
+        val meal = LoggedMeal(id = 7, foodName = "Synthetic meal", imageFileName = null, timestamp = 0,
+            nutrients = emptyList(), analysisStatus = "RUNNING", analysisJobId = "synthetic-job", fitbitLogId = 77)
+        val meals = mock<MealLogger>()
+        whenever(meals.getMealById(7)).thenReturn(meal)
+        val scheduler = mock<NutritionLocalAnalysisScheduler>()
+        val dates = mock<LocalDateSource>()
+        whenever(dates.current).thenReturn(MutableStateFlow(LocalDay(LocalDate.of(2026, 10, 9), ZoneId.of("UTC"))))
+        val gate = BackupStateGate(RuntimeEnvironment.getApplication())
+        val remote = mock<com.example.petu.feature.nutrition.domain.async.FitbitMealDeletionScheduler>()
+        val deletion = com.example.petu.feature.nutrition.domain.service.MealDeletionService(meals, gate, scheduler, remote)
+        val model = DailyAnalysisViewModel(meals, mock(), scheduler, mock(), gate, dates, SavedStateHandle(), deletion)
+        store.put("daily", model)
+        model.deleteMeal(7)
+        shadowOf(Looper.getMainLooper()).idle()
+        inOrder(meals, scheduler, remote) {
+            verify(meals).deleteMealById(7)
+            verify(scheduler).cancel(7, "synthetic-job")
+            verify(remote).enqueue(77)
+        }
+    }
+
 }

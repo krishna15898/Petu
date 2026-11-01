@@ -36,6 +36,7 @@ import com.example.petu.ui.profile.ProfileScreen
 import com.example.petu.ui.settings.AiProviderKeysScreen
 import com.example.petu.ui.settings.BackupRestoreScreen
 import com.example.petu.ui.settings.ModelSelectionScreen
+import com.example.petu.ui.settings.AboutUsScreen
 import com.example.petu.ui.settings.SettingsScreen
 import com.example.petu.ui.settings.RestoreViewModel
 import com.example.petu.ui.settings.RestoreEffect
@@ -47,18 +48,22 @@ fun AppNavHost(
     onDeepLinkHandled: () -> Unit = {},
 ) {
     val navController = rememberNavController()
-    val registry = hiltViewModel<MiniAppRegistryHolder>().registry
+    val registryHolder = hiltViewModel<MiniAppRegistryHolder>()
+    val registry = registryHolder.registry
+    val recentMiniAppId by registryHolder.recentMiniAppId.collectAsStateWithLifecycle()
     val restoreViewModel = hiltViewModel<RestoreViewModel>()
     val restoreUiState by restoreViewModel.state.collectAsStateWithLifecycle()
     val visibleApps = registry.apps.filter { it.manifest.visibleInShell }
 
     var activeMiniAppId by rememberSaveable { mutableStateOf<String?>(null) }
     val activeMiniApp = activeMiniAppId?.let(registry::byId)?.takeIf { it.manifest.visibleInShell }
+    val dockMiniApp = activeMiniApp ?: recentMiniAppId?.let(registry::byId)?.takeIf { it.manifest.visibleInShell }
     var activeTab by rememberSaveable { mutableStateOf(PetuNavTab.Home) }
 
     fun openMiniApp(app: MiniApp) {
         if (!app.manifest.visibleInShell) return
         activeMiniAppId = app.manifest.id
+        registryHolder.rememberMiniApp(app.manifest.id)
         activeTab = PetuNavTab.Apps
         navController.navigate(app.manifest.entryRoute) { launchSingleTop = true }
     }
@@ -110,6 +115,7 @@ fun AppNavHost(
                 ?.takeIf { it.manifest.visibleInShell }
                 ?.let { app ->
                     activeMiniAppId = app.manifest.id
+                    registryHolder.rememberMiniApp(app.manifest.id)
                     activeTab = PetuNavTab.Apps
                 }
         }
@@ -128,15 +134,17 @@ fun AppNavHost(
         bottomBar = {
             PetuBottomNavBar(
                 selected = activeTab,
-                appsLabel = activeMiniApp?.manifest?.displayName ?: "App",
-                appsIcon = activeMiniApp?.manifest?.icon,
-                showAppsTab = activeMiniApp != null && activeTab != PetuNavTab.Home,
+                appsLabel = dockMiniApp?.manifest?.displayName ?: "App",
+                appsIcon = dockMiniApp?.manifest?.icon,
+                showAppsTab = dockMiniApp != null,
                 onSelect = { tab ->
                     when (tab) {
                         PetuNavTab.Home -> goHome()
                         PetuNavTab.Apps -> {
-                            val app = activeMiniApp
+                            val app = dockMiniApp
                             if (app == null) goHome() else {
+                                activeMiniAppId = app.manifest.id
+                                registryHolder.rememberMiniApp(app.manifest.id)
                                 activeTab = PetuNavTab.Apps
                                 navController.navigate(app.manifest.entryRoute) {
                                     popUpTo(HomeRoute) { saveState = false }
@@ -199,6 +207,12 @@ fun AppNavHost(
                 deepLinks = listOf(navDeepLink<ModelSelectionRoute>(basePath = "petu://settings/ai-models")),
             ) { ModelSelectionScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<AiProviderKeysRoute> { AiProviderKeysScreen(onNavigateBack = { navController.popBackStack() }) }
+            composable<WalkthroughRoute> {
+                com.example.petu.ui.walkthrough.WalkthroughScreen(
+                    onFinish = { navController.popBackStack() }, onClose = { navController.popBackStack() },
+                )
+            }
+            composable<AboutUsRoute> { AboutUsScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<SettingsRoute> {
                 SettingsScreen(
                     onNavigateBack = { navController.popBackStack() },
@@ -209,6 +223,8 @@ fun AppNavHost(
                     miniAppSettingsEntries = visibleApps.flatMap { it.settingsEntries },
                     onNavigateToEntry = { route -> navController.navigate(route) },
                     onNavigateToProfile = { navController.navigate(ProfileRoute) },
+                    onNavigateToWalkthrough = { navController.navigate(WalkthroughRoute) },
+                    onNavigateToAboutUs = { navController.navigate(AboutUsRoute) },
                 )
             }
         }

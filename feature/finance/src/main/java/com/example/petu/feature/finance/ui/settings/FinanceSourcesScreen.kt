@@ -23,7 +23,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +46,7 @@ import com.example.petu.feature.finance.domain.ingestion.notification.Notificati
 fun FinanceSourcesScreen(
     onNavigateBack: () -> Unit,
     onViewCapturedNotifications: () -> Unit = {},
+    onViewTrackedApps: () -> Unit = {},
     onViewAccounts: () -> Unit = {},
     onManagePeople: () -> Unit = {},
     onViewAnalysisRules: () -> Unit = {},
@@ -67,6 +67,7 @@ fun FinanceSourcesScreen(
             Spacer(Modifier.height(18.dp))
             FinanceSettingsContent(
                 onViewCapturedNotifications = onViewCapturedNotifications,
+                onViewTrackedApps = onViewTrackedApps,
                 onViewAccounts = onViewAccounts,
                 onManagePeople = onManagePeople,
                 onViewAnalysisRules = onViewAnalysisRules,
@@ -78,6 +79,7 @@ fun FinanceSourcesScreen(
 @Composable
 fun FinanceSettingsContent(
     onViewCapturedNotifications: () -> Unit = {},
+    onViewTrackedApps: () -> Unit = {},
     onViewAccounts: () -> Unit = {},
     onManagePeople: () -> Unit = {},
     onViewAnalysisRules: () -> Unit = {},
@@ -115,17 +117,14 @@ fun FinanceSettingsContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(notificationAccessEnabled) {
-        viewModel.onNotificationAccessStateChanged(notificationAccessEnabled)
-    }
-
     var showConsentDialog by remember { mutableStateOf(false) }
     if (showConsentDialog) {
         CaptureConsentDialog(
             onAllow = {
-                viewModel.onConsentGiven()
-                showConsentDialog = false
-                openCaptureSettings()
+                viewModel.onConsentGiven {
+                    showConsentDialog = false
+                    openCaptureSettings()
+                }
             },
             onDismiss = { showConsentDialog = false },
         )
@@ -138,20 +137,27 @@ fun FinanceSettingsContent(
         PetuListRow(
             title = "Notification access",
             subtitle = when {
-                notificationAccessEnabled -> "Enabled - capturing bank/UPI notifications"
+                !uiState.consentGiven && notificationAccessEnabled -> "Paused - review all-app capture to continue"
+                notificationAccessEnabled -> "Enabled - capturing app notifications locally"
                 uiState.consentGiven ->
                     "Disabled in Android settings - tap to re-enable. Your consent is remembered."
                 else -> "Disabled - tap to enable"
             },
             onClick = {
-                if (notificationAccessEnabled) {
-                    NotificationListenerAccess.openSettings(context)
-                } else if (uiState.consentGiven) {
-                    openCaptureSettings()
-                } else {
+                if (!uiState.consentGiven) {
                     showConsentDialog = true
+                } else if (notificationAccessEnabled) {
+                    NotificationListenerAccess.openSettings(context)
+                } else {
+                    openCaptureSettings()
                 }
             },
+        )
+        PetuListDivider()
+        PetuListRow(
+            title = "Tracked apps",
+            subtitle = "Choose which apps can create spends automatically.",
+            onClick = onViewTrackedApps,
         )
         PetuListDivider()
         PetuListRow(
@@ -189,16 +195,12 @@ private fun CaptureConsentDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Automatically track transactions?") },
+        title = { Text("Capture app notifications?") },
         text = {
-            Text(
-                "Spends can read transaction notifications from your bank/UPI apps to detect " +
-                    "spending automatically. Petu uses your selected AI model for title and category " +
-                    "enrichment. If you select an online model, relevant transaction text is sent to " +
-                    "that provider; select a downloaded local model to keep AI processing on-device. " +
-                    "Analysis may finish in the background. Allow notifications if you " +
-                    "want a completion alert. You can turn automatic capture off any time from this screen.",
-            )
+            Column(Modifier.verticalScroll(rememberScrollState())) { Text(
+                "Petu can read all app notifications. History stays on your device and in encrypted backups. " +
+                    "Local AI keeps processing on-device; online AI sends transaction text to your selected provider.",
+            ) }
         },
         confirmButton = { PetuActionButton(onClick = onAllow) { Text("Allow") } },
         dismissButton = { PetuActionButton(onClick = onDismiss) { Text("Not now") } },

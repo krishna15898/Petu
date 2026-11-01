@@ -12,6 +12,7 @@ import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.service.FitbitLogService
 import java.util.Calendar
 import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -38,11 +39,16 @@ class AnalysisDateDraftTest {
         nutrients = listOf(NutrientDetail("Calories", 420.5, "kcal")),
     )
 
+    @Before fun disconnectedFitbit() = runBlocking {
+        whenever(fitbit.isConnected()).thenReturn(false)
+        Unit
+    }
+
     @After fun close() = store.clear()
 
     private fun model(state: SavedStateHandle, mealId: Long = meal.id): AnalysisViewModel =
         AnalysisViewModel(mock(), meals, mock(), fitbit,
-            BackupStateGate(RuntimeEnvironment.getApplication()), state).also {
+            BackupStateGate(RuntimeEnvironment.getApplication()), state, mock(), mock(), mock()).also {
             store.put("analysis-${++modelNumber}", it)
             it.loadLoggedMealById(mealId)
             shadowOf(Looper.getMainLooper()).idle()
@@ -69,13 +75,13 @@ class AnalysisDateDraftTest {
         assertEquals(timestamp, recreated.uiState.value.timestamp)
         verify(meals, never()).updateMeal(any())
         verify(meals, never()).logMeal(any())
-        verify(fitbit, never()).logMealToFitbitIfConnected(any())
+        verify(fitbit, never()).logMealToFitbitIfConnected(any(), eq(false))
 
         recreated.updateMeal(ParsedNutritionResponse(meal.foodName, meal.nutrients))
         shadowOf(Looper.getMainLooper()).idle()
         val updated = meal.copy(timestamp = picked)
         verify(meals, times(1)).updateMeal(updated)
-        verify(fitbit, times(1)).logMealToFitbitIfConnected(updated)
+        verify(fitbit, times(1)).logMealToFitbitIfConnected(updated, false)
         verify(meals, never()).logMeal(any())
         Unit
     }

@@ -46,5 +46,16 @@ fun AppError.toUserMessage(): String = when (this) {
         "${modelName} doesn't support ${capability}. Choose a compatible model in Settings."
     is AppError.Llm.UnparseableOutput -> "The AI returned an invalid or incomplete response. Please try again."
     is AppError.Llm.AccountAccess -> message
+    is AppError.Llm.LocalExecutionFailure -> {
+        val failure = when (stage) {
+            LocalExecutionStage.PROVIDER -> "The on-device AI runtime couldn't start."
+            LocalExecutionStage.MODEL -> "$modelName couldn't load on this device."
+            LocalExecutionStage.REQUEST -> "$modelName couldn't prepare this request."
+            LocalExecutionStage.GENERATION -> "$modelName couldn't generate a response."
+            LocalExecutionStage.CLEANUP -> "$modelName couldn't finish this request."
+        }
+        val suffix = if (detail == LocalRuntimeDetail.UNKNOWN) "" else "_${detail.name}"
+        "$failure Your input was kept. Diagnostic: LOCAL_${stage.name}_${status.name}$suffix."
+    }
     is AppError.Unexpected -> "Something went wrong. Please try again."
 }

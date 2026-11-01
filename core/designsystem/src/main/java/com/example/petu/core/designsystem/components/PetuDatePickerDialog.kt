@@ -137,19 +137,22 @@ fun PetuDatePickerDialog(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
                 )
 
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box(Modifier.align(Alignment.CenterVertically)) {
-                        PetuActionButton(onClick = { monthExpanded = true }) {
+                    IconButton(onClick = { showMonth(displayedMonth.minusMonths(1)) }, enabled = displayedMonth.isAfter(minimumMonth)) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Box(Modifier.weight(1f)) {
+                        PetuActionButton(onClick = { monthExpanded = true }, modifier = Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 9.dp)) {
                             Text(
-                                displayedMonth.month.getDisplayName(TextStyle.FULL, locale),
+                                displayedMonth.month.getDisplayName(TextStyle.SHORT, locale),
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f, fill = false),
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                             Icon(
                                 Icons.Filled.ArrowDropDown,
@@ -171,12 +174,14 @@ fun PetuDatePickerDialog(
                         )
                     }
 
-                    Box(Modifier.align(Alignment.CenterVertically)) {
-                        PetuActionButton(onClick = { yearExpanded = true }) {
+                    Box(Modifier.weight(1f)) {
+                        PetuActionButton(onClick = { yearExpanded = true }, modifier = Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 9.dp)) {
                             Text(
                                 displayedMonth.year.toString(),
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f, fill = false),
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                             Icon(
                                 Icons.Filled.ArrowDropDown,
@@ -196,28 +201,8 @@ fun PetuDatePickerDialog(
                         )
                     }
 
-                    // Keep navigation together; wrap it below selectors when space is tight.
-                    Row(Modifier.align(Alignment.CenterVertically)) {
-                        IconButton(
-                            onClick = { showMonth(displayedMonth.minusMonths(1)) },
-                            enabled = displayedMonth.isAfter(minimumMonth),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = "Previous month",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        IconButton(
-                            onClick = { showMonth(displayedMonth.plusMonths(1)) },
-                            enabled = displayedMonth.isBefore(maximumMonth),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Next month",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                    IconButton(onClick = { showMonth(displayedMonth.plusMonths(1)) }, enabled = displayedMonth.isBefore(maximumMonth)) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
 

@@ -4,8 +4,10 @@ Keep one regression per distinct behavior at the lowest layer that can prove it.
 Reuse an existing case before adding another. Cover success, invalid input and
 failure/recovery boundaries; do not duplicate the same assertions across layers.
 Run affected checks while developing, then the complete unit gate locally before
-pushing app changes. App compilation, the full retained unit gate and APK/R8 builds
-run locally; the manual Actions workflow signs a verified staged APK only.
+pushing app changes. App compilation, the full retained unit gate, lint and APK/R8
+builds pass locally first. All test execution and lint stay local; ready PR CI
+builds APKs and checks packaged contracts only. After a
+verified merge to main, CI builds with production inputs and publishes a signed APK.
 Use controllable schedulers/executors for asynchronous framework tests; a short
 wall-clock deadline should not decide correctness on a cold runner. Fix timing
 flakiness rather than adding test retries.
@@ -18,11 +20,10 @@ flakiness rather than adding test retries.
 | Complete unit gate | `./gradlew ciUnitTest -Ppetu.unitTestForks=2 --max-workers=2` |
 | APK / Android test-source / release gate | `./gradlew ciBuild :app:assembleRelease` |
 | CI helper changes only | `python3 -m unittest discover -s .github/scripts -p 'test_*.py'` and `actionlint` |
-| Local lint only | `bash scripts/lint.sh` (or the changed module's `lintDebug`) |
+| All-module lint | `bash scripts/lint.sh` (or the changed module's `lintDebug`) |
 | Minified local-runtime JNI contracts | `python3 .github/scripts/ci_support.py check-jni` after `:app:assembleRelease` |
 
-The compile-only `bash scripts/preflight.sh` hook is early feedback, early
-feedback. Unit tests already compile their dependencies. Android test sources
+The compile-only `bash scripts/preflight.sh` hook is early feedback. Unit tests already compile their dependencies. Android test sources
 compile in local preflight and complete local delivery verification. Device UI tests and
 Markdown link checks stay local.
 
@@ -33,7 +34,7 @@ These are coverage areas, not additional suites to run alongside `ciUnitTest`.
 | Area | Distinct invariants to keep covered |
 | --- | --- |
 | Spends | Relevant capture / dedupe; amount, direction, merchant digits and dates; reusable format/prompt rules and applied revisions; filters; live analysis updates preserve unsaved edits. |
-| Nutrition | Typed nutrient normalization and totals; text/photo/voice inputs; notification routing by saved status; failed synced-meal deletion retains its retry handle. |
+| Nutrition | Typed nutrient normalization and totals; text/photo/voice inputs; notification routing by saved status; local meal deletion is immediate while bounded Fitbit cleanup stays durable and independent. |
 | Period | Cycle/date boundaries, predictions, symptom persistence and history formatting. |
 | Durable analysis | Pinned model/generation; pending/running/success/failure; stale result rejection after retry/delete/import; cancellation; one failed attempt, explicit retry only. |
 | AI / credentials | Routing and capabilities; malformed JSON/stream completion; quota/auth guidance; PKCE/OIDC/callback checks; grant rotation, revocation and account isolation; Fitbit 401 expiry without replay. |
@@ -87,13 +88,24 @@ and the distinction between fixtures and a running Android app.
 The complete local delivery gate retains every shipped module's unit tests,
 debug/androidTest compilation, release R8, JNI/navigation/version checks and local
 lint. Use `bash scripts/codespaces-verify.sh` with the SDK/JDK environment configured,
-or `scripts/local-release.sh` for isolated exact-source staging. Do not run native
+from the exact source checkout. Do not run native
 model engines concurrently with memory-heavy Gradle work.
 
-Actions performs manually requested signing only. It does not compile/test the app
-or use Actions artifact storage. Local passes establish local verification; signing
-runner success does not establish hosted app verification. Preserve strict Gradle
-configuration caching and build caching. Compare elapsed time and resource use
-before adding parallel processes.
+All unit, helper, integration, instrumentation and device tests run locally only;
+lint and Markdown links stay local too. Keep every retained test. Run the full local
+gate before a batched push/readiness; use the emulator/device acceptance procedure
+for affected integrations and report unavailable live checks explicitly.
+
+`Android CI` builds debug and release R8 APKs on ready PRs, main pushes and manual
+dispatch, with source/module guards and packaged JNI/navigation/version checks.
+It does not compile androidTest sources, execute tests or run lint. Drafts skip
+Android work, and superseded PR runs cancel. The single `verify-pr` job builds
+APKs; failed or cancelled builds block main publication.
+
+PR jobs use empty provider keys. A main-only release job runs after the successful
+build gate, builds with existing provider inputs and signs with the production
+certificate. Signed Releases contain no unsigned staging assets. Local test passes,
+hosted build success and signing success are different evidence; report each
+accurately. Preserve strict configuration caching and build caching.
 
 Security-review context: [docs/threat-model.md](docs/threat-model.md).

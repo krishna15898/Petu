@@ -9,6 +9,7 @@ import com.example.petu.core.ai.provider.LlmResponse
 import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.LocalExecutionStage
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -17,9 +18,14 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ResponseFormat
 import com.google.ai.edge.litertlm.ThinkingConfig
+import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -70,17 +76,23 @@ class LocalLlmProvider @Inject constructor(
             return AppResult.Failure(AppError.Llm.LocalModelUnavailable)
         }
 
-        val modelFile = modelManager.localModelFile(request.model.id)
-            ?: return AppResult.Failure(AppError.Llm.LocalModelUnavailable)
-
+        var stage = LocalExecutionStage.MODEL
         return try {
+            val modelFile = modelManager.localModelFile(request.model.id)
+                ?: return AppResult.Failure(AppError.Llm.LocalModelUnavailable)
+            stage = LocalExecutionStage.REQUEST
             val contents = Contents.of(localMessageParts<Content>(
                 request.parts, request.model.supportsVision, Content::Text, Content::ImageBytes,
             ))
             withContext(inferenceDispatcher) {
-                val engine = engineFor(request.model.id, modelFile.path, request.model.supportsVision)
+                stage = LocalExecutionStage.MODEL
+                val engine = engineFor(request.model.id, modelFile.path, needsLocalVision(request.parts))
+                // Engine loading itself has no cancellation API; do not start generation
+                // if deletion/cancellation happened while it was loading.
+                currentCoroutineContext().ensureActive()
+                stage = LocalExecutionStage.REQUEST
                 val systemInstruction = buildSystemInstruction(request.system, request.jsonSchema)
-                val responseFormat = request.jsonSchema?.let { ResponseFormat.json(it.toString()) }
+                val responseFormat = request.jsonSchema?.let { ResponseFormat.json(localResponseSchema(it).toString()) }
 
                 // Conversation is AutoCloseable, not java.io.Closeable, so the stdlib's
                 // Closeable-bound `use {}` doesn't apply here - close manually instead.
@@ -91,25 +103,33 @@ class LocalLlmProvider @Inject constructor(
                         // JSON constraints apply to the final answer, not a
                         // model's optional thought-channel preface.
                         thinkingConfig = responseFormat?.let { ThinkingConfig(enableThinking = false) },
+                        maxOutputToken = request.maxOutputTokens,
+                        samplerConfig = responseFormat?.let { SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0) },
                     ),
                 )
-                val text = try {
-                    // Message has no .text convenience property in this build (checked
-                    // by decompiling the pinned LiteRT-LM AAR, not just the docs, after
-                    // that assumption broke CI) - text parts live in message.contents.contents
-                    // (Message.contents: Contents, Contents.contents: List<Content>).
-                    val responseParts = conversation.sendMessage(contents, responseFormat = responseFormat).contents.contents
-                    responseParts.filterIsInstance<Content.Text>().joinToString(separator = "") { it.text }
-                } finally {
+                stage = LocalExecutionStage.GENERATION
+                val text = runLocalGeneration(generate = {
+                    awaitLocalGeneration(generate = {
+                        conversation.sendMessage(contents, responseFormat = responseFormat,
+                            maxOutputToken = request.maxOutputTokens,
+                            thinkingConfig = responseFormat?.let { ThinkingConfig(enableThinking = false) })
+                            .contents.contents.filterIsInstance<Content.Text>()
+                            .joinToString(separator = "") { it.text }
+                    })
+                }, close = { generationFailed ->
+                    // Cleanup must not replace the original generation/cancellation failure.
+                    if (!generationFailed) stage = LocalExecutionStage.CLEANUP
                     conversation.close()
-                }
+                })
 
                 AppResult.Success(LlmResponse(text = text, usage = null))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppResult.Failure(AppError.Unexpected(e))
+            AppResult.Failure(localExecutionFailure(request.model.displayName, stage, e))
+        } catch (e: LinkageError) {
+            AppResult.Failure(localExecutionFailure(request.model.displayName, stage, e))
         }
     }
 
@@ -117,7 +137,9 @@ class LocalLlmProvider @Inject constructor(
     // decoder. LlmService still validates the result; a failure never retries or
     // falls back to unconstrained generation.
     private fun buildSystemInstruction(system: String?, jsonSchema: JsonObject?): String? {
-        val schemaInstruction = jsonSchema?.let { "Respond with JSON only, matching this schema:\n$it" }
+        // The decoder already receives the schema. Repeating it consumes the small
+        // bundles' context and can make models copy example values instead of the input.
+        val schemaInstruction = jsonSchema?.let { "Return compact JSON only, following the requested structure." }
         return listOfNotNull(system, schemaInstruction).takeIf { it.isNotEmpty() }?.joinToString(separator = "\n\n")
     }
 
@@ -138,22 +160,26 @@ class LocalLlmProvider @Inject constructor(
             Build.MANUFACTURER == "Genymotion" ||
             (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic"))
 
-    private suspend fun engineFor(modelId: String, modelPath: String, supportsVision: Boolean): Engine = engineMutex.withLock {
+    @OptIn(ExperimentalApi::class)
+    private suspend fun engineFor(modelId: String, modelPath: String, needsVision: Boolean): Engine = engineMutex.withLock {
         val current = engine
-        if (current != null && loadedModelId == modelId && loadedVision == supportsVision) return current
+        if (current != null && canReuseLocalEngine(loadedModelId, loadedVision, modelId, needsVision)) return current
 
         engine = null
         loadedModelId = null
         current?.close()
+        // MTP speculative decoding does not preserve constrained grammar state on
+        // the pinned SDK (upstream #3944). Read by the SDK during engine construction.
+        ExperimentalFlags.enableSpeculativeDecoding = false
         val newEngine = Engine(
             EngineConfig(modelPath = modelPath, backend = Backend.CPU(),
-                visionBackend = if (supportsVision) Backend.CPU() else null,
+                visionBackend = if (needsVision) Backend.CPU() else null,
                 cacheDir = context.cacheDir.path),
         )
         newEngine.initialize()
         engine = newEngine
         loadedModelId = modelId
-        loadedVision = supportsVision
+        loadedVision = needsVision
         newEngine
     }
 }

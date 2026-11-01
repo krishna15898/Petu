@@ -41,6 +41,16 @@ class NutritionMigrationTest {
             val columns = if (version >= 4) "(id,foodName,imageFileName,timestamp,nutrients,fitbitLogId)" else
                 "(id,foodName,imageFileName,timestamp,nutrients)"
             db.execSQL("INSERT INTO logged_meals $columns VALUES (1,'Breakfast','meal.jpg',1234,'[]'$fitbitValue)")
+            if (version >= 6) {
+                listOf("analysisStatus", "analysisInputText", "analysisModelId", "analysisJobId", "analysisError")
+                    .forEach { db.execSQL("ALTER TABLE logged_meals ADD COLUMN $it TEXT") }
+            }
+            if (version >= 7) db.execSQL("CREATE TABLE fitbit_meal_deletions (logId INTEGER NOT NULL, attempts INTEGER NOT NULL, PRIMARY KEY(logId))")
+            if (version >= 8) db.execSQL("ALTER TABLE logged_meals ADD COLUMN analysisEditInstruction TEXT")
+            if (version >= 9) {
+                db.execSQL("ALTER TABLE logged_meals ADD COLUMN fitbitSyncError TEXT")
+                db.execSQL("ALTER TABLE logged_meals ADD COLUMN fitbitSyncAttemptId TEXT")
+            }
             db.version = version
         }
     }
@@ -49,11 +59,14 @@ class NutritionMigrationTest {
         val name = "nutrition-migration-$origin-${UUID.randomUUID()}"
         createHistoricalDatabase(name, origin)
         val room = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
             .allowMainThreadQueries()
             .build()
         try {
             val db = room.openHelper.writableDatabase
+            db.query("SELECT count(*) FROM fitbit_meal_deletions").use { cursor ->
+                assertTrue(cursor.moveToFirst()); assertEquals(0, cursor.getInt(0))
+            }
             db.query("SELECT foodName,imageFileName,fitbitLogId FROM logged_meals WHERE id=1").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("Breakfast", cursor.getString(0))
@@ -66,13 +79,16 @@ class NutritionMigrationTest {
                     assertEquals(2200.0, cursor.getDouble(0), 0.0)
                 }
             }
-            db.query("SELECT analysisStatus,analysisInputText,analysisModelId,analysisJobId,analysisError FROM logged_meals WHERE id=1").use { cursor ->
+            db.query("SELECT analysisStatus,analysisInputText,analysisModelId,analysisJobId,analysisError,analysisEditInstruction,fitbitSyncError,fitbitSyncAttemptId FROM logged_meals WHERE id=1").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertTrue(cursor.isNull(0))
                 assertTrue(cursor.isNull(1))
                 assertTrue(cursor.isNull(2))
                 assertTrue(cursor.isNull(3))
                 assertTrue(cursor.isNull(4))
+                assertTrue(cursor.isNull(5))
+                assertTrue(cursor.isNull(6))
+                assertTrue(cursor.isNull(7))
             }
             db.query("PRAGMA table_info(logged_meals)").use { cursor ->
                 val nameIndex = cursor.getColumnIndexOrThrow("name")
@@ -83,7 +99,10 @@ class NutritionMigrationTest {
                 }
                 assertTrue(imageNullable)
             }
-            assertEquals(6, db.version)
+            db.query("SELECT count(*) FROM nutrition_target_jobs").use { cursor ->
+                assertTrue(cursor.moveToFirst()); assertEquals(0, cursor.getInt(0))
+            }
+            assertEquals(10, db.version)
             db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='saved_meals'").use { cursor ->
                 assertFalse("saved_meals missing", !cursor.moveToFirst())
             }
@@ -93,8 +112,13 @@ class NutritionMigrationTest {
         }
     }
 
-    @Test fun `v1 upgrades to v6 without losing meals`() = assertUpgradeFrom(1)
-    @Test fun `v2 upgrades to v6 without losing targets`() = assertUpgradeFrom(2)
-    @Test fun `v3 upgrades to v6 after nullable image transition`() = assertUpgradeFrom(3)
-    @Test fun `v4 upgrades to v6 preserving Fitbit ids`() = assertUpgradeFrom(4)
+    @Test fun `v1 upgrades to v10 without losing meals`() = assertUpgradeFrom(1)
+    @Test fun `v2 upgrades to v10 without losing targets`() = assertUpgradeFrom(2)
+    @Test fun `v3 upgrades to v10 after nullable image transition`() = assertUpgradeFrom(3)
+    @Test fun `v5 upgrades to v10 preserving Fitbit ids`() = assertUpgradeFrom(5)
+    @Test fun `v6 upgrades to v10 preserving meals and empty cleanup outbox`() = assertUpgradeFrom(6)
+    @Test fun `v4 upgrades to v10 preserving Fitbit ids`() = assertUpgradeFrom(4)
+    @Test fun `v7 adds pending edit input without changing existing meals`() = assertUpgradeFrom(7)
+    @Test fun `v8 adds durable Fitbit retry without changing existing meals`() = assertUpgradeFrom(8)
+    @Test fun `v9 adds durable target jobs without changing existing meals or targets`() = assertUpgradeFrom(9)
 }

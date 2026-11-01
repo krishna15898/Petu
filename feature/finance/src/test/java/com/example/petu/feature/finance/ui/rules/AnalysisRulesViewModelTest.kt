@@ -5,6 +5,7 @@ import com.example.petu.core.backup.BackupStateGate
 import org.robolectric.RuntimeEnvironment
 import androidx.lifecycle.ViewModelStore
 import com.example.petu.feature.finance.data.db.AnalysisRuleDao
+import com.example.petu.feature.finance.data.db.AccountDao
 import com.example.petu.feature.finance.data.db.FinanceDatabase
 import com.example.petu.feature.finance.data.model.AnalysisRule
 import com.example.petu.feature.finance.data.model.AnalysisRulePreview
@@ -42,6 +43,7 @@ class AnalysisRulesViewModelTest {
     private val repository = mock<AnalysisRuleRepository>()
     private val db = mock<FinanceDatabase>()
     private val dao = mock<AnalysisRuleDao>()
+    private val accounts = mock<AccountDao>()
     private val scheduler = mock<AnalysisRulePreviewScheduler>()
     private val store = ViewModelStore()
 
@@ -50,6 +52,8 @@ class AnalysisRulesViewModelTest {
         whenever(repository.get(rule.id)).thenReturn(rule.copy(prompt = "Category: Current preference", revision = 4))
         whenever(repository.versions(rule.id)).thenReturn(emptyList())
         whenever(db.analysisRuleDao()).thenReturn(dao)
+        whenever(db.accountDao()).thenReturn(accounts)
+        whenever(accounts.observeAll()).thenReturn(flowOf(emptyList()))
         whenever(dao.getPreview(pending.id)).thenAnswer { persisted.value }
         whenever(dao.observePreview(pending.id)).thenReturn(persisted)
         AnalysisRulesViewModel(repository, db, scheduler, BackupStateGate(RuntimeEnvironment.getApplication())).also { store.put("rules", it); idle() }

@@ -17,6 +17,10 @@ import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
 import com.example.petu.feature.finance.domain.split.*
 import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRules
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.example.petu.feature.finance.domain.ingestion.notification.TrackedNotificationApp
+import com.example.petu.feature.finance.domain.ingestion.notification.NotificationAppTracking
+import org.mockito.kotlin.any
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -48,7 +52,7 @@ class FinanceSharingBackupTest {
     private val receiver = "00000000-0000-0000-0000-000000000002"
     private val readContext = object : BackupReadContext { override suspend fun getFile(relativePath: String): File? = null }
     private val writeContext = object : BackupWriteContext { override suspend fun putFile(relativePath: String, source: File) = Unit }
-    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate)
+    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>, val consent: MutableStateFlow<Boolean>, val budget: MutableStateFlow<Long?>, val patterns: MutableStateFlow<List<com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern>>)
 
     private suspend fun fixture(id: String): Fixture {
         val context: Context = RuntimeEnvironment.getApplication()
@@ -59,7 +63,19 @@ class FinanceSharingBackupTest {
         whenever(profiles.ensureDeviceId()).thenReturn(id)
         whenever(profiles.snapshot()).thenReturn(LocalProfile(id, if (id == sender) "Alice" else "Bob", null, true))
         val consent = mock<FinanceConsentState>()
-        whenever(consent.consentGiven).thenReturn(flowOf(true))
+        val expandedConsent = MutableStateFlow(true)
+        whenever(consent.consentGiven).thenReturn(expandedConsent)
+        whenever(consent.setConsentGiven(any())).thenAnswer { expandedConsent.value = it.getArgument(0); Unit }
+        val tracked = MutableStateFlow<List<TrackedNotificationApp>>(emptyList())
+        val patterns = MutableStateFlow<List<com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern>>(emptyList())
+        whenever(consent.trackingPatterns).thenReturn(patterns)
+        whenever(consent.replaceTrackingPatterns(any())).thenAnswer { patterns.value = it.getArgument(0); Unit }
+        whenever(consent.trackedApps).thenReturn(tracked)
+        whenever(consent.replaceTrackedApps(any())).thenAnswer { tracked.value = it.getArgument(0); Unit }
+        val budgets = mock<com.example.petu.feature.finance.domain.budget.FinanceBudgetSettings>()
+        val limit = MutableStateFlow<Long?>(null)
+        whenever(budgets.monthlyLimitMinor).thenReturn(limit)
+        whenever(budgets.setMonthlyLimit(org.mockito.kotlin.anyOrNull())).thenAnswer { limit.value = it.getArgument(0); Unit }
         val scheduler = mock<AutoBackupScheduler>()
         val repo = RoomFinanceRepositoryImpl(
             db.accountDao(),
@@ -73,9 +89,70 @@ class FinanceSharingBackupTest {
         return Fixture(
             db,
             SharingRepository(db, profiles, scheduler, people, gate),
-            FinanceBackupContributor(repo, consent, db, profiles, mock(), people),
+            FinanceBackupContributor(repo, consent, db, profiles, mock(), people, budgets),
             gate,
+            tracked,
+            expandedConsent,
+            limit,
+            patterns,
         )
+    }
+
+    @Test fun versionedAllAppConsentRoundTripsButOlderArchivesNeverGrantExpandedScope() = runBlocking {
+        val from = fixture(sender)
+        val payload = from.backup.export(writeContext)
+        assertEquals(15, from.backup.version)
+        val restored = fixture(receiver)
+        restored.backup.import(payload, 11, readContext)
+        assertTrue(restored.consent.value)
+        restored.backup.import(JsonObject(payload.jsonObject - "captureConsentVersion"), 10, readContext)
+        assertFalse(restored.consent.value)
+        restored.backup.import(payload, 10, readContext)
+        assertFalse(restored.consent.value)
+    }
+
+    @Test fun trackingFormatsRoundTripAndOlderArchivesNeverEnableThem() = runBlocking {
+        val from = fixture(sender); val into = fixture(receiver)
+        val pattern = com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern(
+            "owned-format", "notification", "dev.synthetic.messages", "Messages", "sent rs.{number} from bank account {number}", 1)
+        from.patterns.value = listOf(pattern)
+        val payload = from.backup.export(writeContext)
+        into.backup.import(payload, from.backup.version, readContext)
+        assertEquals(listOf(pattern), into.patterns.value)
+        into.backup.import(JsonObject(payload.jsonObject - "trackingPatterns"), 12, readContext)
+        assertTrue(into.patterns.value.isEmpty())
+    }
+
+    @Test fun trackedAppsAndUnselectedAppHistoryRoundTripAndOlderArchivesUseDefaults() = runBlocking {
+        val from = fixture(sender)
+        val apps = listOf(TrackedNotificationApp("com.google.android.apps.nbu.paisa.user", "Google Pay", false),
+            TrackedNotificationApp("dev.synthetic.chat", "Synthetic Chat", true))
+        from.trackedApps.value = apps
+        from.budget.value = 500_000L
+        val record = RawMessageRecord(id = 123, sourceId = "notification", sender = "dev.synthetic.chat", sourceLabel = "Synthetic Chat",
+            body = "Synthetic notification", postedAt = Instant.EPOCH, contentHash = "chat-fixture", status = RawMessageStatus.IGNORED_APP_NOT_TRACKED)
+        from.db.rawMessageDao().insert(record)
+        val payload = from.backup.export(writeContext)
+        val restored = fixture(receiver)
+        restored.backup.import(payload, 10, readContext)
+        assertEquals(apps, restored.trackedApps.value)
+        assertEquals(500_000L, restored.budget.value)
+        assertEquals(record, restored.db.rawMessageDao().getById(123))
+        restored.backup.import(JsonObject(payload.jsonObject - "trackedApps" - "monthlyBudgetMinor"), 9, readContext)
+        assertTrue(restored.trackedApps.value.isEmpty())
+        assertNull(restored.budget.value)
+        assertTrue(NotificationAppTracking.enabled("com.google.android.apps.nbu.paisa.user", "Google Pay", null, restored.trackedApps.value))
+        assertFalse(NotificationAppTracking.enabled("dev.synthetic.chat", "Synthetic Chat", null, restored.trackedApps.value))
+    }
+
+    @Test fun invalidDuplicateTrackedAppsFailBeforeReplacingSavedRecords() = runBlocking {
+        val fixture = fixture(sender)
+        val payload = Json.decodeFromJsonElement<FinanceBackupPayload>(fixture.backup.export(writeContext))
+        val app = TrackedNotificationApp("dev.synthetic.chat", "Chat", true)
+        val invalid = Json.encodeToJsonElement(payload.copy(trackedApps = listOf(app, app)))
+        val existing = fixture.db.rawMessageDao().getAllSnapshot()
+        assertTrue(runCatching { fixture.backup.import(invalid, 10, readContext) }.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(existing, fixture.db.rawMessageDao().getAllSnapshot())
     }
 
     @Test fun analysisRulesPromptsVersionsAndPinnedSpendsSurviveFullRestore() = runBlocking {
@@ -219,7 +296,7 @@ class FinanceSharingBackupTest {
         val from = fixture(sender)
         queued(from)
         val original = from.db.txnDao().getAllSnapshot().single()
-        from.splits.editSplit(original, listOf(60, 40))
+        from.splits.editSplit(original, listOf(100, 0), includedParticipantIds = setOf(sender))
 
         val edited = from.db.txnDao().getAllSnapshot().single()
         val split = edited.splitInfoOrNull()!!
@@ -236,7 +313,12 @@ class FinanceSharingBackupTest {
         val restoredSplit = restored.splitInfoOrNull()!!
         assertEquals(2, restoredSplit.revision)
         assertEquals(1, restoredSplit.editHistory.size)
-        assertEquals(listOf(60, 40), restoredSplit.allocationPercents)
+        assertEquals(listOf(100, 0), restoredSplit.allocationPercents)
+        assertFalse(restoredSplit.participants.last().included)
+        assertEquals(0L, restoredSplit.participants.last().amountMinor)
+        assertTrue(restoredSplit.editHistory.single().participants.last().included)
+        val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), from.db.sharingDao().outboxSnapshot().single().payloadJson)
+        assertFalse(transfer.split.participants.last().included)
         assertEquals(original.occurredAt.toEpochMilli(), restored.originalOccurredAtEpochMs)
     }
 
@@ -293,6 +375,79 @@ class FinanceSharingBackupTest {
         assertEquals(1, to.db.sharingDao().receiptSnapshot().size)
         assertFalse(to.splits.receiveSplit(NearbyProfile(sender, "Alice", publicKey = testPublicKey(1)), transfer).created)
         assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
+    }
+
+    @Test fun `first seen removal metadata survives restore and prevents a late original expense`() = runBlocking {
+        val from = fixture(sender)
+        val first = queued(from)
+        from.splits.editSplit(from.db.txnDao().getAllSnapshot().single(), listOf(100, 0), includedParticipantIds = setOf(sender))
+        val removal = splitJson.decodeFromString(SplitTransfer.serializer(), from.db.sharingDao().outboxSnapshot().single().payloadJson)
+        val to = fixture(receiver)
+        val senderProfile = NearbyProfile(sender, "Alice", publicKey = testPublicKey(1))
+        to.splits.remember(senderProfile);to.splits.savePerson(sender, "Alice")
+        assertFalse(to.splits.receiveSplit(senderProfile, removal).created)
+        assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
+        val backup = to.backup.export(writeContext)
+        to.db.sharingDao().clearReceipts()
+        to.backup.import(backup, to.backup.version, readContext)
+        assertNotNull(to.db.sharingDao().receipt(removal.transferId)!!.revisionJson)
+        assertFalse(to.splits.receiveSplit(senderProfile, first).created)
+        assertTrue(to.db.txnDao().getAllSnapshot().isEmpty())
+    }
+
+    @Test fun `legacy imported and retained receipts hydrate before an older restore removes the ledger`() = runBlocking {
+        val from = fixture(sender)
+        val first = queued(from)
+        from.splits.editSplit(from.db.txnDao().getAllSnapshot().single(), listOf(100, 0), includedParticipantIds = setOf(sender))
+        val removal = splitJson.decodeFromString(SplitTransfer.serializer(), from.db.sharingDao().outboxSnapshot().single().payloadJson)
+        val legacy = fixture(receiver)
+        val senderProfile = NearbyProfile(sender, "Alice", publicKey = testPublicKey(1))
+        legacy.splits.remember(senderProfile);legacy.splits.savePerson(sender, "Alice")
+        val txnId = legacy.db.txnDao().upsert(Txn(amountMinor = 0, direction = Direction.DEBIT,
+            merchant = "Dinner", category = Category.OTHER, occurredAt = Instant.EPOCH,
+            source = TxnSource.NEARBY_SPLIT, splitGroupId = removal.split.groupId,
+            originalAmountMinor = removal.split.originalAmountMinor,
+            splitInfoJson = splitJson.encodeToString(SplitInfo.serializer(), removal.split)))
+        legacy.db.sharingDao().insertReceipt(ReceivedSplit(removal.transferId, txnId, 1))
+        val archive = legacy.backup.export(writeContext)
+        val restored = fixture(receiver)
+        val emptyArchive = restored.backup.export(writeContext)
+        restored.backup.import(archive, 13, readContext)
+        val hydrated = restored.db.sharingDao().receipt(removal.transferId)!!
+        assertNotNull(hydrated.revisionJson)
+        assertNull(hydrated.payloadDigest)
+        restored.db.sharingDao().updateReceipt(hydrated.copy(revisionJson = null))
+        restored.backup.import(emptyArchive, 13, readContext)
+        assertTrue(restored.db.txnDao().getAllSnapshot().isEmpty())
+        assertNotNull(restored.db.sharingDao().receipt(removal.transferId)!!.revisionJson)
+        restored.splits.remember(senderProfile);restored.splits.savePerson(sender, "Alice")
+        val result = restored.splits.receiveSplit(senderProfile, first)
+        assertTrue(result.accepted)
+        assertFalse(result.created)
+        assertTrue(restored.db.txnDao().getAllSnapshot().isEmpty())
+        assertFalse(restored.splits.receiveSplit(senderProfile, removal).created)
+        assertEquals(removal.digest(), restored.db.sharingDao().receipt(removal.transferId)!!.payloadDigest)
+
+        // A retained legacy receipt can outlive its transaction, with a different ID
+        // from the restored ledger. Merge by transfer identity, preserving the receipt.
+        val collision = fixture(receiver)
+        val retained = ReceivedSplit(removal.transferId, txnId + 100, 123)
+        collision.db.sharingDao().insertReceipt(retained)
+        collision.backup.import(archive, 13, readContext)
+        val merged = collision.db.sharingDao().receipt(removal.transferId)!!
+        assertEquals(retained.copy(revisionJson = hydrated.revisionJson), merged)
+        collision.db.txnDao().deleteById(collision.db.txnDao().getAllSnapshot().single().id)
+        collision.splits.remember(senderProfile);collision.splits.savePerson(sender, "Alice")
+        assertFalse(collision.splits.receiveSplit(senderProfile, first).created)
+        assertTrue(collision.db.txnDao().getAllSnapshot().isEmpty())
+
+        legacy.db.sharingDao().updateReceipt(legacy.db.sharingDao().receipt(removal.transferId)!!.copy(payloadDigest = removal.digest()))
+        val conflicting = fixture(receiver)
+        val conflictingReceipt = retained.copy(payloadDigest = "f".repeat(64))
+        conflicting.db.sharingDao().insertReceipt(conflictingReceipt)
+        assertTrue(runCatching { conflicting.backup.import(legacy.backup.export(writeContext), 13, readContext) }.isFailure)
+        assertEquals(conflictingReceipt, conflicting.db.sharingDao().receipt(removal.transferId))
+        assertTrue(conflicting.db.txnDao().getAllSnapshot().isEmpty())
     }
 
     @Test fun `restoring an older sender backup keeps delivered status`() = runBlocking {
@@ -419,6 +574,22 @@ class FinanceSharingBackupTest {
         assertTrue(other.splits.dueFor(receiver).isEmpty())
         other.splits.retryPending()
         assertEquals(transfer.transferId, other.splits.dueFor(receiver).single().transferId)
+    }
+
+    @Test fun `account mapping roundtrips with its account and old rule snapshots remain readable`() = runBlocking {
+        val from = fixture(sender)
+        from.db.accountDao().upsert(com.example.petu.feature.finance.data.model.Account(id = 7, name = "Swiggy money", type = com.example.petu.feature.finance.data.model.AccountType.WALLET))
+        val rule = com.example.petu.feature.finance.data.model.AnalysisRule(id = "wallet", name = "Swiggy", matchText = "swiggy", fields = "title", prompt = "Title: Swiggy", exampleMessage = "swiggy", accountId = 7)
+        from.db.analysisRuleDao().upsert(rule)
+        val to = fixture(receiver)
+        to.backup.import(from.backup.export(writeContext), from.backup.version, readContext)
+        assertEquals(7L, to.db.analysisRuleDao().snapshot().single().accountId)
+        assertEquals("Swiggy money", to.db.accountDao().getAllSnapshot().single().name)
+        from.db.accountDao().deleteAll()
+        assertTrue(runCatching { to.backup.import(from.backup.export(writeContext), from.backup.version, readContext) }.isFailure)
+        assertEquals("Swiggy money", to.db.accountDao().getAllSnapshot().single().name)
+        val oldJson = "{\"id\":\"old\",\"name\":\"Old\",\"matchText\":\"swiggy\",\"fields\":\"title\",\"prompt\":\"Title: Swiggy\",\"exampleMessage\":\"swiggy\"}"
+        assertNull(com.example.petu.feature.finance.domain.rules.AnalysisRules.decode(oldJson)!!.accountId)
     }
 
 }

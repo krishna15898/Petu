@@ -85,7 +85,7 @@ class SharingRepository @Inject constructor(
                 }
                 customPercents == null -> equalSplitAmounts(input.amountMinor, recipients.size + 1)
                 else -> {
-                    require(customPercents.size == recipients.size + 1 && customPercents.all { it in 1..100 } && customPercents.sum() == 100)
+                    require(customPercents.size == recipients.size + 1 && customPercents.all { it in 0..100 } && customPercents.sum() == 100)
                     allocateWeightedAmounts(input.amountMinor, customPercents)
                 }
             }
@@ -95,20 +95,20 @@ class SharingRepository @Inject constructor(
                 senderDeviceId = self.deviceId,
                 senderName = self.name,
                 senderPhotoBase64 = self.photoBase64,
-                participants = listOf(SplitPerson(self.deviceId, self.name, self.photoBase64, amounts.first())) +
+                participants = listOf(SplitPerson(self.deviceId, self.name, self.photoBase64, amounts.first(), included = amounts.first() > 0)) +
                     recipients.mapIndexed { index, person ->
-                        SplitPerson(person.deviceId, person.profileName, person.photoBase64, amounts[index + 1])
+                        SplitPerson(person.deviceId, person.profileName, person.photoBase64, amounts[index + 1], included = amounts[index + 1] > 0)
                     },
-                allocationPercents = when {
+                allocationPercents = normalizedPercents(when {
                     customAmountsMinor != null -> null
                     customPercents != null -> customPercents
                     else -> equalSplitPercentages(recipients.size + 1)
-                },
+                }, amounts),
                 revision = 1,
                 appliedAtEpochMs = System.currentTimeMillis(),
             )
             info.validate()
-            val pending = recipients.map { person ->
+            val pending = recipients.filterIndexed { index, _ -> amounts[index + 1] > 0 }.map { person ->
                 val transfer = SplitTransfer(
                     transferId = info.transferIdFor(person.deviceId),
                     recipientDeviceId = person.deviceId,
@@ -149,6 +149,8 @@ class SharingRepository @Inject constructor(
         input: Txn,
         customPercents: List<Int>? = null,
         customAmountsMinor: List<Long>? = null,
+        includedParticipantIds: Set<String>? = null,
+        participantIds: List<String>? = null,
     ): SplitQueueResult = stateGate.withStableState {
         require(input.id != 0L && input.source != TxnSource.NEARBY_SPLIT)
         require((customPercents == null) != (customAmountsMinor == null)) { "Choose percentages or amounts." }
@@ -157,17 +159,50 @@ class SharingRepository @Inject constructor(
             val latest = checkNotNull(db.txnDao().getById(input.id)) { "This transaction was deleted." }
             val current = checkNotNull(latest.splitInfoOrNull()) { "This transaction is not split." }
             require(current.senderDeviceId == self.deviceId && latest.splitGroupId == current.groupId)
-
+            val ids = participantIds ?: current.participants.map { it.deviceId }
+            require(ids.isNotEmpty() && ids.first() == self.deviceId && ids.distinct().size == ids.size)
+            val includedIds = includedParticipantIds ?: current.participants.filter { it.included }.map { it.deviceId }.toSet()
+            require(includedIds.isNotEmpty() && includedIds.all { it in ids })
             val amounts = if (customAmountsMinor != null) {
-                requireExactSplitAmounts(current.originalAmountMinor, customAmountsMinor, current.participants.size)
+                requireExactSplitAmounts(current.originalAmountMinor, customAmountsMinor, ids.size)
                 customAmountsMinor
             } else {
                 val percents = checkNotNull(customPercents)
-                require(percents.size == current.participants.size)
-                require(percents.all { it in 1..100 } && percents.sum() == 100)
+                require(percents.size == ids.size && percents.all { it in 0..100 } && percents.sum() == 100)
+                require(ids.indices.all { ids[it] in includedIds || percents[it] == 0 })
                 allocateWeightedAmounts(current.originalAmountMinor, percents)
             }
-            require(amounts != current.participants.map { it.amountMinor }) { "Split is unchanged." }
+            require(ids.indices.all { ids[it] in includedIds || amounts[it] == 0L })
+            val amountById = ids.zip(amounts).toMap()
+            val activeIds = ids.filter { amountById.getValue(it) > 0 }
+            require(activeIds.count { it != self.deviceId } <= 7) { "Choose up to seven other people." }
+            val oldPeople = current.participants.associateBy { it.deviceId }
+            val peopleById = mutableMapOf<String, SplitPerson>()
+            for (id in activeIds + self.deviceId) {
+                peopleById[id] = oldPeople[id] ?: checkNotNull(peopleRepository.person(id)).let { person ->
+                    require(person.isSaved) { "Save this person before splitting." }
+                    require(!person.publicKey.isNullOrBlank()) { "Reconnect and re-save this person to enable secure sharing." }
+                    SplitPerson(person.deviceId, person.profileName, person.photoBase64, 0)
+                }
+            }
+            // Keep only current membership and this revision's clearing recipients.
+            // Earlier removals retain their own immutable pending payload and history.
+            val removed = current.participants.drop(1).filter { it.included && it.deviceId !in activeIds }
+            val updatedPeople = listOf(peopleById.getValue(self.deviceId)) +
+                activeIds.filter { it != self.deviceId }.map { peopleById.getValue(it) } + removed
+            val updatedAmounts = updatedPeople.map { amountById[it.deviceId] ?: 0L }
+            val updatedPercents = customPercents?.let { values ->
+                val byId = ids.zip(values).toMap()
+                normalizedPercents(updatedPeople.map { byId[it.deviceId] ?: 0 }, updatedAmounts)
+
+            }
+            val activeAmounts = activeIds.associateWith { amountById.getValue(it) }
+            val previousActive = current.participants.filter { it.included && it.amountMinor > 0 }.associate { it.deviceId to it.amountMinor }
+            val percentChanged = if (updatedPercents == null) current.allocationPercents != null else
+                current.allocationPercents == null ||
+                    updatedPeople.mapIndexed { i, person -> person.deviceId to updatedPercents[i] }.filter { it.second > 0 }.toMap() !=
+                    current.participants.mapIndexed { i, person -> person.deviceId to current.allocationPercents[i] }.filter { it.second > 0 }.toMap()
+            require(activeAmounts != previousActive || percentChanged || current.participants.any { it.included && it.amountMinor == 0L }) { "Split is unchanged." }
 
             val priorAppliedAt = current.appliedAtEpochMs.takeIf { it > 0 }
                 ?: latest.originalOccurredAtEpochMs
@@ -178,10 +213,10 @@ class SharingRepository @Inject constructor(
                 participants = current.participants,
             )
             val updatedInfo = current.copy(
-                participants = current.participants.mapIndexed { index, person ->
-                    person.copy(amountMinor = amounts[index])
+                participants = updatedPeople.mapIndexed { index, person ->
+                    person.copy(amountMinor = updatedAmounts[index], included = updatedAmounts[index] > 0)
                 },
-                allocationPercents = customPercents,
+                allocationPercents = updatedPercents,
                 revision = current.revision + 1,
                 appliedAtEpochMs = System.currentTimeMillis(),
                 editHistory = (current.editHistory + priorRevision).takeLast(50),
@@ -189,7 +224,7 @@ class SharingRepository @Inject constructor(
 
             val updatedTxn = input.copy(
                 id = latest.id,
-                amountMinor = amounts.first(),
+                amountMinor = updatedAmounts.first(),
                 originalAmountMinor = current.originalAmountMinor,
                 splitGroupId = current.groupId,
                 splitInfoJson = splitJson.encodeToString(SplitInfo.serializer(), updatedInfo),
@@ -198,8 +233,13 @@ class SharingRepository @Inject constructor(
             )
             db.txnDao().upsert(updatedTxn)
 
-            dao.deletePendingForGroup(current.groupId)
-            val pending = updatedInfo.participants.drop(1).map { person ->
+            // Send removal once, then stop sharing later edits with excluded people.
+            // Preserve their pending/failed revocation rather than reviving or rewriting it.
+            val recipients = updatedInfo.participants.drop(1).filter { person ->
+                person.included || oldPeople[person.deviceId]?.included == true
+            }
+            dao.deletePendingForRecipients(current.groupId, recipients.map { it.deviceId })
+            val pending = recipients.map { person ->
                 val transfer = SplitTransfer(
                     transferId = updatedInfo.transferIdFor(person.deviceId),
                     recipientDeviceId = person.deviceId,
@@ -221,15 +261,21 @@ class SharingRepository @Inject constructor(
                 )
             }
             dao.insertPending(pending)
-            SplitQueueResult(updatedTxn.id, current.groupId, amounts.first())
+            SplitQueueResult(updatedTxn.id, current.groupId, updatedAmounts.first())
         }
         autoBackupScheduler.requestBackup()
         result
     }
 
+    private fun normalizedPercents(percents: List<Int>?, amounts: List<Long>): List<Int>? = percents?.let {
+        val result = it.mapIndexed { index, percent -> if (amounts[index] > 0) percent else 0 }.toMutableList()
+        result[amounts.indexOfFirst { amount -> amount > 0 }] += 100 - result.sum()
+        result
+    }
+
     private fun requireExactSplitAmounts(totalMinor: Long, amounts: List<Long>, participantCount: Int) {
         require(amounts.size == participantCount)
-        require(amounts.all { it > 0 && it <= totalMinor })
+        require(amounts.all { it >= 0 && it <= totalMinor })
         val exactTotal = runCatching {
             amounts.fold(0L) { subtotal, amount -> Math.addExact(subtotal, amount) }
         }.getOrNull()
@@ -252,6 +298,9 @@ class SharingRepository @Inject constructor(
                 .filter { it.groupId == groupId && it.status == "PENDING" && it.attempts == 0 }
                 .forEach { item ->
                     val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), item.payloadJson)
+                    if (transfer.split.revision != info.revision ||
+                        info.participants.none { it.deviceId == item.recipientDeviceId && it.included && it.amountMinor > 0 }
+                    ) return@forEach
                     val updated = transfer.copy(
                         split = info,
                         merchant = txn.merchant.trim(),
@@ -285,6 +334,12 @@ class SharingRepository @Inject constructor(
             ?.takeIf { it.isNotBlank() }
         val result = db.withTransaction {
             dao.receipt(transfer.transferId)?.let { receipt ->
+                receipt.revisionJson?.let { raw ->
+                    val known = splitJson.decodeFromString(ReceivedSplitRevision.serializer(), raw).also { it.validate() }
+                    require(known.groupId == transfer.split.groupId && known.senderDeviceId == sender.deviceId &&
+                        known.revision == transfer.split.revision && known.participantIds == transfer.split.participants.map { it.deviceId }
+                    ) { "Conflicting replay." }
+                }
                 require(receipt.payloadDigest == null || receipt.payloadDigest == digest) { "Conflicting replay." }
                 if (receipt.payloadDigest == null) dao.updateReceipt(receipt.copy(payloadDigest = digest))
                 return@withTransaction ReceiveSplitResult(transfer.transferId, created = false)
@@ -297,16 +352,32 @@ class SharingRepository @Inject constructor(
 
             val existing = dao.txnForGroup(transfer.split.groupId)
             val infoJson = splitJson.encodeToString(SplitInfo.serializer(), transfer.split)
+            val revisionJson = splitJson.encodeToString(ReceivedSplitRevision.serializer(), ReceivedSplitRevision.from(transfer.split))
+            val latestReceived = dao.revisionsForGroup("${transfer.split.groupId}:%")
+                .map { splitJson.decodeFromString(ReceivedSplitRevision.serializer(), checkNotNull(it.revisionJson)).also { revision -> revision.validate() } }
+                .maxByOrNull { it.revision }
+            latestReceived?.let { prior ->
+                require(prior.senderDeviceId == sender.deviceId) { "Conflicting expense." }
+            }
+            if (existing == null && (
+                    transfer.split.participants.none { it.deviceId == local.deviceId && it.included && it.amountMinor > 0 } ||
+                        (latestReceived != null && transfer.split.revision <= latestReceived.revision)
+                    )) {
+                // Acknowledge without creating an expense. Retain the revision so a
+                // delayed original cannot recreate a split that was already removed.
+                dao.insertReceipt(ReceivedSplit(transfer.transferId, 0L, System.currentTimeMillis(), digest, revisionJson))
+                return@withTransaction ReceiveSplitResult(transfer.transferId, created = false)
+            }
             if (existing != null) {
                 require(existing.source == TxnSource.NEARBY_SPLIT) { "Conflicting expense." }
                 val existingInfo = checkNotNull(existing.splitInfoOrNull()) { "Conflicting expense." }
                 require(
                     existingInfo.senderDeviceId == transfer.split.senderDeviceId &&
-                        existingInfo.participants.map { it.deviceId } == transfer.split.participants.map { it.deviceId },
+                        existingInfo.originalAmountMinor == transfer.split.originalAmountMinor,
                 ) { "Conflicting expense." }
 
                 when {
-                    transfer.split.revision < existingInfo.revision -> Unit
+                    transfer.split.revision < maxOf(existingInfo.revision, latestReceived?.revision ?: 0) -> Unit
                     transfer.split.revision == existingInfo.revision -> {
                         require(existing.splitInfoJson == infoJson) { "Conflicting replay." }
                     }
@@ -330,7 +401,7 @@ class SharingRepository @Inject constructor(
                         )
                     }
                 }
-                dao.insertReceipt(ReceivedSplit(transfer.transferId, existing.id, System.currentTimeMillis(), digest))
+                dao.insertReceipt(ReceivedSplit(transfer.transferId, existing.id, System.currentTimeMillis(), digest, revisionJson))
                 return@withTransaction ReceiveSplitResult(transfer.transferId, created = false)
             }
             val txnId = db.txnDao().upsert(
@@ -354,7 +425,7 @@ class SharingRepository @Inject constructor(
                     sourceMessageBody = transfer.sourceMessageBody,
                 ),
             )
-            dao.insertReceipt(ReceivedSplit(transfer.transferId, txnId, System.currentTimeMillis(), digest))
+            dao.insertReceipt(ReceivedSplit(transfer.transferId, txnId, System.currentTimeMillis(), digest, revisionJson))
             ReceiveSplitResult(transfer.transferId, created = true)
         }
         if (result.accepted) autoBackupScheduler.requestBackup()

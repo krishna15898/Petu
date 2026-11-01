@@ -2,6 +2,8 @@ package com.example.petu.feature.nutrition.ui.analysis
 
 import com.example.petu.core.backup.BackupStateGate
 import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.ImageDecoder
 import com.example.petu.core.common.PetuDiagnostics
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
@@ -19,6 +21,7 @@ import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.example.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.example.petu.feature.nutrition.domain.service.FitbitLogService
+import com.example.petu.feature.nutrition.domain.service.prepareMealForFitbitSync
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,6 +31,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.petu.feature.nutrition.ui.launchNutritionAction
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -42,6 +47,9 @@ class AnalysisViewModel @Inject constructor(
     private val fitbitLogService: FitbitLogService,
     private val backupStateGate: BackupStateGate,
     private val savedStateHandle: SavedStateHandle,
+    private val mealDeletion: com.example.petu.feature.nutrition.domain.service.MealDeletionService,
+    private val analysisScheduler: com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler,
+    private val router: com.example.petu.core.ai.task.LlmRouter,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalysisUiState(selectedDate = savedStateHandle[SELECTED_DATE]))
@@ -67,6 +75,50 @@ class AnalysisViewModel @Inject constructor(
         calendar.set(year, month, day)
         savedStateHandle[SELECTED_DATE] = calendar.timeInMillis
         _uiState.update { it.copy(selectedDate = calendar.timeInMillis) }
+    }
+
+    /** Correct a legacy photo without touching nutrients, AI, Fitbit or the original image file. */
+    fun rotatePhoto() {
+        val current = _uiState.value
+        val oldName = current.imageFileName ?: return
+        val file = imagePersistor.getImageFile(oldName) ?: return
+        if (current.isLoading || current.isRotatingPhoto) return
+        _uiState.update { it.copy(isRotatingPhoto = true) }
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
+            _uiState.update { it.copy(isRotatingPhoto = false) }
+            _feedbackEvent.send(message)
+        }) {
+            try {
+                val rotated = withContext(Dispatchers.IO) {
+                    val original = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                    try {
+                        Bitmap.createBitmap(original, 0, 0, original.width, original.height,
+                            Matrix().apply { postRotate(90f) }, true)
+                    } finally { original.recycle() }
+                }
+                val newName = try { imagePersistor.saveImage(rotated) } finally { rotated.recycle() }
+                    ?: error("Couldn't save the rotated photo.")
+                val newFile = imagePersistor.getImageFile(newName) ?: error("Couldn't read the rotated photo.")
+                if (current.isEditingLoggedMeal) {
+                    val mealId = current.mealId ?: error("Meal not found.")
+                    check(mealLogger.replaceMealPhoto(mealId, oldName, newName)) {
+                        "The meal changed. Reopen it before rotating the photo."
+                    }
+                }
+                _uiState.update { state ->
+                    // A different entry may have loaded while the file was being written.
+                    if (state.imageFileName == oldName && state.mealId == current.mealId) {
+                        state.copy(imageFileName = newName, imageUri = newFile.toUri())
+                    } else state
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                PetuDiagnostics.failure("nutrition.images", "rotate_failed", error)
+                _feedbackEvent.send(error.message ?: "Couldn't rotate this photo.")
+            } finally { _uiState.update { it.copy(isRotatingPhoto = false) } }
+        }
     }
 
     private fun selectDateDraftScope(scope: String) {
@@ -168,42 +220,73 @@ class AnalysisViewModel @Inject constructor(
         }
     }
 
-    fun editWithAi(prompt: String, currentData: ParsedNutritionResponse) {
+    fun editWithAi(prompt: String, currentData: ParsedNutritionResponse, imageBitmap: Bitmap? = null) {
+        if (prompt.isBlank() || _uiState.value.isLoading) return
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
             _uiState.update { it.copy(isLoading = false, error = message) }
         }) {
             _uiState.update { it.copy(isLoading = true, error = null) }
-
-            val currentDataJson = Json.encodeToString(currentData)
-            val result = llmService.execute(
-                task = NutritionTasks.editWithAi,
-                system = NutritionPrompts.editWithAiSystem(),
-                parts = listOf(LlmPart.Text(NutritionPrompts.editWithAiUser(currentDataJson, prompt))),
-            )
-
-            when (result) {
-                is AppResult.Success -> {
-                    val finalResponse = NutritionResultNormalizer.normalize(result.value)
-                    _uiState.update { it.copy(isLoading = false, analysisResult = finalResponse, aiResultRevision = java.util.UUID.randomUUID().toString()) }
+            try {
+                val model = router.resolve(NutritionTasks.editWithAi)
+                val snapshot = _uiState.value
+                val imageName = snapshot.imageFileName ?: if (snapshot.mealId == null && imageBitmap != null) {
+                    imagePersistor.saveImage(imageBitmap) ?: throw java.io.IOException("Couldn't save the meal photo")
+                } else null
+                var queuedTimestamp: Long? = null
+                val queued = backupStateGate.withStableState {
+                    val meal = if (snapshot.mealId != null) mealLogger.getMealById(snapshot.mealId)
+                        ?: return@withStableState false
+                    else LoggedMeal(foodName = currentData.foodName, imageFileName = imageName,
+                        timestamp = snapshot.selectedDate ?: System.currentTimeMillis(), nutrients = currentData.nutrients)
+                    if (meal.analysisStatus != null) return@withStableState false
+                    queuedTimestamp = meal.timestamp
+                    val jobId = analysisScheduler.newJobId()
+                    val pending = meal.copy(
+                        analysisStatus = com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                        analysisEditInstruction = prompt.trim(), analysisInputText = Json.encodeToString(currentData),
+                        analysisModelId = model.id, analysisJobId = jobId, analysisError = null,
+                    )
+                    val id = if (snapshot.mealId == null) mealLogger.logMeal(pending)
+                        else meal.id.also { mealLogger.updateMeal(pending) }
+                    try { analysisScheduler.enqueue(id, jobId) }
+                    catch (_: Exception) {
+                        mealLogger.getMealById(id)?.takeIf { it.analysisJobId == jobId }?.let {
+                            mealLogger.updateMeal(it.copy(
+                                analysisStatus = com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler.STATUS_FAILED,
+                                analysisError = "Couldn't start this edit. Please try again.",
+                            ))
+                        }
+                    }
+                    true
                 }
-                is AppResult.Failure -> {
-                    _uiState.update { it.copy(isLoading = false, error = result.error.toUserMessage()) }
-                }
+                _uiState.update { it.copy(isLoading = false,
+                    timestamp = if (queued) queuedTimestamp else it.timestamp,
+                    selectedDate = if (queued) queuedTimestamp else it.selectedDate) }
+                if (queued) _navigationEvent.send(Unit)
+                else _feedbackEvent.send("This meal is unavailable or already processing.")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (blocked: com.example.petu.core.backup.BackupStateException) { throw blocked }
+            catch (error: com.example.petu.core.ai.task.InvalidModelSelectionException) {
+                _uiState.update { it.copy(isLoading = false, error = error.message) }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isLoading = false, error = "Couldn't queue this edit. Your meal is saved; please try again.") }
             }
         }
     }
 
     private suspend fun processMealSave(meal: LoggedMeal) {
-        val savedMealId = mealLogger.logMeal(meal)
-        val savedMeal = meal.copy(id = savedMealId)
-        fitbitLogService.logMealToFitbitIfConnected(savedMeal)
+        val pending = prepareMealForFitbitSync(meal, mealLogger, fitbitLogService)
+        val savedMealId = mealLogger.logMeal(pending)
+        val savedMeal = pending.copy(id = savedMealId)
+        fitbitLogService.logMealToFitbitIfConnected(savedMeal, emitFailureFeedback = false)
         _feedbackEvent.send("Meal saved")
         _navigationEvent.send(Unit)
     }
 
     private suspend fun processMealUpdate(meal: LoggedMeal) {
-        mealLogger.updateMeal(meal)
-        fitbitLogService.logMealToFitbitIfConnected(meal)
+        val pending = prepareMealForFitbitSync(meal, mealLogger, fitbitLogService)
+        mealLogger.updateMeal(pending)
+        fitbitLogService.logMealToFitbitIfConnected(pending, emitFailureFeedback = false)
         _feedbackEvent.send("Meal updated")
         _navigationEvent.send(Unit)
     }
@@ -268,15 +351,7 @@ class AnalysisViewModel @Inject constructor(
         }) {
             val mealIdToDelete = _uiState.value.mealId
             if (mealIdToDelete != null) {
-                val mealToDelete = mealLogger.getMealById(mealIdToDelete)
-                if (mealToDelete != null) {
-                    if (fitbitLogService.deleteLogFromFitbitIfConnected(mealToDelete).isFailure) {
-                        _uiState.update { it.copy(error = "Couldn't delete this meal from Fitbit. It has been kept on this device. Check your connection or reconnect Fitbit, then try Delete again.") }
-                        return@launchNutritionAction
-                    }
-                }
-
-                mealLogger.deleteMealById(mealIdToDelete)
+                mealDeletion.delete(mealIdToDelete)
                 _feedbackEvent.send("Meal deleted")
                 _navigateBackEvent.send(Unit)
             }

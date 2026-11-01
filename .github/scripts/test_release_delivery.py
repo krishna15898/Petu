@@ -1,5 +1,6 @@
 """Release rejection boundaries; synthetic metadata, no keys or network."""
 import unittest
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -24,6 +25,17 @@ def manifest():
 
 
 class ReleaseGuards(unittest.TestCase):
+    def test_staging_is_labelled_unsigned_without_changing_final_release_notes(self):
+        m=manifest();notes='Locally verified delivery notes.'
+        for tag in (delivery.staging_tag(m['tag']),m['tag']):
+            result=SimpleNamespace(returncode=0,stdout=json.dumps(dict(
+                draft=True,target_commitish=m['source_sha'],tag_name=tag)))
+            with patch.object(delivery,'require_absent_release'),patch.object(delivery.subprocess,'run',return_value=result) as request:
+                delivery.create_draft(tag,m,notes)
+                body=json.loads(request.call_args.kwargs['input'])
+                self.assertEqual(body['body'],notes)
+                self.assertEqual('UNSIGNED STAGING — DO NOT INSTALL' in body['name'],tag!=m['tag'])
+
     def test_blocked_upload_host_fails_before_staging(self):
         with patch.object(delivery.urllib.request,'urlopen',side_effect=OSError('blocked')):
             with self.assertRaisesRegex(ValueError,'no draft created'):delivery.upload_host_guard()

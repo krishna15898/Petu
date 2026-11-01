@@ -1,6 +1,7 @@
 package com.example.petu.core.ai.task
 
 import com.example.petu.core.ai.catalog.ModelInfo
+import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.provider.LlmProvider
 import com.example.petu.core.ai.provider.LlmRequest
@@ -10,6 +11,8 @@ import com.example.petu.core.ai.provider.local.ModelManager
 import com.example.petu.core.ai.settings.AiSettings
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.LocalExecutionStage
+import com.example.petu.core.common.LocalRuntimeStatus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
@@ -25,6 +28,9 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 import javax.inject.Provider
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @Serializable
 private data class TestPayload(val value: String)
@@ -49,6 +55,8 @@ private class QueueProviderFactory(
     }
 }
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE, application = android.app.Application::class)
 class LlmServiceTest {
     private val schema = buildJsonObject { put("type", "object") }
     private fun task(
@@ -62,6 +70,28 @@ class LlmServiceTest {
         routing = routing,
     )
 
+    @Test fun timingCacheWriteFailureCannotDiscardAnOtherwiseSuccessfulAiResult() = runBlocking {
+        val timings = mock<com.example.petu.core.ai.timing.ModelRunTimings>()
+        whenever(timings.record(any(), any(), any(), any())).thenAnswer { throw java.io.IOException("Synthetic storage failure") }
+        val factory = QueueProviderFactory(ProviderId.GEMINI, ArrayDeque(listOf(AppResult.Success(LlmResponse("{\"value\":\"retained\"}", null)))))
+        val service = LlmService(mock(), mapOf(ProviderId.GEMINI to factory), timings)
+        assertEquals(AppResult.Success(TestPayload("retained")), service.executeWithModelId("gemini-2.5-flash", task(), parts = listOf(LlmPart.Text("Synthetic input"))))
+        assertEquals(1, factory.calls)
+    }
+
+    @Test fun localAndOnlineCallsRecordOneCompletedTimingEachIncludingDecodeFailures() = runBlocking {
+        for (id in listOf("local-gemma4-e2b", "gemini-2.5-flash")) {
+            val model = checkNotNull(ModelCatalog.find(id))
+            val timings = mock<com.example.petu.core.ai.timing.ModelRunTimings>()
+            val factory = QueueProviderFactory(model.provider, ArrayDeque(listOf(AppResult.Success(LlmResponse("{\"value\":\"ok\"}", null)), AppResult.Success(LlmResponse("invalid-json", null)))))
+            val service = LlmService(mock(), mapOf(model.provider to factory), timings)
+            service.executeWithModelId(id, task(), parts = listOf(LlmPart.Text("Synthetic input")))
+            service.executeWithModelId(id, task(), parts = listOf(LlmPart.Text("Synthetic input")))
+            org.mockito.kotlin.verify(timings).record(org.mockito.kotlin.eq(id), org.mockito.kotlin.eq("test.task"), org.mockito.kotlin.argThat { this >= 0 }, org.mockito.kotlin.eq(true))
+            org.mockito.kotlin.verify(timings).record(org.mockito.kotlin.eq(id), org.mockito.kotlin.eq("test.task"), org.mockito.kotlin.argThat { this >= 0 }, org.mockito.kotlin.eq(false))
+        }
+    }
+
     @Test
     fun `unknown restored global selection fails without calling any provider`() = runBlocking {
         val settings = mock<AiSettings>()
@@ -69,7 +99,7 @@ class LlmServiceTest {
         whenever(settings.taskOverride(any())).thenReturn(flowOf("gemini-3.8-flash"))
         val router = LlmRouter(settings, mock<ModelManager>())
         val providers = ProviderId.entries.associateWith { QueueProviderFactory(it, ArrayDeque()) }
-        val service = LlmService(router, providers)
+        val service = LlmService(router, providers, mock())
 
         val result = service.execute(task(), parts = listOf(LlmPart.Text("retained private input")))
 
@@ -81,7 +111,7 @@ class LlmServiceTest {
     @Test
     fun `unknown pinned selection fails without calling any provider`() = runBlocking {
         val providers = ProviderId.entries.associateWith { QueueProviderFactory(it, ArrayDeque()) }
-        val service = LlmService(mock<LlmRouter>(), providers)
+        val service = LlmService(mock<LlmRouter>(), providers, mock())
 
         val result = service.executeWithModelId("retired-provider-model", task(), parts = listOf(LlmPart.Text("private input")))
 
@@ -97,7 +127,7 @@ class LlmServiceTest {
         val task = task(LlmCapability.VISION)
         whenever(router.resolve(task)).thenReturn(selected)
         val provider = QueueProviderFactory(ProviderId.LOCAL, ArrayDeque())
-        val service = LlmService(router, mapOf(ProviderId.LOCAL to provider))
+        val service = LlmService(router, mapOf(ProviderId.LOCAL to provider), mock())
 
         val result = service.execute(task, parts = listOf(LlmPart.Image(byteArrayOf(1, 2, 3))))
 
@@ -115,7 +145,7 @@ class LlmServiceTest {
             ProviderId.GEMINI,
             ArrayDeque(listOf(AppResult.Success(LlmResponse("""{"value":"should-not-run"}""", null)))),
         )
-        val service = LlmService(router, mapOf(ProviderId.GEMINI to provider))
+        val service = LlmService(router, mapOf(ProviderId.GEMINI to provider), mock())
 
         val result = service.executeWithModelId(
             modelId = "gemini-2.5-flash",
@@ -143,7 +173,7 @@ class LlmServiceTest {
                 ),
             ),
         )
-        val service = LlmService(router, mapOf(ProviderId.LOCAL to provider))
+        val service = LlmService(router, mapOf(ProviderId.LOCAL to provider), mock())
 
         val result = service.execute(task, parts = listOf(LlmPart.Text("hello")))
 
@@ -157,16 +187,18 @@ class LlmServiceTest {
         val error = AppError.Unexpected(IllegalStateException("Constraint creation failed"))
         val local = QueueProviderFactory(ProviderId.LOCAL, ArrayDeque(listOf(AppResult.Failure(error))))
         val online = QueueProviderFactory(ProviderId.GEMINI, ArrayDeque())
-        val service = LlmService(mock<LlmRouter>(), mapOf(ProviderId.LOCAL to local, ProviderId.GEMINI to online))
+        val service = LlmService(mock<LlmRouter>(), mapOf(ProviderId.LOCAL to local, ProviderId.GEMINI to online), mock())
         val input = listOf(LlmPart.Text("Synthetic meal"))
 
-        val result = service.executeWithModelId("local-gemma4-e2b", task(), system = "Return typed JSON", parts = input)
+        val result = service.executeWithModelId("local-gemma4-e2b", task().copy(maxOutputTokens = 123),
+            system = "Return typed JSON", parts = input)
 
         assertEquals(AppResult.Failure(error), result)
         assertEquals(1, local.calls)
         assertEquals(schema, local.requests.single().jsonSchema)
         assertEquals(input, local.requests.single().parts)
         assertEquals("Return typed JSON", local.requests.single().system)
+        assertEquals(123, local.requests.single().maxOutputTokens)
         assertEquals(0, online.creations)
         assertEquals(0, online.calls)
     }
@@ -179,7 +211,7 @@ class LlmServiceTest {
         val providers = ProviderId.entries.associateWith {
             QueueProviderFactory(it, ArrayDeque(listOf(AppResult.Success(LlmResponse("""{"value":"selected"}""", null)))))
         }
-        val service = LlmService(router, providers)
+        val service = LlmService(router, providers, mock())
         assertTrue(providers.values.all { it.creations == 0 })
 
         val result = service.execute(task, parts = listOf(LlmPart.Text("explicit input")))
@@ -196,7 +228,7 @@ class LlmServiceTest {
         val providers = ProviderId.entries.associateWith {
             QueueProviderFactory(it, ArrayDeque(listOf(AppResult.Success(LlmResponse("""{"value":"pinned"}""", null)))))
         }
-        val service = LlmService(router, providers)
+        val service = LlmService(router, providers, mock())
 
         val result = service.executeWithModelId("gemini-2.5-flash", task(), parts = listOf(LlmPart.Text("pinned input")))
 
@@ -214,7 +246,7 @@ class LlmServiceTest {
         var replacementCreations = 0
         val selected = Provider<LlmProvider> { selectedCreations++; throw error }
         val replacement = Provider<LlmProvider> { replacementCreations++; throw IllegalStateException("Replacement must not initialize") }
-        val service = LlmService(mock<LlmRouter>(), mapOf(ProviderId.GEMINI to selected, ProviderId.OPENAI to replacement))
+        val service = LlmService(mock<LlmRouter>(), mapOf(ProviderId.GEMINI to selected, ProviderId.OPENAI to replacement), mock())
 
         val result = service.executeWithModelId("gemini-2.5-flash", task(), parts = listOf(LlmPart.Text("retained input")))
 
@@ -223,7 +255,7 @@ class LlmServiceTest {
         assertEquals(0, replacementCreations)
     }
 
-    private fun serviceWithThrowingLocalProvider(error: Throwable, duringConstruction: Boolean): LlmService {
+    private fun serviceWithThrowingLocalProvider(error: Throwable, duringConstruction: Boolean, timings: com.example.petu.core.ai.timing.ModelRunTimings = mock()): LlmService {
         var creations = 0
         var calls = 0
         val selected = Provider<LlmProvider> {
@@ -238,7 +270,7 @@ class LlmServiceTest {
             }
         }
         val replacement = Provider<LlmProvider> { throw AssertionError("Must not initialize a replacement") }
-        return LlmService(mock<LlmRouter>(), mapOf(ProviderId.LOCAL to selected, ProviderId.GEMINI to replacement))
+        return LlmService(mock<LlmRouter>(), mapOf(ProviderId.LOCAL to selected, ProviderId.GEMINI to replacement), timings)
     }
 
     @Test
@@ -249,7 +281,11 @@ class LlmServiceTest {
             val result = service.executeWithModelId(
                 "local-qwen3-0.6b-direct", task(), parts = listOf(LlmPart.Text("Synthetic retained input")),
             )
-            assertEquals(AppResult.Failure(AppError.Unexpected(error)), result)
+            assertEquals(AppResult.Failure(AppError.Llm.LocalExecutionFailure(
+                ModelCatalog.find("local-qwen3-0.6b-direct")!!.displayName,
+                if (duringConstruction) LocalExecutionStage.PROVIDER else LocalExecutionStage.GENERATION,
+                LocalRuntimeStatus.LINKAGE,
+            )), result)
         }
     }
 
@@ -260,14 +296,18 @@ class LlmServiceTest {
         val result = service.executeWithModelId(
             "local-qwen3-0.6b-direct", task(), parts = listOf(LlmPart.Text("Synthetic retained input")),
         )
-        assertEquals(AppResult.Failure(AppError.Unexpected(error)), result)
+        assertEquals(AppResult.Failure(AppError.Llm.LocalExecutionFailure(
+            ModelCatalog.find("local-qwen3-0.6b-direct")!!.displayName,
+            LocalExecutionStage.GENERATION, LocalRuntimeStatus.UNKNOWN,
+        )), result)
     }
 
     @Test
     fun `cancellation during provider creation or generation propagates unchanged`() {
         for (duringConstruction in listOf(true, false)) {
             val cancelled = CancellationException("Synthetic cancellation")
-            val service = serviceWithThrowingLocalProvider(cancelled, duringConstruction)
+            val timings = mock<com.example.petu.core.ai.timing.ModelRunTimings>()
+            val service = serviceWithThrowingLocalProvider(cancelled, duringConstruction, timings)
             val thrown = assertThrows(CancellationException::class.java) {
                 runBlocking {
                     service.executeWithModelId(
@@ -276,6 +316,7 @@ class LlmServiceTest {
                 }
             }
             assertSame(cancelled, thrown)
+            org.mockito.kotlin.verifyNoInteractions(timings)
         }
     }
 

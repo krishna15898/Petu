@@ -31,7 +31,8 @@ needed for the task, plus applicable directory `AGENTS.md` files.
 - Ship only Nutrition, Spends and Period. Never restore retired Todo/Notes/Net Worth
   from historical documents; preserve intentional upgrade/old-backup compatibility.
 - Fail fast: no automatic app-error retries or cross-provider fallback. Retain input
-  and useful errors; explicit user Retry alone starts another failed attempt.
+  and useful errors; explicit user Retry alone starts another failed attempt. The
+  owner-authorized bounded Fitbit meal-deletion exception is documented in Nutrition.
 - Durable user state must survive backup/import. Keep device-bound secrets out of
   archives and never print/commit credentials. Respect saved owner exceptions.
 - Reuse shared same-purpose controls; no bare clickable Save/Cancel/Retry/Download
@@ -40,8 +41,9 @@ needed for the task, plus applicable directory `AGENTS.md` files.
   judging visibility. UI PRs need actual comparable before/after screenshots uploaded
   directly into the PR description, never Git or routine Notion galleries.
 - Develop locally/in draft, batch verified changes, resolve conflicts before push.
-  Always mark the completed batch ready and address Codex review. App verification
-  and APK builds are local; direct Releases replace hosted build/artifact reliance.
+  Always mark the completed batch ready and address Codex review. Pass the complete
+  local gate first; all tests and lint stay local. Ready PRs run hosted APK/R8
+  builds and packaged-contract checks only. Verified merges to main automatically publish signed Releases.
   Retain all unit tests. Read SDLC's release/signing procedure.
 - Poll review comments, iterate and resolve satisfied threads. Save reusable accepted
   feedback. Ask the owner when a comment conflicts with saved instructions.

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class OpenAiCreateRequest(
+    @SerialName("max_output_tokens") val maxOutputTokens: Int,
     val model: String,
     val instructions: String? = null,
     val input: List<OpenAiInputItem>,

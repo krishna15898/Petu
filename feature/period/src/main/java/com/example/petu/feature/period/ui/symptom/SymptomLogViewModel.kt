@@ -22,6 +22,7 @@ import javax.inject.Inject
 
 data class SymptomLogUiState(
     val date: LocalDate = LocalDate.now(),
+    val today: LocalDate = LocalDate.now(),
     val editorOpen: Boolean = false,
     /** The entire editor is a draft: neither selection nor note writes until Save. */
     val selectedTags: Set<SymptomTag> = emptySet(),
@@ -35,8 +36,12 @@ data class SymptomLogUiState(
     val historyDeleteError: String? = null,
 ) {
     val canSave: Boolean
-        get() = editorOpen && editorLoaded && !isSaving &&
+        get() = editorOpen && editorLoaded && !isSaving && !date.isAfter(today) &&
             (selectedTags.isNotEmpty() || savedTags.isNotEmpty())
+}
+
+sealed interface SymptomLogEffect {
+    data class Saved(val date: LocalDate) : SymptomLogEffect
 }
 
 @HiltViewModel
@@ -46,7 +51,7 @@ class SymptomLogViewModel @Inject constructor(
     private val feedback: ActionFeedback,
     private val localDateSource: LocalDateSource,
     private val stability: BackupStateGate? = null,
-) : PetuViewModel<SymptomLogUiState, Nothing>(SymptomLogUiState(date = localDateSource.current.value.date)) {
+) : PetuViewModel<SymptomLogUiState, SymptomLogEffect>(SymptomLogUiState(date = localDateSource.current.value.date, today = localDateSource.current.value.date)) {
 
     val localDay = localDateSource.current
 
@@ -64,6 +69,9 @@ class SymptomLogViewModel @Inject constructor(
         }
         setState { copy(date = date, editorOpen = editorOpen) }
         loadForDate(date)
+        viewModelScope.launch {
+            localDay.collect { day -> setState { copy(today = day.date) } }
+        }
         viewModelScope.launch {
             repository.getAllSymptomLogs().collect { logs -> setState { copy(history = logs) } }
         }
@@ -122,6 +130,10 @@ class SymptomLogViewModel @Inject constructor(
 
     fun onSave() {
         val draft = state.value
+        if (draft.date.isAfter(localDay.value.date)) {
+            setState { copy(saveError = "Symptoms can be logged for today or earlier.") }
+            return
+        }
         if (!draft.canSave) return
         val command = try { PeriodCommandToken.capture(stability) }
             catch (e: BackupStateException) { setState { copy(saveError = e.message) }; return }
@@ -135,6 +147,7 @@ class SymptomLogViewModel @Inject constructor(
                 setState {
                     copy(editorOpen = false, selectedTags = emptySet(), note = "", editorLoaded = false, isSaving = false)
                 }
+                sendEffect(SymptomLogEffect.Saved(draft.date))
                 feedback.show("Symptoms saved")
             } catch (cancelled: CancellationException) {
                 throw cancelled
