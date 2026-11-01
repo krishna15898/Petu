@@ -1,88 +1,177 @@
-name: Sign locally verified APK
+name: Android CI
 
-# Production secrets reach only the immutable, reviewed signer checkout.
-# Dispatch only the reviewed default-branch workflow. Candidate source is separate
-# read-only evidence; its workflow YAML must never be selected for signing.
+# Develop and verify locally in draft, then push a completed batch and mark ready.
+# A ready PR's later pushes must also pass the local gate before reaching GitHub.
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  push:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: Final tag; private unsigned staging tag is derived (unmerged requires -rc.PR.N)
-        required: true
-        type: string
-      source_sha:
-        description: Exact locally verified candidate source
-        required: true
-        type: string
-      manifest_sha256:
-        description: SHA256 of the draft local-build.json
-        required: true
-        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: petu-release-signing
-  cancel-in-progress: false
+  group: android-verification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.workers.max=2
+  PETU_VERSION_NAME: 0.0.0-ci.${{ github.run_number }}
 
 jobs:
-  sign-and-publish:
+  unit-tests:
     if: >-
-      github.repository == 'krishna15898/Petu' &&
-      github.ref == 'refs/heads/main' &&
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
-      - name: Checkout immutable reviewed signer code
+      - name: Checkout tested merge result
         uses: actions/checkout@v7
         with:
-          ref: 9ef2ba54330ae747e39d951df2b0ebb36ad272ce
-          path: signer
-          fetch-depth: 0
-
-      - name: Checkout candidate source as read-only evidence
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.source_sha }}
-          path: candidate
           persist-credentials: false
-          fetch-depth: 0
 
-      - name: Require exact candidate source
+      - name: Test CI and release helpers
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+
+      - name: Set up Android build
+        uses: ./.github/actions/setup-android
+
+      - name: Restore Robolectric runtime jars
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: petu-robolectric-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml', '**/build.gradle.kts', '**/src/test/**') }}
+          restore-keys: |
+            petu-robolectric-v1-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run every retained unit test and source guards
+        run: ./gradlew ciUnitTest -Ppetu.unitTestForks=2 --max-workers=2 --stacktrace --console=plain
+
+      - name: Summarize unit tests
+        if: always()
+        run: python3 .github/scripts/summarize_tests.py
+
+  build-apks:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Checkout tested merge result
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Android build
+        id: android
+        uses: ./.github/actions/setup-android
+
+      # Verification uses empty provider keys. Production credentials and APK
+      # publication are restricted to the verified main-only release job below.
+      - name: Compile debug and androidTest sources and build release R8 APK
+        run: ./gradlew ciBuild :app:assembleRelease --max-workers=2 --stacktrace --console=plain
+
+      - name: Check packaged JNI, navigation and versions
+        run: |
+          python3 .github/scripts/ci_support.py check-routes
+          python3 .github/scripts/ci_support.py check-jni
+          python3 .github/scripts/ci_support.py check-versions
+
+      - name: Lint every shipped module
+        run: ./gradlew lintLocal --max-workers=2 --stacktrace --console=plain
+
+      - name: Stop Gradle before cache snapshot
+        if: always()
+        run: ./gradlew --stop
+
+      # One job writes shared Gradle state; tests only write their runtime cache.
+      # Cross-run configuration state is not cached without a dedicated key.
+      - name: Save refreshed Gradle state
+        continue-on-error: true
+        if: success() && steps.android.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            !~/.gradle/caches/**/cc-keystore/**
+          key: ${{ steps.android.outputs.cache-primary-key }}
+
+  verify-pr:
+    if: >-
+      always() &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.draft == false)
+    needs: [unit-tests, build-apks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require successful tests, build, lint and APK contracts
         env:
-          EXPECTED_SOURCE: ${{ inputs.source_sha }}
-        run: test "$(git -C candidate rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
+          BUILD_APKS_RESULT: ${{ needs.build-apks.result }}
+        run: |
+          test "$UNIT_TESTS_RESULT" = success
+          test "$BUILD_APKS_RESULT" = success
 
-      - name: Set up signing JDK
-        uses: actions/setup-java@v5
+  publish-main:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'krishna15898/Petu'
+    needs: [verify-pr]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Checkout verified main source
+        uses: actions/checkout@v7
         with:
-          distribution: temurin
-          java-version: '17'
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Install Android signing tools only
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
-        with:
-          cmdline-tools-version: '12266719'
-          packages: 'build-tools;36.0.0'
-          log-accepted-android-sdk-licenses: 'false'
-
-      - name: Validate, sign with existing key, verify uploaded bytes and publish
+      - name: Plan merged release and monotonic version
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          EXPECTED_SOURCE: ${{ inputs.source_sha }}
-          MANIFEST_SHA: ${{ inputs.manifest_sha256 }}
-          TRUSTED_SIGNER_SHA: 9ef2ba54330ae747e39d951df2b0ebb36ad272ce
+        run: python3 .github/scripts/hosted_release.py plan
+
+      - name: Prepare existing production build inputs
+        if: steps.release.outputs.publish == 'true'
+        env:
+          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+        run: python3 .github/scripts/ci_support.py prepare-inputs
+
+      - name: Set up production build
+        if: steps.release.outputs.publish == 'true'
+        uses: ./.github/actions/setup-android
+
+      - name: Build release with production inputs and verify APK contracts
+        if: steps.release.outputs.publish == 'true'
+        run: |
+          ./gradlew ciBuild :app:assembleRelease --max-workers=2 --stacktrace --console=plain
+          python3 .github/scripts/ci_support.py check-routes
+          python3 .github/scripts/ci_support.py check-jni
+          python3 .github/scripts/ci_support.py check-versions
+
+      - name: Sign with existing identity and publish signed APK only
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: >-
-          python3 signer/.github/scripts/release_delivery.py sign
-          --tag "$RELEASE_TAG" --source "$EXPECTED_SOURCE"
-          --manifest-sha "$MANIFEST_SHA"
-          --trusted-signer-sha "$TRUSTED_SIGNER_SHA"
-          --candidate-directory candidate
+        run: python3 .github/scripts/hosted_release.py publish

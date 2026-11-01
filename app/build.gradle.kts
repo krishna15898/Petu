@@ -93,8 +93,8 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
     }
 
     lint {
-        // The owner keeps lint local. Release assembly must not add lintVital
-        // back to hosted CI; ./gradlew lintLocal still checks every module.
+        // Lint runs explicitly through lintLocal in local and hosted verification.
+        // Keep release assembly separate from the all-module lint gate.
         checkReleaseBuilds = false
     }
     testOptions.unitTests.isIncludeAndroidResources = true
@@ -104,7 +104,8 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
 // Read changing CI metadata at task execution, so it does not invalidate the
 // configuration model on every workflow run. Version task inputs still change.
 val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER")
-val ciVersionCode = ciRunNumber.map { it.toIntOrNull() ?: 1 }.orElse(1)
+val ciVersionCode = providers.environmentVariable("PETU_VERSION_CODE")
+    .orElse(ciRunNumber).map { it.toInt() }.orElse(1)
 val ciVersionName = providers.environmentVariable("PETU_VERSION_NAME")
     .orElse(ciRunNumber.map { "0.1.0-build.${it.toIntOrNull() ?: 1}" })
     .orElse("0.1.0-dev")
