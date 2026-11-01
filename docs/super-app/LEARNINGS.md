@@ -179,6 +179,8 @@ signing credentials belong exclusively to main. A YAML environment name alone do
 For an explicit merged-PR candidate refresh, validate the exact recorded merge
 commit. Squash/rebase merges do not preserve the original PR head as an ancestor;
 open PR candidates still require that head in their tested merge ancestry.
+A selected candidate's integrity/source failure must stop promotion. Skip unrelated
+producers, but never hide a failed validation by choosing an older APK.
 Verify repository settings. Install SDK command-line/signing tools explicitly rather
 than assuming `sdkmanager` is on the hosted runner's PATH. Preserve exact
 source/version/checksum and certificate gates; signing success does not establish

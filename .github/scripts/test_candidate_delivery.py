@@ -66,6 +66,47 @@ class CandidateDeliveryTest(unittest.TestCase):
     def test_changed_release_policy_requires_a_fresh_candidate(self):
         self.check_selection(manifest_changes=dict(release_bump="major"))
 
+    def test_invalid_newest_candidate_never_falls_back_to_older_valid_bytes(self):
+        pr, newest, apk, manifest = fixtures()
+        older = newest | dict(id=122, run_number=799)
+        streams = {}
+        artifacts = {}
+        for run in (newest, older):
+            stream = io.BytesIO()
+            values = manifest | dict(run_id=run["id"], version_code=1000 + run["run_number"])
+            with zipfile.ZipFile(stream, "w") as archive:
+                archive.writestr(candidate.ci.APK_NAME, apk)
+                archive.writestr(candidate.ci.MANIFEST_NAME, json.dumps(values))
+            streams[run["id"]] = stream.getvalue()
+            artifacts[run["id"]] = dict(id=run["id"],
+                name=f"release-candidate-pr-141-{run['id']}-2", size_in_bytes=stream.tell(),
+                digest="sha256:" + hashlib.sha256(stream.getvalue()).hexdigest())
+
+        def api(path):
+            for run in (newest, older):
+                if f"/runs/{run['id']}/artifacts?" in path:
+                    return dict(artifacts=[artifacts[run["id"]]])
+            return dict(workflow_runs=[newest, older] if "event=pull_request" in path else [])
+
+        def download(args, **kwargs):
+            run_id = int(args[-1].split("/")[-2])
+            kwargs["stdout"].write(streams[run_id])
+            return subprocess.CompletedProcess(args, 0)
+
+        for changes in (dict(digest="sha256:" + "0" * 64), dict(expired=True)):
+            with self.subTest(changes=changes), tempfile.TemporaryDirectory() as directory, \
+                    patch.dict(os.environ, GITHUB_REPOSITORY=REPO, RUNNER_TEMP=directory), \
+                    patch.object(candidate.ci, "api", side_effect=api) as requests, \
+                    patch.object(candidate.subprocess, "run", side_effect=download):
+                original = artifacts[newest["id"]]
+                artifacts[newest["id"]] = original | changes
+                try:
+                    with self.assertRaisesRegex(ValueError, "main will not rebuild"):
+                        candidate.select(pr, "fingerprint", "inputs")
+                    self.assertFalse(any("/runs/122/artifacts?" in str(call) for call in requests.call_args_list))
+                finally:
+                    artifacts[newest["id"]] = original
+
     def check_selection(self, *, tamper=False, expired=False, manifest_changes=None, bad_digest=False):
         pr, run, apk, manifest = fixtures()
         if manifest_changes:

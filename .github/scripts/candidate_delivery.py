@@ -103,10 +103,14 @@ def select(pr, fingerprint, inputs_hash):
             continue
         artifacts = ci.api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?per_page=100")["artifacts"]
         name = f"release-candidate-pr-{pr['number']}-{run['id']}-{run['run_attempt']}"
-        for artifact in artifacts:
-            if (artifact.get("expired") or artifact.get("name") != name
-                    or artifact.get("size_in_bytes", 0) > 1024**3):
-                continue
+        matching = [artifact for artifact in artifacts if artifact.get("name") == name]
+        if not matching:
+            continue  # Unrelated manual build, or a build without provider defaults.
+        if len(matching) != 1:
+            raise ValueError("Ambiguous PR APK candidates; main will not rebuild it")
+        for artifact in matching:
+            if artifact.get("expired") or artifact.get("size_in_bytes", 0) > 1024**3:
+                raise ValueError("Selected PR APK is expired or oversized; refresh the candidate; main will not rebuild it")
             archive = ci.temp_file(f"candidate-{artifact['id']}.zip")
             destination = ci.temp_file(f"candidate-{artifact['id']}")
             try:
@@ -131,7 +135,7 @@ def select(pr, fingerprint, inputs_hash):
                 ci.validate_manifest(manifest, run, pr, repo, fingerprint, version, inputs_hash,
                                      destination / ci.APK_NAME, version_code=code)
             except (ValueError, KeyError, OSError, zipfile.BadZipFile):
-                continue
+                raise ValueError("Selected PR APK failed integrity/source/input validation; refresh the candidate; main will not rebuild it") from None
             return dict(path=str(destination / ci.APK_NAME), manifest=manifest,
                         artifact_id=artifact["id"], producer=run)
     raise ValueError("No current promotable PR APK (missing, expired or changed inputs). Refresh the owner-built candidate with pr_number, then rerun publication; main will not rebuild it.")
