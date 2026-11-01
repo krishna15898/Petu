@@ -14,7 +14,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-verification-${{ github.event.pull_request.number || github.ref }}
+  # A delayed draft synchronize event must not cancel the ready build. Actual
+  # converted_to_draft events still share the active group and cancel old work.
+  group: android-verification-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.draft && github.event.action != 'converted_to_draft' && 'draft' || 'active' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
