@@ -41,8 +41,9 @@ needed for the task, plus applicable directory `AGENTS.md` files.
   judging visibility. UI PRs need actual comparable before/after screenshots uploaded
   directly into the PR description, never Git or routine Notion galleries.
 - Develop locally/in draft, batch verified changes, resolve conflicts before push.
-  Always mark the completed batch ready and address Codex review. App verification
-  and APK builds are local; direct Releases replace hosted build/artifact reliance.
+  Always mark the completed batch ready and address Codex review. Pass the complete
+  local gate first; ready PRs then run hosted unit, build/R8, lint and APK-contract
+  checks. Verified merges to main automatically publish signed Releases.
   Retain all unit tests. Read SDLC's release/signing procedure.
 - Poll review comments, iterate and resolve satisfied threads. Save reusable accepted
   feedback. Ask the owner when a comment conflicts with saved instructions.

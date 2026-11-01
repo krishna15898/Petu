@@ -233,7 +233,7 @@ def check_jni() -> None:
 
 
 def check_versions() -> None:
-    expected_code = int(os.environ["GITHUB_RUN_NUMBER"])
+    expected_code = int(os.environ.get("PETU_VERSION_CODE") or os.environ["GITHUB_RUN_NUMBER"])
     expected_name = os.environ["PETU_VERSION_NAME"]
     for variant in ("debug", "release"):
         metadata = json.loads(Path(f"app/build/outputs/apk/{variant}/output-metadata.json").read_text())

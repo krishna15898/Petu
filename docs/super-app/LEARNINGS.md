@@ -171,13 +171,10 @@ fallback with separate core-hour allowance and limited admin permissions.
 
 Actions artifact quota can fail publication after successful APK compilation.
 A successful assembly is not hosted CI success or a downloadable artifact. Direct
-Release delivery keeps app verification local. When secure local signing credentials
-are absent, dispatch existing-key signing from the reviewed default-branch workflow.
-Pinning signer scripts does not protect candidate-controlled workflow YAML; pass
-candidate SHAs as data and merge reviewed workflow changes before signing. Execute
-signer/verifier code from a reviewed immutable pin, separately from candidate evidence,
-and record its SHA. The alternative needs configured owner-reviewed environment
-protection; a YAML environment name alone may create an unprotected environment.
+Release uploads avoid duplicate APK artifact storage. Verify locally before
+ready-PR hosted checks; main publication must follow successful main verification.
+Production secrets belong only to trusted merged-main release jobs, never PR
+workflow code. A YAML environment name alone does not prove reviewer protection.
 Verify repository settings. Install SDK command-line/signing tools explicitly rather
 than assuming `sdkmanager` is on the hosted runner's PATH. Preserve exact
 source/version/checksum and certificate gates; signing success does not establish
