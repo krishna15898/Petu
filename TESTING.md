@@ -96,15 +96,17 @@ lint and Markdown links stay local too. Keep every retained test. Run the full l
 gate before a batched push/readiness; use the emulator/device acceptance procedure
 for affected integrations and report unavailable live checks explicitly.
 
-`Android CI` builds debug and release R8 APKs on ready PRs, main pushes and manual
+`verify-pr` builds debug and release R8 APKs only on ready PRs and explicit manual
 dispatch, with source/module guards and packaged JNI/navigation/version checks.
+Main merges skip this job entirely.
 It does not compile androidTest sources, execute tests or run lint. Drafts skip
 Android work, and superseded PR runs cancel. The single `verify-pr` job builds
-APKs; failed or cancelled builds block main publication.
+APKs. Local test requirements remain unchanged.
 
-PR jobs use empty provider keys. A main-only release job runs after the successful
-build gate, builds with existing provider inputs and signs with the production
-certificate. Signed Releases contain no unsigned staging assets. Local test passes,
+PR jobs use empty provider keys. Main runs only its production release job, with no
+dependency on skipped PR verification. It builds the release APK once with existing
+provider inputs, verifies its contracts and signs with the production certificate.
+Build failures stop signing and publication; no debug APK is rebuilt after merge. Signed Releases contain no unsigned staging assets. Local test passes,
 hosted build success and signing success are different evidence; report each
 accurately. Preserve strict configuration caching and build caching.
 
