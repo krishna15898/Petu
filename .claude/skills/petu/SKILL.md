@@ -11,7 +11,7 @@ Read root `AGENTS.md` and select documents using its task map. Follow `SDLC.md` 
 changes/review and `DOCUMENTATION.md` for upkeep; this skill does not duplicate them.
 Check live main/branch/open PRs before reporting status or deciding what comes next.
 For a status question, answer it directly and recommend a concrete next step; do
-not start unrelated implementation. Trace the actual production path before edits.
+not start unrelated implementation. Trace the actual production path before edits. 
 
 ## Verification and handoff
 
