@@ -76,6 +76,11 @@ older green run does not verify newer source. Local passes are not "hosted CI gr
 A seconds-long job with no steps, runner_id 0 and no logs did not execute the repo;
 investigate Actions/account/runner allocation rather than changing app code.
 
+A successful build or signature does not prove a Release exists. Check creation,
+asset upload/readback and publication separately. Release API failures must retain
+HTTP status and GitHub's rejection reason while redacting configured credentials;
+the generic secret-command error guard must not hide release metadata errors.
+
 Verification and signing Actions use standard ubuntu-24.04 x64. Codespaces core-hours and hosted
 minutes are separate allowances; stop idle resources and retain writable SDK/Gradle
 caches. Integration tokens may not change admin/billing settings. Never print
@@ -107,8 +112,11 @@ Local-only unsigned Release staging and manual signing dispatch are retired.
    the PR verification job. A separate production release-only build must succeed
    before signing/publication; there is no dependency on the skipped PR job.
    Direct pushes without a merged PR and documentation-only merges do not release.
-3. CI resolves a stable semantic tag from the merged PR and builds with the existing
-   Fitbit/Gemini/OpenAI/Claude GitHub build secrets. No paid live calls are tests.
+3. CI resolves and reserves a stable semantic tag at the exact merged source before
+   the long build, instead of creating the tag during post-build Release creation.
+   An API rejection stops before compilation with a safely redacted reason. Preserve
+   a reserved tag on later failure and use a fresh semantic version; never overwrite
+   it. Build with the existing Fitbit/Gemini/OpenAI/Claude GitHub build secrets. No paid live calls are tests.
    Its version code exceeds all signed deliveries, including previous local
    prereleases, so the APK can update the installed app without losing data.
 4. A main-only job signs with the existing production key, checks the certificate,

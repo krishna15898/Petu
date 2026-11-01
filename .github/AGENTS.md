@@ -30,11 +30,18 @@ batch. Ready PRs then run hosted verification; verified merges publish signed AP
   package/version, alignment and packaged JNI. Version codes exceed all previously
   signed deliveries, including local prereleases. Never uninstall/clear data,
   generate a new key, overwrite a Release/tag or forge `verify-pr` success.
-- Stable tags derive from the merged PR's semantic version rules. Upload only the
+- Stable tags derive from the merged PR's semantic version rules. Reserve the
+  exact tag/source during release planning, before the long production build, and
+  check it again before signing/creation/publication. Fail early on tag/API write
+  rejection; never overwrite an existing tag or silently retarget to newer main.
+  Upload only the
   signed APK, checksum and signed provenance to a final draft; download and verify
   before publishing. No unsigned Release staging, PR publication, automatic tag
   builds, Actions APK artifact promotion, paid larger runners or paid cache service.
   Leave partial signed drafts unpublished on failure; inspect rather than overwrite.
+  Use explicit repository API endpoints and structured JSON for release mutations.
+  Report HTTP status and GitHub rejection details with configured credentials/URLs
+  redacted; keep secret-bearing signer commands behind the generic output guard.
 - Local staging/manual signing dispatch is retired. Legacy delivery helpers/tests
   remain for compatibility history; do not invoke them for the active pipeline.
 - Run `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`, validate
