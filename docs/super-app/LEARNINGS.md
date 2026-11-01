@@ -176,6 +176,9 @@ ready-PR APK builds; tests/lint stay local. Retain the promotable APK during the
 so main validates/signs/uploads the same bytes without recompilation. Only the
 owner-authorized provider defaults may be bundled by trusted PR builds; production
 signing credentials belong exclusively to main. A YAML environment name alone does not prove reviewer protection.
+For an explicit merged-PR candidate refresh, validate the exact recorded merge
+commit. Squash/rebase merges do not preserve the original PR head as an ancestor;
+open PR candidates still require that head in their tested merge ancestry.
 Verify repository settings. Install SDK command-line/signing tools explicitly rather
 than assuming `sdkmanager` is on the hosted runner's PATH. Preserve exact
 source/version/checksum and certificate gates; signing success does not establish
