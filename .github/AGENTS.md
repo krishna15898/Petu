@@ -4,8 +4,9 @@ Start at root `AGENTS.md`; [SDLC](../docs/super-app/SDLC.md) owns the developmen
 review and release loop. Full local verification passes before pushing a completed
 batch. Ready PRs then run hosted verification; verified merges publish signed APKs.
 
-- `android-ci.yml` runs on ready PRs, main pushes and manual dispatch. Skip drafts;
-  cancel superseded PR runs, including when returning to draft. Main runs serialize
+- `verify-pr` runs only on ready PRs and explicit manual dispatch, never main pushes.
+  Main pushes run only `publish-main`; it has no dependency on the skipped PR job.
+  Skip drafts and cancel superseded PR runs, including returning to draft. Main runs serialize
   without cancelling publication. Explicit reruns use the existing Actions run;
   labels do not start or cancel verification.
 - Run all unit/helper/integration/device tests, lint and androidTest compilation
@@ -18,8 +19,10 @@ batch. Ready PRs then run hosted verification; verified merges publish signed AP
   merge result. Use one APK-build runner, which also owns shared Gradle cache writes.
   Cross-run configuration state requires dedicated encryption; never cache its
   default keystore. Strict configuration caching fails on incompatibility.
-- `publish-main` needs a successful APK build, a main push in the owner repository,
-  an exact SHA checkout and a merged PR with changed build inputs. Main-only build
+- `publish-main` requires a main push in the owner repository, an exact SHA checkout
+  and a merged PR with changed build inputs. Build only the production release APK
+  there, then validate it before signing; do not repeat PR debug/release verification.
+  A failed production build must stop signing and publication. Main-only build
   steps use the existing Fitbit/Gemini/OpenAI/Claude secrets. Signing secrets reach
   only the signing step after the main APK has passed its contracts. No paid API
   calls are verification. Never print or retrieve secret values through GitHub's API.
