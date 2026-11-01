@@ -303,13 +303,15 @@ class WorkflowContractTest(unittest.TestCase):
                           "lintLocal", "unittest discover", "connectedDebugAndroidTest"):
             self.assertNotIn(forbidden, workflow)
         for required in ("pull_request:", "ready_for_review", "converted_to_draft", "synchronize",
-                         "github.event.pull_request.draft == false", "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+                         "github.event_name == 'pull_request' && github.event.pull_request.draft == false",
+                         "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
                          ":app:assembleDebug :app:assembleRelease",
                          "verifyModuleBoundaries verifySourceHygiene", "ci_support.py check-routes",
                          "ci_support.py check-jni", "ci_support.py check-versions"):
             self.assertIn(required, workflow)
+        self.assertNotIn("github.event_name != 'pull_request'", workflow)
 
-    def test_release_depends_on_successful_apk_build_not_an_always_green_aggregate(self):
+    def test_merge_skips_pr_verification_and_release_build_failure_stops_signing(self):
         workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
         build = workflow.split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
         self.assertIn(":app:assembleDebug :app:assembleRelease", build)
@@ -317,8 +319,14 @@ class WorkflowContractTest(unittest.TestCase):
         compile_step = build.split("      - name: Build debug and release R8 APKs\n", 1)[1].split("      - name:", 1)[0]
         self.assertNotIn("continue-on-error", compile_step)
         release = workflow.split("  publish-main:\n", 1)[1]
-        self.assertIn("needs: [verify-pr]", release)
-        # GitHub's normal success dependency gate must remain in effect.
+        # Main skips verify-pr, so publication must not depend on that skipped job.
+        self.assertNotIn("needs:", release)
+        self.assertNotIn(":app:assembleDebug", release)
+        self.assertIn(":app:assembleRelease", release)
+        release_build = release.split("      - name: Build release with production inputs and verify APK contracts\n", 1)[1].split("      - name:", 1)[0]
+        self.assertNotIn("continue-on-error", release_build)
+        self.assertIn("ci_support.py check-jni", release_build)
+        # Normal step success gates keep failed production builds from signing.
         self.assertNotIn("always()", release)
 
     def test_encrypted_configuration_state_never_shares_the_default_decryption_keystore(self):
@@ -349,7 +357,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("github.event_name == 'push'", release)
         self.assertIn("github.ref == 'refs/heads/main'", release)
         self.assertIn("github.repository == 'krishna15898/Petu'", release)
-        self.assertIn("needs: [verify-pr]", release)
+        self.assertNotIn("needs:", release)
         self.assertIn("ref: ${{ github.sha }}", release)
         self.assertIn("hosted_release.py publish", release)
         self.assertNotIn("release_delivery.py sign", text)

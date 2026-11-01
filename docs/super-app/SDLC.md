@@ -37,9 +37,10 @@ before each batched push. Return to draft before further planned development.
 
 Ready PRs run `Android CI` APK builds automatically on open, synchronization,
 reopen and readiness. Draft PRs skip Android jobs; returning to draft cancels
-obsolete verification. Labels do not start or cancel CI. Main pushes and manual
-dispatch also build. Superseded PR runs cancel; main runs serialize so publication
-is not interrupted.
+obsolete verification. Labels do not start or cancel CI. Explicit manual dispatch
+can verify APKs too. Main merges skip `verify-pr` entirely and run only production
+release publication, without a debug build. Superseded PR runs cancel; main runs
+serialize so publication is not interrupted.
 
 All unit, helper, integration, instrumentation and device tests run locally only,
 as does lint. Keep every retained test; removing hosted execution never removes
@@ -102,9 +103,10 @@ Local-only unsigned Release staging and manual signing dispatch are retired.
 1. Run all retained unit/helper tests, affected integrations/device acceptance,
    production/unit/androidTest compilation, R8, lint and package checks locally.
    Push the verified batch; ready PR CI builds APKs and checks packaged contracts.
-2. Resolve Codex review findings and verify the latest PR head. Main pushes repeat
-   hosted APK builds. Only a successful main build gate unlocks publication;
-   direct pushes without a merged PR and documentation-only merges do not release.
+2. Resolve Codex review findings and verify the latest PR head. Main merges skip
+   the PR verification job. A separate production release-only build must succeed
+   before signing/publication; there is no dependency on the skipped PR job.
+   Direct pushes without a merged PR and documentation-only merges do not release.
 3. CI resolves a stable semantic tag from the merged PR and builds with the existing
    Fitbit/Gemini/OpenAI/Claude GitHub build secrets. No paid live calls are tests.
    Its version code exceeds all signed deliveries, including previous local
