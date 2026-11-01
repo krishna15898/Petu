@@ -81,7 +81,7 @@ class RetiredFeatureCleanupTest {
                 File(consent.parentFile, "$it.preferences_pb").apply { writeText("retained preference") }
             }
             val backups = mock<AutoBackupScheduler>()
-            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, mock())
+            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, mock(), mock(), mock())
             initializer.initialize()
 
             for (name in names.take(3)) assertEquals(WorkInfo.State.CANCELLED,

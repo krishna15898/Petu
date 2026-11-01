@@ -169,6 +169,46 @@ private class FakeFinanceTitleExtractor(
 
 class IngestPipelineTest {
 
+    @Test fun bodylessNotificationEventsRemainDistinctWhileReconnectDoesNotAddHistoryOrSpends() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val category = FakeFinanceCategorizer()
+        val title = FakeFinanceTitleExtractor()
+        val ingest = pipeline(repo, category, title)
+        val first = RawMessage("notification", "dev.synthetic.chat", "Notification text is unavailable.",
+            Instant.parse("2026-10-14T10:00:00Z"), "Synthetic Chat", "first-key")
+        val messages = listOf(first, first.copy(notificationKey = "second-key"), first.copy(postedAt = first.postedAt.plusMillis(1)))
+        messages.forEach { assertEquals(IngestOutcome.NotRelevant, ingest.process(it, automaticTracking = false)) }
+        messages.reversed().forEach { assertEquals(IngestOutcome.Duplicate, ingest.process(it, automaticTracking = false)) }
+        assertEquals(3, repo.rawMessages.size)
+        assertEquals(3, repo.rawMessages.map { it.contentHash }.toSet().size)
+        assertTrue(repo.rawMessages.all { it.body == first.body && it.sourceLabel == "Synthetic Chat" &&
+            it.status == RawMessageStatus.IGNORED_APP_NOT_TRACKED && it.resultingTxnId == null })
+        assertTrue(repo.txns.isEmpty())
+        assertEquals(0, category.callCount)
+        assertEquals(0, title.callCount)
+    }
+
+    @Test fun unselectedAppIsCapturedLocallyWithoutAiOrTransactionCreationAndCanBeTrackedExplicitly() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val category = FakeFinanceCategorizer()
+        val title = FakeFinanceTitleExtractor()
+        val ingest = pipeline(repo, category, title)
+        val input = sms("INR 420 debited from A/c XX1234 to SWIGGY. Ref 121212.", sender = "dev.synthetic.chat")
+            .copy(sourceLabel = "Synthetic Chat")
+        assertEquals(IngestOutcome.NotRelevant, ingest.process(input, automaticTracking = false))
+        val captured = repo.rawMessages.single()
+        assertEquals("Synthetic Chat", captured.sourceLabel)
+        assertEquals(RawMessageStatus.IGNORED_APP_NOT_TRACKED, captured.status)
+        assertTrue(repo.txns.isEmpty())
+        assertEquals(0, category.callCount)
+        assertEquals(0, title.callCount)
+        // Enabling the source does not replay already captured history automatically.
+        assertEquals(IngestOutcome.Duplicate, ingest.process(input, automaticTracking = true))
+        assertTrue(repo.txns.isEmpty())
+        assertTrue(ingest.trackCaptured(captured.id) is IngestOutcome.Created)
+        assertEquals(1, repo.txns.size)
+    }
+
     private fun pipeline(
         repo: FinanceRepository,
         categorizer: FinanceCategorizer = FakeFinanceCategorizer(),
@@ -192,6 +232,22 @@ class IngestPipelineTest {
 
     private fun sms(body: String, postedAt: Instant = Instant.parse("2026-07-22T10:00:00Z"), sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = postedAt)
+
+    @Test fun explicitFutureFormatBypassesOnlyAppAndRelevanceGatesButKeepsDedupe() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val ingest = pipeline(repo)
+        val input = sms("Wallet movement Rs.55.00 from A/c XX1234 to QA TRANSFER TEST.")
+        // Use text the static heuristic does not recognise.
+        val message = input.copy(body = "Wallet movement Rs.55.00 from A/c XX1234 to QA PERSON.")
+        assertEquals(IngestOutcome.NotRelevant, ingest.process(message, automaticTracking = false))
+        // Explicit current-message Track still handles already captured history.
+        assertTrue(ingest.trackCaptured(repo.rawMessages.single().id) is IngestOutcome.Created)
+        val future = message.copy(body = message.body.replace("55.00", "75.00"), postedAt = message.postedAt.plusSeconds(30))
+        assertTrue(ingest.process(future, automaticTracking = false, forceTracking = true) is IngestOutcome.Created)
+        assertEquals(7500L, repo.txns.last().amountMinor)
+        assertEquals(IngestOutcome.Duplicate, ingest.process(future, automaticTracking = false, forceTracking = true))
+        assertEquals(2, repo.txns.size)
+    }
 
     @Test fun deletedCaptureSuppressesAutomaticReplayAndExplicitTrackPinsCurrentRuleToFreshRow() = runBlocking {
         val repo = FakeFinanceRepository()
@@ -917,6 +973,47 @@ class IngestPipelineTest {
         assertEquals("INR", txn.currency)
         assertEquals("SGD", txn.sourceCurrency)
         assertEquals(138L, txn.sourceAmountMinor)
+    }
+
+    @Test fun unparsedCapturedMessageKeepsItsRuleAccountWhileAiIsQueued() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val id = repo.upsertAccount(Account(name = "Swiggy money", type = AccountType.WALLET))
+        val body = "Spent 703.00 INR from Swiggy Money."
+        val input = sms(body)
+        assertEquals(null, com.example.petu.feature.finance.domain.parsing.TemplateParser.parse(input))
+        val rule = AnalysisRule(id = "wallet", name = "Swiggy", matchText = AnalysisRules.fingerprint(body),
+            fields = "title", prompt = "Title: Swiggy", exampleMessage = body, accountId = id)
+        val scheduler = mock<FinanceLocalAiScheduler>()
+        val ingest = pipeline(repo, localModelId = "selected-local-model", scheduler = scheduler, rules = listOf(rule))
+        assertEquals(IngestOutcome.NotRelevant, ingest.process(input, automaticTracking = false))
+        assertTrue(ingest.trackCaptured(repo.rawMessages.single().id) is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(id, txn.accountId)
+        assertEquals(0L, txn.amountMinor)
+        assertTrue(txn.needsReview)
+        assertEquals(FinanceLocalAiScheduler.STATUS_PENDING, txn.aiAnalysisStatus)
+        assertEquals(id, AnalysisRules.decodeAll(txn.analysisRuleJson).single().accountId)
+        verify(scheduler).enqueue(txn.id, "job-1")
+        repo.archiveAccount(id)
+        assertTrue(ingest.process(input.copy(body = body.replace("703", "704"), postedAt = input.postedAt.plusSeconds(3600)), forceTracking = true) is IngestOutcome.Created)
+        assertEquals(null, repo.txns.last().accountId)
+    }
+
+    @Test fun rememberedAccountUsesStableIdAcrossRenamesAndDoesNotGuessAnotherArchivedAccount() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val id = repo.upsertAccount(Account(name = "Swiggy money", type = AccountType.WALLET))
+        val body = "INR 420 debited from A/c XX1234 to SWIGGY on 22-Jul-26."
+        val rule = AnalysisRule(id = "wallet", name = "Swiggy", matchText = AnalysisRules.fingerprint(body),
+            fields = "title", prompt = "Title: Swiggy", exampleMessage = body, accountId = id)
+        val ingest = pipeline(repo, rules = listOf(rule))
+        assertTrue(ingest.process(sms(body)) is IngestOutcome.Created)
+        assertEquals(id, repo.txns.last().accountId)
+        repo.upsertAccount(repo.accounts.single().copy(name = "Swiggy wallet"))
+        assertTrue(ingest.process(sms(body.replace("420", "500"), postedAt = Instant.parse("2026-07-22T11:00:00Z"))) is IngestOutcome.Created)
+        assertEquals(id, repo.txns.last().accountId)
+        repo.archiveAccount(id)
+        assertTrue(ingest.process(sms(body.replace("420", "600"), postedAt = Instant.parse("2026-07-22T12:00:00Z"))) is IngestOutcome.Created)
+        assertTrue(repo.txns.last().accountId != id)
     }
 
 }

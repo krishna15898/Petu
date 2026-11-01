@@ -76,14 +76,17 @@ separate text-only web bundle. Other local entries support text only. AI Models
 groups both dropdown choices and download cards into **Text only** and **Text and picture**,
 and shows capability alongside state/size; a light theme-tinted row fills horizontally
 with download progress and exposes Download/Cancel/Retry/Delete icon actions.
-Ready rows are selectable; deletion retains a selected local model without billing
+Local download offers are alphabetical within each capability group. The text list
+limits each lab to a light and a larger option: Qwen3 Direct/Qwen2.5, SmolLM2/SmolLM3,
+plus LFM and Phi. Retired Qwen variants are absent from the catalog, downloads,
+selection and inference. Existing retired files are ignored; saved selections/jobs
+fail with explicit replacement guidance and never choose another provider. There is
+no Previous downloads section. Ready rows are selectable; deletion retains a selected local model without billing
 fallback. Catalog/download handling remains keyed by model id:
 
 | Catalog entry | Model | Size | Role |
 |---|---|---|---|
 | `local-qwen3-0.6b-direct` | Qwen3 0.6B no-think INT4 | ~332 MB | **Fastest text option**; direct answers, no reasoning preamble |
-| `local-qwen3-0.6b` | Qwen3 0.6B (mixed int4) | ~475 MB | Small reasoning-capable option |
-| `local-qwen3.5-0.8b` | Qwen3.5 0.8B text INT8 | ~963 MB | Newer hybrid architecture; text-only |
 | `local-qwen2.5-1.5b` | Qwen2.5 1.5B Instruct (q8) | ~1.5 GB | Original P8 default |
 | `local-lfm2.5-1.2b-thinking` | LFM2.5 1.2B Thinking (int4) | ~700 MB | Reasoning-tuned middle ground |
 | `local-smollm3-3b` | SmolLM3 3B (q4) | ~1.9 GB | Larger text option |
@@ -114,20 +117,47 @@ bundle SHA under the same filename. `ModelCatalogTest` enforces immutable revisi
   `ModelSelectionScreen`. Enqueued or blocked work shows "Queued" with Cancel;
   only running work shows percentage progress, so a waiting network constraint
   is not presented as an active transfer;
-- `LocalLlmProvider` lazily creates and caches one LiteRT-LM `Engine`/`Conversation`
-  per loaded model (reload cost is real at this file size); inference runs on a
+- `LocalLlmProvider` lazily creates and caches one LiteRT-LM `Engine`
+  per loaded model, with a fresh `Conversation` per request (reload cost is real at this file size); inference runs on a
   dedicated single-thread dispatcher, per ADR-004's stated risk mitigation.
 
-For Gemma, initialize `EngineConfig` with CPU text and CPU vision backends;
-keep that capability in cached engine identity. Map ordered `LlmPart` inputs to
+For Gemma, initialize `EngineConfig` with the CPU text backend; add the CPU vision
+backend only when the request contains an image. Cache the model identity and
+loaded vision capability: a vision-enabled engine can serve text, while a text-only
+engine must be replaced for an image request. Map ordered `LlmPart` inputs to
 `Content.Text`/`Content.ImageBytes` and send `Contents.of(parts)`, keeping the JPEG
-bytes alive until synchronous generation completes. Text-only models reject images.
+bytes alive until the synchronous native call returns. Generation uses the synchronous
+API on the dedicated inference thread to avoid LiteRT 0.17.1 single-use async terminal
+callback hangs. Pinned native `CancelProcess` is documented for async inference only;
+upstream also reports mid-decode teardown hangs (#2422, iOS 0.12). That report
+is not an Android 0.17.1 reproduction, and no synchronous cancellation path is
+verified here.
+Do not call it for synchronous generation. Cancelled callers discard late results/errors,
+while the blocked call must finish normally before closing the conversation or releasing
+the serialization mutex. Deletion clears meal notifications immediately, but cannot
+safely interrupt native CPU work already in flight on this SDK. Model initialization has no native cancellation API; cancelled callers check cancellation
+after initialization and never start generation. Text-only models reject images.
 Pinned 0.17.1 APIs and native CPU encoder/adapter support were verified (ADR-004);
 actual nutrition-photo accuracy/memory/latency still require phone acceptance.
 
 Local structured output uses LiteRT-LM 0.17.1's constrained decoder: enable
 `ConversationConfig.enableResponseFormat` for schema-bearing requests and pass
-the exact task schema through `ResponseFormat.json` to `sendMessage`. Prompts also
+the task schema through `ResponseFormat.json` to `sendMessage`, with a local
+`x-guidance.whitespace_pattern` annotation accepting the raw SentencePiece/BPE
+whitespace spellings as well as ordinary JSON whitespace. Pinned 0.17.1 otherwise
+passes raw vocabulary spellings to llguidance (upstream #3510); required literal
+spaces can fail at token commit and ordinary formatting can run to the context limit.
+Nutrition's AI wire object uses ASCII nutrient keys and numeric amounts; its task
+serializer restores canonical names/units without changing stored DTOs or backups.
+Do not repeat the full schema in the system prompt: the constrained decoder already
+receives it and small bundles need that context for input/output. Structured calls
+use greedy sampling and explicit task output limits. Gemini serializes maxOutputTokens,
+OpenAI Responses max_output_tokens, and OpenAI-compatible/Anthropic max_tokens; the
+limit remains present with or without a structured schema. Disable engine speculative
+decoding before construction because MTP can break constrained grammar state (#3944).
+Disable thinking on the conversation and explicitly on each constrained message.
+Native failures retain a finite stage/status/detail code, including async numeric
+SDK statuses; no raw native messages, model paths, token contents or inputs enter UI. Prompts also
 request the same JSON shape. Invalid typed output returns `AppError.Llm.UnparseableOutput` immediately,
 without a second repair inference. The owner requires fail-fast errors with explicit
 user retry. Enumerated-label decoding remains deferred until a real task needs it.
@@ -154,6 +184,7 @@ class LlmTask<T>(
 class LlmService @Inject constructor(
     private val router: LlmRouter,
     private val providers: Map<ProviderId, @JvmSuppressWildcards Provider<LlmProvider>>,
+    private val timings: ModelRunTimings,
 ) {
     suspend fun <T> execute(
         task: LlmTask<T>,
@@ -169,17 +200,39 @@ the selected provider. Unselected account providers and their secure stores are
 not initialized by this path; construction failure is reported for that attempt,
 without retrying or choosing another provider.
 
-The notification listener likewise holds an ingestion-pipeline factory. It resolves
-that graph inside the existing IO coroutine and captured-generation lease, after
-notification filtering, so service creation does not construct Finance's database
-or AI dependencies on the main thread.
+ModelRunTimings stores a device-local performance cache for local and online calls.
+A monotonic timer covers selected-provider construction, loading/queueing, generation
+and typed decoding; routing/capability rejections and cancelled calls are excluded.
+Each model/task retains ten completed samples; the model overview uses its last ten
+across tasks. Failed calls remain included and labelled. Only model ID, task ID,
+duration and success are stored. Cache write failure never changes a task result.
+This hardware-specific cache is deliberately excluded from portable backups and is
+not an automatic-backup trigger. Import keeps this device's history.
+
+AI Models uses a names-only model dropdown, retaining the downloaded-model selection
+gate. No timing summary appears under the selected-model field. Model entries show
+averages and a Run times action only after that model has at least one completed
+attempt on this device; failures remain clearly labelled. Online providers expose
+measured models in their own run-times list. The dialog contains only this device's
+overall/task history and a short last-ten-or-fewer explanation. Synthetic Linux CPU references remain in separate benchmark
+reports, never in product UI or as a substitute for missing device history.
+Online timing comes only from normal user requests; no paid benchmark calls are
+authorized. Repeated local timing scenarios remain beside the functional harness.
+Model names avoid unmeasured "fastest" or "highest quality" claims; keep model IDs
+and download hashes stable while the measured timings inform the user's choice.
+
+The notification listener holds an ingestion-pipeline factory. Callbacks capture
+the restore-generation fence before launching IO. System active-notification IPC,
+untrusted extras parsing, app-label lookup and ingestion run inside that IO/error
+boundary. Service creation does not construct Finance's database or AI providers
+on the main thread. Lifecycle diagnostics contain event IDs/counts only.
 
 ### Layer 4 — Routing (`LlmRouter`)
 
 Resolution is tried exactly once; there is no cross-provider retry. Routing policy
 is a hard provider-class boundary:
 
-Validate the saved global selection before applying any task policy or override.
+Validate the owning mini-app’s effective selection before applying any task policy or override.
 An unknown selection blocks routing until the user explicitly selects another model.
 
 1. Read a per-task override, but only honor it when it is compatible with the task's
@@ -188,9 +241,10 @@ An unknown selection blocks routing until the user explicitly selects another mo
    catalog entry that will fail locally with `LocalModelUnavailable`); it never
    substitutes an online model.
 3. `ONLINE_ONLY` rejects local overrides/defaults and chooses an online model.
-4. `DEFAULT` uses the user's global selection and ignores legacy per-task overrides.
+4. `DEFAULT` uses the task's mini-app selection and ignores legacy per-task overrides.
+   Tasks without a mini-app owner use the shared default.
 
-Finance's text tasks are `DEFAULT`; the user's globally selected model is
+Finance's text tasks are `DEFAULT`; the user's Spends model is
 therefore exactly what runs. An online selection may send the relevant transaction
 text to that provider; a downloaded local selection keeps inference on-device.
 
@@ -218,6 +272,10 @@ workers never use the cached LiteRT-LM engine concurrently. Nutrition uses this 
 for text/voice and photos with a vision-capable selection; favourite meals need no
 inference. Finance uses it for title/category enrichment after deterministic parsing
 has created the transaction, with either an online or downloaded local selection.
+The profile editor spaces the avatar, photo actions and sharing caption separately.
+Photo actions wrap on narrow or large-font screens; username and Save retain their
+existing draft/persistence behavior.
+
 Explicit retries capture the current selection and a new generation; pending jobs
 retain their pinned model across backup/import.
 
@@ -250,14 +308,38 @@ API keys are stored through `KeyVault` (`:core:security`,
 `EncryptedSharedPreferences`). Provider Keys supplies per-device overrides;
 the internal OpenAI-compatible adapter also supports a configured base URL.
 Owner-produced APKs seed Gemini, OpenAI and Claude defaults from `BuildConfig`
-(the matching CI secrets are `GEMINI_API_KEY`, `OPENAI_API_KEY` and
-`CLAUDE_API_KEY`). These embedded keys are extractable from an APK; this remains an
-explicit owner choice. Per-device overrides win and removing one returns to the
-current build seed. Provider Keys therefore labels each override-clearing action
+(the ignored local build inputs are `GEMINI_API_KEY`, `OPENAI_API_KEY` and
+`CLAUDE_API_KEY` in `local.properties`). Signing-only Actions does not read the
+provider secrets or change an APK's compiled credentials. Updating a GitHub secret
+cannot rotate the installed APK's key; supply the new input before a later build,
+or enter it as a per-device override. These embedded keys are extractable from an
+APK; this remains an explicit owner choice. Per-device overrides win and removing
+one returns to the current build seed. Saving Provider Keys writes only changed,
+nonblank key fields, so unchanged built-in keys do not become accidental overrides.
+OpenAI uses Responses creation and retrieval; restricted keys need both permissions.
+Missing-scope replies retain access-denied guidance even when the provider uses HTTP
+401. Provider Keys therefore labels each override-clearing action
 "Use built-in … key" and confirms that the override was removed; it must not claim
 the effective credential was removed. Fork/Dependabot builds receive no seeds.
 
-Settings > AI Models is provider-first: one dropdown selects Google Gemini, OpenAI,
+The Provider Keys info action opens scrollable setup links for Gemini/OpenAI/Claude
+and optional OpenAI data-sharing guidance. Describe the 250K daily offer as conditional
+on account/model eligibility, a positive balance and provider limits; link official
+terms, usage and data controls. Sharing may use online request/response data for
+model improvement, is project-scoped and opt-out capable, and is never enabled by
+Petu. Do not promise universal free API access or change provider/account settings.
+
+
+Settings > AI Models has a shared-model switch and, in independent mode, a Mini app
+selector for Nutrition, Spends and Period. Existing installs retain their current
+model for all apps. Turning off shared mode seeds missing mappings with that model;
+turning it on uses the displayed app's choice while preserving individual mappings.
+Period currently has no AI tasks. Unknown/restored model IDs stay saved per app until
+explicitly replaced; missing local weights never enable an online fallback. Shell
+backup v4 carries shared mode and all mappings; old archives restore shared mode and
+clear newer mappings atomically.
+
+Model selection remains provider-first: one dropdown selects Google Gemini, OpenAI,
 Anthropic, or Local, and a second dropdown is populated only with models for that
 provider. The online catalog deliberately exposes a small current tier spread
 (fast/balanced/high-quality) rather than only one or two legacy choices. Local entries
@@ -327,8 +409,9 @@ and Period. Extend an existing primitive before adding a feature-local variation
 | Selection fields, filters and inline selectors | `PetuSelectField` or `PetuSelectMenu` + `PetuSelectOption`; read-only anchor, field-width popup, shared typography/white surface/selected tint |
 | Detail headings with actions | `PetuTopBar`; retain 48dp icon targets and move actions below the heading when the remaining width would split a title word |
 | Inline amount/title/nutrient editing | `PetuEditableRow`; give labels 60% of the row, whole row focuses the value, 56dp field hit area, select-all on initial focus, normal cursor editing after that |
-| Date picking | `PetuDatePickerDialog`; feature-specific state/date restrictions stay in the caller; header groups wrap on narrow/large-font layouts |
-| Month browsing | `PetuMonthHeader` with a centered month label and balanced 48dp previous/next arrows; a null callback disables that arrow. Use `petuMonthSwipe` on the chosen month surface: physical left opens the previous month and right opens the next, including RTL; vertical scroll, taps and cancelled gestures do not change months |
+| Date picking | `PetuDatePickerDialog`; feature-specific state/date restrictions stay in the caller; month/year selectors stay between edge-aligned arrows on one compact row, including narrow/large-font layouts |
+| Multiple selection | `PetuMultiSelectField` reuses the selection field/menu/options above with checkbox semantics, selected tint and a count; choices stay open until Back/outside dismissal |
+| Month browsing | `PetuMonthHeader` with a centered month label and balanced 48dp previous/next arrows; a null callback disables that arrow. Use `petuMonthSwipe` on the chosen month surface: physical left opens the next month and right opens the previous, including RTL; vertical scroll, taps and cancelled gestures do not change months |
 | Enabled state | Theme-default `Switch` in a center-aligned row, label weighted to fill remaining width |
 | Compact independent actions | `IconButton` with an explicit content description and 48dp target; use Download, Cancel, Retry and Delete icons for local models |
 
@@ -346,8 +429,11 @@ IME insets on older Android versions. Modal dialogs/sheets own their window inse
 navigation-bar or IME spacers to compensate for a double-inset bug. Check popup
 width, field selection, keyboard gap, enabled/action alignment, theme accents,
 large text and RTL on a physical device; compilation does not prove geometry.
-Group date-picker navigation buttons together in a wrapping header so selector
-padding, icons and long localized month names cannot clip the next-month control.
+Date-picker navigation puts Previous at the leading edge and Next at the trailing
+edge, with separate month/year dropdowns on the same row. Compact padding and short
+month labels preserve full hit targets and numeric years on narrow/large-font
+screens; dropdown entries keep full month names. Do not move the arrows below the
+selectors. Other grouped actions may wrap instead of clipping.
 
 **The blessed ViewModel pattern** — today `BaseViewModel`/`UiState` are dead code and
 each VM improvises. The standard, in `:core:ui`:
@@ -390,6 +476,11 @@ sealed interface AppError {
     sealed interface Llm : AppError {
         data object LocalModelUnavailable : Llm
         data class UnparseableOutput(val raw: String) : Llm
+        data class LocalExecutionFailure(
+            val modelName: String,
+            val stage: LocalExecutionStage,
+            val status: LocalRuntimeStatus,
+        ) : Llm
     }
     data class Unexpected(val cause: Throwable) : AppError
 }
@@ -415,6 +506,25 @@ when the date stays the same. The clock, zone supplier and coroutine scope are
 injectable internally for deterministic midnight and daylight-saving tests.
 
 ---
+
+The shell's About us group comes last in Settings, after every mini-app's settings,
+and links to About Petu, App walkthrough and Send feedback.
+The four-page walkthrough explains local records/password-encrypted backups,
+local AI versus optional internet services, Nutrition/Spends/Period, and feedback.
+Focused excerpts of real app screenshots with sample data show the relevant controls;
+accessible descriptions and short navigation captions explain where to find them.
+These offline product illustrations are bundled resources, separate from PR evidence;
+refresh their viewports when the illustrated controls change. The walkthrough never
+changes permissions, providers or connections. A full-screen first-run overlay
+keeps the existing navigation/deep-link state underneath; Skip/Get started persist
+an installation-local completion flag. Back/Next and page scroll survive recreation.
+Settings replay closes back to Settings without writing that flag. Failed flag
+writes show feedback and let the user continue without saving; the introduction
+may reappear on restart. A failed initial flag read must not block existing data.
+About explains the personal project's privacy goal alongside the actual local/optional
+online AI, captured-history backup and integration boundaries. Feedback opens an
+ACTION_SENDTO mailto draft addressed to feedback.petu@gmail.com containing the app version, never automatically
+attaches personal records/logs, and never sends without the user's email client.
 
 ## 5. Cross-cutting infra
 

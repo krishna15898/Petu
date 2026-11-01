@@ -3,10 +3,7 @@ package com.example.petu.feature.finance.ui.settings
 import androidx.lifecycle.viewModelScope
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
-import com.example.petu.feature.finance.data.model.TxnSource
-import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import com.example.petu.core.backup.BackupStateGate
@@ -20,27 +17,16 @@ data class FinanceSourcesUiState(
 
 @HiltViewModel
 class FinanceSourcesViewModel @Inject constructor(
-    private val repository: FinanceRepository,
     private val consentState: FinanceConsentState,
     private val backupGate: BackupStateGate,
     private val feedback: ActionFeedback,
 ) : PetuViewModel<FinanceSourcesUiState, Nothing>(FinanceSourcesUiState()) {
 
     init {
-        val generation = captureGeneration()
         viewModelScope.launch {
-            try {
-                if (generation != null) backupGate.withStableState(generation) {
-                    val persisted = consentState.consentGiven.first()
-                    if (!persisted) {
-                        val hadAutomaticCapture = repository.getAllRawMessagesSnapshot().isNotEmpty() ||
-                            repository.getAllTxnsSnapshot().any { it.source == TxnSource.NOTIFICATION }
-                        if (hadAutomaticCapture) consentState.setConsentGiven(true)
-                    }
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
-            consentState.consentGiven.collect { given -> setState { copy(consentGiven = given) } }
+            try { consentState.consentGiven.collect { given -> setState { copy(consentGiven = given) } } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { feedback.show("Couldn’t load notification capture consent. Please reopen Spends settings.") }
         }
     }
 
@@ -51,17 +37,16 @@ class FinanceSourcesViewModel @Inject constructor(
         null
     }
 
-    fun onConsentGiven() {
+    fun onConsentGiven(onSaved: () -> Unit) {
         val generation = captureGeneration() ?: return
         viewModelScope.launch {
-            try { backupGate.withStableState(generation) { consentState.setConsentGiven(true) } }
+            try {
+                backupGate.withStableState(generation) { consentState.setConsentGiven(true) }
+                onSaved()
+            }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
+            catch (error: Exception) { feedback.show("Couldn’t save notification capture consent. Please try again.") }
         }
-    }
-
-    fun onNotificationAccessStateChanged(enabled: Boolean) {
-        if (enabled && !state.value.consentGiven) onConsentGiven()
     }
 
 }

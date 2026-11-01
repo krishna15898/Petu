@@ -79,7 +79,7 @@ fun DailyAnalysisScreen(
         AlertDialog(
             onDismissRequest = { deletingMeal = null },
             title = { Text("Delete this meal?") },
-            text = { Text("This removes ${meal.foodName} and stops any ongoing analysis.") },
+            text = { Text("This removes ${meal.foodName}. Any analysis result for this meal will be discarded.") },
             confirmButton = { PetuActionButton(onClick = { deletingMeal = null; viewModel.deleteMeal(meal.id) }, style = PetuActionStyle.Destructive) { Text("Delete") } },
             dismissButton = { PetuActionButton(onClick = { deletingMeal = null }) { Text("Cancel") } },
         )
@@ -193,7 +193,7 @@ fun DateSelector(selectedDate: LocalDate, today: LocalDate, loggedDates: Set<Loc
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         DateShortcutButton(
@@ -398,14 +398,17 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                         modifier = Modifier.weight(1f),
                     )
                     if (meal.analysisStatus != null) IconButton(onClick = onDelete) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete meal and stop analysis", tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete meal", tint = MaterialTheme.colorScheme.error)
                     }
                 }
-                Text(
-                    text = timeFormat.format(Date(meal.timestamp)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PetuInkMuted,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = timeFormat.format(Date(meal.timestamp)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PetuInkMuted,
+                    )
+                    MealFitbitBadge(meal)
+                }
                 Spacer(Modifier.height(10.dp))
 
                 when (meal.analysisStatus) {
@@ -415,7 +418,8 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                if (meal.analysisStatus == NutritionLocalAnalysisScheduler.STATUS_RUNNING) "Analyzing…" else "Waiting for analysis…",
+                                if (meal.analysisEditInstruction != null) "Editing meal…"
+                                else if (meal.analysisStatus == NutritionLocalAnalysisScheduler.STATUS_RUNNING) "Analyzing…" else "Waiting for analysis…",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )

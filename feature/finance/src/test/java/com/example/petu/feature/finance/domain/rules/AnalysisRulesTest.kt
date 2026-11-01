@@ -233,4 +233,19 @@ class AnalysisRulesTest {
             twoOwners.copy(category = Category.FOOD_DELIVERY, amountMinor = original.amountMinor + 100)))
     }
 
+    @Test fun accountCorrectionIsReviewedAndDoesNotLoseExistingPromptOrFieldPrecedence() {
+        val base = Txn(amountMinor = 70300, direction = Direction.DEBIT, merchant = "Swiggy", category = Category.FOOD_DELIVERY,
+            occurredAt = Instant.EPOCH, sourceMessageBody = "Rs.703.00 debited from your Swiggy Money.", sourceId = "notification", sourceSender = "Swiggy")
+        val existing = rule().copy(accountId = null)
+        val corrected = base.copy(accountId = 9)
+        val proposed = AnalysisRules.propose(base, corrected, RawMessage("notification", "Swiggy", base.sourceMessageBody!!, Instant.EPOCH), existing)!!
+        assertEquals(9L, proposed.accountId)
+        val top = existing.copy(id = "top", accountId = null)
+        val accountOnly = existing.copy(id = "wallet", accountId = 9)
+        val effective = AnalysisRules.effective(listOf(top, accountOnly))
+        assertEquals(9L, effective.last().accountId)
+        assertTrue(AnalysisRules.fields(effective.last()).isEmpty())
+        assertEquals(proposed, AnalysisRules.decode(AnalysisRules.encode(proposed)))
+    }
+
 }

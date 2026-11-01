@@ -18,6 +18,8 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,6 +62,16 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             Result.failure(e)
         }
     }
+
+    override fun observeLinked(): kotlinx.coroutines.flow.Flow<Boolean> = kotlinx.coroutines.flow.callbackFlow {
+        fun linked() = !encryptedPrefs.getString("fitbit_access_token", null).isNullOrBlank()
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == "fitbit_access_token") trySend(linked())
+        }
+        encryptedPrefs.registerOnSharedPreferenceChangeListener(listener)
+        trySend(linked())
+        awaitClose { encryptedPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
 
     override suspend fun getAccessToken(): String? {
         return encryptedPrefs.getString("fitbit_access_token", null)
@@ -133,52 +145,12 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                         header("Authorization", "Bearer $accessToken")
                     }
 
-                if (response.status == HttpStatusCode.NoContent) {
+                if (response.status == HttpStatusCode.NoContent || response.status == HttpStatusCode.NotFound) {
                     Result.success(Unit)
                 } else {
                     if (response.status == HttpStatusCode.Unauthorized) expireAccessToken()
                     PetuDiagnostics.status("fitbit.food", "delete_failed", response.status.value)
                     Result.failure(Exception("Failed to delete Fitbit log: ${response.status}"))
-                }
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            PetuDiagnostics.failure("fitbit", "operation_failed", e)
-            Result.failure(e)
-        }
-    }
-
-    override suspend fun updateFoodLog(foodLogId: Long, entry: FitbitFoodLogEntry): Result<Unit> {
-        PetuDiagnostics.event("fitbit.food", "update_started")
-
-        return try {
-            withAccessToken { accessToken ->
-                val response: HttpResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log/$foodLogId.json") {
-                    header("Authorization", "Bearer $accessToken")
-                    contentType(ContentType.Application.FormUrlEncoded)
-                    setBody(FormDataContent(Parameters.build {
-                        append("food-log-id", foodLogId.toString())
-                        append("mealTypeId", "7") // "Anytime"
-                        append("amount", "1")
-                        append("unitId", "233") // "serving"
-
-                        entry.nutrients.forEach { (name, amount) ->
-                            val paramName = name.toFitbitParam()
-                            if (paramName.isNotBlank()) {
-                                append(paramName, amount.roundToInt().toString())
-                            }
-                        }
-                    }))
-                }
-
-                PetuDiagnostics.status("fitbit.food", "update_response", response.status.value)
-
-                if (response.status.isSuccess()) {
-                    Result.success(Unit)
-                } else {
-                    if (response.status == HttpStatusCode.Unauthorized) expireAccessToken()
-                    Result.failure(Exception("Fitbit API Error: ${response.status} - ${response.bodyAsText()}"))
                 }
             }
         } catch (cancelled: CancellationException) {

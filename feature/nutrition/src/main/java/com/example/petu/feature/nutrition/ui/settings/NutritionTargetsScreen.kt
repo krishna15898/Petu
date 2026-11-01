@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -39,6 +40,7 @@ fun NutritionTargetsScreen(
 ) {
     val savedTargets by viewModel.targets.collectAsStateWithLifecycle()
     val saveError by viewModel.error.collectAsStateWithLifecycle()
+    val calculation by viewModel.calculation.collectAsStateWithLifecycle(initialValue = null)
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val pageScroll = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.fontScale >= 1.4f
@@ -97,6 +99,20 @@ fun NutritionTargetsScreen(
                 onClick = onNavigateToTargetSetting,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            calculation?.let { job ->
+                if (job.status in com.example.petu.feature.nutrition.domain.async.NutritionTargetJobs.ACTIVE) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("Calculating targets in the background…", style = MaterialTheme.typography.bodySmall)
+                    }
+                } else if (job.status == "FAILED") {
+                    Text(job.error ?: "Couldn't calculate targets. Your current targets were kept.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    PetuOutlinedPillButton(text = "Retry target calculation", onClick = viewModel::retryCalculation)
+                }
+            }
+
 
             Spacer(modifier = Modifier.height(12.dp))
 

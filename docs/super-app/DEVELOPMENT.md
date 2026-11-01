@@ -36,13 +36,17 @@ Owner decisions for provider keys and model routing:
 
 - **AI provider secrets in owner-produced builds:** keep the current baked-key
   behavior plus per-device overrides unless the owner explicitly revisits it.
-- **Selected AI model (owner decision):** all Petu AI tasks, including
-  `finance.categorize` and `finance.extract_title`, honor the app-wide selected model.
-  Selecting an online model permits the relevant transaction text to be sent to that
-  provider; selecting a downloaded local model keeps inference on-device. There is no
-  cross-provider fallback. Normal tasks ignore legacy per-task overrides. Durable
-  jobs pin the selection when queued; explicit Retry captures the current model and
-  a fresh generation. The Finance capture consent copy must disclose this clearly.
+- **Selected AI model (owner decision):** each mini-app has a model mapping.
+  AI Model Settings defaults to “Use same model for all mini apps”; turning it off
+  enables independent Nutrition, Spends and Period choices. Turning shared mode
+  back on applies the currently displayed mini-app's model to all apps while keeping
+  individual choices for later. Every feature task declares its owning mini-app;
+  Nutrition photo capability checks use Nutrition's selection too. An online Spends
+  choice permits relevant transaction text to reach that provider; a downloaded
+  local Spends choice keeps inference on-device. There is no cross-provider fallback.
+  Normal tasks ignore legacy per-task overrides. Durable jobs pin the selection when
+  queued; explicit Retry captures that mini-app's current model and a fresh
+  generation. Mappings and shared mode survive encrypted backup/import.
 
 Other audit follow-ups that genuinely need external evidence or an owner decision
 belong in the Notion project rather than being guessed (notably the final package-id
@@ -61,7 +65,7 @@ failed API request. Fail-fast workers must persist and surface failures with a
 usable user retry path. Streaming and HTTP errors must give the same quota/auth
 guidance, and one failed item must not block unrelated new work. Device-local failure
 gates must survive process restart and clear only on explicit Retry; document deliberate
-backup exclusions for network-specific state. Retain the last retry handle until a remote change succeeds; a failed synced-item deletion must not discard its local record.
+backup exclusions for network-specific state. Retain the last retry handle until a remote change succeeds; a failed synced-item deletion normally must not discard its local record. Nutrition meal deletion is the explicit exception: delete locally first, then attempt Fitbit cleanup independently with at most three retries and a final failure toast.
 
 
 ## Product behavior
@@ -75,8 +79,11 @@ backup payload. Rule changes apply to future captures; existing spends retain th
 exact applied prompt versions and manual corrections. The rule editor exposes the
 message format and full prompt, defaults to all four analysis fields, and omits
 scope/sender/source/field/priority/example/test controls. Back while typing clears
-focus and dismisses the keyboard before dismissing the editor. A completed swipe
-hide must close the draft so the editor can reopen; it is a dismissal, not Back.
+focus and dismisses the keyboard before leaving the editor. The editor fills the
+screen and returns through Back; it cannot be dragged down or dismissed by tapping
+outside. Its fields can scroll within the page. Show only the latest rule settings,
+without version-history or restore controls; retain immutable history in storage
+and backups.
 Analysis status must
 follow persisted results without overwriting unsaved edits or showing conflicting
 progress/failure/review banners.
@@ -133,8 +140,14 @@ remain rows/cells. The root shell owns and consumes system/bottom-bar insets;
 embedded Scaffolds use zero content insets and editable pages apply residual IME
 padding once. Dialog/sheet windows own their insets. Check large fonts, theme accents,
 RTL, keyboard geometry and accessibility on a phone for visual changes. Button
-padding/icons participate in width measurement: wrap grouped controls rather than
-clipping date-picker selectors/navigation to fit a narrow or large-font header.
+padding/icons participate in width measurement. Keep the shared date picker's
+edge arrows and compact month/year selectors on one row at narrow/large font
+sizes; other grouped controls may wrap rather than clip.
+
+Full-screen dialogs own a separate Android window. Match their status/navigation
+bar icon appearance to Petu’s light surface even when the OS uses dark mode;
+the parent Activity’s edge-to-edge settings do not automatically carry over.
+Verify contrast in an actual screenshot.
 
 For emulator interaction, scrolling and screenshot evidence, follow
 [functional testing](FUNCTIONAL-TESTING.md).
@@ -151,6 +164,12 @@ Vision requests may contain only images with instructions in the system prompt
 (Nutrition's actual worker payload). Test that caller shape when adding capabilities;
 do not invent a mandatory text part at the provider boundary.
 ## Notifications and backup entry
+
+An OS permission does not grant a broader product data scope on upgrade. Version
+notification-capture consent when expanding which apps are collected, check it
+before posted and reconnect-snapshot ingestion, and migrate older backups without
+implicitly granting the new scope. Existing records must never stand in for consent.
+Optional introductions must allow access to records if saving completion fails.
 
 Notifications use the shared alpha-only Petu small icon from `:core:common`, not
 Android's generic sync/download/error icons. Import chooses the file first; its
@@ -198,7 +217,11 @@ pending row first, pin the exact selected model id plus an opaque job-generation
 then run through foreground WorkManager. Every worker must re-read the row and match
 that job id before applying a result; backup restore/retry creates a fresh generation
 when needed so stale WorkManager executions cannot overwrite restored or newer data.
-The unique WorkManager name includes the generation id for the same reason. Keep
+The unique WorkManager name includes the generation id for the same reason.
+Import callbacks still own the exclusive restore lease: do not capture a new UI
+command generation there. Pending-work recovery must wait for stable admission
+from an independent scope and re-read the current job before enqueueing; otherwise
+restore may fail or an early worker may exit without processing its pending row. Keep
 local inference serialized inside `LocalLlmProvider` so separate feature workers do
 not drive one LiteRT-LM engine concurrently.
 
@@ -211,7 +234,9 @@ notifications are contextual/best-effort: request
 durable job must still finish if notification permission is denied. Meal notification
 taps read the current saved state: incomplete/failed meals open today's Daily
 Nutrition; completed meals open nutrient details. Confirm before deleting a meal
-whose analysis is queued/running/failed, then cancel its generation.
+whose analysis is queued/running/failed, then cancel its job and clear its notifications.
+Already-running synchronous local inference must finish safely before releasing the
+engine; cancelled results are discarded (see ADR-004).
 
 Consume a notification deep link once on a fresh Activity launch, and consume every
 new link delivered through `onNewIntent`. On Activity restoration, strip the original

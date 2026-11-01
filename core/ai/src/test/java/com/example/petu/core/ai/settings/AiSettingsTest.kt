@@ -20,7 +20,7 @@ import org.junit.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
-private class AtomicPreferencesStore(initial: Preferences = emptyPreferences()) : DataStore<Preferences> {
+internal class AtomicPreferencesStore(initial: Preferences = emptyPreferences()) : DataStore<Preferences> {
     private val lock = Mutex()
     private val state = MutableStateFlow(initial)
     override val data = state
@@ -70,4 +70,37 @@ class AiSettingsTest {
         assertEquals(importedId, firstSelection.await())
         assertEquals(importedId, settings.defaultModelId.first())
     }
+    @Test fun `separate models survive reopening and shared mode preserves individual choices`() = runBlocking {
+        val ai = AtomicPreferencesStore()
+        val legacy = AtomicPreferencesStore()
+        var settings = settings(ai, legacy)
+        settings.setDefaultModelId("gpt-6-sol")
+        assertEquals(true, settings.modelSelection.first().useSameModelForAll)
+        settings.setUseSameModelForAll(false, AiMiniApp.NUTRITION)
+        settings.selectModel(AiMiniApp.SPENDS, "local-gemma4-e2b")
+        settings.selectModel(AiMiniApp.PERIOD, "local-smollm2-360m")
+        settings = settings(ai, legacy)
+        assertEquals("gpt-6-sol", settings.modelIdFor(AiMiniApp.NUTRITION).first())
+        assertEquals("local-gemma4-e2b", settings.modelIdFor(AiMiniApp.SPENDS).first())
+        assertEquals("local-smollm2-360m", settings.modelIdFor(AiMiniApp.PERIOD).first())
+        settings.setUseSameModelForAll(true, AiMiniApp.SPENDS)
+        AiMiniApp.entries.forEach { assertEquals("local-gemma4-e2b", settings.modelIdFor(it).first()) }
+        settings.selectModel(AiMiniApp.NUTRITION, "gemini-3.8-flash")
+        AiMiniApp.entries.forEach { assertEquals("gemini-3.8-flash", settings.modelIdFor(it).first()) }
+        settings.setUseSameModelForAll(false, AiMiniApp.PERIOD)
+        assertEquals("gpt-6-sol", settings.modelIdFor(AiMiniApp.NUTRITION).first())
+        assertEquals("local-gemma4-e2b", settings.modelIdFor(AiMiniApp.SPENDS).first())
+    }
+
+    @Test fun `restoring an older shared selection clears newer mappings and unknown models are retained`() = runBlocking {
+        val settings = settings(AtomicPreferencesStore(), AtomicPreferencesStore())
+        val separate = AiModelSelection("gpt-6-sol", false,
+            mapOf(AiMiniApp.SPENDS to "retired-local-model"))
+        settings.restoreModelSelection(separate)
+        assertEquals(separate, settings.modelSelection.first())
+        settings.restoreModelSelection(AiModelSelection("restored-retired-model"))
+        assertEquals(AiModelSelection("restored-retired-model"), settings.modelSelection.first())
+        AiMiniApp.entries.forEach { assertEquals("restored-retired-model", settings.modelIdFor(it).first()) }
+    }
+
 }

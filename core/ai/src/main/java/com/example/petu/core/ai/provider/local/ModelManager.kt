@@ -1,6 +1,7 @@
 package com.example.petu.core.ai.provider.local
 
 import android.content.Context
+import com.example.petu.core.ai.catalog.ModelCatalog
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -24,8 +25,9 @@ class ModelManager @Inject constructor(
 ) {
     private val invalidations = MutableStateFlow(0)
 
-    fun isDownloaded(modelId: String): Boolean = fileFor(context, modelId).exists()
-    fun localModelFile(modelId: String): File? = fileFor(context, modelId).takeIf { it.exists() }
+    fun isDownloaded(modelId: String): Boolean = localModelFile(modelId) != null
+    fun localModelFile(modelId: String): File? =
+        ModelCatalog.find(modelId)?.local?.let { fileFor(context, modelId).takeIf { it.exists() } }
 
     fun downloadState(modelId: String): Flow<ModelDownloadState> =
         combine(
@@ -48,6 +50,7 @@ class ModelManager @Inject constructor(
         }
 
     fun requestDownload(modelId: String) {
+        if (ModelCatalog.find(modelId)?.local == null) return
         val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
             .setInputData(workDataOf(ModelDownloadWorker.KEY_MODEL_ID to modelId))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

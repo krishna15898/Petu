@@ -3,16 +3,22 @@ package com.example.petu.feature.finance.domain.split
 import com.example.petu.feature.finance.data.model.Category
 import com.example.petu.feature.finance.data.model.Txn
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.util.UUID
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SplitPerson(
     val deviceId: String,
     val name: String,
     val photoBase64: String? = null,
     val amountMinor: Long,
+    /** Retained at zero after removal so revision delivery can clear an older peer share. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val included: Boolean = true,
 )
 
 @Serializable
@@ -46,7 +52,8 @@ data class SplitInfo(
         require(appliedAtEpochMs >= 0)
         allocationPercents?.let { percents ->
             require(percents.size == participants.size)
-            require(percents.all { it in 1..100 } && percents.sum() == 100)
+            require(percents.all { it in 0..100 } && percents.sum() == 100)
+            require(participants.indices.all { participants[it].included || percents[it] == 0 })
         }
         validateSplitPerson(senderDeviceId, senderName, senderPhotoBase64)
         validateParticipants(participants)
@@ -61,12 +68,15 @@ data class SplitInfo(
     }
 
     private fun validateParticipants(value: List<SplitPerson>) {
-        require(value.size in 2..8 && value.map { it.deviceId }.distinct().size == value.size)
+        require(value.size in 1..15 && value.map { it.deviceId }.distinct().size == value.size)
         require(value.first().deviceId == senderDeviceId)
+        require(value.count { it.included && it.deviceId != senderDeviceId } <= 7)
+        require(value.any { it.included })
         var remaining = originalAmountMinor
         value.forEach { person ->
             validateSplitPerson(person.deviceId, person.name, person.photoBase64)
-            require(person.amountMinor > 0 && person.amountMinor <= remaining)
+            require(person.amountMinor >= 0 && person.amountMinor <= remaining)
+            require(person.included || person.amountMinor == 0L)
             remaining -= person.amountMinor
         }
         require(remaining == 0L)
@@ -75,9 +85,33 @@ data class SplitInfo(
     fun amountFor(deviceId: String): Long = participants.single { it.deviceId == deviceId }.amountMinor
 
     fun transferIdFor(recipientDeviceId: String): String =
-        if (revision == 1) "$groupId:$recipientDeviceId"
-        else "$groupId:r$revision:$recipientDeviceId"
+        splitTransferId(groupId, revision, recipientDeviceId)
 }
+
+/** Minimal replay watermark; receipts do not duplicate names, photos or edit history. */
+@Serializable
+data class ReceivedSplitRevision(
+    val groupId: String,
+    val senderDeviceId: String,
+    val participantIds: List<String>,
+    val revision: Int,
+) {
+    fun validate() {
+        require(UUID.fromString(groupId).toString() == groupId && revision >= 1)
+        require(participantIds.size in 1..15 && participantIds.distinct().size == participantIds.size)
+        require(participantIds.first() == senderDeviceId)
+        participantIds.forEach { require(UUID.fromString(it).toString() == it) }
+    }
+    fun transferIdFor(recipientDeviceId: String): String = splitTransferId(groupId, revision, recipientDeviceId)
+
+    companion object {
+        fun from(split: SplitInfo) = ReceivedSplitRevision(split.groupId, split.senderDeviceId,
+            split.participants.map { it.deviceId }, split.revision)
+    }
+}
+
+private fun splitTransferId(groupId: String, revision: Int, recipientDeviceId: String): String =
+    if (revision == 1) "$groupId:$recipientDeviceId" else "$groupId:r$revision:$recipientDeviceId"
 
 @Serializable
 data class SplitTransfer(

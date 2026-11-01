@@ -45,9 +45,11 @@ class GeminiProvider @Inject constructor(
         }
         val body = GeminiRequest(
             contents = listOf(GeminiContent(parts = turnParts)),
-            generationConfig = request.jsonSchema?.let {
-                GeminiGenerationConfig(responseMimeType = "application/json", responseSchema = it)
-            },
+            generationConfig = GeminiGenerationConfig(
+                maxOutputTokens = request.maxOutputTokens,
+                responseMimeType = request.jsonSchema?.let { "application/json" },
+                responseSchema = request.jsonSchema,
+            ),
         )
 
         return try {

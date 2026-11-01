@@ -24,7 +24,7 @@ val preflight = tasks.register("preflight") {
 
 val verify = tasks.register("verify") {
     group = "verification"
-    description = "Runs CI unit-test and debug/androidTest build gates (lint is local only)."
+    description = "Runs unit-test and debug/androidTest build gates (lint is a separate task)."
 }
 
 val ciUnitTest = tasks.register("ciUnitTest") {
@@ -42,7 +42,7 @@ val ciBuild = tasks.register("ciBuild") {
 
 val lintLocal = tasks.register("lintLocal") {
     group = "verification"
-    description = "Runs debug lint in every Android module locally; never part of hosted CI."
+    description = "Runs debug lint in every Android module for local and hosted verification."
 }
 
 gradle.projectsEvaluated {

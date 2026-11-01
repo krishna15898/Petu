@@ -6,8 +6,10 @@ import com.example.petu.core.ai.provider.LlmPart
 import com.example.petu.core.ai.provider.LlmProvider
 import com.example.petu.core.ai.provider.LlmRequest
 import com.example.petu.core.ai.provider.ProviderId
+import com.example.petu.core.ai.provider.local.localExecutionFailure
 import com.example.petu.core.common.AppError
 import com.example.petu.core.common.AppResult
+import com.example.petu.core.common.LocalExecutionStage
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
@@ -18,6 +20,7 @@ import javax.inject.Singleton
 class LlmService @Inject constructor(
     private val router: LlmRouter,
     private val providers: Map<ProviderId, @JvmSuppressWildcards Provider<LlmProvider>>,
+    private val timings: com.example.petu.core.ai.timing.ModelRunTimings,
 ) {
     private val json by lazy { Json { ignoreUnknownKeys = true } }
 
@@ -48,7 +51,7 @@ class LlmService @Inject constructor(
 
     /**
      * Executes against the exact model captured when durable background work was
-     * queued. This prevents a user changing the global model while a job is pending
+     * queued. This prevents a user changing a mini-app model while a job is pending
      * from silently moving that already-queued input to another provider.
      */
     suspend fun <T> executeWithModelId(
@@ -94,31 +97,69 @@ class LlmService @Inject constructor(
         system: String?,
         parts: List<LlmPart>,
     ): AppResult<T> {
+        // Routing/capability failures are not model runs. Measure the full request,
+        // including lazy initialization, provider queueing/loading and typed decoding.
+        if (model.provider !in providers) return callProviderOnce(model, task, system, parts)
+        val start = System.nanoTime()
+        val result = callProviderOnce(model, task, system, parts)
+        val elapsed = ((System.nanoTime() - start) / 1_000_000).coerceAtLeast(0)
+        try {
+            timings.record(model.id, task.id, elapsed, result is AppResult.Success)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            com.example.petu.core.common.PetuDiagnostics.failure("ai.timing", "cache_write_failed", error)
+        }
+        return result
+    }
+
+    private suspend fun <T> callProviderOnce(
+        model: ModelInfo,
+        task: LlmTask<T>,
+        system: String?,
+        parts: List<LlmPart>,
+    ): AppResult<T> {
         val providerFactory = providers[model.provider]
             ?: return AppResult.Failure(
                 AppError.Unexpected(IllegalStateException("No LlmProvider registered for ${model.provider}")),
             )
 
-        val request = LlmRequest(model = model, system = system, parts = parts, jsonSchema = task.jsonSchema)
+        val request = LlmRequest(model = model, system = system, parts = parts, jsonSchema = task.jsonSchema,
+            maxOutputTokens = task.maxOutputTokens)
         // Resolving a task must not initialize unrelated providers or their secure stores.
-        val response = try {
-            // The native runtime can fail while loading its classes or while
-            // generating. Keep both boundaries inside the same one-attempt guard.
-            providerFactory.get().generate(request)
+        val provider = try {
+            providerFactory.get()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            return AppResult.Failure(AppError.Unexpected(error))
+            return providerFailure(model, LocalExecutionStage.PROVIDER, error)
+        } catch (error: LinkageError) {
+            return providerFailure(model, LocalExecutionStage.PROVIDER, error)
+        }
+        val response = try {
+            // The native runtime can fail while loading its classes or while
+            // generating. Keep both boundaries inside the same one-attempt guard.
+            provider.generate(request)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return providerFailure(model, LocalExecutionStage.GENERATION, error)
         } catch (error: LinkageError) {
             // Missing native symbols / incompatible runtime methods are recoverable
             // task failures. VM failures and native process signals are not.
-            return AppResult.Failure(AppError.Unexpected(error))
+            return providerFailure(model, LocalExecutionStage.GENERATION, error)
         }
         if (response is AppResult.Failure) return response
 
         val raw = (response as AppResult.Success).value.text
         return decode(task, raw)
     }
+
+    private fun providerFailure(model: ModelInfo, stage: LocalExecutionStage, error: Throwable) =
+        AppResult.Failure(
+            if (model.provider == ProviderId.LOCAL) localExecutionFailure(model.displayName, stage, error)
+            else AppError.Unexpected(error),
+        )
 
     private fun <T> decode(task: LlmTask<T>, rawText: String): AppResult<T> {
         val cleaned = rawText.trim()

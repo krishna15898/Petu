@@ -65,12 +65,11 @@ class AutoBackupWorker @AssistedInject constructor(
         val folderUriString = preferences.folderUri.first() ?: return failure("Choose a backup folder in Backup & Restore.")
         val passphrase = passphraseStore.getPassphrase() ?: return failure("Set a backup password in Backup & Restore.")
 
-        val override = preferences.shouldOverride.first()
         val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.getDefault()).format(Date())
-        val finalName = if (override) "petu_auto_backup.petu" else "petu_backup_$timestamp.petu"
-        // Never stream into/delete the last known-good override file. A complete
+        val finalName = "petu_auto_backup.petu"
+        // Never stream into/delete the last known-good backup file. A complete
         // timestamped replacement is written first; only then is the old file retired.
-        val writeName = if (override) "petu_auto_backup_$timestamp.petu" else finalName
+        val writeName = "petu_auto_backup_$timestamp.petu"
         val appVersionCode = applicationContext.packageManager
             .getPackageInfo(applicationContext.packageName, 0)
             .longVersionCode
@@ -113,12 +112,10 @@ class AutoBackupWorker @AssistedInject constructor(
 
         return stateGate.withStableState {
             preferences.setLastError(null)
-            if (override) {
-                val previous = checkNotNull(directory).findFile(finalName)
-                if (previous != null && !previous.delete()) return@withStableState Result.success()
-                // Keep the complete timestamped archive when a provider cannot rename.
-                checkNotNull(written).renameTo(finalName)
-            }
+            val previous = checkNotNull(directory).findFile(finalName)
+            if (previous != null && !previous.delete()) return@withStableState Result.success()
+            // Keep the complete timestamped archive when a provider cannot rename.
+            checkNotNull(written).renameTo(finalName)
             Result.success()
         }
     }

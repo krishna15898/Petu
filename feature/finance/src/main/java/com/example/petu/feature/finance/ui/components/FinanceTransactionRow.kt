@@ -53,11 +53,11 @@ internal fun FinanceTransactionRow(
         }
         else -> {
             val names = split.participants
-                .filterNot { it.deviceId == split.senderDeviceId }
+                .filter { it.included && it.amountMinor > 0 && it.deviceId != split.senderDeviceId }
                 .map { participant ->
                     people.firstOrNull { it.deviceId == participant.deviceId }?.displayName ?: participant.name
                 }
-            "Split with ${names.joinToString(", ")}"
+            if (names.isEmpty()) null else "Split with ${names.joinToString(", ")}"
         }
     }
     val status = buildList {

@@ -28,6 +28,12 @@ in history. Summaries and estimates use periods that have already started; when
 only future rows exist, they describe the saved future date instead of claiming
 that no periods were logged.
 
+Symptoms can be logged only for today or earlier, enforced by calendar actions,
+the shared date picker, Save and persistence. Restored future-dated symptom records
+remain intact and deletable; new or edited symptom entries cannot be saved on a
+future date. An open draft retains its date, tags and note across local-day changes,
+with Save disabled if its date becomes future.
+
 ## Screen interactions
 
 Current interaction rules from device feedback:
@@ -36,8 +42,8 @@ Current interaction rules from device feedback:
   and symptom history have no separate creation buttons; history rows remain
   editable and deletable. History and settings retain their header shortcuts.
 - The whole calendar box, including its centered month/year, weekdays and grid,
-  supports month swipes. A completed horizontal swipe left opens one previous month;
-  right opens one next month, including in RTL. Vertical gestures still scroll and
+  supports month swipes. A completed horizontal swipe left opens one next month;
+  right opens one previous month, including in RTL. Vertical gestures still scroll and
   date taps keep their logging actions. Previous/Next arrows remain available.
   The browsed month survives rotation and process recreation.
 - Relative cycle days, countdowns, today's calendar highlight, ongoing-period
@@ -52,13 +58,16 @@ Current interaction rules from device feedback:
   their date drafts survive rotation and process recreation.
 - Period detail screens live inside the shell scaffold, so they must not add a second
   system-bar top inset. Keep the title close to the normal Petu detail-screen top.
-- **Log symptoms** / **Edit symptoms** opens the **Symptoms** modal with date selection, a multi-select dropdown,
+- **Log symptoms** / **Edit symptoms** opens the **Symptoms** modal with date selection, the shared `PetuMultiSelectField` dropdown,
   removable selected-symptom chips and an optional note. Tags and note remain a
   draft until **Save** commits the entire day atomically; cancelling or dismissing
   leaves existing logs unchanged. Tapping a
   history day edits that day's saved selection. The calendar's symptom
-  action opens this same modal directly for the selected day. Successful saves
-  close the editor, request automatic backup and retain the saved note in history.
+  action opens this same modal over the calendar for the selected day. Cancel,
+  Back or outside dismissal remains on the calendar without navigation. Only a
+  successful save opens Symptoms history; failed saves retain the modal and draft.
+  Successful saves close the editor, request automatic backup and retain the saved
+  note in history. Editing from history stays on that page.
   An open symptom draft retains its date, selected tags and note after process
   recreation. Cancel, dismissal, date switching and successful Save clear that draft.
 - Older entries may contain distinct notes in multiple rows for the same day or tag.

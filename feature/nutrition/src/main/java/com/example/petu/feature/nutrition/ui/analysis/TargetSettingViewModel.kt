@@ -1,22 +1,11 @@
 package com.example.petu.feature.nutrition.ui.analysis
 
 import com.example.petu.core.backup.BackupStateGate
-import com.example.petu.core.common.PetuDiagnostics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.petu.core.ai.provider.LlmPart
-import com.example.petu.core.ai.task.LlmService
-import com.example.petu.core.common.AppResult
-import com.example.petu.core.common.toUserMessage
-import com.example.petu.feature.nutrition.data.model.NutritionTarget
-import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
-import com.example.petu.feature.nutrition.domain.model.Nutrients
-import com.example.petu.feature.nutrition.domain.repository.NutritionTargetRepository
 import com.example.petu.feature.nutrition.domain.repository.UserPreferencesRepository
 import com.example.petu.feature.nutrition.ui.launchNutritionAction
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CancellationException
@@ -37,12 +26,13 @@ data class TargetSettingUiState(
     val error: String? = null
 )
 
-data class GeneratedTargetGoals(val message: String, val targetsJson: String)
+data class GeneratedTargetGoals(val message: String, val targetsJson: String? = null)
 
 @HiltViewModel
 class TargetSettingViewModel @Inject constructor(
-    private val llmService: LlmService,
-    private val targetRepository: NutritionTargetRepository,
+    private val jobs: com.example.petu.feature.nutrition.domain.async.NutritionTargetJobs,
+    private val scheduler: com.example.petu.feature.nutrition.domain.async.NutritionTargetScheduler,
+    private val policy: com.example.petu.core.ai.task.LocalAiExecutionPolicy,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val backupStateGate: BackupStateGate,
 ) : ViewModel() {
@@ -122,64 +112,29 @@ class TargetSettingViewModel @Inject constructor(
     fun onGoalChange(value: String) = changeProfile { it.copy(goal = value) }
 
     fun calculateTargets() {
-        if (!_uiState.value.profileLoaded) return
-        val validationError = _uiState.value.validationError()
-        if (validationError != null) {
-            _uiState.update { it.copy(error = validationError) }
-            return
-        }
+        if (!_uiState.value.profileLoaded || _uiState.value.isLoading) return
+        val profile = _uiState.value
+        val invalid = profile.validationError()
+        if (invalid != null) { _uiState.update { it.copy(error = invalid) }; return }
+        _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
             _uiState.update { it.copy(isLoading = false, error = message) }
         }) {
-            _uiState.update { it.copy(isLoading = true, error = null) }
-            val state = _uiState.value
-
-            val prompt = NutritionPrompts.computeTargetsUser(
-                weight = state.weight,
-                height = state.height,
-                age = state.age,
-                gender = state.gender,
-                activityLevel = state.activityLevel,
-                goal = state.goal,
-            )
-            val result = llmService.execute(
-                task = NutritionTasks.computeTargets,
-                system = NutritionPrompts.computeTargetsSystem(),
-                parts = listOf(LlmPart.Text(prompt)),
-            )
-
-            when (result) {
-                is AppResult.Success -> {
-                    val targetsResponse = result.value
-                    val targets = targetsResponse.targets
-                    if (targets.isEmpty() || targets.map { it.name }.distinct().size != targets.size ||
-                        targets.any { it.name !in Nutrients.defaultUnits || !it.amount.isFinite() || it.amount < 0 }
-                    ) {
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                error = "AI returned invalid nutrition targets. Your current targets were kept. Try again or edit them manually.",
-                            )
-                        }
-                        return@launchNutritionAction
-                    }
-                    PetuDiagnostics.event("nutrition.targets", "generated")
-                    val nutritionTargets = targetsResponse.targets.map {
-                        NutritionTarget(name = it.name, targetAmount = it.amount)
-                    }
-                    targetRepository.saveTargets(nutritionTargets)
-                    _uiState.update { it.copy(isLoading = false) }
-                    _navigationEvent.send(GeneratedTargetGoals(
-                        "Returned nutrition goals updated; other goals kept",
-                        Json.encodeToString(nutritionTargets.associate { it.name to formatNutrientAmount(it.targetAmount) }),
-                    ))
-                }
-                is AppResult.Failure -> {
-                    _uiState.update { it.copy(isLoading = false, error = result.error.toUserMessage()) }
-                }
+            try {
+                val modelId = policy.readyModelId(NutritionTasks.computeTargets)
+                    ?: error("Download the selected local model before calculating targets.")
+                val job = jobs.queue(com.example.petu.feature.nutrition.data.model.TargetCalculationProfile(
+                    profile.weight, profile.height, profile.age, profile.gender, profile.activityLevel, profile.goal), modelId)
+                scheduler.enqueue(job.jobId)
+                _uiState.update { it.copy(isLoading = false) }
+                _navigationEvent.send(GeneratedTargetGoals("Calculating targets in the background"))
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                _uiState.update { it.copy(isLoading = false, error = error.message ?: "Couldn't start target calculation. Please try again.") }
             }
         }
     }
+
 }
 
 internal fun TargetSettingUiState.validationError(): String? {

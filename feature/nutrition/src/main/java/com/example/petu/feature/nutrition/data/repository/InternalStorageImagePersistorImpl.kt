@@ -8,6 +8,7 @@ import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,7 +20,7 @@ class InternalStorageImagePersistorImpl @Inject constructor(
 
     override suspend fun saveImage(imageBitmap: Bitmap): String? = backupStateGate.withStableState {
         withContext(Dispatchers.IO) {
-        val filename = "meal_${System.currentTimeMillis()}.jpg"
+        val filename = "meal_${UUID.randomUUID()}.jpg"
         try {
             val imagesDir = imagesDir().apply { mkdirs() }
             val file = File(imagesDir, filename)

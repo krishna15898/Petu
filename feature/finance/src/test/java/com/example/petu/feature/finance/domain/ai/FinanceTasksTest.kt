@@ -7,7 +7,9 @@ import org.junit.Test
 class FinanceTasksTest {
     @Test
     fun `finance AI tasks honor the selected model`() {
-        assertEquals(RoutingPolicy.DEFAULT, FinanceTasks.categorize.routing)
-        assertEquals(RoutingPolicy.DEFAULT, FinanceTasks.extractTitle.routing)
+        listOf(FinanceTasks.categorize, FinanceTasks.extractTitle, FinanceTasks.analyzeRule).forEach {
+            assertEquals(RoutingPolicy.DEFAULT, it.routing)
+            assertEquals(com.example.petu.core.ai.settings.AiMiniApp.SPENDS, it.miniApp)
+        }
     }
 }

@@ -19,6 +19,7 @@ import java.util.UUID
 import javax.inject.Inject
 
 data class AnalysisRulesState(
+    val accounts: List<com.example.petu.feature.finance.data.model.Account> = emptyList(),
     val rules: List<AnalysisRule> = emptyList(),
     val appliedRules: List<AnalysisRule> = emptyList(),
     val draft: AnalysisRule? = null,
@@ -43,6 +44,7 @@ class AnalysisRulesViewModel @Inject constructor(
     private var openedPreviewId: String? = null
 
     init {
+        viewModelScope.launch { db.accountDao().observeAll().collect { setState { copy(accounts = it) } } }
         viewModelScope.launch { repository.rules.collect { setState { copy(rules = it) } } }
     }
 

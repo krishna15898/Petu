@@ -19,4 +19,6 @@ data class LlmTask<T>(
     val serializer: KSerializer<T>,
     val jsonSchema: JsonObject? = null,
     val requiredCapabilities: Set<LlmCapability> = emptySet(),
+    val maxOutputTokens: Int = 4096,
+    val miniApp: com.example.petu.core.ai.settings.AiMiniApp? = null,
 )

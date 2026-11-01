@@ -60,7 +60,7 @@ fun FinanceAnalysisRulesScreen(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Saved at capture time. Changes to current rules do not change this spend's analysis.")
                 state.appliedRules.forEach { rule ->
-                    Text("${rule.name} · version ${rule.revision}", style = MaterialTheme.typography.titleMedium)
+                    Text(rule.name, style = MaterialTheme.typography.titleMedium)
                     Text("Message format", style = MaterialTheme.typography.labelLarge)
                     Text(AnalysisRules.forEditor(rule).matchText)
                     Text("AI prompt", style = MaterialTheme.typography.labelLarge)
@@ -77,7 +77,7 @@ fun FinanceAnalysisRulesScreen(
         }
     }
     CollectEffects(viewModel) { }
-    if (state.draft != null) AnalysisRuleReviewSheet(viewModel, onDismiss = viewModel::close)
+    if (state.draft != null) AnalysisRuleEditorScreen(viewModel, onDismiss = viewModel::close)
     deleting?.let { rule ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -92,7 +92,7 @@ fun FinanceAnalysisRulesScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         PetuTopBar(title = "Analysis Rules", onNavigateBack = onNavigateBack)
-        Text("Control how matching messages become spends. Rules, editable prompts and version history are included in your backups.",
+        Text("Control how matching messages become spends. Rules and editable prompts are included in your backups.",
             style = MaterialTheme.typography.bodyMedium)
         state.error?.takeIf { state.draft == null }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         PetuPillButton(text = "Add rule", onClick = viewModel::create)

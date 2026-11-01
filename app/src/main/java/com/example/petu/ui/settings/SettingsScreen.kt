@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
@@ -38,10 +39,13 @@ fun SettingsScreen(
     miniAppSettingsEntries: List<SettingsEntry>,
     onNavigateToEntry: (Any) -> Unit,
     onNavigateToProfile: () -> Unit,
+    onNavigateToAboutUs: () -> Unit,
+    onNavigateToWalkthrough: () -> Unit,
     themeViewModel: ThemeViewModel = hiltViewModel(),
     profileViewModel: ProfileSummaryViewModel = hiltViewModel(),
 ) {
     val themeUiState by themeViewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val currentAccent = themeUiState.accentColor
     val profileState by profileViewModel.state.collectAsStateWithLifecycle()
     var showThemeDialog by remember { mutableStateOf(false) }
@@ -106,6 +110,16 @@ fun SettingsScreen(
                         )
                     }
                 }
+
+            Spacer(Modifier.height(18.dp))
+            SectionLabel(text = "About us", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+            PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                PetuListRow(title = "About Petu", subtitle = "A personal project built for privacy", onClick = onNavigateToAboutUs, trailing = { RowChevron() })
+                PetuListDivider()
+                PetuListRow(title = "App walkthrough", subtitle = "Privacy, local AI and mini-apps", onClick = onNavigateToWalkthrough, trailing = { RowChevron() })
+                PetuListDivider()
+                PetuListRow(title = "Send feedback", subtitle = "Open your email app", onClick = { sendPetuFeedback(context) }, trailing = { RowChevron() })
+            }
         }
     }
 }

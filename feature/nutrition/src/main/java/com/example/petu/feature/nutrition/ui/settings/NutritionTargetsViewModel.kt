@@ -20,8 +20,25 @@ import javax.inject.Inject
 @HiltViewModel
 class NutritionTargetsViewModel @Inject constructor(
     private val repository: NutritionTargetRepository,
+    private val jobs: com.example.petu.feature.nutrition.domain.async.NutritionTargetJobs,
+    private val scheduler: com.example.petu.feature.nutrition.domain.async.NutritionTargetScheduler,
+    private val policy: com.example.petu.core.ai.task.LocalAiExecutionPolicy,
     private val backupStateGate: BackupStateGate,
 ) : ViewModel() {
+
+    val calculation = jobs.state
+    fun retryCalculation() {
+        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { _error.value = it }) {
+            try {
+                val modelId = policy.readyModelId(com.example.petu.feature.nutrition.domain.ai.NutritionTasks.computeTargets)
+                    ?: error("Download the selected local model before calculating targets.")
+                scheduler.enqueue(jobs.retry(modelId).jobId)
+                _error.value = null
+            }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) { _error.value = error.message ?: "Couldn't restart target calculation." }
+        }
+    }
 
     private val _saveEvent = Channel<String>(Channel.BUFFERED)
     val saveEvent = _saveEvent.receiveAsFlow()

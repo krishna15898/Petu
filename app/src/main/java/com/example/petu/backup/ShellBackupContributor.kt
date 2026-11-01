@@ -1,6 +1,8 @@
 package com.example.petu.backup
 
 import com.example.petu.core.ai.settings.AiSettings
+import com.example.petu.core.ai.settings.AiMiniApp
+import com.example.petu.core.ai.settings.AiModelSelection
 import com.example.petu.core.designsystem.theme.AccentColor
 import com.example.petu.core.datastore.profile.ProfileStore
 import com.example.petu.core.miniapp.BackupContributor
@@ -27,7 +29,19 @@ internal data class ShellBackupPayload(
     val profileName: String = "Petu user",
     val profilePhotoBase64: String? = null,
     val nearbySharingEnabled: Boolean = false,
-)
+    val useSameModelForAll: Boolean = true,
+    val miniAppModelIds: Map<String, String> = emptyMap(),
+) {
+    fun modelSelection(): AiModelSelection {
+        require(defaultModelId.isNotBlank()) { "Missing AI model selection." }
+        val apps = AiMiniApp.entries.associateBy { it.id }
+        require(miniAppModelIds.keys.all { it in apps } && miniAppModelIds.values.all { it.isNotBlank() }) {
+            "Invalid mini-app model selections."
+        }
+        return AiModelSelection(defaultModelId, useSameModelForAll,
+            miniAppModelIds.mapKeys { checkNotNull(apps[it.key]) })
+    }
+}
 
 /**
  * The shell's own domain in the backup envelope - accent colour + AI settings. Not tied
@@ -49,15 +63,18 @@ class ShellBackupContributor @Inject constructor(
 ) : BackupContributor, LegacyV1BackupImporter {
 
     override val domain: String = "shell"
-    override val version: Int = 3
+    override val version: Int = 4
 
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
         val profile = profileStore.snapshot()
+        val selection = aiSettings.modelSelection.first()
         val payload = ShellBackupPayload(
             accentColor = themeSettings.accentColor.first().name,
-            defaultModelId = aiSettings.defaultModelId.first(),
+            defaultModelId = selection.defaultModelId,
+            useSameModelForAll = selection.useSameModelForAll,
+            miniAppModelIds = selection.miniAppModelIds.mapKeys { it.key.id },
             profileName = profile.name,
             profilePhotoBase64 = profile.photoBase64,
             nearbySharingEnabled = profile.nearbyEnabled,
@@ -70,12 +87,13 @@ class ShellBackupContributor @Inject constructor(
             // v1's payload only had `theme`/`defaultModelId` - `theme`'s LIGHT/DARK/SYSTEM
             // values don't correspond to an accent colour, so only restore the model id.
             val defaultModelId = (payload as? JsonObject)?.get("defaultModelId") as? JsonPrimitive
-            defaultModelId?.contentOrNull?.let { aiSettings.setDefaultModelId(it) }
+            defaultModelId?.contentOrNull?.let { aiSettings.restoreModelSelection(AiModelSelection(it)) }
             return
         }
         val decoded = json.decodeFromJsonElement<ShellBackupPayload>(payload)
+        val selection = decoded.modelSelection() // Validate the entire mapping before writing anything.
         runCatching { AccentColor.valueOf(decoded.accentColor) }.getOrNull()?.let { themeSettings.setAccentColor(it) }
-        aiSettings.setDefaultModelId(decoded.defaultModelId)
+        aiSettings.restoreModelSelection(selection)
         profileStore.saveProfile(decoded.profileName, decoded.profilePhotoBase64)
         profileStore.setNearbyEnabled(decoded.nearbySharingEnabled)
     }
@@ -83,7 +101,7 @@ class ShellBackupContributor @Inject constructor(
     /** v1's bare AppBackup JSON carried `userModelSelection` - the only shell-relevant field it had. */
     override suspend fun tryImportLegacyV1(root: JsonObject, ctx: BackupReadContext): Boolean {
         val userModelSelection = (root["userModelSelection"] as? JsonPrimitive)?.contentOrNull ?: return false
-        aiSettings.setDefaultModelId(userModelSelection)
+        aiSettings.restoreModelSelection(AiModelSelection(userModelSelection))
         return true
     }
 }

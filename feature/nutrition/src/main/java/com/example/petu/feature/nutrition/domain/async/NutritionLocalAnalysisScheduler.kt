@@ -1,6 +1,7 @@
 package com.example.petu.feature.nutrition.domain.async
 
 import android.content.Context
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -33,8 +34,14 @@ class NutritionLocalAnalysisScheduler @Inject constructor(
     }
 
     fun cancel(mealId: Long, jobId: String?) {
-        if (jobId.isNullOrBlank()) return
-        WorkManager.getInstance(context).cancelUniqueWork(uniqueName(mealId, jobId))
+        if (!jobId.isNullOrBlank()) {
+            WorkManager.getInstance(context).cancelUniqueWork(uniqueName(mealId, jobId))
+        }
+        // Remove both notifications even for a completed/failed meal with no live job.
+        NotificationManagerCompat.from(context).apply {
+            cancel(foregroundNotificationId(mealId))
+            cancel(resultNotificationId(mealId))
+        }
     }
 
     suspend fun resumeRestoredPending() = backupStateGate.withStableState {
@@ -59,5 +66,9 @@ class NutritionLocalAnalysisScheduler @Inject constructor(
         const val CHANNEL_ID = "nutrition.analysis"
         const val CHANNEL_NAME = "Meal analysis"
         fun uniqueName(mealId: Long, jobId: String) = "nutrition.local-analysis.$mealId.$jobId"
+        internal fun foregroundNotificationId(mealId: Long): Int =
+            100_000 + ((mealId.hashCode() and 0x7fffffff) % 90_000)
+        internal fun resultNotificationId(mealId: Long): Int =
+            200_000 + ((mealId.hashCode() and 0x7fffffff) % 90_000)
     }
 }

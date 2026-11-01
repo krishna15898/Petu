@@ -31,6 +31,9 @@ internal fun aiHttpError(status: Int, body: String?): AppError.Api {
     val reason = when {
         dailyQuota || listOf("insufficient_quota", "billing_hard_limit", "credit balance", "insufficient credit", "out of credit", "billing account").any { it in detail } -> ApiFailureReason.QUOTA_EXHAUSTED
         listOf("api_key_expired", "key has expired", "expired api key").any { it in detail } -> ApiFailureReason.KEY_EXPIRED
+        // Restricted OpenAI keys can return 401 for missing endpoint scopes.
+        // Preserve permission guidance instead of treating a valid key as revoked.
+        listOf("insufficient_permissions", "permission_denied", "missing scopes", "insufficient permissions").any { it in detail } -> ApiFailureReason.ACCESS_DENIED
         listOf("invalid_api_key", "api_key_invalid", "authentication_error", "api key not valid", "incorrect api key").any { it in detail } || status == 401 -> ApiFailureReason.KEY_REJECTED
         listOf("model_not_found", "model not found", "model does not exist", "not a valid model", "model is not available").any { it in detail } || status == 404 -> ApiFailureReason.MODEL_UNAVAILABLE
         "content_filter" in code || "content_policy" in code -> ApiFailureReason.CONTENT_BLOCKED

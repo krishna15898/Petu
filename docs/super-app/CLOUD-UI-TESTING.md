@@ -52,6 +52,13 @@ the screen and require the complete exact typed value before blurring or saving.
 Keep input-transport failures separate from app failures; correct the current
 unsaved draft without replaying Save, Send or another durable action.
 
+For process-death checks, record a changed PID as well as restored UI state.
+Android may protect its previous foreground process from `am kill`; an unchanged
+PID is not recreation. Background the app, verify its stopped/saved Activity, and
+use a neutral system Activity to move that previous-process priority slot before
+an eligible `am kill`. Do not use force-stop to prove restoration of the same task,
+or treat a refused signal/ignored kill as a product failure.
+
 Trace the production storage factory before injecting a fault. Preferences DataStore
 uses OkioStorage, which deletes an existing `.tmp` before writing; restricting that
 scratch file does not deny the write. On an isolated synthetic fixture, permission

@@ -4,7 +4,7 @@
 
 | Mini-app | DB file | Notes |
 |---|---|---|
-| Nutrition | `petu_database` | **Keeps the existing file name** so current installs keep their data through the refactor. Entities/DAOs move to `:feature:nutrition` unchanged (`LoggedMeal`, `SavedMeal`, `NutritionTarget`, `NutrientListConverter`). |
+| Nutrition | `petu_database` | **Keeps the existing file name** so current installs keep their data through the refactor. The original entities/DAOs move to `:feature:nutrition` unchanged (`LoggedMeal`, `SavedMeal`, `NutritionTarget`, `NutrientListConverter`). |
 | Finance | `finance_database` | Ledger, split queues/receipts and the retained physical `saved_people` table. |
 | Period Tracker | `period.db` | Shipped — see `04-feature-specs/period-tracker.md`. |
 
@@ -54,7 +54,7 @@ Target layout:
 
 | File | Owner | Keys |
 |---|---|---|
-| `settings` (existing) | shell / `:core:datastore` | `theme`, backup settings (`auto_backup_enabled`, `override_backup`, `backup_folder_uri`) — **plus, frozen in place, the legacy nutrition profile keys** |
+| `settings` (existing) | shell / `:core:datastore` | `theme`, backup settings (`auto_backup_enabled`, `backup_folder_uri`; legacy `override_backup` is ignored) — **plus, frozen in place, the legacy nutrition profile keys** |
 | `ai` | `:core:ai` | per-task model overrides, default model id, `finance_online_llm_allowed` (the decision-#3 toggle), local-model states |
 | `finance` / `period` | each feature | feature preferences |
 
@@ -285,7 +285,7 @@ Current coverage:
 
 | Domain | Backed up |
 |---|---|
-| Shell | accent theme, selected AI model, profile name/photo, nearby-sharing preference |
+| Shell | accent theme, shared AI model, per-mini-app models/shared-mode preference, profile name/photo, nearby-sharing preference |
 | Nutrition | logged meals (including pending local-analysis input/status/model/job generation), saved meals, targets, target-setting profile, referenced meal images |
 | Finance / Spends | accounts and transactions (including pending local-enrichment status/model/job generation), original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts |
 | Period | personal cycle/symptom rows and length overrides; partner links/key and stream bindings, received records/delete tombstones, sent-record/error state, ordered outbox/statuses and digest receipts |
@@ -295,6 +295,80 @@ provider/API secrets and Fitbit OAuth tokens, the backup password and persisted 
 folder permission, the nearby-sharing private identity key, downloaded local-model
 binaries, temporary download parts, caches, and derived indexes. The selected local
 model id *is* backed up; the model file is re-downloaded after restore.
+
+Shell backup v4 adds optional `useSameModelForAll` and `miniAppModelIds`. Import
+validates app IDs and nonblank model IDs before any writes; retired model IDs are
+preserved for explicit replacement. AI preference replacement is atomic. Older
+shell/v1 archives restore shared-model mode and clear per-app choices so device
+preferences cannot leak into a restored backup.
+
+Nutrition database v9 adds nullable Fitbit sync error and attempt identity fields.
+The v8-to-v9 migration preserves existing meals. Nutrition backup v4 carries these
+fields with saved meals; older payloads default to no sync error. Import regenerates
+attempt identities for retained errors, and never schedules failed Fitbit work.
+An interrupted or rejected sync remains available for explicit Retry without
+rerunning AI or discarding the saved nutrients.
+
+Nutrition's database v7 adds a device-local `fitbit_meal_deletions` outbox. Its remote
+log ID is inserted in the same Room transaction that removes a linked meal, so a
+process stop or rejected WorkManager enqueue cannot discard the last cleanup handle.
+Startup observes retained intents and schedules unique work; a durable attempt counter
+is incremented before each request, preserving the initial-attempt-plus-three-retry
+bound even across process stops and fresh work requests. Success or exhausted failure
+retires the intent; exhausted failure first commits a same-install notification
+receipt in the `fitbit_cleanup_feedback` DataStore. Receipt-write failure retains
+the outbox handle and never permits a fifth network request. The foreground-only
+consumer presents the failure toast before acknowledging that receipt; headless
+process death cannot lose it. A crash between presentation and acknowledgement may
+repeat feedback, but never repeats a Fitbit deletion. Resumed new work with no
+intent sends nothing. Already queued
+work from older versions retains its original WorkManager attempt bound.
+IDs returned by an in-flight upload after local deletion enter the same outbox.
+Attachment versus cleanup is one database transaction and never overwrites newer
+meal fields. Returned IDs from stale restore generations cannot attach to imported
+rows; they are retained only for device-local cleanup. Already-started creation
+is cancellation-shielded within its HTTP timeout so a delivered ID is not discarded.
+The outbox, terminal-feedback receipts and WorkManager state are deliberately
+excluded from portable archives alongside
+Fitbit OAuth tokens: importing an archive never creates cleanup intents from imported
+meal rows or replays deletion work on another installation. Existing confirmed cleanup
+on the same installation remains independent of screen navigation and imports.
+Recording/acknowledging a terminal-feedback receipt does not trigger automatic
+backup; the local meal removal still requests backup through its normal repository.
+
+The first-run walkthrough completion flag lives in the installation-local
+walkthrough DataStore. It survives process restarts but is deliberately excluded
+from portable archives and automatic-backup triggers: importing records does not
+reset a receiving device’s introduction or copy another installation’s choice.
+Settings can replay the walkthrough without changing that flag.
+
+The shell_navigation DataStore retains the most recently opened visible mini-app
+for the center dock on Home and Settings. It is an installation-local navigation
+cache, excluded from portable archives and automatic-backup triggers. Import does
+not replace it; invalid or retired app IDs are ignored by the shell.
+
+AI run durations are a derived **device performance cache**, not portable user data.
+The ai_run_timings DataStore contains model/task IDs, elapsed milliseconds and result
+status only. It survives normal app/process restarts and is excluded from every
+contributor payload; importing a backup keeps the receiving device's measurements.
+It does not trigger automatic backups.
+
+Finance database/backup v15 adds nullable rule account mappings. Migration14→15 preserves existing rules with no mapping; backups carry the chosen account ID alongside accounts. Older rule snapshots default to no mapping; invalid current-rule references reject import before replacement.
+
+Finance v14 retains split receipt revision metadata, including acknowledged removals
+with no transaction. Finance database v14 adds its nullable receipt column without
+changing existing receipt IDs or digests. It backfills matching latest received
+revisions from the ledger. Older-backup imports hydrate both imported receipts and
+retained legacy receipts before replacing transactions. Matching imported metadata
+also fills retained legacy receipts whose ledger row is already absent, without
+replacing their IDs or digests; conflicting known digests reject the import. Older
+archives may omit the metadata. Finance v12 includes the optional recurring monthly budget; older archives restore
+without a limit. Finance v11 introduced versioned all-app capture consent, tracked-app
+package/label/enabled overrides and all locally captured notification history;
+older archives use empty overrides and the current installation's finance/SMS defaults.
+Legacy capture permission does not grant all-app history: upgrade or import of an
+older consent scope pauses listener capture until the user explicitly accepts the
+current disclosure in Spends settings. Current-scope consent round-trips normally.
 
 Pending local-AI jobs are durable **domain state**, while WorkManager executions are
 disposable scheduling state. Backups carry the source row's pending/running/failed
@@ -341,6 +415,9 @@ The error clears after a successful export. Queued data changes wait for an acti
 retry so a successful retry can be followed by a current backup. This
 folder/delivery-specific error is excluded from the typed backup contributors,
 alongside backup folder/password permissions.
+
+Automatic backup settings expose only Enable automatic backups and the selected folder. Every successful automatic backup replaces `petu_auto_backup.petu`, including installations that previously disabled overwrite. Write the complete encrypted replacement first; preserve the previous backup if export fails. If the document provider cannot delete or rename, retain the complete replacement rather than losing it. Manual export and restore retain their existing behavior.
+
 
 Removed mini-app domains are not registered or included in new exports. A regression
 restores retained JSON/files from a backup carrying the three retired domains, even
