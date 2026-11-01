@@ -35,27 +35,31 @@ pushing a completed batch and marking the PR ready. Never use hosted CI to disco
 routine failures that can be caught locally. For later review fixes, verify locally
 before each batched push. Return to draft before further planned development.
 
-Ready PRs run `Android CI` automatically on open, synchronization, reopen
-and readiness. Draft PRs skip Android jobs; returning to draft cancels obsolete
-verification. Explicit reruns use the existing Actions run; labels do not start or
-cancel it. Main pushes and manual dispatch also verify. Hosted jobs retain every shipped-module unit test, debug and
-androidTest compilation, release R8, lint, JNI/navigation/version checks, and source
-guards. The `verify-pr` aggregate requires both unit and build jobs to succeed;
-skipped, failed or cancelled work cannot satisfy it. Superseded PR runs are cancelled;
-main runs serialize so publication is not interrupted.
+Ready PRs run `Android CI` APK builds automatically on open, synchronization,
+reopen and readiness. Draft PRs skip Android jobs; returning to draft cancels
+obsolete verification. Labels do not start or cancel CI. Main pushes and manual
+dispatch also build. Superseded PR runs cancel; main runs serialize so publication
+is not interrupted.
 
-[Workflow rules](../../.github/AGENTS.md) own the implementation. Keep build caching
-and strict Gradle configuration caching; incompatibilities must fail. Hosted checks
-use standard Ubuntu x64 runners and empty provider keys, without paid API calls,
-signing secrets, APK publication or success-artifact uploads. Device UI and Markdown
-link checks stay local. Local verification is mandatory even when hosted minutes
-are available; the monthly allowance reset does not change the workflow rules.
+All unit, helper, integration, instrumentation and device tests run locally only,
+as does lint. Keep every retained test; removing hosted execution never removes
+local coverage. Run the full local unit/helper/compile/R8/lint gate before batched
+pushes, and affected device/integration acceptance locally when available. Report
+unavailable live integrations honestly. Do not use hosted jobs as a test runner.
+
+Hosted verification builds debug and release R8 APKs, checks source/module guards
+and packaged JNI/navigation/version contracts, in the `verify-pr` build job. It does not compile androidTest sources, execute
+unit/helper/device tests or run lint. Skipped, failed or cancelled builds cannot
+satisfy the build gate. [Workflow rules](../../.github/AGENTS.md) own the implementation.
+Keep build caching and strict Gradle configuration caching; incompatibilities fail.
+Use standard Ubuntu x64 runners and empty provider keys in PR jobs.
 
 After a verified merge to main, CI builds with the existing owner provider inputs,
 signs with the existing production key and publishes a signed semantic Release.
-PR verification cannot publish or access production secrets. Restoring CI does not
-authorize merging the PR. Existing branch protection is a separate owner/admin
-setting; verify latest-head hosted results before claiming CI success.
+PR jobs cannot publish or access production secrets. No unsigned Release staging
+or APK artifact promotion is used. Local passes, hosted builds and signing are
+separate evidence. Existing branch protection is an owner/admin setting; restoring
+CI does not authorize a merge.
 
 Poll review comments/unresolved threads after pushes and while review/CI runs. Fix
 relevant findings, verify and resolve satisfied threads; repeat until no actionable
@@ -95,11 +99,11 @@ The normal delivery path is local verification → ready PR hosted checks/review
 owner-authorized merge → automatic signed Release. Do not merge without authority.
 Local-only unsigned Release staging and manual signing dispatch are retired.
 
-1. Verify locally and push the completed batch. The ready PR runs every retained
-   unit/helper test, debug/androidTest compilation, release R8, lint and packaged
-   JNI/navigation/version checks. Device/visual and link checks remain local.
+1. Run all retained unit/helper tests, affected integrations/device acceptance,
+   production/unit/androidTest compilation, R8, lint and package checks locally.
+   Push the verified batch; ready PR CI builds APKs and checks packaged contracts.
 2. Resolve Codex review findings and verify the latest PR head. Main pushes repeat
-   hosted verification. Only a successful main verification unlocks publication;
+   hosted APK builds. Only a successful main build gate unlocks publication;
    direct pushes without a merged PR and documentation-only merges do not release.
 3. CI resolves a stable semantic tag from the merged PR and builds with the existing
    Fitbit/Gemini/OpenAI/Claude GitHub build secrets. No paid live calls are tests.

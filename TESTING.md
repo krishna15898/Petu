@@ -5,7 +5,8 @@ Reuse an existing case before adding another. Cover success, invalid input and
 failure/recovery boundaries; do not duplicate the same assertions across layers.
 Run affected checks while developing, then the complete unit gate locally before
 pushing app changes. App compilation, the full retained unit gate, lint and APK/R8
-builds pass locally first; ready PRs then repeat hosted verification. After a
+builds pass locally first. All test execution and lint stay local; ready PR CI
+builds APKs and checks packaged contracts only. After a
 verified merge to main, CI builds with production inputs and publishes a signed APK.
 Use controllable schedulers/executors for asynchronous framework tests; a short
 wall-clock deadline should not decide correctness on a cold runner. Fix timing
@@ -90,17 +91,21 @@ lint. Use `bash scripts/codespaces-verify.sh` with the SDK/JDK environment confi
 from the exact source checkout. Do not run native
 model engines concurrently with memory-heavy Gradle work.
 
-`Android CI` repeats all retained units, helper tests, debug/androidTest
-compilation, release R8, lint and APK contracts on ready PRs, main pushes and manual
-dispatch. Drafts skip Android work. Complete the local gate before pushing a verified
-batch or marking ready; fix predictable failures locally instead of spending hosted
-minutes. The `verify-pr` check requires both unit and build jobs to succeed.
+All unit, helper, integration, instrumentation and device tests run locally only;
+lint and Markdown links stay local too. Keep every retained test. Run the full local
+gate before a batched push/readiness; use the emulator/device acceptance procedure
+for affected integrations and report unavailable live checks explicitly.
 
-PR verification uses empty provider keys and does not publish APKs. A main-only
-release job runs after successful verification, builds with existing provider keys
-and signs with the existing production certificate. Local passes, hosted verification and signing
-success are different evidence; report each accurately. Preserve strict Gradle
-configuration caching and build caching. Compare elapsed time and resource use
-before adding parallel processes.
+`Android CI` builds debug and release R8 APKs on ready PRs, main pushes and manual
+dispatch, with source/module guards and packaged JNI/navigation/version checks.
+It does not compile androidTest sources, execute tests or run lint. Drafts skip
+Android work, and superseded PR runs cancel. The single `verify-pr` job builds
+APKs; failed or cancelled builds block main publication.
+
+PR jobs use empty provider keys. A main-only release job runs after the successful
+build gate, builds with existing provider inputs and signs with the production
+certificate. Signed Releases contain no unsigned staging assets. Local test passes,
+hosted build success and signing success are different evidence; report each
+accurately. Preserve strict configuration caching and build caching.
 
 Security-review context: [docs/threat-model.md](docs/threat-model.md).

@@ -42,8 +42,8 @@ needed for the task, plus applicable directory `AGENTS.md` files.
   directly into the PR description, never Git or routine Notion galleries.
 - Develop locally/in draft, batch verified changes, resolve conflicts before push.
   Always mark the completed batch ready and address Codex review. Pass the complete
-  local gate first; ready PRs then run hosted unit, build/R8, lint and APK-contract
-  checks. Verified merges to main automatically publish signed Releases.
+  local gate first; all tests and lint stay local. Ready PRs run hosted APK/R8
+  builds and packaged-contract checks only. Verified merges to main automatically publish signed Releases.
   Retain all unit tests. Read SDLC's release/signing procedure.
 - Poll review comments, iterate and resolve satisfied threads. Save reusable accepted
   feedback. Ask the owner when a comment conflicts with saved instructions.

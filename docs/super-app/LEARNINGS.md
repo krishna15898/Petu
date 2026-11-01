@@ -172,7 +172,8 @@ fallback with separate core-hour allowance and limited admin permissions.
 Actions artifact quota can fail publication after successful APK compilation.
 A successful assembly is not hosted CI success or a downloadable artifact. Direct
 Release uploads avoid duplicate APK artifact storage. Verify locally before
-ready-PR hosted checks; main publication must follow successful main verification.
+ready-PR APK builds; tests and lint stay local, and main publication follows its
+successful build gate.
 Production secrets belong only to trusted merged-main release jobs, never PR
 workflow code. A YAML environment name alone does not prove reviewer protection.
 Verify repository settings. Install SDK command-line/signing tools explicitly rather

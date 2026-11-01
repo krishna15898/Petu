@@ -8,16 +8,17 @@ batch. Ready PRs then run hosted verification; verified merges publish signed AP
   cancel superseded PR runs, including when returning to draft. Main runs serialize
   without cancelling publication. Explicit reruns use the existing Actions run;
   labels do not start or cancel verification.
-- Retain all shipped-module units and helper tests, debug/androidTest compilation,
-  R8, lint, source guards and packaged JNI/navigation/version checks. `verify-pr`
-  requires successful unit and build jobs on every verification event; skipped,
-  failed or cancelled jobs cannot satisfy it. Device UI and link checks stay local.
+- Run all unit/helper/integration/device tests, lint and androidTest compilation
+  locally only; retain every existing test. Hosted jobs build debug/release R8 APKs
+  with source guards and packaged JNI/navigation/version checks. `verify-pr`
+  requires a successful APK build; skipped, failed or cancelled builds cannot pass.
+  Do not add hosted test or lint jobs to this build-only workflow.
 - PR verification uses read-only repository permissions and empty provider keys.
   Never use `pull_request_target` or give PR code production credentials. Test the
-  merge result. Keep one shared Gradle cache writer and separate Robolectric state.
+  merge result. Use one APK-build runner, which also owns shared Gradle cache writes.
   Cross-run configuration state requires dedicated encryption; never cache its
   default keystore. Strict configuration caching fails on incompatibility.
-- `publish-main` needs successful verification, a main push in the owner repository,
+- `publish-main` needs a successful APK build, a main push in the owner repository,
   an exact SHA checkout and a merged PR with changed build inputs. Main-only build
   steps use the existing Fitbit/Gemini/OpenAI/Claude secrets. Signing secrets reach
   only the signing step after the main APK has passed its contracts. No paid API
