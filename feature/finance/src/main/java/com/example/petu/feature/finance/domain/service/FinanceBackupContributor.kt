@@ -11,6 +11,7 @@ import com.example.petu.feature.finance.data.db.FinanceDatabase
 import com.example.petu.feature.finance.data.model.*
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.ingestion.FinanceConsentState
+import com.example.petu.feature.finance.domain.ingestion.NotificationRetention
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRules
 import com.example.petu.feature.finance.domain.split.SplitTransfer
@@ -67,9 +68,10 @@ class FinanceBackupContributor @Inject constructor(
         val tracked = consentState.trackedApps.first()
         val patterns = consentState.trackingPatterns.first()
         val monthlyBudget = budgets.monthlyLimitMinor.first()
+        val captureCutoff = NotificationRetention.cutoff()
         val payload = db.withTransaction {
             FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
-                repository.getAllRawMessagesSnapshot(), repository.getAllCategoryRulesSnapshot(), consent,
+                repository.getAllRawMessagesSnapshot().filter { !it.postedAt.isBefore(captureCutoff) }, repository.getAllCategoryRulesSnapshot(), consent,
                 people.backupSnapshot(), db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
                 db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot(), tracked,
                 if (consent) FinanceConsentState.ALL_APPS_CONSENT_VERSION else 0, monthlyBudget, patterns)
@@ -80,6 +82,7 @@ class FinanceBackupContributor @Inject constructor(
     override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
         require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<FinanceBackupPayload>(payload)
+        val captureCutoff = NotificationRetention.cutoff()
         require(decoded.monthlyBudgetMinor == null || decoded.monthlyBudgetMinor > 0) { "Invalid monthly budget." }
         NotificationAppTracking.validate(decoded.trackedApps)
         com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPatterns.validate(decoded.trackingPatterns)
@@ -210,7 +213,7 @@ class FinanceBackupContributor @Inject constructor(
                 db.sharingDao().outboxSnapshot().filter { it.status == "DELIVERED" }.associateBy { it.transferId }
             repository.replaceAllAccounts(decoded.accounts)
             repository.replaceAllTxns(restoredTxns)
-            repository.replaceAllRawMessages(decoded.rawMessages)
+            repository.replaceAllRawMessages(decoded.rawMessages.filter { !it.postedAt.isBefore(captureCutoff) })
             repository.replaceAllCategoryRules(decoded.categoryRules)
             db.analysisRuleDao().replaceAll(decoded.analysisRules, decoded.analysisRuleVersions)
             people.restorePeople(decoded.savedPeople)

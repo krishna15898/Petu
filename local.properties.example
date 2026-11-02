@@ -12,18 +12,9 @@
 # OAuth/API endpoint URLs are public and hardcoded in FitbitConfig.kt.
 #
 # --- AI providers ---
-# Owner-produced builds may bundle these defaults under the explicit owner policy.
-# Settings > AI Provider Keys supports encrypted, per-device key overrides.
-# Downloaded local AI models do not require online provider keys.
-# GEMINI_API_KEY: https://aistudio.google.com/apikey
-# OPENAI_API_KEY: https://platform.openai.com/api-keys
-# CLAUDE_API_KEY: https://platform.claude.com/settings/keys
-#
-# sdk.dir is normally written automatically by Android Studio on first sync;
-# set it explicitly if you're building from the command line.
+# AI provider keys are never compiled into Petu. Add your own keys on the device
+# in Settings > AI Provider Keys. Local models do not require online keys.
+# sdk.dir is normally written automatically by Android Studio on first sync.
 # sdk.dir=/path/to/Android/sdk
 
 FITBIT_CLIENT_ID=
-GEMINI_API_KEY=
-OPENAI_API_KEY=
-CLAUDE_API_KEY=

@@ -10,9 +10,9 @@ same compiled candidate after merge. Main must never compile a fallback APK.
 - All unit/helper/integration/device tests, lint and androidTest compilation remain
   local. Retain every test. Hosted builds check source/module guards and packaged
   JNI/navigation/version contracts; do not add hosted test/lint jobs.
-- Owner-triggered same-repository PR builds may bundle the existing provider
-  defaults under the owner's ADR-003 exception. Fork and unapproved builds get
-  empty defaults and cannot supply production candidates. Production signing
+- No build may bundle AI provider credentials. Only the public Fitbit OAuth client
+  ID enters compiled inputs. Owner-triggered same-repository builds can supply
+  production candidates; forks and unapproved builds cannot. Production signing
   credentials are confined to main's signing step and never enter PR jobs/caches.
 - Retain a required candidate artifact for each eligible PR run/attempt for three
   days: unsigned APK plus manifest, no executable helpers. Use unique artifact

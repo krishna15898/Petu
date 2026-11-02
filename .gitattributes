@@ -1,0 +1,2 @@
+# Preserve upstream license/NOTICE text verbatim, including original whitespace.
+app/src/main/assets/legal/third_party_notices.txt -whitespace linguist-vendored=true

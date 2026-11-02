@@ -35,7 +35,7 @@ internal fun sendPetuFeedback(context: Context) {
 }
 
 @Composable
-fun AboutUsScreen(onNavigateBack: () -> Unit) {
+fun AboutUsScreen(onNavigateBack: () -> Unit, onOpenLegalInfo: (LegalDocument) -> Unit = {}) {
     val context = LocalContext.current
     Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
@@ -46,7 +46,13 @@ fun AboutUsScreen(onNavigateBack: () -> Unit) {
                     Text("A personal project, built for privacy", style = MaterialTheme.typography.titleLarge)
                     Text("Petu is a personal project created to protect privacy and help you keep control of your information. It brings nutrition, spending and period tracking together, with local AI available on your device.")
                     Text("Your records live on your device. Local AI processes your input there. If you choose an online AI model, the text or photos you analyze go to that provider. Automatic spend analysis can include transaction text from your tracked apps.")
-                    Text("Captured notification history is stored on your device and included in backups you enable. Fitbit, sharing and backup destinations are optional connections you control.")
+                    Text("Captured notification history is kept for 30 days. Saved transactions and their source messages stay until you delete them. Fitbit, sharing and backup destinations are optional connections you control.")
+                }
+            }
+            PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                LegalDocument.entries.forEachIndexed { index, document ->
+                    PetuListRow(title = document.title, onClick = { onOpenLegalInfo(document) })
+                    if (index != LegalDocument.entries.lastIndex) PetuListDivider()
                 }
             }
             PetuPillButton(text = "Send feedback", onClick = { sendPetuFeedback(context) }, modifier = Modifier.fillMaxWidth())

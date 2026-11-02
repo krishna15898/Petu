@@ -84,6 +84,7 @@ while IFS= read -r class_name; do
   }
 done <<'EOF'
 com.example.petu.ui.navigation.HomeRoute
+com.example.petu.ui.settings.LegalDocument
 com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute
 com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
 com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute

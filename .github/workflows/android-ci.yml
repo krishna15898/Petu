@@ -79,13 +79,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/candidate_delivery.py plan
 
-      - name: Prepare owner-authorized provider defaults
+      - name: Prepare public Fitbit OAuth configuration
         id: inputs
         env:
           FITBIT_CLIENT_ID: ${{ env.TRUSTED_CANDIDATE == 'true' && secrets.FITBIT_CLIENT_ID || '' }}
-          GEMINI_API_KEY: ${{ env.TRUSTED_CANDIDATE == 'true' && secrets.GEMINI_API_KEY || '' }}
-          OPENAI_API_KEY: ${{ env.TRUSTED_CANDIDATE == 'true' && secrets.OPENAI_API_KEY || '' }}
-          CLAUDE_API_KEY: ${{ env.TRUSTED_CANDIDATE == 'true' && secrets.CLAUDE_API_KEY || '' }}
         run: python3 .github/scripts/ci_support.py prepare-inputs
 
       - name: Set up Android build
@@ -93,7 +90,7 @@ jobs:
         uses: ./.github/actions/setup-android
 
       # Only owner-triggered same-repository candidates contain the deliberately
-      # bundled provider defaults. Signing credentials remain on main only.
+      # public OAuth configuration. AI keys are never build inputs; signing stays on main.
       - name: Build debug and release R8 APKs
         run: ./gradlew :app:assembleDebug :app:assembleRelease verifyModuleBoundaries verifySourceHygiene --max-workers=2 --stacktrace --console=plain
 
@@ -107,9 +104,6 @@ jobs:
         if: env.TRUSTED_CANDIDATE == 'true' && steps.inputs.outputs.candidate_ready == 'true' && steps.plan.outputs.pr_number != '0'
         env:
           FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
         run: python3 .github/scripts/candidate_delivery.py pack
 
       - name: Retain the exact PR release candidate
@@ -160,9 +154,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
         run: python3 .github/scripts/hosted_release.py plan
 
       - name: Set up signing JDK

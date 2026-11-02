@@ -87,6 +87,14 @@ class FinanceMiniApp @Inject constructor(
         ),
     )
 
+    override val workers = listOf(
+        com.example.petu.core.miniapp.WorkerRegistration("finance.notification-retention", {
+            androidx.work.PeriodicWorkRequestBuilder<com.example.petu.feature.finance.domain.ingestion.NotificationRetentionWorker>(
+                1, java.util.concurrent.TimeUnit.DAYS,
+            ).build()
+        }),
+    )
+
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<FinanceHomeRoute> {
             FinanceHomeScreen(

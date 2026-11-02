@@ -74,7 +74,7 @@ def plan_pr():
 
 def pack():
     if not all(os.environ.get(name) for name in ci.INPUT_NAMES):
-        raise ValueError("A promotable candidate requires the configured provider defaults")
+        raise ValueError("A promotable candidate requires the public Fitbit OAuth configuration")
     ci.pack()
     target = Path("release-candidate") / ci.MANIFEST_NAME
     manifest = json.loads(target.read_text())
@@ -105,7 +105,7 @@ def select(pr, fingerprint, inputs_hash):
         name = f"release-candidate-pr-{pr['number']}-{run['id']}-{run['run_attempt']}"
         matching = [artifact for artifact in artifacts if artifact.get("name") == name]
         if not matching:
-            continue  # Unrelated manual build, or a build without provider defaults.
+            continue  # Unrelated manual build, or a build without public OAuth configuration.
         if len(matching) != 1:
             raise ValueError("Ambiguous PR APK candidates; main will not rebuild it")
         for artifact in matching:

@@ -4,6 +4,7 @@ import com.example.petu.core.designsystem.components.PetuActionButton
 import com.example.petu.core.designsystem.components.PetuActionStyle
 
 import android.widget.Toast
+import android.text.format.Formatter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.petu.core.ai.catalog.ModelCatalog
 import com.example.petu.core.ai.catalog.ModelInfo
 import com.example.petu.core.ai.settings.AiMiniApp
@@ -63,6 +65,11 @@ fun ModelSelectionScreen(
     val selectedMiniApp by viewModel.selectedMiniApp.collectAsStateWithLifecycle()
     val selectedModelId = selection?.modelIdFor(selectedMiniApp)
     val timings by viewModel.modelTimings.collectAsStateWithLifecycle(initialValue = emptyList())
+    val freeStorage by viewModel.availableModelStorage.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshModelStorage()
+        onPauseOrDispose { }
+    }
     var timingModelId by rememberSaveable { mutableStateOf<String?>(null) }
     ModelCatalog.find(timingModelId.orEmpty())?.let { model ->
         ModelRunTimesDialog(model, timings) { timingModelId = null }
@@ -173,6 +180,21 @@ fun ModelSelectionScreen(
                         color = PetuInkMuted,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                     )
+                }
+
+                freeStorage?.takeIf { available ->
+                    val largest = providerModels.maxOfOrNull { (it.local?.sizeMb ?: 0).toLong() * 1_000_000 } ?: 0L
+                    largest > 0 && available < largest * 2
+                }?.let { available ->
+                    item {
+                        Text(
+                            "Free storage on this device: ${Formatter.formatShortFileSize(LocalContext.current, available)}. " +
+                                "Large model downloads may need more space.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PetuInkMuted,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
                 }
 
                 localModelGroups(providerModels).forEach { (label, models) ->
