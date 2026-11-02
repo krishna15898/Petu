@@ -93,7 +93,7 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
     }
 
     lint {
-        // Lint runs explicitly through lintLocal in local and hosted verification.
+        // Lint runs explicitly through lintLocal during local verification.
         // Keep release assembly separate from the all-module lint gate.
         checkReleaseBuilds = false
     }
@@ -153,8 +153,7 @@ dependencies {
     // Hilt Compose navigation integration (hilt-android/compiler come from petu.hilt)
     implementation(libs.androidx.hilt.navigation.compose)
 
-    // WorkManager (HiltWorkerFactory wiring for :core:backup's AutoBackupWorker and
-    // :core:ai's future ModelManager download worker - see P8 in PROGRESS.md)
+    // WorkManager with Hilt factories for durable backup, AI and model downloads.
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.hilt.work)
 

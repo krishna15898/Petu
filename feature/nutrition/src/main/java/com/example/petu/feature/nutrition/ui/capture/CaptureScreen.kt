@@ -60,14 +60,17 @@ import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.core.designsystem.theme.PetuInkMuted
+import com.example.petu.core.common.PetuDiagnostics
 import com.example.petu.feature.nutrition.ui.capture.components.CameraPreview
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import com.google.accompanist.permissions.shouldShowRationale
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
+import kotlin.coroutines.resumeWithException
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
@@ -81,6 +84,9 @@ fun CaptureScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val hasCameraHardware = remember(context) {
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+    }
     var cameraRequestDenied by rememberSaveable { mutableStateOf(false) }
     val cameraPermissionState = rememberPermissionState(
         permission = Manifest.permission.CAMERA,
@@ -89,6 +95,7 @@ fun CaptureScreen(
     val openCameraSettings = cameraRequestDenied &&
         !cameraPermissionState.status.isGranted && !cameraPermissionState.status.shouldShowRationale
     fun requestCameraAccess() {
+        if (!hasCameraHardware) return
         if (openCameraSettings) {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = Uri.fromParts("package", context.packageName, null)
@@ -138,8 +145,13 @@ fun CaptureScreen(
             .build()
     }
 
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+    var torchEnabled by remember { mutableStateOf(false) }
+
     val view = LocalView.current
-    DisposableEffect(imageCapture, lifecycleOwner, cameraPermissionState.status.isGranted, photoSupported) {
+    DisposableEffect(imageCapture, lifecycleOwner, camera, cameraPermissionState.status.isGranted, photoSupported) {
         imageCapture.targetRotation = view.display?.rotation ?: Surface.ROTATION_0
         val orientation = object : OrientationEventListener(context) {
             override fun onOrientationChanged(degrees: Int) {
@@ -147,7 +159,7 @@ fun CaptureScreen(
             }
         }
         fun updateListener() {
-            if (cameraPermissionState.status.isGranted && photoSupported &&
+            if (camera != null && cameraPermissionState.status.isGranted && photoSupported &&
                 lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                 orientation.canDetectOrientation()
             ) orientation.enable() else orientation.disable()
@@ -161,37 +173,50 @@ fun CaptureScreen(
         }
     }
 
-    var camera by remember { mutableStateOf<Camera?>(null) }
-    var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
-    var torchEnabled by remember { mutableStateOf(false) }
-
-    LaunchedEffect(cameraPermissionState.status, photoSupported, lifecycleOwner) {
-        cameraProvider?.unbindAll()
+    LaunchedEffect(cameraPermissionState.status.isGranted, photoSupported, lifecycleOwner, hasCameraHardware) {
         camera = null
         torchEnabled = false
-        if (cameraPermissionState.status.isGranted && photoSupported) {
-            val provider = context.getCameraProvider()
-            cameraProvider = provider
-            camera = provider.bindToLifecycle(
-                lifecycleOwner,
-                CameraSelector.DEFAULT_BACK_CAMERA,
-                preview,
-                imageCapture,
-            )
-            torchEnabled = camera?.cameraInfo?.torchState?.value == androidx.camera.core.TorchState.ON
+        cameraError = null
+        try {
+            cameraProvider?.unbindAll()
+            if (hasCameraHardware && cameraPermissionState.status.isGranted && photoSupported) {
+                val provider = context.getCameraProvider()
+                cameraProvider = provider
+                val selector = when {
+                    provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA
+                    provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) -> CameraSelector.DEFAULT_FRONT_CAMERA
+                    else -> null
+                }
+                if (selector == null) {
+                    cameraError = CAMERA_UNAVAILABLE
+                    return@LaunchedEffect
+                }
+                camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, imageCapture)
+                torchEnabled = camera?.cameraInfo?.torchState?.value == androidx.camera.core.TorchState.ON
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            camera = null
+            cameraError = CAMERA_UNAVAILABLE
+            PetuDiagnostics.failure("nutrition.camera", "bind_failed", error)
         }
     }
 
     DisposableEffect(cameraProvider) {
         val provider = cameraProvider
-        onDispose { provider?.unbindAll() }
+        onDispose {
+            try { provider?.unbindAll() }
+            catch (error: Exception) { PetuDiagnostics.failure("nutrition.camera", "unbind_failed", error) }
+        }
     }
 
     // The torch is a temporary capture aid, never state that should leak into the
     // next screen or stay on after the camera composable leaves the composition.
     DisposableEffect(camera) {
+        val boundCamera = camera
         onDispose {
-            camera?.cameraControl?.enableTorch(false)
+            boundCamera?.cameraControl?.enableTorch(false)
             torchEnabled = false
         }
     }
@@ -243,7 +268,7 @@ fun CaptureScreen(
         ) {
             if (photoSupported) {
                 Box(Modifier.fillMaxSize().background(Color.Black))
-                if (cameraPermissionState.status.isGranted) {
+                if (camera != null) {
                     CameraPreview(
                         preview = preview,
                         modifier = Modifier.fillMaxSize(),
@@ -280,7 +305,14 @@ fun CaptureScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.padding(vertical = 16.dp),
                         ) {
-                            if (!cameraPermissionState.status.isGranted) {
+                            if (!hasCameraHardware || cameraError != null) {
+                                Text(
+                                    cameraError ?: CAMERA_UNAVAILABLE,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            } else if (!cameraPermissionState.status.isGranted) {
                                 Text(
                                     "Allow camera access to take a meal photo. You can still use the options below.",
                                     color = Color.White,
@@ -289,7 +321,7 @@ fun CaptureScreen(
                                 )
                                 PetuPillButton(
                                     text = if (openCameraSettings) "Open camera settings" else "Allow camera access",
-                                    enabled = !textUiState.isLoading,
+                                    enabled = hasCameraHardware && !textUiState.isLoading,
                                     onClick = ::requestCameraAccess,
                                 )
                             }
@@ -304,7 +336,7 @@ fun CaptureScreen(
                         }
                     }
                     ShutterButton(
-                        enabled = cameraPermissionState.status.isGranted && camera != null && !textUiState.isLoading,
+                        enabled = hasCameraHardware && cameraPermissionState.status.isGranted && camera != null && !textUiState.isLoading,
                         onClick = { takePhoto(context, imageCapture, textViewModel::performImageAnalysis) },
                     )
 
@@ -427,7 +459,7 @@ fun CaptureScreen(
                     Spacer(Modifier.height(10.dp))
                     PetuOutlinedPillButton(
                         text = "Take a photo",
-                        enabled = photoSupported && !textUiState.isLoading,
+                        enabled = hasCameraHardware && photoSupported && !textUiState.isLoading,
                         onClick = ::requestCameraAccess,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -517,11 +549,18 @@ private fun CaptureActionButton(
     }
 }
 
+private const val CAMERA_UNAVAILABLE = "Camera isn't available. Use a photo from your gallery, text or voice."
+
 private suspend fun Context.getCameraProvider(): ProcessCameraProvider =
-    suspendCoroutine { continuation ->
+    suspendCancellableCoroutine { continuation ->
         ProcessCameraProvider.getInstance(this).also { future ->
             future.addListener(
-                { continuation.resume(future.get()) },
+                {
+                    if (continuation.isActive) {
+                        try { continuation.resume(future.get()) }
+                        catch (error: Exception) { continuation.resumeWithException(error) }
+                    }
+                },
                 ContextCompat.getMainExecutor(this),
             )
         }

@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.http.*
+import io.ktor.http.content.OutgoingContent
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -15,6 +16,9 @@ import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Instant
+import java.util.Locale
+import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
@@ -35,6 +39,34 @@ class FitbitTokenExpiryTest {
     }
     private val tokenBody = """{"access_token":"rotated-access","refresh_token":"rotated-refresh","expires_in":3600,"scope":"nutrition","token_type":"Bearer","user_id":"user"}"""
     private fun client(engine: MockEngine) = HttpClient(engine) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
+
+    @Test fun foodDateUsesIsoGregorianDigitsAndTheMealsLocalDayInEveryLocale() = runBlocking {
+        val originalLocale = Locale.getDefault()
+        val originalZone = TimeZone.getDefault()
+        try {
+            val timestamp = Instant.parse("2026-11-01T22:45:00Z").toEpochMilli()
+            for (locale in listOf("ar-EG", "th-TH")) {
+                Locale.setDefault(Locale.forLanguageTag(locale))
+                for ((zone, expected) in listOf("Asia/Kolkata" to "2026-11-02", "America/Los_Angeles" to "2026-11-01")) {
+                    TimeZone.setDefault(TimeZone.getTimeZone(zone))
+                    val storage = Storage(expired = false)
+                    val client = client(MockEngine { request ->
+                        val body = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                        assertEquals("$locale/$zone", expected, parseQueryString(body)["date"])
+                        respond("""{"foodLog":{"logId":99}}""", HttpStatusCode.Created,
+                            headersOf(HttpHeaders.ContentType, "application/json"))
+                    })
+                    try {
+                        assertEquals(99L, FitbitAuthRepositoryImpl(client, storage.prefs)
+                            .logFood(FitbitFoodLogEntry("Meal", timestamp, emptyMap())).getOrThrow())
+                    } finally { client.close() }
+                }
+            }
+        } finally {
+            Locale.setDefault(originalLocale)
+            TimeZone.setDefault(originalZone)
+        }
+    }
 
     @Test fun alreadyDeletedLogIsSuccessfulForBackgroundCleanup() = runBlocking {
         val storage = Storage(expired = false)
