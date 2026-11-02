@@ -2,6 +2,7 @@
 .artifacts
 .gradle
 /local.properties
+/release-candidate/
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml

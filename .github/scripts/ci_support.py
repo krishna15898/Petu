@@ -261,9 +261,9 @@ def pack() -> None:
     manifest = {
         "schema": SCHEMA, "repository": os.environ["GITHUB_REPOSITORY"], "workflow": WORKFLOW,
         "pr_number": pr["number"], "pr_head_sha": pr["head"]["sha"],
-        "tested_merge_sha": os.environ["GITHUB_SHA"],
+        "tested_merge_sha": run("git", "rev-parse", "HEAD"),
         "run_id": int(os.environ["GITHUB_RUN_ID"]), "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
-        "version_code": int(os.environ["GITHUB_RUN_NUMBER"]), "version": os.environ["PETU_VERSION_NAME"],
+        "version_code": int(os.environ.get("PETU_VERSION_CODE") or os.environ["GITHUB_RUN_NUMBER"]), "version": os.environ["PETU_VERSION_NAME"],
         "source_fingerprint": plan_data["source_fingerprint"], "inputs_sha256": input_fingerprint(),
         "apk_sha256": file_hash(destination / APK_NAME),
     }
@@ -280,13 +280,14 @@ def valid_producer(run_data: dict, pr: dict, repo: str) -> bool:
 
 
 def validate_manifest(manifest: dict, run_data: dict, pr: dict, repo: str,
-                      fingerprint: str, version_name: str, inputs_hash: str, apk: Path) -> None:
+                      fingerprint: str, version_name: str, inputs_hash: str, apk: Path,
+                      *, version_code: int | None = None) -> None:
     if not isinstance(manifest, dict):
         raise ValueError("Candidate manifest must be an object")
     expected = {"schema": SCHEMA, "repository": repo, "workflow": WORKFLOW,
                 "pr_number": pr["number"], "pr_head_sha": pr["head"]["sha"],
                 "run_id": run_data["id"], "run_attempt": run_data["run_attempt"],
-                "version_code": run_data["run_number"], "source_fingerprint": fingerprint,
+                "version_code": run_data["run_number"] if version_code is None else version_code, "source_fingerprint": fingerprint,
                 "version": version_name, "inputs_sha256": inputs_hash, "apk_sha256": file_hash(apk)}
     for key, value in expected.items():
         if manifest.get(key) != value:

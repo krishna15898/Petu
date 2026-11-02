@@ -172,10 +172,15 @@ fallback with separate core-hour allowance and limited admin permissions.
 Actions artifact quota can fail publication after successful APK compilation.
 A successful assembly is not hosted CI success or a downloadable artifact. Direct
 Release uploads avoid duplicate APK artifact storage. Verify locally before
-ready-PR APK builds; tests and lint stay local, and main publication follows its
-successful build gate.
-Production secrets belong only to trusted merged-main release jobs, never PR
-workflow code. A YAML environment name alone does not prove reviewer protection.
+ready-PR APK builds; tests/lint stay local. Retain the promotable APK during the PR
+so main validates/signs/uploads the same bytes without recompilation. Only the
+owner-authorized provider defaults may be bundled by trusted PR builds; production
+signing credentials belong exclusively to main. A YAML environment name alone does not prove reviewer protection.
+For an explicit merged-PR candidate refresh, validate the exact recorded merge
+commit. Squash/rebase merges do not preserve the original PR head as an ancestor;
+open PR candidates still require that head in their tested merge ancestry.
+A selected candidate's integrity/source failure must stop promotion. Skip unrelated
+producers, but never hide a failed validation by choosing an older APK.
 Verify repository settings. Install SDK command-line/signing tools explicitly rather
 than assuming `sdkmanager` is on the hosted runner's PATH. Preserve exact
 source/version/checksum and certificate gates; signing success does not establish
