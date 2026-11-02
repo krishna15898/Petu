@@ -1,6 +1,8 @@
 package com.example.petu.feature.finance.ui.home
 
 import androidx.lifecycle.viewModelScope
+import com.example.petu.core.common.LocalDateSource
+import com.example.petu.core.common.LocalDay
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.finance.data.db.CategoryTotal
@@ -19,8 +21,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -49,7 +49,7 @@ data class FinanceHomeUiState(
     val splitTxnIds: Map<String, Long> = emptyMap(),
 )
 
-private data class PeriodCategoryTotals(val selection: PeriodSelection, val totals: List<CategoryTotal>)
+private data class PeriodCategoryTotals(val selection: PeriodSelection, val day: LocalDay, val totals: List<CategoryTotal>)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -58,16 +58,17 @@ class FinanceHomeViewModel @Inject constructor(
     private val feedback: ActionFeedback,
     private val sharing: SharingRepository,
     private val splitNetwork: NearbySharingNetwork,
+    private val localDateSource: LocalDateSource,
 ) : PetuViewModel<FinanceHomeUiState, Nothing>(FinanceHomeUiState()) {
 
-    private val zone = ZoneId.systemDefault()
     private val periodSelectionFlow = MutableStateFlow(PeriodSelection())
 
     init {
-        val periodTotalsFlow = periodSelectionFlow.flatMapLatest { selection ->
-            val (start, end) = rangeFor(selection)
-            repository.getCategoryTotalsForRange(start, end).map { totals -> PeriodCategoryTotals(selection, totals) }
-        }
+        val periodTotalsFlow = combine(periodSelectionFlow, localDateSource.current) { selection, day -> selection to day }
+            .flatMapLatest { (selection, day) ->
+                val (start, end) = rangeFor(selection, day)
+                repository.getCategoryTotalsForRange(start, end).map { totals -> PeriodCategoryTotals(selection, day, totals) }
+            }
 
         viewModelScope.launch {
             combine(
@@ -76,11 +77,11 @@ class FinanceHomeViewModel @Inject constructor(
                 sharing.people,
                 sharing.outbox,
             ) { allTxns, periodTotals, people, outbox ->
-                val (start, end) = rangeFor(periodTotals.selection)
+                val (start, end) = rangeFor(periodTotals.selection, periodTotals.day)
                 FinanceHomeUiState(
-                    selectedMonth = YearMonth.from(start.atZone(zone)),
+                    selectedMonth = YearMonth.from(start.atZone(periodTotals.day.zone)),
                     periodSelection = periodTotals.selection,
-                    periodLabel = labelFor(periodTotals.selection),
+                    periodLabel = labelFor(periodTotals.selection, periodTotals.day),
                     periodSpendMinor = periodTotals.totals.sumOf { it.total },
                     categoryTotals = periodTotals.totals,
                     recentTxns = allTxns
@@ -117,27 +118,27 @@ class FinanceHomeViewModel @Inject constructor(
     }
 
     /** End is the last millisecond of the period, so browsing a period stays stable while the screen is open. */
-    private fun rangeFor(selection: PeriodSelection): Pair<Instant, Instant> = when (selection.period) {
+    private fun rangeFor(selection: PeriodSelection, day: LocalDay): Pair<Instant, Instant> = when (selection.period) {
         SpendPeriod.MONTH -> {
-            val start = LocalDate.now(zone).withDayOfMonth(1).plusMonths(selection.offset.toLong())
-            start.atStartOfDay(zone).toInstant() to start.plusMonths(1).atStartOfDay(zone).toInstant().minusMillis(1)
+            val start = day.date.withDayOfMonth(1).plusMonths(selection.offset.toLong())
+            start.atStartOfDay(day.zone).toInstant() to start.plusMonths(1).atStartOfDay(day.zone).toInstant().minusMillis(1)
         }
         SpendPeriod.WEEK -> {
-            val start = LocalDate.now(zone).with(DayOfWeek.MONDAY).plusWeeks(selection.offset.toLong())
-            start.atStartOfDay(zone).toInstant() to start.plusWeeks(1).atStartOfDay(zone).toInstant().minusMillis(1)
+            val start = day.date.with(DayOfWeek.MONDAY).plusWeeks(selection.offset.toLong())
+            start.atStartOfDay(day.zone).toInstant() to start.plusWeeks(1).atStartOfDay(day.zone).toInstant().minusMillis(1)
         }
     }
 
-    private fun labelFor(selection: PeriodSelection): String = when (selection.period) {
+    private fun labelFor(selection: PeriodSelection, day: LocalDay): String = when (selection.period) {
         SpendPeriod.MONTH -> if (selection.isCurrent) {
             "This month"
         } else {
-            MONTH_LABEL_FORMAT.format(LocalDate.now(zone).withDayOfMonth(1).plusMonths(selection.offset.toLong()))
+            MONTH_LABEL_FORMAT.format(day.date.withDayOfMonth(1).plusMonths(selection.offset.toLong()))
         }
         SpendPeriod.WEEK -> if (selection.isCurrent) {
             "This week"
         } else {
-            val start = LocalDate.now(zone).with(DayOfWeek.MONDAY).plusWeeks(selection.offset.toLong())
+            val start = day.date.with(DayOfWeek.MONDAY).plusWeeks(selection.offset.toLong())
             "${WEEK_LABEL_FORMAT.format(start)} - ${WEEK_LABEL_FORMAT.format(start.plusDays(6))}"
         }
     }

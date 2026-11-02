@@ -1,6 +1,8 @@
 package com.example.petu.feature.finance.ui.home
 
 import androidx.lifecycle.ViewModelStore
+import com.example.petu.core.common.LocalDateSource
+import com.example.petu.core.common.LocalDay
 import com.example.petu.core.sharing.domain.NearbySharingNetwork
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.feature.finance.data.model.*
@@ -11,6 +13,8 @@ import com.example.petu.feature.finance.domain.split.SplitPerson
 import com.example.petu.feature.finance.domain.split.SplitTransfer
 import com.example.petu.feature.finance.domain.split.splitJson
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.*
@@ -40,7 +44,10 @@ class FinanceSyncNavigationTest {
             whenever(sharing.people).thenReturn(flowOf(emptyList()))
             whenever(sharing.outbox).thenReturn(flowOf(listOf(PendingSplit(transfer.transferId, split.groupId, peer,
                 splitJson.encodeToString(SplitTransfer.serializer(), transfer), status = "FAILED"))))
-            val vm = FinanceHomeViewModel(repository, ActionFeedback(), sharing, mock<NearbySharingNetwork>())
+            val dates = mock<LocalDateSource>().also {
+                whenever(it.current).thenReturn(MutableStateFlow(LocalDay(LocalDate.of(2026, 11, 2), ZoneOffset.UTC)))
+            }
+            val vm = FinanceHomeViewModel(repository, ActionFeedback(), sharing, mock<NearbySharingNetwork>(), dates)
             store.put("home", vm)
             assertTrue(vm.state.value.recentTxns.isEmpty())
             assertEquals(91L, vm.state.value.pendingExpenses.single().txn.id)

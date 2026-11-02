@@ -4,6 +4,9 @@ Petu is a local-first Android app that combines a few personal tools in one nati
 Kotlin/Jetpack Compose application. Its mini-apps are Nutrition, Spends, and Period
 tracking. Todo, Notes, and Net Worth were removed from the application and build to reduce CI work; older backups can still restore retained domains.
 
+This is a private application repository. Publishing the app on Google Play does
+not change access to its source code.
+
 ## Architecture
 
 Petu is one Android application with independent `:feature:*` modules behind a
@@ -27,18 +30,19 @@ Commands and the minimal regression/phone-check matrix live in [TESTING.md](TEST
 Security-review context lives in [docs/threat-model.md](docs/threat-model.md); set
 that repository-relative path in Codex's security-review settings.
 
-App verification and APK builds run locally. The complete retained unit gate,
-debug/androidTest compilation, minified release assembly, JNI/navigation/version
-checks and lint remain required. Exact-source builds stage unsigned APKs and a
-checksum/provenance manifest directly in a draft GitHub Release.
+Run the complete retained unit gate, debug/androidTest compilation, minified release
+assembly, JNI/navigation/version checks and lint locally before pushing a completed
+batch. All test execution and lint stay local. Ready PR CI builds debug/release
+APKs and checks packaged contracts, then retains the verified unsigned release APK
+and its provenance as a required Actions artifact.
 
-If production signing credentials are securely bound locally, signing/publication
-can stay local. Otherwise the manually invoked Actions workflow uses the existing
-GitHub signing secrets to sign the staged APK and publish directly to Releases.
-It does not build/test the app or use Actions artifact storage. Unmerged source is
-labelled as a prerelease; stable source must already be merged into main. See the
-[release procedure](docs/super-app/SDLC.md#release-procedure). No automatic merge or
-post-merge hosted app build is implied.
+After an authorized merge to main, CI validates that saved candidate, signs it with
+the existing production identity and publishes a signed GitHub Release. Main never
+rebuilds the APK; missing, expired or stale candidates require an explicit refresh.
+PR builds never receive production signing credentials. See the
+[release procedure](docs/super-app/SDLC.md#release-procedure) for candidate retention,
+provider defaults and recovery. Merging and Play Store publication require separate
+owner authorization.
 
 Gradle configuration caching is enabled with strict compatibility checks. Its
 verification tasks still validate current source and module dependencies. CI
@@ -66,6 +70,10 @@ Backups can contain personal finance, nutrition, and cycle information. Treat ba
 files as sensitive personal data.
 
 ## Distribution
+
+Play submission preparation and artifact/signing checks are documented in
+[Google Play distribution](docs/super-app/PLAY-PUBLICATION.md). GitHub APK delivery
+and Play Store publication are separate steps.
 
 The app targets Android API 36 with a minimum API of 29. Transaction capture uses
 Android notification access; Petu does not request raw SMS history.

@@ -15,11 +15,8 @@ data class CategorizeResponse(val category: String)
 data class ExtractTitleResponse(val title: String)
 
 /**
- * JSON-schema mode, not the enum-label mode `04-feature-specs/finance.md` originally
- * envisioned - `LlmService` has no enum-label decoding path (`PROGRESS.md`'s P8 entry
- * flags it as a still-open follow-up), so this reuses the same schema+serializer
- * decode path every other `LlmTask` in the app already relies on rather than building
- * that decoding infra as a side effect of one categorization call.
+ * Uses the shared JSON-schema and serializer decoding path. The category schema
+ * restricts output to the current built-in category names.
  */
 private fun categorizeSchema(): JsonObject = buildJsonObject {
     put("type", "object")
@@ -63,9 +60,9 @@ object FinanceTasks {
     /**
      * Categorizes one unseen merchant - called once per merchant, not per transaction
      * (see `IngestPipeline.categorize`, which caches the result as a new `CategoryRule`).
-     * Uses the Spends model. If that model is local, callers can hand the
-     * work to the durable local worker; if it is online, the selected provider runs
-     * directly. Any failure still falls back to deterministic category handling.
+     * Uses the selected Spends model through durable background work. A provider
+     * failure preserves parsed values and waits for explicit Retry; it never
+     * switches providers or silently treats the failed analysis as complete.
      */
     val categorize = LlmTask(
         miniApp = AiMiniApp.SPENDS,
@@ -80,7 +77,8 @@ object FinanceTasks {
      * Extracts a clean, human-readable transaction title from a raw message body -
      * called once per ingested transaction (titles are message-specific, not cacheable
      * per merchant the way category is; see `FinanceTitleExtractor`). Like [categorize],
-     * this follows the same Spends model; failure falls back to the regex-parsed title.
+     * this follows the same pinned Spends model in durable background work. Failure
+     * retains the parsed title and exposes explicit Retry.
      */
     val extractTitle = LlmTask(
         miniApp = AiMiniApp.SPENDS,
