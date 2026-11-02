@@ -92,7 +92,7 @@ jobs:
       # Only owner-triggered same-repository candidates contain the deliberately
       # public OAuth configuration. AI keys are never build inputs; signing stays on main.
       - name: Build debug and release R8 APKs
-        run: ./gradlew :app:assembleDebug :app:assembleRelease verifyModuleBoundaries verifySourceHygiene --max-workers=2 --stacktrace --console=plain
+        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease verifyModuleBoundaries verifySourceHygiene --max-workers=2 --stacktrace --console=plain
 
       - name: Check packaged JNI, navigation and versions
         run: |
@@ -112,6 +112,22 @@ jobs:
         with:
           name: release-candidate-pr-${{ steps.plan.outputs.pr_number }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: release-candidate/
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Package unsigned Play bundle from the same build
+        if: env.TRUSTED_CANDIDATE == 'true' && steps.inputs.outputs.candidate_ready == 'true' && steps.plan.outputs.pr_number != '0'
+        env:
+          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
+        run: python3 .github/scripts/candidate_delivery.py pack-play
+
+      - name: Retain unsigned Play bundle for approved upload signing
+        if: env.TRUSTED_CANDIDATE == 'true' && steps.inputs.outputs.candidate_ready == 'true' && steps.plan.outputs.pr_number != '0'
+        uses: actions/upload-artifact@v7
+        with:
+          name: play-bundle-pr-${{ steps.plan.outputs.pr_number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: play-bundle/
           retention-days: 3
           compression-level: 0
           if-no-files-found: error

@@ -34,6 +34,50 @@ def fixtures():
 
 
 class CandidateDeliveryTest(unittest.TestCase):
+    def test_play_bundle_is_separate_bounded_data_bound_to_the_verified_candidate(self):
+        _, _, _, manifest = fixtures()
+        env = {"FITBIT_CLIENT_ID": "public-client", "OPENAI_API_KEY": "synthetic-personal-key"}
+        manifest["inputs_sha256"] = candidate.ci.input_fingerprint(env)
+        with tempfile.TemporaryDirectory() as root, working_directory(root), patch.dict(os.environ, env, clear=True), \
+                patch.object(candidate.ci, "source_fingerprint", return_value="fingerprint"):
+            candidate_dir = Path("release-candidate"); candidate_dir.mkdir()
+            (candidate_dir / candidate.ci.MANIFEST_NAME).write_text(json.dumps(manifest))
+            bundle = Path("app/build/outputs/bundle/release/app-release.aab")
+            bundle.parent.mkdir(parents=True)
+            with zipfile.ZipFile(bundle, "w") as archive:
+                archive.writestr("base/manifest/AndroidManifest.xml", b"synthetic manifest")
+            original = bundle.read_bytes()
+            candidate.pack_play_bundle()
+            self.assertEqual({"manifest.json", "petu-release-unsigned.aab"}, {p.name for p in Path("play-bundle").iterdir()})
+            self.assertEqual(original, Path("play-bundle/petu-release-unsigned.aab").read_bytes())
+            packed = json.loads(Path("play-bundle/manifest.json").read_text())
+            self.assertEqual(hashlib.sha256(original).hexdigest(), packed["aab_sha256"])
+            self.assertEqual(manifest["pr_head_sha"], packed["pr_head_sha"])
+            self.assertEqual("unsigned_play_bundle", packed["artifact_kind"])
+            self.assertNotIn("synthetic-personal-key", json.dumps(packed))
+            self.assertEqual(manifest, json.loads((candidate_dir / candidate.ci.MANIFEST_NAME).read_text()))
+
+    def test_play_bundle_rejects_changed_inputs_missing_or_oversized_bundle_before_output(self):
+        _, _, _, manifest = fixtures()
+        env = {"FITBIT_CLIENT_ID": "public-client"}
+        manifest["inputs_sha256"] = candidate.ci.input_fingerprint(env)
+        with tempfile.TemporaryDirectory() as root, working_directory(root), patch.dict(os.environ, env, clear=True), \
+                patch.object(candidate.ci, "source_fingerprint", return_value="fingerprint"):
+            candidate_dir = Path("release-candidate"); candidate_dir.mkdir()
+            (candidate_dir / candidate.ci.MANIFEST_NAME).write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "missing"):
+                candidate.pack_play_bundle()
+            bundle = Path("app/build/outputs/bundle/release/app-release.aab")
+            bundle.parent.mkdir(parents=True)
+            with bundle.open("wb") as stream:
+                stream.truncate(512 * 1024**2 + 1)
+            with self.assertRaisesRegex(ValueError, "oversized"):
+                candidate.pack_play_bundle()
+            with patch.dict(os.environ, {"FITBIT_CLIENT_ID": "changed"}):
+                with self.assertRaisesRegex(ValueError, "current verified"):
+                    candidate.pack_play_bundle()
+            self.assertFalse(Path("play-bundle").exists())
+
     def test_only_completed_owner_same_repository_builds_can_be_promoted(self):
         pr, run, _, _ = fixtures()
         self.assertTrue(candidate.trusted_producer(run, pr, REPO))

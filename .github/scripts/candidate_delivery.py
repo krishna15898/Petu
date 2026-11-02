@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import zipfile
+import shutil
 
 import ci_support as ci
 from resolve_release_version import bump_type
@@ -86,6 +87,28 @@ def pack():
                "Main will sign and publish these compiled bytes without rebuilding.")
 
 
+def pack_play_bundle():
+    """Retain unsigned Play data separately; APK promotion accepts no extra files."""
+    manifest = json.loads((Path("release-candidate") / ci.MANIFEST_NAME).read_text())
+    if (not all(os.environ.get(name) for name in ci.INPUT_NAMES)
+            or manifest.get("inputs_sha256") != ci.input_fingerprint()
+            or manifest.get("source_fingerprint") != ci.source_fingerprint()):
+        raise ValueError("Play bundle must belong to the current verified public-config candidate")
+    bundle = Path("app/build/outputs/bundle/release/app-release.aab")
+    if not bundle.is_file() or not 0 < bundle.stat().st_size <= 512 * 1024**2:
+        raise ValueError("Play bundle is missing, empty or oversized")
+    with zipfile.ZipFile(bundle) as archive:
+        if "base/manifest/AndroidManifest.xml" not in archive.namelist():
+            raise ValueError("Play bundle has no base manifest")
+    destination = Path("play-bundle")
+    destination.mkdir(exist_ok=False)
+    shutil.copyfile(bundle, destination / "petu-release-unsigned.aab")
+    (destination / ci.MANIFEST_NAME).write_text(json.dumps(manifest | {
+        "artifact_kind": "unsigned_play_bundle",
+        "aab_sha256": ci.file_hash(bundle),
+    }, indent=2) + "\n")
+
+
 def select(pr, fingerprint, inputs_hash):
     """Require an intact successful candidate; never compile a fallback on main."""
     repo = os.environ["GITHUB_REPOSITORY"]
@@ -144,6 +167,6 @@ def select(pr, fingerprint, inputs_hash):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan", "pack"))
+    parser.add_argument("command", choices=("plan", "pack", "pack-play"))
     args = parser.parse_args()
-    {"plan": plan_pr, "pack": pack}[args.command]()
+    {"plan": plan_pr, "pack": pack, "pack-play": pack_play_bundle}[args.command]()

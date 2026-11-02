@@ -17,6 +17,11 @@ same compiled candidate after merge. Main must never compile a fallback APK.
 - Retain a required candidate artifact for each eligible PR run/attempt for three
   days: unsigned APK plus manifest, no executable helpers. Use unique artifact
   names; never overwrite prior assets. Failed candidate upload fails PR CI.
+- The same PR build also assembles the Play AAB. Trusted public-config builds retain
+  it separately as `play-bundle-pr-<pr>-<run>-<attempt>` for three days, containing
+  only the unsigned bundle and a hash/source/input-bound manifest. It never enters
+  APK promotion or an unsigned Release. Upload signing requires the approved Play
+  certificate; main still compiles nothing and publishes the signed APK only.
 - Candidate provenance binds PR/head, tested merge, workflow/run/attempt, APK hash,
   release version, source-tree fingerprint and provider-input fingerprint. Hosted
   candidate version codes are 1000 plus the workflow run number, above former
