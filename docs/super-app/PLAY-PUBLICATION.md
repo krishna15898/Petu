@@ -1,0 +1,101 @@
+# Google Play distribution
+
+Technical preparation for the private Petu repository. Launch decisions, acceptance
+results and the remaining publication work belong in the
+[Notion project](https://app.notion.com/p/3f3c522b1f6881aeb585d5f404fbe6c9).
+This procedure does not publish or change repository visibility.
+
+## Identity and signing
+
+The installed application ID is `com.srikrishna.petu`; `com.example.petu` is the
+internal code namespace. Do not rename either as cosmetic cleanup. A new application
+ID is a separate app and requires an explicit owner decision and data-migration plan.
+
+Confirm Play App Signing enrollment and the app-signing certificate before the
+first upload. Retaining updates over existing production-signed installations
+requires a compatible app-signing identity. The Play upload key and app-signing key
+have different roles; never generate/replace either implicitly or retrieve private
+keys from CI. Follow [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756).
+
+## APK releases and Play bundles
+
+The [normal release procedure](SDLC.md#release-procedure) builds APKs on a ready PR
+and promotes the saved APK after merge without running Gradle. Keep that flow intact.
+All tests and lint run locally, before pushing.
+
+Google Play's new-app submission uses an Android App Bundle (`.aab`), not the GitHub
+APK. An APK cannot be converted into its original bundle. Build the bundle from the
+same verified source and explicit version inputs during preparation, before any
+publication step. See [release formats](https://support.google.com/googleplay/android-developer/answer/9859348).
+
+Use JDK 17, the configured Android SDK and a clean, verified checkout. Set
+`PETU_VERSION_CODE` and `PETU_VERSION_NAME` explicitly; the code must exceed all
+previous Play/installable releases. Do not ship the local development defaults.
+Provider-default handling follows the explicit owner policy in
+[ADR-003](adr/ADR-003-llm-provider-abstraction.md); a public launch must resolve that
+policy, not assume a private owner build's keys are safe for public distribution.
+
+```bash
+bash scripts/codespaces-verify.sh
+./gradlew :app:bundleRelease
+python3 .github/scripts/verify_native_alignment.py app/build/outputs/apk/release/app-release-unsigned.apk
+python3 .github/scripts/verify_native_alignment.py app/build/outputs/bundle/release/app-release.aab
+```
+
+The signing configuration can change the APK filename; inspect the actual output.
+Do not supply production signing credentials for an unsigned preparation build.
+An upload-ready AAB requires the approved upload identity and JAR signing; APK
+`apksigner` commands do not sign bundles. Keep unsigned preparation artifacts out of
+published releases. Do not upload or roll out from these preparation commands.
+
+## Artifact checks
+
+Use an official, verified local bundletool installation for these checks:
+
+```bash
+bundletool validate --bundle=app/build/outputs/bundle/release/app-release.aab
+bundletool dump manifest --bundle=app/build/outputs/bundle/release/app-release.aab --module=base
+bundletool dump config --bundle=app/build/outputs/bundle/release/app-release.aab
+```
+
+Check the actual base manifest's application ID, version code/name and target SDK
+against the plan. APK output metadata does not establish the AAB's version. Verify
+`PAGE_ALIGNMENT_16K` in the bundle config, then inspect Play/bundletool-generated
+APKs too. Keep these separate:
+
+- Native ELF `PT_LOAD` alignment: the local validator checks every packaged native
+  library, including CameraX and local-model runtimes. A 4 KB-linked library cannot
+  be repaired by ZIP alignment.
+- APK ZIP alignment: run SDK `zipalign -c -P 16 4` on the final APK.
+- Runtime acceptance: load/use the app and native camera/model paths on a 16 KB
+  Android environment. A package check or a 4 KB emulator does not establish this.
+
+See [Android page-size guidance](https://developer.android.com/guide/practices/page-sizes)
+and [bundletool](https://developer.android.com/tools/bundletool).
+
+Inspect the final merged permissions and required features. Camera/autofocus and
+Wi-Fi hardware are optional because text/gallery/local tracking remain available.
+Do not introduce raw SMS/call-log, broad media/storage or installed-app-list access
+as a shortcut. Notification access is explicitly disclosed and consented to; gallery
+selection and speech recognition use system entry points.
+
+## Public information and declarations
+
+The source stays private. A public privacy-policy URL must be accessible without
+repository access and must be reachable inside the app. Maintain accurate data-flow,
+retention/deletion, backup, third-party AI/Fitbit, notification-access and nearby
+sharing disclosures. Local-first does not mean every operation stays on-device.
+Use the [threat model](../threat-model.md) and actual provider configuration as inputs,
+not an assumption that optional transfers are exempt from disclosure.
+
+Complete Console Data safety, Health apps, Financial features, foreground-service,
+audience/content-rating, ads, app-access and support declarations against the final
+artifact. Nutrition estimates and cycle/fertility predictions need appropriate
+limitations and professional-advice wording. Third-party libraries and downloaded
+models require their applicable license/notice inventory; the private repository
+does not make Petu open source or remove third-party obligations.
+
+Store listings, screenshots/demo videos, account verification, testing eligibility,
+signing enrollment and rollout approval are tracked with evidence in Notion.
+Console-specific requirements depend on the actual developer account; do not mark
+them complete from source inspection. Build success is not Play acceptance.

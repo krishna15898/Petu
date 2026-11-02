@@ -3,6 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only optional nearby sharing needs Wi-Fi hardware; the rest of Petu can
+         use cellular connectivity or work offline. -->
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
     <!-- allowBackup=false: this app has its own explicit, user-controlled backup/restore
     (Settings > Backup, core:backup module) - Android's system-level Auto Backup silently

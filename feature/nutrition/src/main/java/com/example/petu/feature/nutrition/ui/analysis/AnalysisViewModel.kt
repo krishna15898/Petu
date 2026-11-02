@@ -291,10 +291,28 @@ class AnalysisViewModel @Inject constructor(
         _navigationEvent.send(Unit)
     }
 
-    fun updateMeal(updatedResult: ParsedNutritionResponse) {
+    /** Reserve synchronously: a second tap must not create another local/remote meal. */
+    private fun saveMealOnce(action: suspend () -> Unit) {
+        if (_uiState.value.isSavingMeal) return
+        _uiState.update { it.copy(isSavingMeal = true, error = null) }
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
-            _uiState.update { it.copy(isLoading = false, error = message) }
+            _uiState.update { it.copy(isSavingMeal = false, error = message) }
         }) {
+            try {
+                action()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (blocked: com.example.petu.core.backup.BackupStateException) { throw blocked }
+            catch (error: Exception) {
+                PetuDiagnostics.failure("nutrition.meals", "save_failed", error)
+                _uiState.update { it.copy(error = "Couldn't finish saving this meal. Review the daily list before trying again.") }
+            } finally {
+                _uiState.update { it.copy(isSavingMeal = false) }
+            }
+        }
+    }
+
+    fun updateMeal(updatedResult: ParsedNutritionResponse) {
+        saveMealOnce {
             val currentState = _uiState.value
             if (currentState.mealId != null && currentState.timestamp != null) {
                 val mealToUpdate = LoggedMeal(
@@ -312,13 +330,11 @@ class AnalysisViewModel @Inject constructor(
     }
 
     fun saveMeal(response: ParsedNutritionResponse, imageBitmap: Bitmap) {
-        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
-            _uiState.update { it.copy(isLoading = false, error = message) }
-        }) {
+        saveMealOnce {
             val imageFileName = imagePersistor.saveImage(imageBitmap)
             if (imageFileName == null) {
                 _uiState.update { it.copy(error = "Failed to save image.") }
-                return@launchNutritionAction
+                return@saveMealOnce
             }
             val loggedMeal = LoggedMeal(
                 foodName = response.foodName,
@@ -332,9 +348,7 @@ class AnalysisViewModel @Inject constructor(
 
     // NEW OVERLOAD: For text-only entries where bitmap is null
     fun saveMeal(response: ParsedNutritionResponse) {
-        viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
-            _uiState.update { it.copy(isLoading = false, error = message) }
-        }) {
+        saveMealOnce {
             val loggedMeal = LoggedMeal(
                 foodName = response.foodName,
                 nutrients = response.nutrients,

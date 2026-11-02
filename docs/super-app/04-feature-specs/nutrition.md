@@ -57,6 +57,10 @@ queued snapshots send nothing. Cancellation retains the newer retry handle. A ne
 edit is new work; failed work still requires explicit Retry. Manual saves (including
 favourite quick logging) and AI completion commit the sync retry handle with new
 nutrients before external sync. Local success still navigates to Daily Nutrition.
+Manual Save/Update admits one operation at a time while its local write and Fitbit
+request finish; repeated taps cannot create another meal or repeat the update.
+Fitbit dates use the meal's local day in ISO Gregorian format with ASCII digits,
+independent of the device language or display calendar.
 Startup and import never retry failed sync automatically;
 import gives retry handles fresh identities. Older responses cannot clear or replace
 a newer attempt, restored state or a changed food payload. Expiry is checked
@@ -241,7 +245,11 @@ Save favourite without changing the original preset.
   manual editing and shared records retain the canonical nutrient list. The compact
   shape avoids the pinned decoder's literal-space bug and makes room for output on
   small-context bundles. All four tasks bound output at 1024 tokens.
-- Camera permission is optional for meal logging. With a vision-capable model,
+- Camera hardware and permission are optional for meal logging. A device without
+  a camera is never asked for camera access. Capture selects an available rear
+  camera, then an available front camera; initialization/binding failure shows
+  camera-unavailable guidance and disables the shutter without retrying in a loop.
+  Gallery, favourites, text and voice remain available independently. With a vision-capable model,
   Capture keeps the camera layout when permission is absent: the preview area shows
   an explicit camera-access action and message, the shutter is disabled, and the
   gallery, favourite meals, text and voice shortcuts stay available below it.

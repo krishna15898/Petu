@@ -42,7 +42,7 @@ val ciBuild = tasks.register("ciBuild") {
 
 val lintLocal = tasks.register("lintLocal") {
     group = "verification"
-    description = "Runs debug lint in every Android module for local and hosted verification."
+    description = "Runs debug lint in every Android module for local verification."
 }
 
 gradle.projectsEvaluated {

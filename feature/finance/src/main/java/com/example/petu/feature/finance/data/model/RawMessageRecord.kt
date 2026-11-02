@@ -7,8 +7,9 @@ import kotlinx.serialization.Serializable
 import java.time.Instant
 
 /**
- * A captured notification/SMS body, kept for audit/reparse. [body] never leaves the
- * device - backups are user-held files (see docs/super-app/04-feature-specs/finance.md).
+ * A captured notification/SMS body, kept locally for audit/reparse. Selected online
+ * analysis, explicit expense sharing and user-chosen backup exports may transmit
+ * this content (see docs/super-app/04-feature-specs/finance.md).
  * [contentHash] (sha256 of sender + normalized body + day bucket) gives free dedup on
  * rescans via a unique index.
  */

@@ -101,7 +101,7 @@ fun AnalysisScreen(
         draft, originalDraft, state.selectedDate, state.timestamp,
     )
     val parsed = draft?.parsedOrNull()
-    val busy = state.isLoading || state.isRotatingPhoto || readingImage
+    val busy = state.isLoading || state.isSavingMeal || state.isRotatingPhoto || readingImage
     fun updateDraft(value: NutritionDraft) { draftJson = Json.encodeToString(NutritionDraft.serializer(), value) }
 
     LaunchedEffect(state.analysisResult, state.isLoading, state.error, state.aiResultRevision) {

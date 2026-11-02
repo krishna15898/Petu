@@ -21,6 +21,7 @@ needed for the task, plus applicable directory `AGENTS.md` files.
 | Local emulator interaction and whole-app sanity | [Functional testing](docs/super-app/FUNCTIONAL-TESTING.md) |
 | Cloud emulator/visual fixture setup | [Cloud UI testing](docs/super-app/CLOUD-UI-TESTING.md) |
 | Actions workflow implementation | [.github instructions](.github/AGENTS.md) |
+| Play artifact, identity and signing preparation | [Play distribution](docs/super-app/PLAY-PUBLICATION.md) |
 | Security-review context | [Threat model](docs/threat-model.md) |
 | Maintain any documentation | [Documentation guide](docs/super-app/DOCUMENTATION.md) |
 
