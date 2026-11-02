@@ -368,6 +368,9 @@ new message. Account, date, note and original message are outside this AI result
 Failures preserve parsed values. Explicit editor saves invalidate an older job, and
 live results preserve unsaved drafts. The spend badge and applied-rule details show
 the rule name without a revision number; stored capture snapshots/history remain intact.
+Recognised balance and available-limit amounts never become the transaction amount,
+regardless of their position in the message. Multiple unexplained currency amounts
+keep a medium-confidence result for user review rather than a high-confidence guess.
 
 The following full-field extractor is a historical design sketch, not the active
 capture pipeline:
@@ -468,6 +471,10 @@ Pipeline per transaction:
 ```
 
 ## 5. Screens
+
+Spends home observes the shared local-day source. A month rollover or time-zone
+refresh changes the totals query, header and recent-transaction range together;
+results from the previous query cannot update the newly selected month's totals.
 
 Spends settings > Captured notifications shows a newest-first list with each source
 app's human-readable label, including apps excluded from automatic spend tracking

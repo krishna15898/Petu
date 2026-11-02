@@ -6,8 +6,9 @@ failure/recovery boundaries; do not duplicate the same assertions across layers.
 Run affected checks while developing, then the complete unit gate locally before
 pushing app changes. App compilation, the full retained unit gate, lint and APK/R8
 builds pass locally first. All test execution and lint stay local; ready PR CI
-builds APKs and checks packaged contracts only. After a
-verified merge to main, CI builds with production inputs and publishes a signed APK.
+builds APKs and checks packaged contracts only. After an authorized merge to main,
+CI validates the retained PR candidate, then signs and publishes that APK without
+rebuilding it.
 Use controllable schedulers/executors for asynchronous framework tests; a short
 wall-clock deadline should not decide correctness on a cold runner. Fix timing
 flakiness rather than adding test retries.
@@ -22,6 +23,7 @@ flakiness rather than adding test retries.
 | CI helper changes only | `python3 -m unittest discover -s .github/scripts -p 'test_*.py'` and `actionlint` |
 | All-module lint | `bash scripts/lint.sh` (or the changed module's `lintDebug`) |
 | Minified local-runtime JNI contracts | `python3 .github/scripts/ci_support.py check-jni` after `:app:assembleRelease` |
+| Native 16 KB ELF alignment | `python3 .github/scripts/verify_native_alignment.py <artifact.apk-or.aab>`; ZIP alignment and 16 KB device loading are separate checks |
 
 The compile-only `bash scripts/preflight.sh` hook is early feedback. Unit tests already compile their dependencies. Android test sources
 compile in local preflight and complete local delivery verification. Device UI tests and

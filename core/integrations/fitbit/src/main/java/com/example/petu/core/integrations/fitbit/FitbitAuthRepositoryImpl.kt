@@ -13,9 +13,8 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
 import java.net.UnknownHostException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.awaitClose
@@ -92,7 +91,10 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 
     override suspend fun logFood(entry: FitbitFoodLogEntry): Result<Long> {
         return try {
-            val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(entry.timestampMillis))
+            // Fitbit expects an ISO Gregorian date with ASCII digits, regardless
+            // of the phone's language/calendar. Keep the meal's local calendar day.
+            val currentDate = Instant.ofEpochMilli(entry.timestampMillis)
+                .atZone(ZoneId.systemDefault()).toLocalDate().toString()
 
             withAccessToken { accessToken ->
                 val httpResponse: HttpResponse = httpClient.post("${FitbitConfig.API_URL}/1/user/-/foods/log.json") {

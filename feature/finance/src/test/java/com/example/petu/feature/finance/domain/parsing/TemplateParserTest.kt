@@ -57,6 +57,33 @@ class TemplateParserTest {
         assertEquals(4_532_050L, parsed.balanceMinor)
     }
 
+    @Test fun `a leading balance or available limit cannot become the payment amount`() {
+        for (prefix in listOf("Avl bal Rs.10,000.", "Available balance INR10,000.", "Avl Limit: Rs10,000.")) {
+            val parsed = requireNotNull(TemplateParser.parse(msg(
+                "$prefix Rs.500 debited from A/C 1234 to CAFE.",
+            )))
+            assertEquals(prefix, 50_000L, parsed.amountMinor)
+            assertEquals(prefix, ParseConfidence.HIGH, parsed.confidence)
+        }
+        val credit = requireNotNull(TemplateParser.parse(msg(
+            "Avl Bal INR10000. INR500 credited to A/C 1234 from FRIEND.",
+        )))
+        assertEquals(50_000L, credit.amountMinor)
+        assertEquals(Direction.CREDIT, credit.direction)
+    }
+
+    @Test fun `balance-only amount never masquerades as a completed transaction`() {
+        assertNull(TemplateParser.parse(msg("Your account was debited to CAFE. Avl Bal Rs10000.")))
+    }
+
+    @Test fun `multiple unexplained amounts require review despite a matching merchant template`() {
+        val parsed = requireNotNull(TemplateParser.parse(msg(
+            "INR1000 debited to CAFE. Previous transaction INR500.",
+        )))
+        assertEquals(100_000L, parsed.amountMinor)
+        assertEquals(ParseConfidence.MEDIUM, parsed.confidence)
+    }
+
     @Test
     fun `parses a card-spend message using the card-ending phrasing for account tail`() {
         val parsed = TemplateParser.parse(

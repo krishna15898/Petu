@@ -92,6 +92,7 @@ EOF
 
 APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
 test -n "$APK"
+python3 .github/scripts/verify_native_alignment.py "$APK"
 echo
 echo "Local CI-equivalent verification passed."
 echo "Release candidate: $APK"

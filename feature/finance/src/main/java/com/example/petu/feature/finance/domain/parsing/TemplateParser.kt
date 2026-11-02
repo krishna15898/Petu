@@ -20,19 +20,20 @@ import java.time.LocalDate
  * that as a transaction flagged `needsReview` rather than routing it to the review queue
  * with no transaction at all.
  *
- * Known limitation: ordinary-message amount extraction takes the *first*
- * currency-prefixed number in the body. OTP-bearing messages with exactly one clear
- * completed debit/credit use that event's amount and direction instead. Most bank
- * messages put the transaction amount before any balance figure, so
- * this is usually right, but a message that leads with balance would fool it - exactly
- * the kind of gap the review queue and (future, LLM-assisted) extraction fallback exist
- * to catch; this deterministic parser intentionally trades some recall for zero
- * external dependencies and full unit-testability.
+ * Recognised balance/available-limit figures are excluded from spend selection.
+ * Multiple remaining currency amounts keep the first as a reviewable starting point,
+ * never a high-confidence result. OTP-bearing messages with exactly one clear
+ * completed debit/credit use that event's amount and direction instead.
  */
 object TemplateParser {
 
     private val amountRegex = Regex(
         "(rs\\.?|inr|₹|sgd|usd|\\$|eur|€|gbp|£|aed|thb|฿)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val nonTransactionAmountRegex = Regex(
+        """\b(?:avl\.?\s*(?:bal(?:ance)?|(?:credit\s*)?limit)|available\s+(?:balance|(?:credit\s*)?limit)|(?:opening|closing|current)\s+balance|bal(?:ance)?)\s*[.:]?\s*""" + amountRegex.pattern,
         RegexOption.IGNORE_CASE,
     )
 
@@ -151,7 +152,11 @@ object TemplateParser {
         val completedOtp = RelevanceFilter.completedOtpTransaction(message.body)
         val body = completedOtp?.body ?: message.body
 
-        val amountMatch = amountRegex.find(body) ?: return null
+        val nonTransactionAmounts = nonTransactionAmountRegex.findAll(body).map { it.range }.toList()
+        val candidates = amountRegex.findAll(body).filterNot { amount ->
+            nonTransactionAmounts.any { amount.range.first in it }
+        }.toList()
+        val amountMatch = candidates.firstOrNull() ?: return null
         val currency = normalizeCurrency(completedOtp?.currency ?: amountMatch.groupValues[1])
         val amountText = completedOtp?.amountText ?: amountMatch.groupValues[2]
         val amountMinor = parseAmountToMinor(amountText) ?: return null
@@ -185,7 +190,9 @@ object TemplateParser {
             accountTail = accountTail,
             balanceMinor = balanceMinor,
             statedDate = statedDate,
-            confidence = if (template != null && merchantFromTemplate != null) ParseConfidence.HIGH else ParseConfidence.MEDIUM,
+            confidence = if (template != null && merchantFromTemplate != null &&
+                (completedOtp != null || candidates.size == 1)
+            ) ParseConfidence.HIGH else ParseConfidence.MEDIUM,
         )
     }
 
