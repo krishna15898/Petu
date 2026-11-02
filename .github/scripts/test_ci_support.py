@@ -328,7 +328,8 @@ class WorkflowContractTest(unittest.TestCase):
         for required in ("pull_request:", "ready_for_review", "converted_to_draft", "synchronize",
                          "github.event_name == 'pull_request' && github.event.pull_request.draft == false",
                          "cancel-in-progress: ${{ github.event_name == 'pull_request' ||",
-                         ":app:assembleDebug :app:assembleRelease",
+                         ":app:assembleDebug :app:assembleRelease", ":app:bundleRelease",
+                         "candidate_delivery.py pack-play", "play-bundle-pr-",
                          "verifyModuleBoundaries verifySourceHygiene", "ci_support.py check-routes",
                          "ci_support.py check-jni", "ci_support.py check-versions"):
             self.assertIn(required, workflow)
@@ -337,7 +338,8 @@ class WorkflowContractTest(unittest.TestCase):
     def test_merge_skips_pr_verification_and_release_build_failure_stops_signing(self):
         workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
         build = workflow.split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
-        self.assertIn(":app:assembleDebug :app:assembleRelease", build)
+        self.assertIn(":app:assembleDebug :app:assembleRelease", ":app:bundleRelease",
+                         "candidate_delivery.py pack-play", "play-bundle-pr-", build)
         self.assertIn("ci_support.py check-jni", build)
         compile_step = build.split("      - name: Build debug and release R8 APKs\n", 1)[1].split("      - name:", 1)[0]
         self.assertNotIn("continue-on-error", compile_step)

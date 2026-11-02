@@ -23,6 +23,15 @@ The [normal release procedure](SDLC.md#release-procedure) builds APKs on a ready
 and promotes the saved APK after merge without running Gradle. Keep that flow intact.
 All tests and lint run locally, before pushing.
 
+The same trusted PR build now assembles and retains a separate unsigned Play bundle
+artifact with the public Fitbit OAuth configuration and source/input/hash provenance.
+Use `play-bundle-pr-<pr>-<run>-<attempt>` from that successful owner-built run when
+preparing upload signing; it expires after three days. Keep it separate from the
+two-file APK candidate consumed by main. Local unsigned bundles are preparation
+evidence and may lack production public OAuth configuration. Neither a local test
+signature nor an Actions artifact is a Play-upload signature. Verify the registered
+upload certificate before signing; this does not change automatic APK publication.
+
 Google Play's new-app submission uses an Android App Bundle (`.aab`), not the GitHub
 APK. An APK cannot be converted into its original bundle. Build the bundle from the
 same verified source and explicit version inputs during preparation, before any
