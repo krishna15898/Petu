@@ -53,9 +53,10 @@ and packaged JNI/navigation/version contracts, in the `verify-pr` build job. It 
 unit/helper/device tests or run lint. Skipped, failed or cancelled builds cannot
 satisfy the build gate. [Workflow rules](../../.github/AGENTS.md) own the implementation.
 Keep build caching and strict Gradle configuration caching; incompatibilities fail.
-Use standard Ubuntu x64 runners. Owner-triggered same-repository PR candidates
-bundle the existing provider defaults under the ADR-003 exception; fork/unapproved
-builds use empty defaults. PR jobs never receive production signing credentials.
+Use standard Ubuntu x64 runners. Every build ships without AI provider keys.
+Only the public Fitbit OAuth client ID is a compiled configuration input.
+Owner-controlled same-repository producers remain required for promotion. PR jobs
+never receive production signing credentials.
 
 After merge, CI validates source/input fingerprints and the exact successful PR
 artifact, signs with the existing production key and publishes a signed Release.
@@ -112,14 +113,14 @@ Local-only unsigned Release staging and manual signing dispatch are retired.
 1. Run all retained unit/helper tests, affected integrations/device acceptance,
    production/unit/androidTest compilation, R8, lint and package checks locally.
    Push the verified batch. Ready PR CI builds debug/release APKs and validates them.
-2. An owner-triggered same-repository run bundles the configured provider defaults
-   and retains its unsigned release APK plus provenance as a required artifact.
+2. An owner-triggered same-repository run compiles only public OAuth configuration
+   and retains its key-free unsigned release APK plus provenance as a required artifact.
    Version and version code are fixed by this candidate. Signing keys stay on main.
    The version code is 1000 plus the workflow run number, above old local deliveries.
 3. After an authorized merge, main selects the exact successful owner-built PR/head
    candidate with matching source-tree/input fingerprints and intact bytes. Skip
    an obsolete push if newer main has different build inputs. Reject
-   stale versions, expired/missing artifacts or changed defaults before signing.
+   stale versions, expired/missing artifacts or changed public configuration before signing.
    Main does not run Gradle or compile a fallback. Refresh the PR candidate before
    merging when needed; explicit manual dispatch from main accepts `pr_number` for
    owner-built Dependabot/recovery candidates. Artifacts expire after three days.

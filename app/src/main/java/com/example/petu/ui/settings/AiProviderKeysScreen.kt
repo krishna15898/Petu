@@ -86,7 +86,7 @@ fun AiProviderKeysScreen(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "Keys are stored encrypted on this device and are only sent to the provider you're calling. " +
-                        "A key entered here overrides Petu's built-in key.",
+                        "Petu ships without API keys. Add your own key to use an online provider.",
                     style = MaterialTheme.typography.bodySmall,
                     color = PetuInkMuted,
                 )
@@ -97,7 +97,7 @@ fun AiProviderKeysScreen(
                     onValueChange = viewModel::onGeminiKeyChange,
                 )
                 if (uiState.geminiHasOverride) {
-                    PetuActionButton(onClick = viewModel::clearGeminiOverride) { Text("Use built-in Gemini key") }
+                    PetuActionButton(onClick = viewModel::clearGeminiOverride) { Text("Remove Gemini key") }
                 }
 
                 ApiKeyField(
@@ -106,7 +106,7 @@ fun AiProviderKeysScreen(
                     onValueChange = viewModel::onOpenAiKeyChange,
                 )
                 if (uiState.openAiHasOverride) {
-                    PetuActionButton(onClick = viewModel::clearOpenAiOverride) { Text("Use built-in OpenAI key") }
+                    PetuActionButton(onClick = viewModel::clearOpenAiOverride) { Text("Remove OpenAI key") }
                 }
 
                 ApiKeyField(
@@ -115,7 +115,7 @@ fun AiProviderKeysScreen(
                     onValueChange = viewModel::onAnthropicKeyChange,
                 )
                 if (uiState.anthropicHasOverride) {
-                    PetuActionButton(onClick = viewModel::clearAnthropicOverride) { Text("Use built-in Anthropic key") }
+                    PetuActionButton(onClick = viewModel::clearAnthropicOverride) { Text("Remove Anthropic key") }
                 }
 
                 Spacer(Modifier.height(8.dp))

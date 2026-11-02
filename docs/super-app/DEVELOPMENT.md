@@ -34,8 +34,10 @@ Workflow belongs in [SDLC](SDLC.md); verification in [TESTING](../../TESTING.md)
 
 Owner decisions for provider keys and model routing:
 
-- **AI provider secrets in owner-produced builds:** keep the current baked-key
-  behavior plus per-device overrides unless the owner explicitly revisits it.
+- **AI provider keys:** every build ships without provider credentials. Users add
+  their own keys on-device. Upgrade removes old build seeds and unmarked legacy
+  values; explicitly user-entered keys survive. Never add a secret BuildConfig
+  field, CI injection or build-time fallback.
 - **Selected AI model (owner decision):** each mini-app has a model mapping.
   AI Model Settings defaults to “Use same model for all mini apps”; turning it off
   enables independent Nutrition, Spends and Period choices. Turning shared mode

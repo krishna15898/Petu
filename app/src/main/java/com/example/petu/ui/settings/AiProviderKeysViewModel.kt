@@ -44,7 +44,7 @@ class AiProviderKeysViewModel @Inject constructor(
 
     private var savedState = _uiState.value
 
-    /** Only edited nonblank keys become overrides; unchanged build seeds stay refreshable. */
+    /** Only edited nonblank keys replace the user's saved credentials. */
     fun save() {
         val state = _uiState.value
         state.geminiKey.trim().takeIf { it.isNotEmpty() && it != savedState.geminiKey.trim() }?.let { apiKeyStore.setKey(ProviderId.GEMINI, it) }
@@ -56,9 +56,9 @@ class AiProviderKeysViewModel @Inject constructor(
         message("Saved")
     }
 
-    fun clearGeminiOverride() = clearProvider(ProviderId.GEMINI, "Gemini override removed")
-    fun clearOpenAiOverride() = clearProvider(ProviderId.OPENAI, "OpenAI override removed")
-    fun clearAnthropicOverride() = clearProvider(ProviderId.ANTHROPIC, "Anthropic override removed")
+    fun clearGeminiOverride() = clearProvider(ProviderId.GEMINI, "Gemini key removed")
+    fun clearOpenAiOverride() = clearProvider(ProviderId.OPENAI, "OpenAI key removed")
+    fun clearAnthropicOverride() = clearProvider(ProviderId.ANTHROPIC, "Anthropic key removed")
 
     fun clearOpenAiCompatible() {
         apiKeyStore.clearUserOverride(ProviderId.OPENAI_COMPAT)

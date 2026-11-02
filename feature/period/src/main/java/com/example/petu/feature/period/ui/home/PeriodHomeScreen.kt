@@ -178,6 +178,13 @@ fun PeriodHomeScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        Text(
+            "Cycle and fertility dates are estimates, not ovulation measurements. Do not use them as contraception. " +
+                "Petu is not a medical device; consult a qualified healthcare professional for advice.",
+            style = MaterialTheme.typography.bodySmall,
+            color = PetuInkMuted,
+        )
+
     }
 }
 

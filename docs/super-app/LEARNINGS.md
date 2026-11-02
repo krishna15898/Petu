@@ -92,6 +92,11 @@ Android acceptance. Escape both literal braces in placeholder patterns, and repl
 a saved title-correction rule against a later notification on the actual device.
 A rule can save successfully while its rendering expression fails only at capture.
 
+Type-safe Navigation enum arguments are resolved by their fully qualified class
+name from the serializer descriptor. Annotate route-argument enums with `@Keep`
+and include their names in the minified mapping gate. A debug navigation pass
+cannot detect this release-only launch failure; run the actual R8 APK too.
+
 Ktor 3 moves channel read/write operations to extensions and changes line-read API;
 retain bounded reads, split UTF-8 and final-line/interrupt regressions when adapting.
 Native library bumps require runtime dependency/ABI checks, not compile-green alone.
@@ -173,9 +178,9 @@ Actions artifact quota can fail publication after successful APK compilation.
 A successful assembly is not hosted CI success or a downloadable artifact. Direct
 Release uploads avoid duplicate APK artifact storage. Verify locally before
 ready-PR APK builds; tests/lint stay local. Retain the promotable APK during the PR
-so main validates/signs/uploads the same bytes without recompilation. Only the
-owner-authorized provider defaults may be bundled by trusted PR builds; production
-signing credentials belong exclusively to main. A YAML environment name alone does not prove reviewer protection.
+so main validates/signs/uploads the same bytes without recompilation. No AI provider credentials may enter compiled builds. Only public OAuth client
+configuration belongs in candidate inputs; production signing credentials belong
+exclusively to main. A YAML environment name alone does not prove reviewer protection.
 For an explicit merged-PR candidate refresh, validate the exact recorded merge
 commit. Squash/rebase merges do not preserve the original PR head as an ancestor;
 open PR candidates still require that head in their tested merge ancestry.

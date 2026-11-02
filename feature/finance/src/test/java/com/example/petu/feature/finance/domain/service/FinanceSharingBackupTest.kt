@@ -130,7 +130,7 @@ class FinanceSharingBackupTest {
         from.trackedApps.value = apps
         from.budget.value = 500_000L
         val record = RawMessageRecord(id = 123, sourceId = "notification", sender = "dev.synthetic.chat", sourceLabel = "Synthetic Chat",
-            body = "Synthetic notification", postedAt = Instant.EPOCH, contentHash = "chat-fixture", status = RawMessageStatus.IGNORED_APP_NOT_TRACKED)
+            body = "Synthetic notification", postedAt = Instant.ofEpochMilli(System.currentTimeMillis() - 60_000), contentHash = "chat-fixture", status = RawMessageStatus.IGNORED_APP_NOT_TRACKED)
         from.db.rawMessageDao().insert(record)
         val payload = from.backup.export(writeContext)
         val restored = fixture(receiver)
@@ -143,6 +143,21 @@ class FinanceSharingBackupTest {
         assertNull(restored.budget.value)
         assertTrue(NotificationAppTracking.enabled("com.google.android.apps.nbu.paisa.user", "Google Pay", null, restored.trackedApps.value))
         assertFalse(NotificationAppTracking.enabled("dev.synthetic.chat", "Synthetic Chat", null, restored.trackedApps.value))
+    }
+
+    @Test fun expiredCapturesAreExcludedFromExportsAndLegacyRestoresWithoutDeletingTransactions() = runBlocking {
+        val from = fixture(sender)
+        val expired = RawMessageRecord(id = 124, sourceId = "notification", sender = "synthetic.bank",
+            body = "Synthetic old payment", postedAt = Instant.EPOCH, contentHash = "expired-history",
+            status = RawMessageStatus.IGNORED_NOT_TRANSACTION)
+        from.db.rawMessageDao().insert(expired)
+        val payload = Json.decodeFromJsonElement<FinanceBackupPayload>(from.backup.export(writeContext))
+        assertTrue(payload.rawMessages.isEmpty())
+        val restored = fixture(receiver)
+        val oldPayload = payload.copy(rawMessages = listOf(expired))
+        restored.backup.import(Json.encodeToJsonElement(oldPayload), 14, readContext)
+        assertTrue(restored.db.rawMessageDao().getAllSnapshot().isEmpty())
+        assertEquals(payload.txns, restored.db.txnDao().getAllSnapshot())
     }
 
     @Test fun invalidDuplicateTrackedAppsFailBeforeReplacingSavedRecords() = runBlocking {
@@ -505,7 +520,7 @@ class FinanceSharingBackupTest {
 
     @Test fun `backup restores custom category use order and untracked captures`() = runBlocking {
         val from = fixture(sender)
-        val whenCaptured = Instant.parse("2026-09-30T10:00:00Z")
+        val whenCaptured = Instant.ofEpochMilli(System.currentTimeMillis() - 60_000)
         from.db.txnDao().upsert(
             Txn(
                 id = 42,

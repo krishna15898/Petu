@@ -364,7 +364,9 @@ also fills retained legacy receipts whose ledger row is already absent, without
 replacing their IDs or digests; conflicting known digests reject the import. Older
 archives may omit the metadata. Finance v12 includes the optional recurring monthly budget; older archives restore
 without a limit. Finance v11 introduced versioned all-app capture consent, tracked-app
-package/label/enabled overrides and all locally captured notification history;
+package/label/enabled overrides and locally captured notification history within
+the last 30 days. Older archives apply the same retention window on import; saved
+transactions and source-message snapshots are preserved independently;
 older archives use empty overrides and the current installation's finance/SMS defaults.
 Legacy capture permission does not grant all-app history: upgrade or import of an
 older consent scope pauses listener capture until the user explicitly accepts the

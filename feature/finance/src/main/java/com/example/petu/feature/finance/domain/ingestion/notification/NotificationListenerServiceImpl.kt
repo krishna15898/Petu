@@ -17,6 +17,7 @@ import kotlinx.coroutines.CancellationException
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.backup.BackupStateException
 import java.time.Instant
+import com.example.petu.feature.finance.domain.ingestion.NotificationRetention
 import javax.inject.Inject
 import javax.inject.Provider
 
@@ -33,6 +34,7 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
     @Inject lateinit var backupGate: BackupStateGate
     @Inject lateinit var consentState: Provider<FinanceConsentState>
     @Inject lateinit var apps: NotificationAppCatalog
+    @Inject lateinit var retention: Provider<NotificationRetention>
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -53,6 +55,7 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
         scope.launch {
             try {
                 if (!consentState.get().consentGiven.first()) return@launch
+                retention.get().prune()
                 // This is a system IPC. A reconnect must not block the service's
                 // main-thread callback while Android builds the active snapshot.
                 val active = activeNotifications.orEmpty()
@@ -68,6 +71,7 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
         val packageName = sbn.packageName
         // Petu's own progress/backup notifications must never feed capture back into itself.
         if (packageName == applicationContext.packageName) return
+        if (Instant.ofEpochMilli(sbn.postTime).isBefore(NotificationRetention.cutoff())) return
         val generation = captureGeneration() ?: return
         scope.launch { capture(sbn, generation) }
     }
@@ -81,6 +85,7 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
     private suspend fun capture(sbn: StatusBarNotification, generation: Long) {
         val packageName = sbn.packageName
         if (packageName == applicationContext.packageName) return
+        if (Instant.ofEpochMilli(sbn.postTime).isBefore(NotificationRetention.cutoff())) return
         try {
             // Recheck for every posted item, including snapshot work queued before restore.
             if (!consentState.get().consentGiven.first()) return

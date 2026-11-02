@@ -142,6 +142,17 @@ in Finance backup v11, with automatic backup requests at their mutation boundary
 Older archives omit overrides and use the current device's editable defaults.
 Captured history (including unselected apps) is part of the user's chosen backups.
 
+### Notification retention
+
+Raw captured-notification history keeps the last 30 days by default in this release.
+A daily local maintenance worker and listener reconnect prune expired audit rows.
+Expired active notifications are not recaptured. Export omits expired captures and
+import applies the current retention window even to older archives. Transaction
+rows, original source-message snapshots, rules and split history are independent
+and remain until explicitly deleted. Existing exported backup copies are not erased.
+Cleanup respects the backup restore gate and never retries failed analysis or sync.
+Approximate transaction matching and exact-event replay protection remain enabled.
+
 ### Foreign-currency capture
 
 The transaction parser recognizes common explicit currency prefixes/symbols in

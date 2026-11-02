@@ -13,8 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
-import com.example.petu.core.ai.keys.ApiKeyStore
-import com.example.petu.core.ai.provider.ProviderId
 import com.example.petu.core.common.LocalDateSource
 import com.example.petu.core.designsystem.theme.PetuTheme
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
@@ -35,7 +33,6 @@ import javax.inject.Provider
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var fitbitAuthRepository: Provider<FitbitAuthRepository>
-    @Inject lateinit var apiKeyStore: ApiKeyStore
     @Inject lateinit var actionFeedback: ActionFeedback
     @Inject lateinit var miniAppRegistry: MiniAppRegistry
     @Inject lateinit var nearbySharingRuntime: NearbySharingRuntime
@@ -67,10 +64,6 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             actionFeedback.messages.collect { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
         }
-        // Owner-produced builds seed all three API providers; per-device overrides win.
-        apiKeyStore.seedFromBuild(ProviderId.GEMINI, BuildConfig.GEMINI_API_KEY)
-        apiKeyStore.seedFromBuild(ProviderId.OPENAI, BuildConfig.OPENAI_API_KEY)
-        apiKeyStore.seedFromBuild(ProviderId.ANTHROPIC, BuildConfig.CLAUDE_API_KEY)
         setContent {
             val theme by themeViewModel.state.collectAsStateWithLifecycle()
             PetuTheme(accentColor = theme.accentColor) {

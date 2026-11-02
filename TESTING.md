@@ -42,7 +42,7 @@ These are coverage areas, not additional suites to run alongside `ciUnitTest`.
 | AI / credentials | Routing and capabilities; malformed JSON/stream completion; quota/auth guidance; PKCE/OIDC/callback checks; grant rotation, revocation and account isolation; Fitbit 401 expiry without replay. |
 | Backup / persistence | Historical Room migrations; export/import records, rules, photos and split history; password/tamper rejection; bounded/path-safe import and rollback; excluded credentials; retired-store cleanup preserves retained data. |
 | Nearby sharing | Allocation totals; approved/pinned peers; version/digest/replay checks; failed deliveries and discovery stay paused across restart; unrelated new work remains eligible. |
-| Runtime / shell / build | Download bounds/checksums and coroutine ABI regression; registry/provider choices; cached source/module guards detect changed inputs; CI candidate source/version/input validation. |
+| Runtime / shell / build | Download bounds/checksums and coroutine ABI regression; registry/provider choices; user-key preservation and legacy-seed removal; cached source/module guards detect changed inputs; CI candidate source/version/input validation. |
 
 Use fake clocks, network/storage responses and synthetic credentials. No live LLM,
 Fitbit requests or paid tokens in unit tests. New durable state needs one owning
@@ -105,9 +105,10 @@ It does not compile androidTest sources, execute tests or run lint. Drafts skip
 Android work, and superseded PR runs cancel. The single `verify-pr` job builds
 APKs. Local test requirements remain unchanged.
 
-Owner-triggered same-repository PR candidates bundle the authorized provider
-inputs and retain the unsigned release APK plus provenance for three days. Fork
-and unapproved builds remain empty-key verification only. Signing keys stay on main.
+Every build ships without AI provider keys. Owner-triggered same-repository PR
+candidates compile only the public Fitbit OAuth client ID and retain the unsigned
+release APK plus provenance for three days. Fork/unapproved builds cannot supply
+production candidates. Signing keys stay on main.
 
 Main validates and promotes that exact candidate, then signs with the production
 certificate. It never invokes Gradle or rebuilds an APK. Missing/expired candidates,

@@ -1,0 +1,56 @@
+Petu privacy policy
+
+Petu is a personal project that provides nutrition, spending and period tracking. It does not require a Petu account or send your records to a Petu server. Contact: feedback.petu@gmail.com.
+
+Your device and your records
+
+Your meals, nutrition targets, transactions, accounts, period records, symptoms, preferences and saved sharing profiles are stored in the app's private storage on your device. Device security and your screen lock help protect that storage; Petu does not separately encrypt all of its databases. Other apps normally cannot read Petu's private storage. Petu does not include advertising or a Petu analytics service.
+
+AI is your choice
+
+Petu ships without AI API keys. Add your own key to use an online provider. Keys are stored using Android-backed encrypted storage and are excluded from Petu backups. Older automatically supplied keys are removed on upgrade. Explicitly user-entered keys are preserved.
+
+Downloaded local models process supported requests on your device. Downloading a model contacts its hosting service, which receives connection information such as your IP address. Models use storage and processing power on your phone. Download hosts and model licenses are identified in Third-party notices.
+
+If you select an online AI model, the relevant text, photos, meal-edit instructions or target-setting details are sent directly to the selected provider. Automatic transaction analysis can send transaction notification text from apps you choose to track. Model choices can differ between mini apps. Online providers handle requests under their own privacy, retention and billing terms; local storage in Petu does not prevent those providers retaining information.
+
+Petu does not opt you in to provider training or data-sharing programs. If you separately enable an OpenAI sharing incentive, eligible requests and responses may be used by OpenAI to improve models. Review the provider's controls before sending sensitive information. API billing is separate from chat subscriptions.
+
+Notification access
+
+With your explicit consent and Android notification access enabled, Petu captures notifications from other apps, including apps you have not selected for automatic transaction tracking. Notification text can contain personal or sensitive information. App selections and saved transaction-format rules control which captures may create transactions; they do not restrict local capture to only those apps. Petu does not request access to your SMS inbox or call log and does not backfill notification history.
+
+Captured notification history is kept for the last 30 days. Expired history is removed during routine cleanup and excluded from new backups and restores. Saved transactions, their original source-message snapshots and analysis rules are retained until you delete them. Turning off notification access stops future capture; it does not delete existing records. Older backups or copies you already exported remain in your chosen destination until you delete them.
+
+Photos and voice
+
+Meal photos are selected through Android's system picker or taken with camera permission. Choosing a local model keeps supported image processing on-device; choosing an online model sends the selected image to that provider. Voice entry uses your device's speech-recognition provider, which may process audio online under its own terms. Petu does not operate that speech service.
+
+Optional Fitbit connection
+
+Connecting Fitbit authorizes Petu to send meal and nutrition information to Fitbit and maintain the authorization needed for that connection. A failed sync does not discard your locally saved meal. Disconnecting stops the connection but does not delete food records already held by Fitbit. Manage those records and authorization through Fitbit as well.
+
+Optional sharing
+
+Nearby sharing uses Wi-Fi/local-network discovery and exchanges the profile information needed to identify participating devices. Expense splits and period information are shared only through the sharing features you choose and approve. Each direction of period sharing is controlled separately. Recipients keep independent copies, and removing a local record or disconnecting does not guarantee a recipient has deleted their copy.
+
+Backups and deletion
+
+Petu backups are password-encrypted and saved only to a destination you choose. Keep your password safe: Petu cannot recover it. Backup copies may include notification history within the retention window, health and finance records, photos, preferences and sharing history. Device-bound provider credentials and Fitbit authorization are excluded. The app's 30-day notification cleanup does not erase older backup files held elsewhere.
+
+You can delete records using the relevant mini app and remove provider keys or connections in Settings. Clearing Petu's app storage or uninstalling removes its private on-device records. Separately delete exported files, backups and copies held by recipients or connected providers when needed. Petu has no server account to delete and cannot erase another provider's records for you.
+
+Support and changes
+
+Send feedback opens an email draft that you review and send yourself. Details or attachments you add go through your chosen email service. Do not include API keys or private health/financial records unless you intend to share them.
+
+Review this policy and the in-app disclosures when updating Petu. A public copy must describe the same data handling. For questions or requests, email feedback.petu@gmail.com.
+
+Provider information
+
+OpenAI: https://openai.com/policies/privacy-policy/
+Google Gemini API: https://ai.google.dev/gemini-api/terms
+Anthropic: https://www.anthropic.com/legal/privacy
+Fitbit: https://www.fitbit.com/global/us/legal/privacy-policy
+Hugging Face model hosting: https://huggingface.co/privacy
+For an OpenAI-compatible endpoint, review the operator of the URL you configure.
