@@ -338,8 +338,9 @@ class WorkflowContractTest(unittest.TestCase):
     def test_merge_skips_pr_verification_and_release_build_failure_stops_signing(self):
         workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
         build = workflow.split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
-        self.assertIn(":app:assembleDebug :app:assembleRelease", ":app:bundleRelease",
-                         "candidate_delivery.py pack-play", "play-bundle-pr-", build)
+        for required in (":app:assembleDebug :app:assembleRelease", ":app:bundleRelease",
+                         "candidate_delivery.py pack-play", "play-bundle-pr-"):
+            self.assertIn(required, build)
         self.assertIn("ci_support.py check-jni", build)
         compile_step = build.split("      - name: Build debug and release R8 APKs\n", 1)[1].split("      - name:", 1)[0]
         self.assertNotIn("continue-on-error", compile_step)
