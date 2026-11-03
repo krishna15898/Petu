@@ -15,18 +15,25 @@ class ApiKeyStore @Inject constructor(
 ) {
     private val prefs get() = keyVault.forNamespace(NAMESPACE)
 
-    /**
-     * User-entered overrides win immediately; otherwise use the current build seed.
-     * The legacy provider-name slot is kept as a fallback for installs upgraded from
-     * the pre-audit key layout.
-     */
-    fun getKey(provider: ProviderId): String? {
-        if (hasUserOverride(provider)) {
-            return prefs.getString(provider.name, null)?.takeIf { it.isNotBlank() }
+    init {
+        // Older owner builds persisted personal defaults. Remove them on upgrade,
+        // including unmarked legacy values whose origin cannot be established.
+        // Reads below reject these slots even if cleanup cannot be persisted.
+        try {
+            val edit = prefs.edit()
+            ProviderId.entries.forEach { provider ->
+                edit.remove(buildKeySlot(provider))
+                if (!hasUserOverride(provider)) edit.remove(provider.name)
+            }
+            edit.apply()
+        } catch (e: Exception) {
+            PetuDiagnostics.failure("ai.key_store", "legacy_cleanup_failed", e)
         }
-        return prefs.getString(buildKeySlot(provider), null)?.takeIf { it.isNotBlank() }
-            ?: prefs.getString(provider.name, null)?.takeIf { it.isNotBlank() }
     }
+
+    /** Only an explicitly user-entered key may authorize a provider request. */
+    fun getKey(provider: ProviderId): String? =
+        if (hasUserOverride(provider)) prefs.getString(provider.name, null)?.takeIf { it.isNotBlank() } else null
 
     fun setKey(provider: ProviderId, key: String) {
         require(key.isNotBlank())
@@ -45,22 +52,6 @@ class ApiKeyStore @Inject constructor(
 
     fun hasUserOverride(provider: ProviderId): Boolean =
         prefs.getBoolean(overrideFlag(provider), false)
-
-    /**
-     * Owner-produced builds still seed Gemini/OpenAI/Claude credentials by explicit owner
-     * decision. Store the seed separately from a user override so removing an override
-     * falls back immediately instead of requiring an app restart.
-     */
-    fun seedFromBuild(provider: ProviderId, buildKey: String) {
-        try {
-            val edit = prefs.edit()
-            if (buildKey.isBlank()) edit.remove(buildKeySlot(provider))
-            else edit.putString(buildKeySlot(provider), buildKey)
-            edit.apply()
-        } catch (e: Exception) {
-            PetuDiagnostics.failure("ai.key_store", "seed_failed", e)
-        }
-    }
 
     fun getOpenAiCompatBaseUrl(): String? =
         prefs.getString(KEY_OPENAI_COMPAT_BASE_URL, null)?.takeIf { it.isNotBlank() }

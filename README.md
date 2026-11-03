@@ -41,7 +41,7 @@ the existing production identity and publishes a signed GitHub Release. Main nev
 rebuilds the APK; missing, expired or stale candidates require an explicit refresh.
 PR builds never receive production signing credentials. See the
 [release procedure](docs/super-app/SDLC.md#release-procedure) for candidate retention,
-provider defaults and recovery. Merging and Play Store publication require separate
+public configuration and recovery. Merging and Play Store publication require separate
 owner authorization.
 
 Gradle configuration caching is enabled with strict compatibility checks. Its

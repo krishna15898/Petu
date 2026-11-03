@@ -305,22 +305,15 @@ explicit-replacement guidance; a known local ID whose weights are absent likewis
 remains selected until the user downloads it or chooses another model.
 
 API keys are stored through `KeyVault` (`:core:security`,
-`EncryptedSharedPreferences`). Provider Keys supplies per-device overrides;
-the internal OpenAI-compatible adapter also supports a configured base URL.
-Owner-produced APKs seed Gemini, OpenAI and Claude defaults from `BuildConfig`
-(the ignored local build inputs are `GEMINI_API_KEY`, `OPENAI_API_KEY` and
-`CLAUDE_API_KEY` in `local.properties`). Signing-only Actions does not read the
-provider secrets or change an APK's compiled credentials. Updating a GitHub secret
-cannot rotate the installed APK's key; supply the new input before a later build,
-or enter it as a per-device override. These embedded keys are extractable from an
-APK; this remains an explicit owner choice. Per-device overrides win and removing
-one returns to the current build seed. Saving Provider Keys writes only changed,
-nonblank key fields, so unchanged built-in keys do not become accidental overrides.
+`EncryptedSharedPreferences`) only after the user enters them. All builds are
+key-free: no AI secret BuildConfig fields, local.properties inputs or CI injection.
+Upgrade erases old build seeds and unmarked legacy credentials while preserving
+explicit user entries. Reads reject seed slots even if physical cleanup fails.
+Keys remain device-bound and excluded from backups; clearing one leaves the
+provider unconfigured. The OpenAI-compatible adapter also supports a base URL.
 OpenAI uses Responses creation and retrieval; restricted keys need both permissions.
-Missing-scope replies retain access-denied guidance even when the provider uses HTTP
-401. Provider Keys therefore labels each override-clearing action
-"Use built-in … key" and confirms that the override was removed; it must not claim
-the effective credential was removed. Fork/Dependabot builds receive no seeds.
+Missing-scope replies retain access-denied guidance even for HTTP 401. Old keys in
+already distributed APKs require provider-side revocation, not just a new build.
 
 The Provider Keys info action opens scrollable setup links for Gemini/OpenAI/Claude
 and optional OpenAI data-sharing guidance. Describe the 250K daily offer as conditional
@@ -344,8 +337,12 @@ Anthropic, or Local, and a second dropdown is populated only with models for tha
 provider. The online catalog deliberately exposes a small current tier spread
 (fast/balanced/high-quality) rather than only one or two legacy choices. Local entries
 stay unselectable until their verified model file is downloaded; rows show model
-size, determinate circular download progress, cancel while downloading, and delete
-after download. Provider Keys intentionally exposes only Gemini, OpenAI and Anthropic
+size, determinate download progress, cancel while downloading, and delete
+after download. The download section shows current free storage on the model
+filesystem when it is below twice the largest offered local model's estimated
+download size. Refresh on entry/resume and download/deletion state changes; unknown
+capacity must not be displayed as zero. This is a hint, not a download cap or RAM
+requirement. Provider Keys intentionally exposes only Gemini, OpenAI and Anthropic
 because those are the online providers surfaced by the selector.
 
 ### Who consumes what

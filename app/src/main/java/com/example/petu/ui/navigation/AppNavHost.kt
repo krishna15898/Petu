@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.navigation.toRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navDeepLink
@@ -212,7 +213,14 @@ fun AppNavHost(
                     onFinish = { navController.popBackStack() }, onClose = { navController.popBackStack() },
                 )
             }
-            composable<AboutUsRoute> { AboutUsScreen(onNavigateBack = { navController.popBackStack() }) }
+            composable<AboutUsRoute> {
+                AboutUsScreen(onNavigateBack = { navController.popBackStack() },
+                    onOpenLegalInfo = { navController.navigate(LegalInfoRoute(it)) })
+            }
+            composable<LegalInfoRoute> { entry ->
+                com.example.petu.ui.settings.LegalInfoScreen(entry.toRoute<LegalInfoRoute>().document,
+                    onNavigateBack = { navController.popBackStack() })
+            }
             composable<SettingsRoute> {
                 SettingsScreen(
                     onNavigateBack = { navController.popBackStack() },

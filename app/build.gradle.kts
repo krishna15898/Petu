@@ -1,14 +1,3 @@
-import java.util.Properties
-
-// AI provider keys are intentionally still baked into owner-produced builds for now
-// (explicit owner decision during the 2026-09 repo audit). Settings > AI Provider Keys
-// can override them per device. Keep this decision separate from unrelated hardening.
-val localProperties = Properties()
-val localPropertiesFile = rootProject.file("local.properties")
-if (localPropertiesFile.exists()) {
-    localPropertiesFile.inputStream().use { localProperties.load(it) }
-}
-
 plugins {
     id("petu.android.application")
     id("petu.compose")
@@ -28,22 +17,6 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
         versionName = "0.1.0-dev"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        buildConfigField(
-            "String",
-            "GEMINI_API_KEY",
-            "\"${localProperties.getProperty("GEMINI_API_KEY") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "OPENAI_API_KEY",
-            "\"${localProperties.getProperty("OPENAI_API_KEY") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "CLAUDE_API_KEY",
-            "\"${localProperties.getProperty("CLAUDE_API_KEY") ?: ""}\""
-        )
     }
 
     signingConfigs {

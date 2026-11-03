@@ -86,7 +86,13 @@ class AppStartupDispatchTest {
             }.whenever(runtime).initialize()
             val cleanup = mock<com.example.petu.feature.nutrition.domain.async.FitbitMealDeletionScheduler>()
             doAnswer { assertTrue(dispatcher.isRunning); null }.whenever(cleanup).resumePending()
-            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, runtime, mock(), cleanup)
+            var keyStoreReads = 0
+            val keys = javax.inject.Provider {
+                assertTrue(dispatcher.isRunning)
+                keyStoreReads++
+                mock<com.example.petu.core.ai.keys.ApiKeyStore>()
+            }
+            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, runtime, mock(), cleanup, keys)
             val app = application(initializer, dispatcher, ActionFeedback())
 
             app.initializeProcessWork()
@@ -96,9 +102,11 @@ class AppStartupDispatchTest {
             verify(backups, never()).requestBackup()
             verify(runtime, never()).initialize()
             verify(cleanup, never()).resumePending()
+            assertEquals(0, keyStoreReads)
 
             dispatcher.runAll()
 
+            assertEquals(1, keyStoreReads)
             assertFalse(retiredFile.exists())
             assertEquals(listOf("backup", "runtime"), order)
             assertEquals(WorkInfo.State.ENQUEUED, manager.getWorkInfoById(retained.id).get()?.state)

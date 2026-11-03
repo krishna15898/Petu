@@ -23,6 +23,15 @@ The [normal release procedure](SDLC.md#release-procedure) builds APKs on a ready
 and promotes the saved APK after merge without running Gradle. Keep that flow intact.
 All tests and lint run locally, before pushing.
 
+The same trusted PR build now assembles and retains a separate unsigned Play bundle
+artifact with the public Fitbit OAuth configuration and source/input/hash provenance.
+Use `play-bundle-pr-<pr>-<run>-<attempt>` from that successful owner-built run when
+preparing upload signing; it expires after three days. Keep it separate from the
+two-file APK candidate consumed by main. Local unsigned bundles are preparation
+evidence and may lack production public OAuth configuration. Neither a local test
+signature nor an Actions artifact is a Play-upload signature. Verify the registered
+upload certificate before signing; this does not change automatic APK publication.
+
 Google Play's new-app submission uses an Android App Bundle (`.aab`), not the GitHub
 APK. An APK cannot be converted into its original bundle. Build the bundle from the
 same verified source and explicit version inputs during preparation, before any
@@ -31,9 +40,10 @@ publication step. See [release formats](https://support.google.com/googleplay/an
 Use JDK 17, the configured Android SDK and a clean, verified checkout. Set
 `PETU_VERSION_CODE` and `PETU_VERSION_NAME` explicitly; the code must exceed all
 previous Play/installable releases. Do not ship the local development defaults.
-Provider-default handling follows the explicit owner policy in
-[ADR-003](adr/ADR-003-llm-provider-abstraction.md); a public launch must resolve that
-policy, not assume a private owner build's keys are safe for public distribution.
+All builds ship without provider API keys, as specified in
+[ADR-003](adr/ADR-003-llm-provider-abstraction.md). CI supplies only the public Fitbit
+OAuth client ID. Old personal keys in already distributed APKs must be revoked at
+the provider; deleting a GitHub secret cannot revoke those copies.
 
 ```bash
 bash scripts/codespaces-verify.sh
@@ -99,3 +109,19 @@ Store listings, screenshots/demo videos, account verification, testing eligibili
 signing enrollment and rollout approval are tracked with evidence in Notion.
 Console-specific requirements depend on the actual developer account; do not mark
 them complete from source inspection. Build success is not Play acceptance.
+
+## In-app documents
+
+Settings → About us provides offline Privacy policy, Health information and
+Third-party notices from `app/src/main/assets/legal`. The privacy text is also the
+source for the publicly hosted policy; keep the public copy synchronized. Do not
+use a private repository URL for Play's policy field. Period's calendar displays
+its estimation/contraception limitation directly; Nutrition target setup retains
+its professional-advice disclaimer.
+
+The notices include resolved runtime module coordinates, complete embedded library
+and native notices, font OFL texts and local-model terms. Preserve the full native
+notice instead of replacing it with a generic Apache statement. The inventory is
+conservative about R8 removal; missing original conversion checkpoint provenance
+and custom model-license eligibility still require review before Play rollout.
+Adding notices does not relicense Petu or make the repository public.

@@ -42,6 +42,9 @@ interface RawMessageDao {
     @Query("SELECT * FROM raw_message_records")
     suspend fun getAllSnapshot(): List<RawMessageRecord>
 
+    @Query("DELETE FROM raw_message_records WHERE postedAt < :cutoff")
+    suspend fun deleteBefore(cutoff: java.time.Instant): Int
+
     @Query("DELETE FROM raw_message_records")
     suspend fun deleteAll()
 
