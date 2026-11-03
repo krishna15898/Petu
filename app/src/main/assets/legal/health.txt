@@ -1,0 +1,15 @@
+Health information and limitations
+
+Petu is for personal tracking and general reference. It is not a medical device and does not diagnose, treat, cure or prevent any condition.
+
+Nutrition
+
+AI meal analysis and nutrition targets are estimates. They can be incomplete or incorrect, including when a local model runs on your phone. Review and correct results. Goals suggested by AI are for reference, not medical advice. A qualified doctor or dietitian can help you determine targets appropriate for your health, medication, pregnancy, activity and other needs. Do not change treatment based on Petu's output.
+
+Period and fertility estimates
+
+Predicted period, ovulation and fertile-window dates are estimates based on recorded cycles, not measurements of ovulation. Irregular or incomplete records can make them inaccurate. Do not use Petu as contraception or as the sole basis for pregnancy planning. Consult a qualified healthcare professional for individual advice or concerns.
+
+Getting help
+
+Petu is not an emergency service. Seek appropriate professional care for symptoms or concerns; contact local emergency services when urgent help is needed.

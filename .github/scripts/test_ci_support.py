@@ -97,8 +97,31 @@ class PlanningTest(unittest.TestCase):
             CI.prepare_inputs()
             output.assert_called_once_with("candidate_ready", False)
             self.assertEqual(set(Path("local.properties").read_text().splitlines()), {
-                "FITBIT_CLIENT_ID=", "GEMINI_API_KEY=", "OPENAI_API_KEY=", "CLAUDE_API_KEY=",
+                "FITBIT_CLIENT_ID=",
             })
+
+    def test_minified_navigation_enum_must_keep_its_reflective_class_name(self):
+        with tempfile.TemporaryDirectory() as root, working_directory(root):
+            mapping = Path("app/build/outputs/mapping/release/mapping.txt")
+            mapping.parent.mkdir(parents=True)
+            lines = [f"{route} -> {route}:" for route in CI.ROUTES]
+            mapping.write_text("\n".join(lines))
+            CI.check_routes()
+            enum = "com.example.petu.ui.settings.LegalDocument"
+            mapping.write_text("\n".join(lines).replace(f"{enum} -> {enum}:", f"{enum} -> a.b:"))
+            with self.assertRaisesRegex(RuntimeError, "LegalDocument"):
+                CI.check_routes()
+
+    def test_personal_ai_secrets_are_ignored_even_when_present_in_the_environment(self):
+        inputs = {"GITHUB_EVENT_NAME": "pull_request", "FITBIT_CLIENT_ID": "public-client",
+                  "GEMINI_API_KEY": "synthetic-personal-gemini", "OPENAI_API_KEY": "synthetic-personal-openai",
+                  "CLAUDE_API_KEY": "synthetic-personal-claude"}
+        with tempfile.TemporaryDirectory() as root, working_directory(root), \
+                patch.dict(os.environ, inputs, clear=True), patch.object(CI, "output") as output:
+            CI.prepare_inputs()
+            self.assertEqual("FITBIT_CLIENT_ID=public-client\n", Path("local.properties").read_text())
+            output.assert_called_once_with("candidate_ready", True)
+        self.assertEqual(CI.input_fingerprint(inputs), CI.input_fingerprint({"FITBIT_CLIENT_ID": "public-client"}))
 
     def test_plan_skips_docs_but_not_manual_verification(self):
         with tempfile.TemporaryDirectory() as root:
@@ -305,7 +328,8 @@ class WorkflowContractTest(unittest.TestCase):
         for required in ("pull_request:", "ready_for_review", "converted_to_draft", "synchronize",
                          "github.event_name == 'pull_request' && github.event.pull_request.draft == false",
                          "cancel-in-progress: ${{ github.event_name == 'pull_request' ||",
-                         ":app:assembleDebug :app:assembleRelease",
+                         ":app:assembleDebug :app:assembleRelease", ":app:bundleRelease",
+                         "candidate_delivery.py pack-play", "play-bundle-pr-",
                          "verifyModuleBoundaries verifySourceHygiene", "ci_support.py check-routes",
                          "ci_support.py check-jni", "ci_support.py check-versions"):
             self.assertIn(required, workflow)
@@ -314,7 +338,9 @@ class WorkflowContractTest(unittest.TestCase):
     def test_merge_skips_pr_verification_and_release_build_failure_stops_signing(self):
         workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
         build = workflow.split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
-        self.assertIn(":app:assembleDebug :app:assembleRelease", build)
+        for required in (":app:assembleDebug :app:assembleRelease", ":app:bundleRelease",
+                         "candidate_delivery.py pack-play", "play-bundle-pr-"):
+            self.assertIn(required, build)
         self.assertIn("ci_support.py check-jni", build)
         compile_step = build.split("      - name: Build debug and release R8 APKs\n", 1)[1].split("      - name:", 1)[0]
         self.assertNotIn("continue-on-error", compile_step)

@@ -36,7 +36,8 @@ class NotificationListenerCaptureTest {
             .setSmallIcon(android.R.drawable.ic_dialog_info).build()
         fun event(id: Int, time: Long) = StatusBarNotification(pkg, pkg, id, null, 10001, 0, 0,
             notification, android.os.Process.myUserHandle(), time)
-        val events = arrayOf(event(1, 1_000L), event(2, 1_000L), event(1, 1_001L))
+        val now = System.currentTimeMillis()
+        val events = arrayOf(event(1, now), event(2, now), event(1, now + 1))
         val received = Channel<RawMessage>(Channel.UNLIMITED)
         val pipeline = mock<IngestPipeline>()
         doSuspendableAnswer { invocation ->
@@ -52,6 +53,7 @@ class NotificationListenerCaptureTest {
         listener.backupGate = BackupStateGate(context)
         listener.consentState = Provider { settings }
         listener.apps = NotificationAppCatalog(context)
+        listener.retention = Provider { mock() }
         doReturn(events).whenever(listener).activeNotifications
         try {
             events.forEach(listener::onNotificationPosted)
@@ -87,6 +89,7 @@ class NotificationListenerCaptureTest {
         val listener = spy(Robolectric.buildService(NotificationListenerServiceImpl::class.java).get())
         listener.pipeline = Provider { pipeline }; listener.backupGate = BackupStateGate(context)
         listener.consentState = Provider { settings }; listener.apps = NotificationAppCatalog(context)
+        listener.retention = Provider { mock() }
         try {
             listener.onNotificationPosted(event)
             assertEquals(false to true, withTimeout(5_000) { received.receive() })
@@ -104,7 +107,7 @@ class NotificationListenerCaptureTest {
             .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Payment")
             .setContentText("Paid INR 420 to Cafe").build()
         checkedText?.let { notification.extras.putCharSequence(Notification.EXTRA_TEXT, it) }
-        return StatusBarNotification(pkg, pkg, 1, null, 10001, 0, 0, notification, android.os.Process.myUserHandle(), 1_000L)
+        return StatusBarNotification(pkg, pkg, 1, null, 10001, 0, 0, notification, android.os.Process.myUserHandle(), System.currentTimeMillis())
     }
 
     @Test fun reconnectReadsOffTheCallbackThreadAndOneCancelledMessageDoesNotDropTheRest() = runBlocking {
@@ -131,6 +134,7 @@ class NotificationListenerCaptureTest {
         listener.backupGate = BackupStateGate(context)
         listener.consentState = Provider { settings }
         listener.apps = NotificationAppCatalog(context)
+        listener.retention = Provider { mock() }
         val callbackThread = Thread.currentThread()
         doAnswer {
             assertNotSame("System notification IPC must not run on the callback thread", callbackThread, Thread.currentThread())
@@ -167,6 +171,7 @@ class NotificationListenerCaptureTest {
         listener.backupGate = BackupStateGate(context)
         listener.consentState = Provider { settings }
         listener.apps = NotificationAppCatalog(context)
+        listener.retention = Provider { mock() }
         try {
             val callbackThread = Thread.currentThread()
             val checkedText = object : CharSequence by "Paid INR 420 to Cafe" {
@@ -205,6 +210,22 @@ class NotificationListenerCaptureTest {
             withTimeout(5_000) { repeat(2) { checked.receive() } }
             verify(listener, never()).activeNotifications
             verifyNoInteractions(pipeline, listener.apps)
+        } finally { listener.onDestroy() }
+    }
+
+    @Test fun expiredActiveNotificationCannotRecreatePrunedHistoryOrStartAnalysis() {
+        val context = RuntimeEnvironment.getApplication()
+        val notification = NotificationCompat.Builder(context, "fixture")
+            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentText("Paid INR 420 to Cafe").build()
+        val old = StatusBarNotification("synthetic.bank", "synthetic.bank", 1, null, 10001, 0, 0,
+            notification, android.os.Process.myUserHandle(),
+            java.time.Instant.now().minusSeconds(31 * 86_400L).toEpochMilli())
+        val listener = Robolectric.buildService(NotificationListenerServiceImpl::class.java).get()
+        val pipeline = mock<IngestPipeline>()
+        listener.pipeline = Provider { pipeline }
+        try {
+            listener.onNotificationPosted(old)
+            verifyNoInteractions(pipeline)
         } finally { listener.onDestroy() }
     }
 

@@ -14,6 +14,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.example.petu.core.ai.settings.AiMiniApp
@@ -43,6 +48,19 @@ class SettingsViewModel @Inject constructor(
         saveSelection("AI model preferences saved") { aiSettings.setUseSameModelForAll(enabled, app) }
     }
     val modelTimings = modelRunTimings.runs
+    private val storageRefresh = MutableStateFlow(0)
+    val availableModelStorage by lazy {
+        combine(
+            combine(ModelCatalog.offeredModels.filter { it.local != null }.map { modelManager.downloadState(it.id) }) {
+                it.toList()
+            },
+            storageRefresh,
+        ) { _, _ -> modelManager.availableStorageBytes() }
+            .flowOn(Dispatchers.IO)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }
+
+    fun refreshModelStorage() { storageRefresh.value++ }
     fun onModelSelected(modelId: String) {
         val model = ModelCatalog.find(modelId) ?: return
         if (model.provider == ProviderId.LOCAL && !modelManager.isDownloaded(modelId)) {

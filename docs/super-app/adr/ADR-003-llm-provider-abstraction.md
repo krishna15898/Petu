@@ -33,8 +33,11 @@ Durable jobs pin the exact model and generation when queued. Explicit Retry capt
 that mini-app's current selection with a fresh generation. Restored pending jobs
 retain their saved model; stale workers cannot overwrite a newer generation.
 
-API-key overrides are encrypted and device-bound. Owner-produced builds retain
-explicitly authorized baked Gemini/OpenAI/Claude keys until the owner revisits that choice.
+API keys are encrypted, user-entered and device-bound. No build bundles provider
+credentials. This supersedes the former private owner-build exception. Upgrade
+removes persisted build seeds and unmarked legacy keys while preserving explicit
+user entries. Missing keys require user setup; clearing a key never enables a
+build-time fallback.
 Do not silently select API billing when losing another model. ChatGPT account
 sign-in is not offered; ADR-011 describes retained account-state boundaries.
 

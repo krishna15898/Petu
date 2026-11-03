@@ -1,6 +1,7 @@
 package com.example.petu.core.ai.provider.local
 
 import android.content.Context
+import android.os.StatFs
 import com.example.petu.core.ai.catalog.ModelCatalog
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -24,6 +25,13 @@ class ModelManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
     private val invalidations = MutableStateFlow(0)
+
+    /** Free bytes on the filesystem that actually holds model downloads. */
+    fun availableStorageBytes(): Long? = try {
+        StatFs(context.filesDir.absolutePath).availableBytes
+    } catch (_: IllegalArgumentException) {
+        null
+    }
 
     fun isDownloaded(modelId: String): Boolean = localModelFile(modelId) != null
     fun localModelFile(modelId: String): File? =

@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 @Serializable object ModelSelectionRoute
 @Serializable object AiProviderKeysRoute
 @Serializable object AboutUsRoute
+@Serializable data class LegalInfoRoute(val document: com.example.petu.ui.settings.LegalDocument)
 @Serializable object BackupRestoreRoute
 
 @Serializable object WalkthroughRoute

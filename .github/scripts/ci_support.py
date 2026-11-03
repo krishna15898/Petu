@@ -25,8 +25,9 @@ APK_NAME = "petu-release-unsigned.apk"
 MANIFEST_NAME = "manifest.json"
 SCHEMA = 1
 ROOT_DOCS = {"AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md", "TESTING.md"}
-INPUT_NAMES = ("FITBIT_CLIENT_ID", "GEMINI_API_KEY", "OPENAI_API_KEY", "CLAUDE_API_KEY")
+INPUT_NAMES = ("FITBIT_CLIENT_ID",)
 ROUTES = (
+    "com.example.petu.ui.settings.LegalDocument",
     "com.example.petu.ui.navigation.HomeRoute",
     "com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute",
     "com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute",
@@ -175,11 +176,11 @@ def version() -> None:
 
 
 def prepare_inputs() -> None:
-    # Preserve the owner's baked-key policy. Fork/Dependabot builds still verify
-    # with empty keys, but can never supply a promotable production candidate.
+    # Only public Fitbit OAuth configuration is compiled. AI provider credentials
+    # are user supplied on-device and never enter a build or candidate fingerprint.
     ready = all(os.environ.get(name) for name in INPUT_NAMES)
     if os.environ["GITHUB_EVENT_NAME"] == "push" and not ready:
-        raise RuntimeError("Production release inputs are missing; refusing an empty-key release")
+        raise RuntimeError("Production release inputs are missing; refusing a release without public OAuth configuration")
     lines = []
     for name in INPUT_NAMES:
         value = os.environ.get(name, "")

@@ -95,4 +95,27 @@ class RoomFinanceRepositoryStateTest {
         }
         assertEquals(txn, repo.getTxnById(txn.id))
     }
+
+    @Test fun retentionDeletesOnlyExpiredCaptureRowsAndPreservesLedgerSourceSnapshot() = runBlocking {
+        val now = Instant.parse("2026-11-02T12:00:00Z")
+        val cutoff = com.example.petu.feature.finance.domain.ingestion.NotificationRetention.cutoff(now)
+        val saved = txn.copy(sourceMessageBody = "Original payment message")
+        db.txnDao().upsert(saved)
+        val expired = com.example.petu.feature.finance.data.model.RawMessageRecord(
+            id = 1, sourceId = "notification", sender = "synthetic.bank", body = "Original payment message",
+            postedAt = cutoff.minusMillis(1), contentHash = "expired", resultingTxnId = saved.id,
+            status = com.example.petu.feature.finance.data.model.RawMessageStatus.AUTO_MATCHED,
+        )
+        db.rawMessageDao().insert(expired)
+        db.rawMessageDao().insert(expired.copy(id = 2, contentHash = "boundary", postedAt = cutoff))
+        val retention = com.example.petu.feature.finance.domain.ingestion.NotificationRetention(db, BackupStateGate(context), backups)
+        assertEquals(1, retention.prune(now))
+        assertNull(db.rawMessageDao().getById(1))
+        assertNotNull(db.rawMessageDao().getById(2))
+        assertEquals(saved, db.txnDao().getById(saved.id))
+        verify(backups).requestBackup()
+        clearInvocations(backups)
+        assertEquals(0, retention.prune(now))
+        verify(backups, never()).requestBackup()
+    }
 }
