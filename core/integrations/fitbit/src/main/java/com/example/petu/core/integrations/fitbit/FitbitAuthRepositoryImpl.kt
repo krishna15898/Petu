@@ -24,8 +24,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import io.ktor.client.plugins.ClientRequestException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -38,7 +36,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 
     override suspend fun exchangeCodeForToken(authCode: String, codeVerifier: String): Result<Unit> {
         return try {
-            val response: FitbitTokenResponse = httpClient.post(FitbitConfig.OAUTH_ACCESS_REFRESH_TOKEN_URI) {
+            val response = httpClient.post(FitbitConfig.OAUTH_ACCESS_REFRESH_TOKEN_URI) {
                 contentType(ContentType.Application.FormUrlEncoded)
                 setBody(FormDataContent(Parameters.build {
                     append("client_id", BuildConfig.FITBIT_CLIENT_ID)
@@ -47,9 +45,13 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                     append("code", authCode)
                     append("code_verifier", codeVerifier)
                 }))
-            }.body()
+            }
+            if (!response.status.isSuccess()) {
+                PetuDiagnostics.status("fitbit.auth", "exchange_failed", response.status.value)
+                return Result.failure(tokenExchangeFailure(response))
+            }
 
-            saveTokens(response)
+            saveTokens(response.body())
             Result.success(Unit)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -58,7 +60,9 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             if (e is UnknownHostException || e.cause is UnknownHostException) {
                 return Result.failure(Exception("Could not connect to Fitbit. Please check your internet connection and try again."))
             }
-            Result.failure(e)
+            // Response/decoder messages can contain authorization codes or token
+            // fields. Keep them out of the connection toast, as well as logs.
+            Result.failure(Exception("Couldn't complete your Fitbit connection. Please try connecting again."))
         }
     }
 
@@ -118,6 +122,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                 if (!httpResponse.status.isSuccess()) {
                     if (httpResponse.status == HttpStatusCode.Unauthorized) expireAccessToken()
                     PetuDiagnostics.status("fitbit.food", "create_failed", httpResponse.status.value)
+                    if (httpResponse.status == HttpStatusCode.Gone) return@withAccessToken Result.failure(FitbitServiceRetiredException())
                     return@withAccessToken Result.failure(Exception("Failed to create Fitbit log: ${httpResponse.status}"))
                 }
                 val response: FitbitFoodLogResponse = httpResponse.body()
@@ -152,6 +157,7 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                 } else {
                     if (response.status == HttpStatusCode.Unauthorized) expireAccessToken()
                     PetuDiagnostics.status("fitbit.food", "delete_failed", response.status.value)
+                    if (response.status == HttpStatusCode.Gone) return@withAccessToken Result.failure(FitbitServiceRetiredException())
                     Result.failure(Exception("Failed to delete Fitbit log: ${response.status}"))
                 }
             }
@@ -165,6 +171,10 @@ class FitbitAuthRepositoryImpl @Inject constructor(
 
     private fun saveTokens(tokenResponse: FitbitTokenResponse) {
         require(tokenResponse.expiresIn > 0) { "Fitbit returned an expired access token." }
+        require(tokenResponse.accessToken.isNotBlank() && tokenResponse.refreshToken.isNotBlank() &&
+            tokenResponse.userId.isNotBlank() && tokenResponse.tokenType.equals("Bearer", ignoreCase = true)) {
+            "Fitbit returned incomplete credentials."
+        }
         encryptedPrefs.edit {
             putString("fitbit_access_token", tokenResponse.accessToken)
                 .putString("fitbit_refresh_token", tokenResponse.refreshToken)
@@ -196,11 +206,9 @@ class FitbitAuthRepositoryImpl @Inject constructor(
                 }))
             }
             if (!response.status.isSuccess()) {
-                val rejectedGrant = runCatching {
-                    val body = Json.parseToJsonElement(response.bodyAsText()).jsonObject
-                    body["error"]?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.contentOrNull == "invalid_grant" ||
-                        (body["errors"] as? JsonArray)?.any { (it as? JsonObject)?.get("errorType")?.jsonPrimitive?.contentOrNull == "invalid_grant" } == true
-                }.getOrDefault(false)
+                PetuDiagnostics.status("fitbit.auth", "refresh_failed", response.status.value)
+                if (response.status == HttpStatusCode.Gone) return Result.failure(FitbitServiceRetiredException())
+                val rejectedGrant = "invalid_grant" in oauthErrorCodes(response)
                 if (response.status == HttpStatusCode.Unauthorized || rejectedGrant) {
                     clearTokens()
                     return Result.failure(Exception("Your Fitbit session has expired. Please reconnect in settings."))
@@ -217,6 +225,37 @@ class FitbitAuthRepositoryImpl @Inject constructor(
             PetuDiagnostics.failure("fitbit.auth", "refresh_failed", e)
             Result.failure(Exception("Couldn't renew your Fitbit connection. Please try again.", e))
         }
+    }
+
+    private suspend fun tokenExchangeFailure(response: HttpResponse): Exception {
+        if (response.status == HttpStatusCode.Gone) return FitbitServiceRetiredException()
+        val errors = oauthErrorCodes(response)
+        val message = when {
+            "invalid_grant" in errors -> "This Fitbit sign-in has expired or was already used. Please connect again."
+            "invalid_client" in errors || "unauthorized_client" in errors -> "Fitbit couldn't verify this Petu build. Please update Petu or contact support."
+            "access_denied" in errors -> "Fitbit access wasn't granted. Connect again to allow meal syncing."
+            else -> when {
+                response.status == HttpStatusCode.TooManyRequests -> "Fitbit is limiting connection requests. Please try again later."
+                response.status.value >= 500 -> "Fitbit is temporarily unavailable. Please try again later."
+                else -> "Couldn't complete your Fitbit connection. Please try connecting again."
+            }
+        }
+        return Exception(message)
+    }
+
+    /** Inspect only the error identifier. Fitbit error messages can echo secrets. */
+    private suspend fun oauthErrorCodes(response: HttpResponse): Set<String> = try {
+        val body = Json.parseToJsonElement(response.bodyAsText()) as? JsonObject
+        buildSet {
+            (body?.get("error") as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.let(::add)
+            (body?.get("errors") as? JsonArray)?.forEach {
+                ((it as? JsonObject)?.get("errorType") as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.let(::add)
+            }
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptySet()
     }
 
     /** One authenticated attempt. An error is surfaced without replaying the API call. */
