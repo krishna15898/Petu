@@ -160,6 +160,35 @@ class FinanceSharingBackupTest {
         assertEquals(payload.txns, restored.db.txnDao().getAllSnapshot())
     }
 
+    @Test fun largeRecentHistoryEncryptedRoundTripPreservesNotificationsAndOlderSavedTransactions() = runBlocking {
+        val from = fixture(sender)
+        val capturedAt = Instant.ofEpochMilli(System.currentTimeMillis() - 60_000)
+        val records = (1..140).map { index ->
+            RawMessageRecord(id = index.toLong(), sourceId = "notification", sender = "synthetic.bank",
+                body = "Synthetic payment ₹55 record $index ".repeat(1_200), postedAt = capturedAt,
+                contentHash = "large-history-$index", status = RawMessageStatus.IGNORED_NOT_TRANSACTION)
+        }
+        records.forEach { from.db.rawMessageDao().insert(it) }
+        val txn = Txn(id = 51, amountMinor = 5_500, direction = Direction.DEBIT, merchant = "Synthetic saved payment",
+            category = Category.OTHER, occurredAt = Instant.EPOCH, sourceMessageBody = "Original old payment snapshot")
+        from.db.txnDao().upsert(txn)
+        val payload = from.backup.export(writeContext)
+        assertTrue("Fixture must exceed the former envelope cap", payload.toString().toByteArray().size > 4 * 1024 * 1024)
+        val context: Context = RuntimeEnvironment.getApplication()
+        val crypto = com.example.petu.core.backup.BackupCrypto()
+        val archive = java.io.ByteArrayOutputStream()
+        val exported = com.example.petu.core.backup.BackupEngine(context, from.gate).export(
+            crypto.encryptingStream(archive, "synthetic-password"), listOf(from.backup), 42)
+        assertTrue("Large export failed: $exported", exported is com.example.petu.core.common.AppResult.Success)
+        val into = fixture(receiver)
+        val result = crypto.decryptingOrPlain(archive.toByteArray().inputStream(), "synthetic-password").use {
+            com.example.petu.core.backup.BackupEngine(context, into.gate).import(it, listOf(into.backup))
+        }
+        assertTrue("Large import failed: $result", result is com.example.petu.core.common.AppResult.Success)
+        assertEquals(records, into.db.rawMessageDao().getAllSnapshot().sortedBy { it.id })
+        assertEquals(txn, into.db.txnDao().getById(txn.id))
+    }
+
     @Test fun invalidDuplicateTrackedAppsFailBeforeReplacingSavedRecords() = runBlocking {
         val fixture = fixture(sender)
         val payload = Json.decodeFromJsonElement<FinanceBackupPayload>(fixture.backup.export(writeContext))

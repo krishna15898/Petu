@@ -91,8 +91,18 @@ class AutoBackupWorkerTest {
         }
         val passphrase = mock<BackupPassphraseStore>()
         whenever(passphrase.getPassphrase()).thenReturn("synthetic8")
+        val payload = kotlinx.serialization.json.JsonPrimitive("Synthetic recent notification ".repeat(180_000))
+        var restored: kotlinx.serialization.json.JsonElement? = null
+        val contributor = object : BackupContributor {
+            override val domain = "fixture"
+            override val version = 1
+            override suspend fun export(ctx: BackupWriteContext) = payload
+            override suspend fun import(value: kotlinx.serialization.json.JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
+                restored = value
+            }
+        }
         val registry = mock<BackupContributorRegistry>()
-        whenever(registry.all).thenReturn(emptyList())
+        whenever(registry.all).thenReturn(listOf(contributor))
         val directory = mock<DocumentFile>()
         val file = mock<DocumentFile>()
         val previous = mock<DocumentFile>()
@@ -118,6 +128,13 @@ class AutoBackupWorkerTest {
             assertEquals(Result.success(), retry.doWork())
             assertNull(error.value)
             assertTrue("A successful retry must write the archive", bytes.size() > 0)
+            // The replacement must be complete, decryptable and restorable even
+            // when recent records exceed the previous 4 MiB metadata ceiling.
+            val imported = crypto.decryptingOrPlain(bytes.toByteArray().inputStream(), "synthetic8").use {
+                engine.import(it, listOf(contributor))
+            }
+            assertTrue(imported is com.example.petu.core.common.AppResult.Success)
+            assertEquals(payload, restored)
 
             val later = AutoBackupWorker(context, parameters(), engine, crypto, passphrase, registry, preferences, gate)
             assertEquals(Result.success(), later.doWork())
