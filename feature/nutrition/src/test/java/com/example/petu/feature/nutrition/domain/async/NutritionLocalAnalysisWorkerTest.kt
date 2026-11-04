@@ -305,4 +305,42 @@ class NutritionLocalAnalysisWorkerTest {
         }
     }
 
+    @Test fun uncertainHealthUploadDoesNotSuppressSuccessfulAnalysisNotification() = healthSyncCompletion(false)
+    @Test fun newerMealEditStillSuppressesTheOlderAnalysisNotification() = healthSyncCompletion(true)
+
+    private fun healthSyncCompletion(superseded: Boolean): Unit = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        manager.cancelAll()
+        val meals = mock<MealLogger>()
+        var stored = LoggedMeal(id = 7, foodName = "Two eggs", imageFileName = null, timestamp = 1234,
+            nutrients = listOf(NutrientDetail("Calories", 150.0, "kcal")),
+            analysisModelId = "local-gemma4-e2b", analysisJobId = "job", analysisStatus = "PENDING",
+            analysisEditInstruction = "Only one egg")
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val llm = mock<LlmService>()
+        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any()))
+            .thenReturn(AppResult.Success(ParsedNutritionResponse("One egg", listOf(NutrientDetail("Calories", 75.0, "kcal")))))
+        val health = mock<com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService>()
+        whenever(health.isConnected()).thenReturn(true)
+        doSuspendableAnswer {
+            stored = stored.copy(googleHealthWriteState = "uncertain-attempt", googleHealthOperationName = "operations/pending",
+                fitbitSyncError = "Check Google Health", fitbitSyncAttemptId = "uncertain-attempt",
+                foodName = if (superseded) "User's newer meal" else stored.foodName)
+            Unit
+        }.whenever(health).logMealToGoogleHealthIfConnected(any(), eq(false))
+        val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, mock(), health, BackupStateGate(context))
+        assertEquals(Result.success(), worker.doWork())
+        assertNull(stored.analysisStatus)
+        assertEquals(75.0, stored.nutrients.first().amount, 0.0)
+        assertEquals("uncertain-attempt", stored.googleHealthWriteState)
+        assertEquals("operations/pending", stored.googleHealthOperationName)
+        val completion = org.robolectric.Shadows.shadowOf(manager).allNotifications.any {
+            it.extras.getString(android.app.Notification.EXTRA_TITLE)?.startsWith("Meal analyzed:") == true
+        }
+        assertEquals(!superseded, completion)
+        verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any())
+    }
+
 }

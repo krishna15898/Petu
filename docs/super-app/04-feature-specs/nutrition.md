@@ -45,7 +45,9 @@ pending/failed. Connection changes update the badges live. Cards contain no Goog
 error paragraph or retry button; nutrient details retain the saved error and explicit
 Google Health-only Retry. Automatic sync failures produce no failure toast and do not turn
 successful meal analysis/save feedback into an error. AI completion still reports
-the successful analysis. Retry never reruns AI.
+the successful analysis. Its completion fence ignores remote-sync bookkeeping
+(resource links, error/attempt, unconfirmed-write marker and operation name), while
+still rejecting genuine meal or analysis changes. Retry never reruns AI.
 Full meal edits replace the Google Health entry: Google does not support modifying anonymous
 nutrition logs after creation. Delete the saved remote ID once; only after
 success (or 404) clear that matching ID durably, then create the current saved meal
