@@ -10,6 +10,7 @@ import com.example.petu.core.backup.AutoBackupScheduler
 import com.example.petu.core.backup.BackupStateException
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.ui.feedback.ActionFeedback
+import com.example.petu.core.common.toUserMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +64,10 @@ class SettingsViewModel @Inject constructor(
     fun refreshModelStorage() { storageRefresh.value++ }
     fun onModelSelected(modelId: String) {
         val model = ModelCatalog.find(modelId) ?: return
+        if (model.provider == ProviderId.LOCAL && !modelManager.isRuntimeCompatible) {
+            feedback.show(com.example.petu.core.common.AppError.Llm.IncompatibleLocalRuntime.toUserMessage())
+            return
+        }
         if (model.provider == ProviderId.LOCAL && !modelManager.isDownloaded(modelId)) {
             feedback.show("Download this local model before selecting it")
             return
@@ -100,6 +105,10 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun downloadLocalModel(modelId: String) {
+        if (!modelManager.isRuntimeCompatible) {
+            feedback.show(com.example.petu.core.common.AppError.Llm.IncompatibleLocalRuntime.toUserMessage())
+            return
+        }
         modelManager.requestDownload(modelId)
         feedback.show("Model download started")
     }

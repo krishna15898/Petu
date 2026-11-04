@@ -47,6 +47,7 @@ class ModelDownloadWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     @ModelDownloadHttpClient private val httpClient: HttpClient,
+    private val runtimeCompatibility: LocalRuntimeCompatibility,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -58,6 +59,9 @@ class ModelDownloadWorker @AssistedInject constructor(
             ?: return failure("Unknown local model", modelId)
         val localSpec = modelInfo.local
             ?: return failure("This model cannot be downloaded", modelInfo.displayName)
+        if (!runtimeCompatibility.isSupported) {
+            return failure("Incompatible with 32-bit devices. Local AI requires a 64-bit app and device.", modelInfo.displayName)
+        }
         val downloadUrl = localSpec.downloadUrl
             ?: return failure("No download URL is configured", modelInfo.displayName)
 
