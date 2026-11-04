@@ -20,7 +20,7 @@ import com.example.petu.core.miniapp.ChannelSpec
 import com.example.petu.core.miniapp.MiniApp
 import com.example.petu.core.miniapp.MiniAppManifest
 import com.example.petu.core.miniapp.SettingsEntry
-import com.example.petu.feature.nutrition.domain.async.FitbitCleanupFeedback
+import com.example.petu.feature.nutrition.domain.async.GoogleHealthCleanupFeedback
 import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import com.example.petu.feature.nutrition.domain.service.NutritionBackupContributor
 import com.example.petu.feature.nutrition.ui.analysis.AnalysisScreen
@@ -46,7 +46,7 @@ import javax.inject.Provider
 
 class NutritionMiniApp @Inject constructor(
     private val nutritionBackupContributor: Provider<NutritionBackupContributor>,
-    private val cleanupFeedback: Provider<FitbitCleanupFeedback>,
+    private val cleanupFeedback: Provider<GoogleHealthCleanupFeedback>,
 ) : MiniApp {
 
     override fun onAppForegroundChanged(isForeground: Boolean) {
@@ -69,7 +69,7 @@ class NutritionMiniApp @Inject constructor(
     override val settingsEntries = listOf(
         SettingsEntry(
             "Nutrition settings",
-            "Targets, favourite meals and Fitbit",
+            "Targets, favourite meals and Google Health",
             Icons.Filled.Restaurant,
             NutritionSettingsRoute,
             content = { navigate ->

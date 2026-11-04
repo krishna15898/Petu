@@ -20,8 +20,8 @@ import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.example.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.example.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
-import com.example.petu.feature.nutrition.domain.service.FitbitLogService
-import com.example.petu.feature.nutrition.domain.service.prepareMealForFitbitSync
+import com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService
+import com.example.petu.feature.nutrition.domain.service.prepareMealForGoogleHealthSync
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,7 +44,7 @@ class AnalysisViewModel @Inject constructor(
     private val llmService: LlmService,
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor,
-    private val fitbitLogService: FitbitLogService,
+    private val fitbitLogService: GoogleHealthLogService,
     private val backupStateGate: BackupStateGate,
     private val savedStateHandle: SavedStateHandle,
     private val mealDeletion: com.example.petu.feature.nutrition.domain.service.MealDeletionService,
@@ -77,7 +77,7 @@ class AnalysisViewModel @Inject constructor(
         _uiState.update { it.copy(selectedDate = calendar.timeInMillis) }
     }
 
-    /** Correct a legacy photo without touching nutrients, AI, Fitbit or the original image file. */
+    /** Correct a legacy photo without touching nutrients, AI, GoogleHealth or the original image file. */
     fun rotatePhoto() {
         val current = _uiState.value
         val oldName = current.imageFileName ?: return
@@ -156,7 +156,7 @@ class AnalysisViewModel @Inject constructor(
                     mealId = meal.id,
                     imageFileName = meal.imageFileName,
                     timestamp = meal.timestamp,
-                    fitbitLogId = meal.fitbitLogId,
+                    googleHealthLogName = meal.googleHealthLogName,
                 )
             }
         }
@@ -275,18 +275,18 @@ class AnalysisViewModel @Inject constructor(
     }
 
     private suspend fun processMealSave(meal: LoggedMeal) {
-        val pending = prepareMealForFitbitSync(meal, mealLogger, fitbitLogService)
+        val pending = prepareMealForGoogleHealthSync(meal, mealLogger, fitbitLogService)
         val savedMealId = mealLogger.logMeal(pending)
         val savedMeal = pending.copy(id = savedMealId)
-        fitbitLogService.logMealToFitbitIfConnected(savedMeal, emitFailureFeedback = false)
+        fitbitLogService.logMealToGoogleHealthIfConnected(savedMeal, emitFailureFeedback = false)
         _feedbackEvent.send("Meal saved")
         _navigationEvent.send(Unit)
     }
 
     private suspend fun processMealUpdate(meal: LoggedMeal) {
-        val pending = prepareMealForFitbitSync(meal, mealLogger, fitbitLogService)
+        val pending = prepareMealForGoogleHealthSync(meal, mealLogger, fitbitLogService)
         mealLogger.updateMeal(pending)
-        fitbitLogService.logMealToFitbitIfConnected(pending, emitFailureFeedback = false)
+        fitbitLogService.logMealToGoogleHealthIfConnected(pending, emitFailureFeedback = false)
         _feedbackEvent.send("Meal updated")
         _navigationEvent.send(Unit)
     }
@@ -322,7 +322,7 @@ class AnalysisViewModel @Inject constructor(
                     imageFileName = currentState.imageFileName,
                     // Use the newly selected date if available, otherwise keep the original timestamp
                     timestamp = currentState.selectedDate ?: currentState.timestamp,
-                    fitbitLogId = currentState.fitbitLogId
+                    googleHealthLogName = currentState.googleHealthLogName
                 )
                 processMealUpdate(mealToUpdate)
             }

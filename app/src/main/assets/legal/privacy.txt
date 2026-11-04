@@ -26,9 +26,9 @@ Photos and voice
 
 Meal photos are selected through Android's system picker or taken with camera permission. Choosing a local model keeps supported image processing on-device; choosing an online model sends the selected image to that provider. Voice entry uses your device's speech-recognition provider, which may process audio online under its own terms. Petu does not operate that speech service.
 
-Optional Fitbit connection
+Optional Google Health connection
 
-Connecting Fitbit authorizes Petu to send meal and nutrition information to Fitbit and maintain the authorization needed for that connection. A failed sync does not discard your locally saved meal. Disconnecting stops the connection but does not delete food records already held by Fitbit. Manage those records and authorization through Fitbit as well.
+Connecting Google Health uses Google account authorization to read the account identity and nutrition records and to add or delete meal records. Petu sends the meal name, logged time and nutrient amounts when you sync. Google Play services manages authorization tokens; Petu stores an encrypted account binding on this device, outside backups. This connection is optional. A failed sync does not discard your locally saved meal. Disconnecting in Petu stops future syncing but does not delete remote food records or revoke your Google account grant. Manage those records in Google Health and remove access through https://myaccount.google.com/connections. Old Fitbit meal links require review before re-uploading so Petu does not create duplicate records.
 
 Optional sharing
 
@@ -36,7 +36,7 @@ Nearby sharing uses Wi-Fi/local-network discovery and exchanges the profile info
 
 Backups and deletion
 
-Petu backups are password-encrypted and saved only to a destination you choose. Keep your password safe: Petu cannot recover it. Backup copies may include notification history within the retention window, health and finance records, photos, preferences and sharing history. Device-bound provider credentials and Fitbit authorization are excluded. The app's 30-day notification cleanup does not erase older backup files held elsewhere.
+Petu backups are password-encrypted and saved only to a destination you choose. Keep your password safe: Petu cannot recover it. Backup copies may include notification history within the retention window, health and finance records, photos, preferences and sharing history. Device-bound provider credentials and Google Health connection settings are excluded. Saved meal sync references may be included so restored meals retain their remote links. The app's 30-day notification cleanup does not erase older backup files held elsewhere.
 
 You can delete records using the relevant mini app and remove provider keys or connections in Settings. Clearing Petu's app storage or uninstalling removes its private on-device records. Separately delete exported files, backups and copies held by recipients or connected providers when needed. Petu has no server account to delete and cannot erase another provider's records for you.
 
@@ -51,6 +51,6 @@ Provider information
 OpenAI: https://openai.com/policies/privacy-policy/
 Google Gemini API: https://ai.google.dev/gemini-api/terms
 Anthropic: https://www.anthropic.com/legal/privacy
-Fitbit: https://www.fitbit.com/global/us/legal/privacy-policy
+Google Health / Google: https://policies.google.com/privacy
 Hugging Face model hosting: https://huggingface.co/privacy
 For an OpenAI-compatible endpoint, review the operator of the URL you configure.

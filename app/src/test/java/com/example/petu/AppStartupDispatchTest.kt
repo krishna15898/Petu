@@ -67,6 +67,10 @@ class AppStartupDispatchTest {
             manager.enqueueUniqueWork("nutrition.analysis.keep", ExistingWorkPolicy.KEEP, retained).result.get(5, TimeUnit.SECONDS)
             context.openOrCreateDatabase("todo_database", Context.MODE_PRIVATE, null).close()
             val retiredFile = context.getDatabasePath("todo_database")
+            context.getSharedPreferences("fitbit_secure_prefs", Context.MODE_PRIVATE).edit()
+                .putString("fitbit_access_token", "synthetic-retired-token").commit()
+            context.getSharedPreferences("google_health_credentials", Context.MODE_PRIVATE).edit()
+                .putString("health_user_id", "synthetic-retained-user").commit()
             val dispatcher = QueuedDispatcher()
             val order = mutableListOf<String>()
             val backups = mock<AutoBackupScheduler>()
@@ -84,7 +88,7 @@ class AppStartupDispatchTest {
                 order += "runtime"
                 null
             }.whenever(runtime).initialize()
-            val cleanup = mock<com.example.petu.feature.nutrition.domain.async.FitbitMealDeletionScheduler>()
+            val cleanup = mock<com.example.petu.feature.nutrition.domain.async.GoogleHealthMealDeletionScheduler>()
             doAnswer { assertTrue(dispatcher.isRunning); null }.whenever(cleanup).resumePending()
             var keyStoreReads = 0
             val keys = javax.inject.Provider {
@@ -107,6 +111,8 @@ class AppStartupDispatchTest {
             dispatcher.runAll()
 
             assertEquals(1, keyStoreReads)
+            assertTrue(context.getSharedPreferences("fitbit_secure_prefs", Context.MODE_PRIVATE).all.isEmpty())
+            assertEquals("synthetic-retained-user", context.getSharedPreferences("google_health_credentials", Context.MODE_PRIVATE).getString("health_user_id", null))
             assertFalse(retiredFile.exists())
             assertEquals(listOf("backup", "runtime"), order)
             assertEquals(WorkInfo.State.ENQUEUED, manager.getWorkInfoById(retained.id).get()?.state)

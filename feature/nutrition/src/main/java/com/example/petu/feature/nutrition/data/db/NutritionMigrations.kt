@@ -88,3 +88,14 @@ val MIGRATION_9_10: Migration = object : Migration(9, 10) {
         db.execSQL("CREATE TABLE IF NOT EXISTS nutrition_target_jobs (id INTEGER NOT NULL, jobId TEXT NOT NULL, modelId TEXT NOT NULL, profileJson TEXT NOT NULL, baselineTargetsJson TEXT NOT NULL, status TEXT NOT NULL, error TEXT, PRIMARY KEY(id))")
     }
 }
+
+/** Google Health uses canonical string resource names; old Fitbit numeric IDs remain compatibility data. */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN googleHealthLogName TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN googleHealthWriteState TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN googleHealthOperationName TEXT DEFAULT NULL")
+        db.execSQL("CREATE TABLE IF NOT EXISTS google_health_uploads (attemptId TEXT NOT NULL, foodName TEXT NOT NULL, timestamp INTEGER NOT NULL, accountId TEXT, operationName TEXT, PRIMARY KEY(attemptId))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS google_health_meal_deletions (logId TEXT NOT NULL, attempts INTEGER NOT NULL, PRIMARY KEY(logId))")
+    }
+}

@@ -27,13 +27,15 @@ class MiniAppInitializer @Inject constructor(
     private val autoBackupScheduler: AutoBackupScheduler,
     private val nearbySharingRuntime: NearbySharingRuntime,
     private val targetScheduler: com.example.petu.feature.nutrition.domain.async.NutritionTargetScheduler,
-    private val fitbitDeletion: com.example.petu.feature.nutrition.domain.async.FitbitMealDeletionScheduler,
+    private val fitbitDeletion: com.example.petu.feature.nutrition.domain.async.GoogleHealthMealDeletionScheduler,
     private val apiKeys: Provider<com.example.petu.core.ai.keys.ApiKeyStore>,
 ) {
     fun initialize() {
         // Instantiate on the process IO dispatcher to erase old personal build
         // defaults even when this installation only uses local/manual features.
         apiKeys.get()
+        // Retired Fitbit grants cannot authorize Google Health. Remove only their old namespace.
+        context.deleteSharedPreferences("fitbit_secure_prefs")
         fitbitDeletion.resumePending()
         targetScheduler.resumePending()
         cleanupRetiredFeatures()

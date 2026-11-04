@@ -30,8 +30,9 @@ class KeyVault @Inject constructor(
      * current Keystore key - e.g. Auto Backup restored this encrypted-prefs file on
      * reinstall, but the hardware-bound Keystore key that originally encrypted it can't be
      * restored along with it. Rather than crash app startup over it, wipe that one
-     * corrupted file and start fresh: everything stored here (Fitbit tokens, AI provider
-     * keys) is safely re-derivable (re-login, re-seed from BuildConfig). */
+     * corrupted file and start fresh: everything stored here (renewable user-entered API
+     * keys) can be supplied again. Sensitive account namespaces use the fail-closed
+     * accessor above so an encryption outage never discards their saved binding. */
     private fun open(name: String): SharedPreferences =
         try {
             createEncryptedPrefs(name)

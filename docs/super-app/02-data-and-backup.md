@@ -317,7 +317,7 @@ Current coverage:
 | Period | personal cycle/symptom rows and length overrides; partner links/key and stream bindings, received records/delete tombstones, sent-record/error state, ordered outbox/statuses and digest receipts |
 
 Deliberate exclusions are device-bound or re-creatable rather than user content:
-provider/API secrets and Fitbit OAuth tokens, the backup password and persisted SAF
+provider/API secrets and Google Health account bindings (plus legacy Fitbit OAuth tokens), the backup password and persisted SAF
 folder permission, the nearby-sharing private identity key, downloaded local-model
 binaries, temporary download parts, caches, and derived indexes. The selected local
 model id *is* backed up; the model file is re-downloaded after restore.
@@ -328,39 +328,42 @@ preserved for explicit replacement. AI preference replacement is atomic. Older
 shell/v1 archives restore shared-model mode and clear per-app choices so device
 preferences cannot leak into a restored backup.
 
-Nutrition database v9 adds nullable Fitbit sync error and attempt identity fields.
-The v8-to-v9 migration preserves existing meals. Nutrition backup v4 carries these
-fields with saved meals; older payloads default to no sync error. Import regenerates
-attempt identities for retained errors, and never schedules failed Fitbit work.
-An interrupted or rejected sync remains available for explicit Retry without
-rerunning AI or discarding the saved nutrients.
+Nutrition database v11 adds nullable `googleHealthLogName`,
+`googleHealthWriteState` and `googleHealthOperationName`, plus the device-local
+`google_health_meal_deletions` string-resource outbox. The device-only
+`google_health_uploads` journal commits the original upload name/time/account with
+create admission, so an uncertain response survives even after local deletion.
+Settings exposes orphaned unconfirmed uploads for explicit food-log review; no
+worker replays these creates. Confirmed results or explicit review retire entries. The historical numeric
+`fitbitLogId`, old cleanup table and sync-error/attempt columns remain compatible.
+Nutrition backup v6 carries account-bound resource names and unconfirmed-write
+markers while excluding Google account credentials and all cleanup work. Import
+validates resource shape before mutations and never replays failed/uncertain sync.
+A restored resource can only be deleted after connecting its original Health account.
+Ordinary edits preserve remote links and in-flight write markers; dedicated guarded
+commits alone clear confirmed deletion/create state. Legacy IDs require explicit
+remote-copy review rather than guessed ID conversion. Current sync behavior is owned
+by [Nutrition](04-feature-specs/nutrition.md#ai-and-google-health-behavior).
 
-Nutrition's database v7 adds a device-local `fitbit_meal_deletions` outbox. Its remote
-log ID is inserted in the same Room transaction that removes a linked meal, so a
-process stop or rejected WorkManager enqueue cannot discard the last cleanup handle.
-Startup observes retained intents and schedules unique work; a durable attempt counter
-is incremented before each request, preserving the initial-attempt-plus-three-retry
-bound even across process stops and fresh work requests. Success or exhausted failure
-retires the intent; exhausted failure first commits a same-install notification
-receipt in the `fitbit_cleanup_feedback` DataStore. Receipt-write failure retains
-the outbox handle and never permits a fifth network request. The foreground-only
-consumer presents the failure toast before acknowledging that receipt; headless
-process death cannot lose it. A crash between presentation and acknowledgement may
-repeat feedback, but never repeats a Fitbit deletion. Resumed new work with no
-intent sends nothing. Already queued
-work from older versions retains its original WorkManager attempt bound.
-IDs returned by an in-flight upload after local deletion enter the same outbox.
-Attachment versus cleanup is one database transaction and never overwrites newer
-meal fields. Returned IDs from stale restore generations cannot attach to imported
-rows; they are retained only for device-local cleanup. Already-started creation
-is cancellation-shielded within its HTTP timeout so a delivered ID is not discarded.
-The outbox, terminal-feedback receipts and WorkManager state are deliberately
-excluded from portable archives alongside
-Fitbit OAuth tokens: importing an archive never creates cleanup intents from imported
-meal rows or replays deletion work on another installation. Existing confirmed cleanup
-on the same installation remains independent of screen navigation and imports.
-Recording/acknowledging a terminal-feedback receipt does not trigger automatic
-backup; the local meal removal still requests backup through its normal repository.
+Nutrition database v9 and backup v4 introduced nullable sync errors and attempt
+identities; those physical column/JSON names stay compatible. Older archives default
+to no error. Import regenerates visible retry attempts and never schedules failed
+health sync. Nutrition v7 introduced the historical numeric Fitbit cleanup outbox;
+its retained records are upgrade-only and never become new API requests.
+
+Current Google Health deletion commits a canonical resource to a device-local
+outbox in the same transaction as local meal removal. Startup schedules unique
+bounded cleanup work; one initial attempt plus three retries is persisted across
+process stops. Final failure first commits a delivery receipt, then retires its
+outbox entry. Receipt-write failure retains the last handle without a fifth
+request. The foreground consumer shows the warning before acknowledging it. The
+physical `fitbit_cleanup_feedback` receipt namespace is retained to preserve old
+unseen notices. It may repeat presentation after a crash, never a network deletion.
+Cleanup work and upload journals are excluded from archives and auto-backup
+triggers; local meal/visible write-state changes still request normal backup.
+Confirmed upload results attach only their link or enter cleanup if the source row
+was deleted/superseded. Restore generations prevent attachment to imported/reused
+rows. Ordinary edits cannot discard remote links or unconfirmed-create markers.
 
 The first-run walkthrough completion flag lives in the installation-local
 walkthrough DataStore. It survives process restarts but is deliberately excluded

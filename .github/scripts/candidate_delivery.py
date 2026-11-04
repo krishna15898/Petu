@@ -74,8 +74,6 @@ def plan_pr():
 
 
 def pack():
-    if not all(os.environ.get(name) for name in ci.INPUT_NAMES):
-        raise ValueError("A promotable candidate requires the public Fitbit OAuth configuration")
     ci.pack()
     target = Path("release-candidate") / ci.MANIFEST_NAME
     manifest = json.loads(target.read_text())
@@ -90,8 +88,7 @@ def pack():
 def pack_play_bundle():
     """Retain unsigned Play data separately; APK promotion accepts no extra files."""
     manifest = json.loads((Path("release-candidate") / ci.MANIFEST_NAME).read_text())
-    if (not all(os.environ.get(name) for name in ci.INPUT_NAMES)
-            or manifest.get("inputs_sha256") != ci.input_fingerprint()
+    if (manifest.get("inputs_sha256") != ci.input_fingerprint()
             or manifest.get("source_fingerprint") != ci.source_fingerprint()):
         raise ValueError("Play bundle must belong to the current verified public-config candidate")
     bundle = Path("app/build/outputs/bundle/release/app-release.aab")
@@ -128,7 +125,7 @@ def select(pr, fingerprint, inputs_hash):
         name = f"release-candidate-pr-{pr['number']}-{run['id']}-{run['run_attempt']}"
         matching = [artifact for artifact in artifacts if artifact.get("name") == name]
         if not matching:
-            continue  # Unrelated manual build, or a build without public OAuth configuration.
+            continue  # Unrelated manual build without a retained candidate.
         if len(matching) != 1:
             raise ValueError("Ambiguous PR APK candidates; main will not rebuild it")
         for artifact in matching:
