@@ -64,7 +64,7 @@ existing create/retrieve flow checks both HTTP boundaries independently.
 
 ### Layer 2 — Local inference (`LocalLlmProvider` + `ModelManager`)
 
-Runtime: **LiteRT-LM Android 0.17.1** (`com.google.ai.edge.litertlm:litertlm-android`) —
+Runtime: **LiteRT-LM Android 0.18.0** (`com.google.ai.edge.litertlm:litertlm-android`) —
 ADR-004. MediaPipe LLM Inference (`tasks-genai`) was the
 codebase's original pick, but Google's docs now mark it maintenance-only with
 LiteRT-LM as the recommended successor, and the swap happened before any
@@ -137,14 +137,14 @@ while the blocked call must finish normally before closing the conversation or r
 the serialization mutex. Deletion clears meal notifications immediately, but cannot
 safely interrupt native CPU work already in flight on this SDK. Model initialization has no native cancellation API; cancelled callers check cancellation
 after initialization and never start generation. Text-only models reject images.
-Pinned 0.17.1 APIs and native CPU encoder/adapter support were verified (ADR-004);
+The 0.17.1 APIs and native CPU encoder/adapter support were verified (ADR-004);
 actual nutrition-photo accuracy/memory/latency still require phone acceptance.
 
-Local structured output uses LiteRT-LM 0.17.1's constrained decoder: enable
+Local structured output uses LiteRT-LM's constrained decoder: enable
 `ConversationConfig.enableResponseFormat` for schema-bearing requests and pass
 the task schema through `ResponseFormat.json` to `sendMessage`, with a local
 `x-guidance.whitespace_pattern` annotation accepting the raw SentencePiece/BPE
-whitespace spellings as well as ordinary JSON whitespace. Pinned 0.17.1 otherwise
+whitespace spellings as well as ordinary JSON whitespace. The runtime otherwise
 passes raw vocabulary spellings to llguidance (upstream #3510); required literal
 spaces can fail at token commit and ordinary formatting can run to the context limit.
 Nutrition's AI wire object uses ASCII nutrient keys and numeric amounts; its task
@@ -381,6 +381,13 @@ account binding and Health user ID in its separate, fail-closed encrypted namesp
 These values are installation-bound and excluded from backups. A worker may renew
 an existing grant but cannot start consent UI or select another account. Sign-in
 verifies both required scopes and `users/me/identity` before replacing a connection.
+Read Google's consent-result Intent even when its activity result is not OK: it
+can carry an SDK failure rather than user cancellation. Only successful results
+can connect. Explicit cancellation stays quiet; authorization failures distinguish
+OAuth configuration, network and unavailable Google Play services. Diagnostics use
+fixed stages, numeric SDK/HTTP statuses and allowlisted API reasons only, never raw
+provider messages, tokens, account names or request URLs.
+
 Disconnect stops future requests; existing remote meals and Google account grants
 remain until the user removes them in Google Health/Google account connections.
 
