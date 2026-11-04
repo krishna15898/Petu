@@ -62,6 +62,9 @@ class AnthropicProvider @Inject constructor(
             if (response.stopReason == "refusal") {
                 return AppResult.Failure(AppError.Api(200, null, ApiFailureReason.CONTENT_BLOCKED))
             }
+            if (response.content?.any { it is AnthropicThinkingBlock || it is AnthropicRedactedThinkingBlock } == true) {
+                return AppResult.Failure(AppError.Llm.UnsupportedReasoningResponse)
+            }
             if (response.stopReason != null && response.stopReason !in setOf("end_turn", "stop_sequence")) {
                 return AppResult.Failure(AppError.Parsing(null))
             }
