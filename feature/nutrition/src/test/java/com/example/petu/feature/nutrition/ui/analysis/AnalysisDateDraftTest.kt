@@ -9,7 +9,7 @@ import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.data.model.SavedMeal
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
-import com.example.petu.feature.nutrition.domain.service.FitbitLogService
+import com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService
 import java.util.Calendar
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 class AnalysisDateDraftTest {
     private val store = ViewModelStore()
     private val meals = mock<MealLogger>()
-    private val fitbit = mock<FitbitLogService>()
+    private val fitbit = mock<GoogleHealthLogService>()
     private var modelNumber = 0
     private val timestamp = Calendar.getInstance().apply {
         set(2026, Calendar.OCTOBER, 9, 14, 23, 45)
@@ -39,7 +39,7 @@ class AnalysisDateDraftTest {
         nutrients = listOf(NutrientDetail("Calories", 420.5, "kcal")),
     )
 
-    @Before fun disconnectedFitbit() = runBlocking {
+    @Before fun disconnectedGoogleHealth() = runBlocking {
         whenever(fitbit.isConnected()).thenReturn(false)
         Unit
     }
@@ -75,13 +75,13 @@ class AnalysisDateDraftTest {
         assertEquals(timestamp, recreated.uiState.value.timestamp)
         verify(meals, never()).updateMeal(any())
         verify(meals, never()).logMeal(any())
-        verify(fitbit, never()).logMealToFitbitIfConnected(any(), eq(false))
+        verify(fitbit, never()).logMealToGoogleHealthIfConnected(any(), eq(false))
 
         recreated.updateMeal(ParsedNutritionResponse(meal.foodName, meal.nutrients))
         shadowOf(Looper.getMainLooper()).idle()
         val updated = meal.copy(timestamp = picked)
         verify(meals, times(1)).updateMeal(updated)
-        verify(fitbit, times(1)).logMealToFitbitIfConnected(updated, false)
+        verify(fitbit, times(1)).logMealToGoogleHealthIfConnected(updated, false)
         verify(meals, never()).logMeal(any())
         Unit
     }

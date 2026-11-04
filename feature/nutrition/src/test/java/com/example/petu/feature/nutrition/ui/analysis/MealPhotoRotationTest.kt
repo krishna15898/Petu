@@ -56,13 +56,13 @@ class MealPhotoRotationTest {
         val name = images.saveImage(bitmap)!!
         bitmap.recycle()
         val row = LoggedMeal(foodName = "Synthetic sideways meal", imageFileName = name,
-            timestamp = 1234, nutrients = listOf(NutrientDetail("Calories", 140.0, "kcal")), fitbitLogId = 77)
+            timestamp = 1234, nutrients = listOf(NutrientDetail("Calories", 140.0, "kcal")), googleHealthLogName = "users/test-user/dataTypes/nutrition-log/dataPoints/77")
         return row.copy(id = meals.logMeal(row))
     }
     @Test fun rotateSavesOnlyANewPhotoAndSurvivesReopeningAndPortableBackup() = runBlocking {
         val row = meal(); val originalFile = images.getImageFile(row.imageFileName!!)!!
         val originalBytes = originalFile.readBytes()
-        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
+        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService>()
         val vm = AnalysisViewModel(mock(), meals, images, fitbit, gate, SavedStateHandle(), mock(), mock(), mock())
         store.put("photo", vm); vm.loadLoggedMealById(row.id)
         withTimeout(5_000) { vm.uiState.first { !it.isLoading && it.mealId == row.id } }
@@ -106,6 +106,6 @@ class MealPhotoRotationTest {
         meals.deleteMealById(row.id)
         assertFalse(meals.replaceMealPhoto(row.id, "newer.jpg", "deleted.jpg"))
         assertNull(meals.getMealById(row.id))
-        assertEquals(0, db.loggedMealDao().fitbitDeletionAttempts(77))
+        assertEquals(0, db.loggedMealDao().fitbitDeletionAttempts("users/test-user/dataTypes/nutrition-log/dataPoints/77"))
     }
 }

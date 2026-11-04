@@ -14,7 +14,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.AlertDialog
+import com.example.petu.core.designsystem.components.PetuPillButton
+import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -60,6 +64,10 @@ fun NutritionSettingsContent(
     viewModel: NutritionSettingsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val linked by viewModel.linked.collectAsStateWithLifecycle()
+    val unconfirmed by viewModel.unconfirmedUploads.collectAsStateWithLifecycle()
+    var reviewUpload by remember { mutableStateOf<com.example.petu.feature.nutrition.data.model.GoogleHealthUpload?>(null) }
+    var manageConnection by remember { mutableStateOf(false) }
     PetuOutlineCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -79,12 +87,52 @@ fun NutritionSettingsContent(
         )
         PetuListDivider()
         PetuListRow(
-            title = "Connect to Fitbit",
-            subtitle = "Automatically log your meals to your Fitbit account",
-            onClick = { viewModel.connectFitbit(context) },
+            title = if (linked) "Google Health connected" else "Connect to Google Health",
+            subtitle = if (linked) "Manage meal syncing and connection" else "Sync meals with Google Health (Fitbit)",
+            onClick = { if (linked) manageConnection = true else viewModel.connectGoogleHealth(context) },
             trailing = { RowChevron() },
         )
     }
+    if (unconfirmed.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Review unconfirmed uploads (${unconfirmed.size})", style = MaterialTheme.typography.titleSmall)
+            Text("These deleted meals may still have a copy in Google Health. Check the food log in the account used for the meal.", style = MaterialTheme.typography.bodySmall)
+            unconfirmed.forEach { upload ->
+                PetuListRow(title = upload.foodName,
+                    subtitle = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(upload.timestamp)),
+                    onClick = { reviewUpload = upload }, trailing = { RowChevron() })
+            }
+        }
+    }
+    reviewUpload?.let { upload -> AlertDialog(
+        onDismissRequest = { reviewUpload = null },
+        title = { Text("Check Google Health") },
+        text = { Text("Check for “${upload.foodName}” in the Google Health account used for this meal. Remove any copy there before clearing this reminder. This does not upload another meal.") },
+        confirmButton = { PetuPillButton("Checked — clear reminder", onClick = {
+            reviewUpload = null; viewModel.clearReviewedUpload(upload.attemptId)
+        }) },
+        dismissButton = { PetuOutlinedPillButton("Cancel", onClick = { reviewUpload = null }) },
+    ) }
+    if (manageConnection) AlertDialog(
+        onDismissRequest = { manageConnection = false },
+        title = { Text("Google Health") },
+        text = { Column {
+            Text("Disconnecting stops future syncing in Petu and keeps your meals in both apps. Remove Petu's Google grant through your account permissions.")
+            Spacer(Modifier.height(8.dp))
+            PetuOutlinedPillButton("Google account permissions", onClick = {
+                try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(com.example.petu.core.integrations.googlehealth.GoogleHealthConfig.PERMISSIONS_URL))) }
+                catch (_: android.content.ActivityNotFoundException) { viewModel.permissionsUnavailable() }
+            })
+        } },
+        confirmButton = { PetuPillButton(text = "Reconnect", onClick = {
+            manageConnection = false; viewModel.connectGoogleHealth(context)
+        }) },
+        dismissButton = { PetuOutlinedPillButton(text = "Disconnect", onClick = {
+            manageConnection = false; viewModel.disconnectGoogleHealth()
+        }) },
+    )
 }
 
 @Composable

@@ -13,7 +13,7 @@ dependencies {
     implementation(project(":core:ai"))
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
-    implementation(project(":core:integrations:fitbit"))
+    implementation(project(":core:integrations:googlehealth"))
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.core.ktx)

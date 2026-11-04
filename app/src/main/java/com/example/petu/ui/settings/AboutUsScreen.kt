@@ -46,7 +46,7 @@ fun AboutUsScreen(onNavigateBack: () -> Unit, onOpenLegalInfo: (LegalDocument) -
                     Text("A personal project, built for privacy", style = MaterialTheme.typography.titleLarge)
                     Text("Petu is a personal project created to protect privacy and help you keep control of your information. It brings nutrition, spending and period tracking together, with local AI available on your device.")
                     Text("Your records live on your device. Local AI processes your input there. If you choose an online AI model, the text or photos you analyze go to that provider. Automatic spend analysis can include transaction text from your tracked apps.")
-                    Text("Captured notification history is kept for 30 days. Saved transactions and their source messages stay until you delete them. Fitbit, sharing and backup destinations are optional connections you control.")
+                    Text("Captured notification history is kept for 30 days. Saved transactions and their source messages stay until you delete them. Google Health, sharing and backup destinations are optional connections you control.")
                 }
             }
             PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {

@@ -28,7 +28,7 @@ import com.example.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.example.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.example.petu.feature.nutrition.domain.repository.ImagePersistor
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
-import com.example.petu.feature.nutrition.domain.service.FitbitLogService
+import com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
@@ -45,7 +45,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
     private val llmService: LlmService,
     private val mealLogger: MealLogger,
     private val imagePersistor: ImagePersistor,
-    private val fitbitLogService: FitbitLogService,
+    private val fitbitLogService: GoogleHealthLogService,
     private val backupStateGate: BackupStateGate,
 ) : CoroutineWorker(context, params) {
 
@@ -152,20 +152,20 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                     val latest = mealLogger.getMealById(mealId) ?: return@withStableState null
                     if (latest.analysisJobId != jobId || latest.analysisStatus !in setOf(
                             NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) return@withStableState null
-                    val needsFitbit = latest.fitbitLogId != null || latest.fitbitSyncError != null || fitbitLogService.isConnected()
+                    val needsGoogleHealth = latest.googleHealthLogName != null || latest.fitbitSyncError != null || fitbitLogService.isConnected()
                     latest.copy(
                         foodName = normalized.foodName.ifBlank { input.text ?: "Analyzed meal" },
                         nutrients = normalized.nutrients,
                         analysisStatus = null, analysisInputText = null, analysisModelId = null,
                         analysisJobId = null, analysisError = null, analysisEditInstruction = null,
-                        fitbitSyncError = if (needsFitbit) com.example.petu.feature.nutrition.domain.service.FitbitLogService.PENDING_MESSAGE else null,
-                        fitbitSyncAttemptId = if (needsFitbit) java.util.UUID.randomUUID().toString() else null,
+                        fitbitSyncError = if (needsGoogleHealth) com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService.PENDING_MESSAGE else null,
+                        fitbitSyncAttemptId = if (needsGoogleHealth) java.util.UUID.randomUUID().toString() else null,
                     ).also { mealLogger.updateMeal(it) }
                 } ?: return Result.success()
-                fitbitLogService.logMealToFitbitIfConnected(completed, emitFailureFeedback = false)
+                fitbitLogService.logMealToGoogleHealthIfConnected(completed, emitFailureFeedback = false)
                 backupStateGate.withStableState {
                     val latest = mealLogger.getMealById(mealId)
-                    if (latest != null && latest.copy(fitbitLogId = completed.fitbitLogId,
+                    if (latest != null && latest.copy(googleHealthLogName = completed.googleHealthLogName,
                             fitbitSyncError = completed.fitbitSyncError, fitbitSyncAttemptId = completed.fitbitSyncAttemptId) == completed) {
                         notifyCompleted(latest)
                     }

@@ -29,7 +29,7 @@ for task-specific reading; read this document for module/contract changes.
 | 4 | Distribution | **Play Store, one build.** Transaction ingestion runs entirely on `NotificationListenerService` (Play-compliant); the sideload-only `READ_SMS`/`SmsInboxSource` flavor was tried (ADR-005) and removed (ADR-009) - two APKs plus Google Play Protect blocking the sideloaded one on-device cost more than the historical-backfill capability delivered. |
 | 5 | Shell UX | **Registry-driven dashboard.** Home renders registered mini-apps. Nutrition, Spends and Period are the complete shipped set; the former hidden apps were removed by owner decision. |
 | 6 | App identity | **Current identity.** Namespace is `com.example.petu` and applicationId is `com.srikrishna.petu`; changing identity requires explicit owner choice and an upgrade/data plan. |
-| 7 | Fitbit | **Shared integration module** (`:core:integrations:fitbit`), abstracted like the AI module so a future fitness mini-app can reuse it. |
+| 7 | Google Health | **Shared integration module** (`:core:integrations:googlehealth`), abstracted like the AI module so a future fitness mini-app can reuse it. |
 
 An additional requirement cuts across everything: **all AI usage goes through one
 pluggable module** (`:core:ai`) that supports any online provider (OpenAI, Anthropic,
@@ -55,7 +55,7 @@ graph TD
     FN --> AI[":core:ai"]
     FF --> AI
     FP --> AI
-    FN --> FIT[":core:integrations:fitbit"]
+    FN --> FIT[":core:integrations:googlehealth"]
 
     MA --> DS[":core:designsystem"]
     FN --> DS
@@ -102,7 +102,7 @@ graph TD
 | `:core:datastore` | DataStore factory + typed preference helpers; owns the legacy `"settings"` file wrapper (see `02-data-and-backup.md`). |
 | `:core:security` | `KeyVault` on `EncryptedSharedPreferences` (generalizes the existing Fitbit-only `SecurityModule`) for API keys and OAuth tokens. |
 | `:core:ai` | The LLM abstraction: provider SPI (OpenAI/Anthropic/Gemini/OpenAI-compatible/local), local inference engine + model manager, task router, model catalog, prompt/schema execution. See `03-shared-infra.md`. |
-| `:core:integrations:fitbit` | Fitbit OAuth (with PKCE fix), token storage via `:core:security`, food-log API client. First instance of the shared-integration pattern. |
+| `:core:integrations:googlehealth` | Native Google authorization, encrypted account binding via `:core:security`, account-bound nutrition API client. First instance of the shared-integration pattern. |
 | `:core:miniapp` | The `MiniApp` contract interfaces + `MiniAppRegistry`. Interfaces only; zero feature knowledge. |
 | `:core:backup` | Backup engine: versioned zip envelope, `BackupContributor` contract, legacy v1 import, SAF plumbing, auto-backup scheduling. |
 | `:core:sharing` | Common People entity/DAO/repository/UI, pinned-device nearby transport and shell lifecycle. Feature adapters own their payloads, consent, outboxes and replay receipts. |

@@ -48,7 +48,7 @@ class NutritionBackupContributorTest {
             analysisInputText = "{\"foodName\":\"two eggs\",\"nutrients\":[]}")
         val mealLogger = mock<MealLogger>()
         whenever(mealLogger.getAllMeals()).thenReturn(flowOf(listOf(pending, edit, pending.copy(id = 9, analysisStatus = null, analysisJobId = null,
-            fitbitSyncError = "Fitbit sync failed", fitbitSyncAttemptId = "old-sync"))))
+            fitbitSyncError = "GoogleHealth sync failed", fitbitSyncAttemptId = "old-sync"))))
         whenever(mealLogger.getAllSavedMeals()).thenReturn(flowOf(emptyList()))
 
         val targets = mock<NutritionTargetRepository>()
@@ -78,7 +78,7 @@ class NutritionBackupContributorTest {
             org.junit.Assert.assertNotEquals(original.analysisJobId, saved.analysisJobId)
             org.junit.Assert.assertEquals(original.copy(analysisJobId = saved.analysisJobId), saved)
         }
-        org.junit.Assert.assertEquals("Fitbit sync failed", restored.firstValue[2].fitbitSyncError)
+        org.junit.Assert.assertEquals("GoogleHealth sync failed", restored.firstValue[2].fitbitSyncError)
         org.junit.Assert.assertNotEquals("old-sync", restored.firstValue[2].fitbitSyncAttemptId)
         org.junit.Assert.assertNull(restored.firstValue[2].analysisStatus)
         verify(scheduler).resumeRestoredPending()
@@ -127,4 +127,46 @@ class NutritionBackupContributorTest {
         org.junit.Assert.assertEquals(pending.copy(analysisJobId = restored.firstValue.single().analysisJobId), restored.firstValue.single())
         verify(scheduler).resumeRestoredPending()
     }
+    @Test fun googleResourceAndUnknownWriteRoundTripWhileOldNumericLinksRemainCompatible() = runBlocking {
+        val logger = mock<MealLogger>()
+        val remoteName = "users/test-user/dataTypes/nutrition-log/dataPoints/one"
+        val linked = LoggedMeal(7, "Linked meal", null, 1234, emptyList(), googleHealthLogName = remoteName)
+        val uncertain = linked.copy(id = 8, googleHealthLogName = null, googleHealthWriteState = "original-attempt",
+            googleHealthOperationName = "operations/pending", fitbitSyncError = "Check Google Health", fitbitSyncAttemptId = "original-attempt")
+        val legacy = linked.copy(id = 9, googleHealthLogName = null, fitbitLogId = 77)
+        whenever(logger.getAllMeals()).thenReturn(flowOf(listOf(linked, uncertain, legacy)))
+        whenever(logger.getAllSavedMeals()).thenReturn(flowOf(emptyList()))
+        val target = mock<NutritionTargetRepository>()
+        whenever(target.getAllTargets()).thenReturn(flowOf(emptyList()))
+        val preferences = mock<UserPreferencesRepository>()
+        whenever(preferences.userPreferences).thenReturn(flowOf(UserPreferences()))
+        val contributor = NutritionBackupContributor(logger, target, preferences, mock(), mock(), mock(), RuntimeEnvironment.getApplication())
+        val payload = contributor.export(writeContext)
+        contributor.import(payload, 6, readContext)
+        val restored = org.mockito.kotlin.argumentCaptor<List<LoggedMeal>>()
+        verify(logger).replaceAll(restored.capture())
+        org.junit.Assert.assertEquals(linked, restored.firstValue[0])
+        org.junit.Assert.assertEquals("original-attempt", restored.firstValue[1].googleHealthWriteState)
+        org.junit.Assert.assertEquals("operations/pending", restored.firstValue[1].googleHealthOperationName)
+        org.junit.Assert.assertNotEquals("original-attempt", restored.firstValue[1].fitbitSyncAttemptId)
+        org.junit.Assert.assertEquals(legacy, restored.firstValue[2])
+        org.junit.Assert.assertFalse(payload.toString().contains("google_account"))
+        org.junit.Assert.assertFalse(payload.toString().contains("google_health_uploads"))
+    }
+
+    @Test fun malformedGoogleResourceRejectsBackupBeforeAnyFeatureMutation() = runBlocking {
+        val logger = mock<MealLogger>()
+        val target = mock<NutritionTargetRepository>()
+        val preferences = mock<UserPreferencesRepository>()
+        val contributor = NutritionBackupContributor(logger, target, preferences, mock(), mock(), mock(), RuntimeEnvironment.getApplication())
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement("""{
+            "meals":[{"id":7,"foodName":"Meal","imageFileName":null,"timestamp":1234,"nutrients":[],
+                "googleHealthLogName":"users/other/dataTypes/steps/dataPoints/one"}],
+            "savedMeals":[],"targets":[],"profile":{"weight":"","height":"","age":"","gender":"","activityLevel":"","goal":""}
+        }""")
+        try { contributor.import(payload, 6, readContext); org.junit.Assert.fail("Invalid resource must reject import") }
+        catch (_: IllegalArgumentException) { }
+        org.mockito.kotlin.verifyNoInteractions(logger, target, preferences)
+    }
+
 }

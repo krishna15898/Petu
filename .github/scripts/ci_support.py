@@ -25,7 +25,7 @@ APK_NAME = "petu-release-unsigned.apk"
 MANIFEST_NAME = "manifest.json"
 SCHEMA = 1
 ROOT_DOCS = {"AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md", "TESTING.md"}
-INPUT_NAMES = ("FITBIT_CLIENT_ID",)
+INPUT_NAMES = ()
 ROUTES = (
     "com.example.petu.ui.settings.LegalDocument",
     "com.example.petu.ui.navigation.HomeRoute",
@@ -176,20 +176,11 @@ def version() -> None:
 
 
 def prepare_inputs() -> None:
-    # Only public Fitbit OAuth configuration is compiled. AI provider credentials
-    # are user supplied on-device and never enter a build or candidate fingerprint.
-    ready = all(os.environ.get(name) for name in INPUT_NAMES)
-    if os.environ["GITHUB_EVENT_NAME"] == "push" and not ready:
-        raise RuntimeError("Production release inputs are missing; refusing a release without public OAuth configuration")
-    lines = []
-    for name in INPUT_NAMES:
-        value = os.environ.get(name, "")
-        if "\n" in value or "\r" in value:
-            raise ValueError(f"Unexpected newline in {name}")
-        lines.append(f"{name}={value.replace(chr(92), chr(92) * 2)}")
-    Path("local.properties").write_text("\n".join(lines) + "\n")
+    # Native Google authorization uses package/certificate registration. No provider
+    # credential or OAuth client value is compiled from repository secrets.
+    Path("local.properties").write_text("")
     os.chmod("local.properties", 0o600)
-    output("candidate_ready", ready)
+    output("candidate_ready", True)
 
 
 def configuration_cache() -> None:

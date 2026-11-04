@@ -1,4 +1,5 @@
 [versions]
+googleIdentity = "22.0.0"
 agp = "9.4.1"
 kotlin = "2.4.20"
 coreKtx = "1.19.0"
@@ -36,6 +37,8 @@ workManager = "2.10.0"
 mockitoKotlin = "6.3.0"
 
 [libraries]
+google-identity = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "googleIdentity" }
+kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "kotlinxCoroutines" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }

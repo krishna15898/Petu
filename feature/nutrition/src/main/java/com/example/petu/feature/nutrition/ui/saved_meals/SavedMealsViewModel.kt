@@ -6,8 +6,8 @@ import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.data.model.SavedMeal
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
-import com.example.petu.feature.nutrition.domain.service.FitbitLogService
-import com.example.petu.feature.nutrition.domain.service.prepareMealForFitbitSync
+import com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService
+import com.example.petu.feature.nutrition.domain.service.prepareMealForGoogleHealthSync
 import dagger.hilt.android.lifecycle.HiltViewModel
 import com.example.petu.feature.nutrition.ui.launchNutritionAction
 import kotlinx.coroutines.launch
@@ -28,7 +28,7 @@ sealed interface SavedMealsEffect {
 @HiltViewModel
 class SavedMealsViewModel @Inject constructor(
     private val mealLogger: MealLogger,
-    private val fitbitLogService: FitbitLogService,
+    private val fitbitLogService: GoogleHealthLogService,
     private val backupStateGate: BackupStateGate,
 ) : PetuViewModel<SavedMealsUiState, SavedMealsEffect>(SavedMealsUiState()) {
 
@@ -46,9 +46,9 @@ class SavedMealsViewModel @Inject constructor(
                 timestamp = System.currentTimeMillis(),
                 imageFileName = savedMeal.imageUrl
             )
-            val pending = prepareMealForFitbitSync(loggedMeal, mealLogger, fitbitLogService)
+            val pending = prepareMealForGoogleHealthSync(loggedMeal, mealLogger, fitbitLogService)
             val insertedId = mealLogger.logMeal(pending)
-            fitbitLogService.logMealToFitbitIfConnected(pending.copy(id = insertedId), emitFailureFeedback = false)
+            fitbitLogService.logMealToGoogleHealthIfConnected(pending.copy(id = insertedId), emitFailureFeedback = false)
             sendEffect(SavedMealsEffect.Feedback("Logged ${savedMeal.name}"))
             sendEffect(SavedMealsEffect.NavigateToLog)
         }

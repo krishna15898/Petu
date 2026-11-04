@@ -2,7 +2,7 @@ package com.example.petu.feature.nutrition.ui.saved_meals
 
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
-import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
+import com.example.petu.core.integrations.googlehealth.GoogleHealthAuthRepository
 import com.example.petu.core.ui.feedback.ActionFeedback
 import kotlinx.coroutines.launch
 import com.example.petu.core.backup.BackupStateGate
@@ -11,7 +11,7 @@ import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.data.model.SavedMeal
 import com.example.petu.feature.nutrition.data.repository.RoomMealLoggerImpl
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
-import com.example.petu.feature.nutrition.domain.service.FitbitLogService
+import com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -43,25 +43,25 @@ class FavouriteSyncIntentTest {
     @After fun close() { models.clear(); Dispatchers.resetMain() }
 
     @Test fun connectedFavouriteKeepsPendingSyncAcrossCancellationAndReopen() = persistsBeforeSync(true)
-    @Test fun disconnectedFavouriteLogsLocallyWithoutAPendingFitbitError() = persistsBeforeSync(false)
+    @Test fun disconnectedFavouriteLogsLocallyWithoutAPendingGoogleHealthError() = persistsBeforeSync(false)
 
-    @Test fun rejectedFavouriteReportsLocalSuccessWithoutFitbitPopupThenNavigates() = runTest {
+    @Test fun rejectedFavouriteReportsLocalSuccessWithoutGoogleHealthPopupThenNavigates() = runTest {
         val context = RuntimeEnvironment.getApplication()
         val name = "owned-favourite-outcome-${UUID.randomUUID()}"
         val db = Room.databaseBuilder(context, AppDatabase::class.java, name).allowMainThreadQueries().build()
         try {
             val gate = BackupStateGate(context)
             val meals = RoomMealLoggerImpl(db.loggedMealDao(), db.savedMealDao(), mock(), gate)
-            val remote = mock<FitbitAuthRepository>()
-            whenever(remote.getAccessToken()).thenReturn("synthetic-token")
-            doSuspendableAnswer { Result.failure<Long>(java.io.IOException("synthetic rejection")) }
+            val remote = mock<GoogleHealthAuthRepository>()
+            whenever(remote.getAccessToken()).thenReturn("synthetic-token"); whenever(remote.observeLinked()).thenReturn(kotlinx.coroutines.flow.flowOf(true)); whenever(remote.observeUserId()).thenReturn(kotlinx.coroutines.flow.flowOf("test-user"))
+            doSuspendableAnswer { Result.failure<String>(java.io.IOException("synthetic rejection")) }
                 .whenever(remote).logFood(any())
             val feedback = ActionFeedback()
             val globalMessages = mutableListOf<String>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 feedback.messages.toList(globalMessages)
             }
-            val fitbit = FitbitLogService(remote, meals, feedback, gate)
+            val fitbit = GoogleHealthLogService(remote, meals, feedback, gate)
             val vm = SavedMealsViewModel(meals, fitbit, gate); models.put("outcome", vm)
             val favourite = SavedMeal(4, "Two eggs", null,
                 listOf(NutrientDetail("Calories", 150.0, "kcal")), 150.0, 12.0, 0.0, 10.0)
@@ -73,7 +73,7 @@ class FavouriteSyncIntentTest {
             val saved = meals.getAllMeals().first().single()
             assertEquals(favourite.name, saved.foodName)
             assertEquals(favourite.nutrients, saved.nutrients)
-            assertEquals(FitbitLogService.FAILURE_MESSAGE, saved.fitbitSyncError)
+            assertEquals(GoogleHealthLogService.FAILURE_MESSAGE, saved.fitbitSyncError)
             assertNotNull(saved.fitbitSyncAttemptId)
             assertTrue(globalMessages.isEmpty())
             verify(remote, times(1)).logFood(any())
@@ -91,12 +91,12 @@ class FavouriteSyncIntentTest {
             listOf(NutrientDetail("Calories", 150.0, "kcal")), 150.0, 12.0, 0.0, 10.0)
         try {
             var meals = logger(); meals.insertSavedMeal(favourite)
-            val fitbit = mock<FitbitLogService>()
+            val fitbit = mock<GoogleHealthLogService>()
             whenever(fitbit.isConnected()).thenReturn(connected)
             val invoked = CompletableDeferred<LoggedMeal>()
             doSuspendableAnswer { invocation ->
                 invoked.complete(invocation.getArgument(0)); awaitCancellation()
-            }.whenever(fitbit).logMealToFitbitIfConnected(any(), eq(false))
+            }.whenever(fitbit).logMealToGoogleHealthIfConnected(any(), eq(false))
             val vm = SavedMealsViewModel(meals, fitbit, gate)
             models.put("favourites", vm)
             val before = System.currentTimeMillis()
@@ -110,7 +110,7 @@ class FavouriteSyncIntentTest {
             assertEquals(favourite.imageUrl, saved.imageFileName)
             assertTrue(saved.timestamp in before..System.currentTimeMillis())
             if (connected) {
-                assertEquals(FitbitLogService.PENDING_MESSAGE, saved.fitbitSyncError)
+                assertEquals(GoogleHealthLogService.PENDING_MESSAGE, saved.fitbitSyncError)
                 assertNotNull(saved.fitbitSyncAttemptId)
             } else { assertNull(saved.fitbitSyncError); assertNull(saved.fitbitSyncAttemptId) }
             models.clear(); db.close(); db = open(); meals = logger()
@@ -118,7 +118,7 @@ class FavouriteSyncIntentTest {
             assertEquals(listOf(favourite), meals.getAllSavedMeals().first())
             models.put("reopened", SavedMealsViewModel(meals, fitbit, gate))
             assertEquals(1, meals.getAllMeals().first().size)
-            verify(fitbit, times(1)).logMealToFitbitIfConnected(any(), eq(false))
+            verify(fitbit, times(1)).logMealToGoogleHealthIfConnected(any(), eq(false))
         } finally { models.clear(); db.close(); context.deleteDatabase(name) }
     }
 }

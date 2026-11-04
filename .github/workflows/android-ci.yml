@@ -79,18 +79,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/candidate_delivery.py plan
 
-      - name: Prepare public Fitbit OAuth configuration
+      - name: Prepare credential-free build inputs
         id: inputs
-        env:
-          FITBIT_CLIENT_ID: ${{ env.TRUSTED_CANDIDATE == 'true' && secrets.FITBIT_CLIENT_ID || '' }}
         run: python3 .github/scripts/ci_support.py prepare-inputs
 
       - name: Set up Android build
         id: android
         uses: ./.github/actions/setup-android
 
-      # Only owner-triggered same-repository candidates contain the deliberately
-      # public OAuth configuration. AI keys are never build inputs; signing stays on main.
+      # Only owner-triggered same-repository candidates can be promoted.
+      # Provider credentials are never build inputs; signing stays on main.
       - name: Build debug and release R8 APKs
         run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease verifyModuleBoundaries verifySourceHygiene --max-workers=2 --stacktrace --console=plain
 
@@ -102,8 +100,6 @@ jobs:
 
       - name: Package the verified release candidate
         if: env.TRUSTED_CANDIDATE == 'true' && steps.inputs.outputs.candidate_ready == 'true' && steps.plan.outputs.pr_number != '0'
-        env:
-          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
         run: python3 .github/scripts/candidate_delivery.py pack
 
       - name: Retain the exact PR release candidate
@@ -118,8 +114,6 @@ jobs:
 
       - name: Package unsigned Play bundle from the same build
         if: env.TRUSTED_CANDIDATE == 'true' && steps.inputs.outputs.candidate_ready == 'true' && steps.plan.outputs.pr_number != '0'
-        env:
-          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
         run: python3 .github/scripts/candidate_delivery.py pack-play
 
       - name: Retain unsigned Play bundle for approved upload signing
@@ -169,7 +163,6 @@ jobs:
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          FITBIT_CLIENT_ID: ${{ secrets.FITBIT_CLIENT_ID }}
         run: python3 .github/scripts/hosted_release.py plan
 
       - name: Set up signing JDK
