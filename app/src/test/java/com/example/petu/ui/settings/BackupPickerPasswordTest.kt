@@ -32,7 +32,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
@@ -63,7 +66,8 @@ class BackupPickerPasswordTest {
                     BackupCrypto().decryptingOrPlain(raw, password).use { decoded ->
                         ZipInputStream(decoded).use { zip ->
                             assertEquals("backup.json", zip.nextEntry.name)
-                            assertTrue(zip.readBytes().toString(Charsets.UTF_8).contains("\"formatVersion\": 2"))
+                            val metadata = Json.parseToJsonElement(zip.readBytes().toString(Charsets.UTF_8)).jsonObject
+                            assertEquals(2, metadata.getValue("formatVersion").jsonPrimitive.int)
                         }
                     }
                 }

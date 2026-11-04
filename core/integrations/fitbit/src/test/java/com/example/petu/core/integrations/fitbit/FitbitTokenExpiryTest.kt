@@ -128,6 +128,50 @@ class FitbitTokenExpiryTest {
         client.close()
     }
 
+    @Test fun retiredCreateDeleteAndRefreshNeverReplayOrClearStoredGrants() = runBlocking {
+        for ((expired, create) in listOf(false to false, false to true, true to false, true to true)) {
+            val storage = Storage(expired)
+            val before = storage.values.toMap()
+            val paths = mutableListOf<String>()
+            val client = client(MockEngine { request ->
+                paths += request.url.encodedPath
+                respond("""{"errors":[{"errorType":"gone","message":"Retired API"}]}""", HttpStatusCode.Gone,
+                    headersOf(HttpHeaders.ContentType, "application/json"))
+            })
+            try {
+                val repo = FitbitAuthRepositoryImpl(client, storage.prefs)
+                val result = if (create) repo.logFood(FitbitFoodLogEntry("Synthetic meal", 1L, emptyMap())) else repo.deleteFoodLog(7)
+                assertTrue(result.exceptionOrNull() is FitbitServiceRetiredException)
+                assertEquals(1, paths.size)
+                assertEquals(expired, paths.single().contains("oauth2/token"))
+                assertEquals(before, storage.values)
+            } finally { client.close() }
+        }
+    }
+
+    @Test fun rejectedRefreshStillClearsAnInvalidGrantWithoutSendingTheFoodRequest() = runBlocking {
+        for ((status, body) in listOf(
+            HttpStatusCode.BadRequest to """{"error":"invalid_grant"}""",
+            HttpStatusCode.BadRequest to """{"errors":[{"errorType":"other"},{"errorType":"invalid_grant"}]}""",
+            HttpStatusCode.Unauthorized to "not JSON",
+        )) {
+            val storage = Storage(expired = true)
+            var calls = 0
+            val client = client(MockEngine { request ->
+                calls++
+                assertTrue(request.url.encodedPath.contains("oauth2/token"))
+                respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+            })
+            try {
+                val result = FitbitAuthRepositoryImpl(client, storage.prefs).deleteFoodLog(7)
+                assertTrue(result.exceptionOrNull()!!.message!!.contains("session has expired"))
+                assertEquals(1, calls)
+                assertNull(storage.values["fitbit_access_token"])
+                assertNull(storage.values["fitbit_refresh_token"])
+            } finally { client.close() }
+        }
+    }
+
     @Test fun rejectedCreateExpiresTokenWithoutReplayAndNextExplicitCreateRenews() = runBlocking {
         val storage = Storage(expired = false)
         var refreshes = 0; var creates = 0

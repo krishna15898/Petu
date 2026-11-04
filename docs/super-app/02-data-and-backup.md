@@ -84,7 +84,7 @@ nutrition profile prefs, and obviously has no concept of other apps. Import is a
 destructive replace-all. Export/import logic is split between
 `ExportImportViewModel` and `AutoBackupService` with duplicated envelope code.
 
-### v2 design: zip archive + per-app contributors
+### Versioned ZIP archive and per-app contributors
 
 The contract (in `:core:miniapp`, not `:core:backup` — see the note in
 `01-mini-app-contract.md` for why; `:core:backup` holds only the engine that
@@ -116,10 +116,12 @@ interface LegacyV1BackupImporter {
 }
 ```
 
-Archive layout (`petu_backup_<date>.zip`):
+Archive layout (inside the password-encrypted `.petu` file):
 
 ```
 backup.json
+payloads/
+  finance.json          (format 3: large domain record payloads)
 files/
   nutrition/images/<imageFileName>.jpg
   finance/...           (future: receipts)
@@ -130,7 +132,7 @@ each contributor's `BackupWriteContext`/`BackupReadContext` in a domain-scoped
 decorator) - a contributor just calls `ctx.putFile("images/x.jpg", file)` with a
 plain relative path and can never collide with another domain's files.
 
-`backup.json` envelope:
+Small archives keep the inline format 2 `backup.json` envelope:
 
 ```json
 {
@@ -145,6 +147,30 @@ plain relative path and can never collide with another domain's files.
 }
 ```
 
+Large record payloads use format 3. A domain either keeps `data` inline or uses
+`data: null` plus `dataFile: "payloads/<domain>.json"`, `dataBytes` (UTF-8 byte count)
+and `dataSha256` (lowercase SHA-256). The referenced JSON has exactly the same
+feature payload/schema as inline data; no records are omitted to fit the envelope.
+Only the engine reads/writes `payloads/`; feature file contexts remain scoped to
+`files/<domain>/`. Domain schema versions are independent of the archive format.
+
+Export stream-encodes each domain through a bounded private temporary file. Up to
+256 KiB per domain and 1 MiB combined remain inline; larger payloads are copied into
+the archive one at a time. Compact metadata remains limited to 4 MiB. Record JSON
+is limited to 64 MiB per domain and 128 MiB combined. The existing limits of 64
+domains, 512 ZIP entries, 128 MiB per file and 1 GiB total extracted files still
+apply, including record files in the entry/total bounds. Temporary files are
+removed on success, error or cancellation. These bounds apply to manual/automatic
+exports, user imports and pre-import rollback/recovery snapshots alike.
+
+Import supports inline format 2, format 3 and historical bare JSON. Before any
+contributor mutates live state, it validates every record reference: the exact
+domain-owned path, exclusive inline/file representation, presence, declared and
+actual size, digest and valid JSON. Missing, unreferenced, duplicate, traversal or
+oversized entries are rejected. Unknown domains receive the same archive checks
+before being discarded. Payloads are decoded one domain at a time. Older app
+versions reject format 3 safely; small format 2 exports remain readable by them.
+
 Engine behavior:
 
 - Manual export/import opens, encrypts/decrypts, stages, validates and copies backup
@@ -156,8 +182,8 @@ Engine behavior:
   buffering so it cannot be mistaken for EOF.
 
 - **Export**: iterate `MiniAppRegistry` contributors + a built-in `shell` contributor;
-  stream the zip through SAF exactly as today (`ACTION_CREATE_DOCUMENT`, and the
-  auto-backup `DocumentFile` tree flow carries over, writing `.zip` instead of `.json`).
+  stream the encrypted ZIP through SAF (`ACTION_CREATE_DOCUMENT` for manual export,
+  `DocumentFile` tree for automatic backup).
 - **Import**: check `formatVersion`. Unknown domains in the file are skipped, including retired mini-apps.
   Their files are path/size validated during staging, then discarded; unknown
   data is not re-exported. Each contributor receives its own `payloadVersion` and
