@@ -11,7 +11,7 @@ Do not invoke async-only `cancelProcess` on this path; upstream #2422 reports st
 session teardown after mid-decode cancellation on iOS 0.12; that is not an Android
 0.17.1 reproduction. No safe synchronous interrupt path is verified here. Native CPU work
 cannot safely be interrupted on the pinned SDK.
-Do not depend on single-use async terminal callbacks on pinned 0.17.1 (upstream #3266).
+Do not depend on single-use async terminal callbacks (upstream #3266 reports failures on 0.17.1).
 A cached engine
 must match the artifact and satisfy the requested backends; a vision-enabled engine
 can also serve text. Clear identity before engine replacement. Load the image
@@ -33,11 +33,11 @@ rows accurate. Deleting a selected model retains selection, never enables billin
 
 ## Structured output and compatibility
 
-LiteRT-LM 0.17.1 supports JSON Schema constrained decoding. For typed tasks, enable
+LiteRT-LM 0.18.0 supports JSON Schema constrained decoding. For typed tasks, enable
 `ConversationConfig.enableResponseFormat` and pass the task's exact schema through
 `ResponseFormat.json` on the same generation. Add only the local llguidance
 whitespace annotation described in Shared Infrastructure; semantic task constraints
-remain intact. Pinned 0.17.1 and 0.18.0 build the constraint token table from raw
+remain intact. Both 0.17.1 and 0.18.0 build the constraint token table from raw
 SP/BPE spellings (upstream #3510). Nutrition's compact ASCII-key numeric object
 avoids literal-space labels, repeated unit/name rows and unbounded arrays; its
 explicit task serializer converts the wire values to unchanged canonical DTOs.
@@ -58,7 +58,7 @@ LiteRT-LM 0.17.1's Lfm2DataProcessor rejects constrained decoding for the invest
 LFM2.5 VL fixB bundles in native Linux CPU execution. That is a host compatibility
 failure, not physical Android acceptance. Do not disable the task's JSON constraints
 or add an unsupported bundle merely because unconstrained generation is possible.
-LiteRT-LM 0.17.1 requires aligned coroutines 1.11.0 at runtime. Stream Ktor response
+LiteRT-LM 0.18.0 requires aligned coroutines 1.11.0 at runtime. Stream Ktor response
 channels directly rather than using its blocking input-stream bridge, which exposed
 an internal coroutine ABI mismatch. The shared task boundary catches exceptions and
 LinkageError during provider construction and generation as failed tasks, without
@@ -86,8 +86,8 @@ references alone do not prove these methods survived. Keep this check aligned wi
 the pinned JNI implementation when upgrading LiteRT-LM. Do not remove thinking or
 JSON constraints to conceal a packaging failure.
 
-The [pinned response-format API](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/kotlin/java/com/google/ai/edge/litertlm/ResponseFormat.kt)
-and [conversation configuration](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/kotlin/java/com/google/ai/edge/litertlm/Config.kt)
+The [pinned response-format API](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.18.0/kotlin/java/com/google/ai/edge/litertlm/ResponseFormat.kt)
+and [conversation configuration](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.18.0/kotlin/java/com/google/ai/edge/litertlm/Config.kt)
 define this constraint support. Compilation verifies the bindings; successful native
 Gemma text/photo generation still requires physical-device acceptance.
 
@@ -116,7 +116,7 @@ artifact's capabilities. Mark only this native catalog entry text-and-image. Oth
 current local entries stay text-only. AI Models shows this explicitly; Nutrition
 disables camera/gallery for a text-only selection while retaining text/voice paths.
 
-Pinned LiteRT-LM 0.17.1 exposes `Content.ImageBytes(ByteArray)` and
+Pinned LiteRT-LM 0.18.0 exposes `Content.ImageBytes(ByteArray)` and
 `Contents.of(List<Content>)`. Use CPU text and add CPU vision for image-bearing
 Gemma requests; preserve ordered text/image parts and original JPEG bytes. Image-only requests
 are valid: Nutrition puts the instructions in `system` and sends only an image part.
@@ -130,9 +130,9 @@ vendor AAR uses Java 21 bytecode); Android compilation checks actual API binding
 Evidence:
 
 - [Pinned native Gemma model card](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/blob/b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1/README.md)
-- [Pinned Kotlin multimodal API](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/docs/api/kotlin/getting_started.md#5-multi-modality)
-- [Native vision encoder/adapter CPU implementation](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/runtime/executor/vision_litert_compiled_model_executor.cc)
-- [Upstream CPU vision tests](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.17.1/runtime/executor/vision_litert_compiled_model_executor_test.cc)
+- [Pinned Kotlin multimodal API](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.18.0/docs/api/kotlin/getting_started.md#5-multi-modality)
+- [Native vision encoder/adapter CPU implementation](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.18.0/runtime/executor/vision_litert_compiled_model_executor.cc)
+- [Upstream CPU vision tests](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.18.0/runtime/executor/vision_litert_compiled_model_executor_test.cc)
 
 These verify API/artifact capability, not phone nutrition quality or memory/latency.
 Physical-device photo inference remains required acceptance; do not run this native

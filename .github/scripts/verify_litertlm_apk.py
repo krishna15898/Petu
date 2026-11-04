@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify named JNI contracts in the actual minified APK, without running inference.
 
-Contracts come from LiteRT-LM v0.17.1's kotlin/.../jni/litertlm.cc. Reading defined
+Contracts come from LiteRT-LM v0.18.0's kotlin/.../jni/litertlm.cc. Reading defined
 DEX methods (not string references or R8 mapping entries) detects removal, renaming,
 signature changes and static conversion. No APK string values are printed.
 """

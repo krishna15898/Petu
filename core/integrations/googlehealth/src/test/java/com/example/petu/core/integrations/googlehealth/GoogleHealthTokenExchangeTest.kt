@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
@@ -39,6 +40,7 @@ class GoogleHealthTokenExchangeTest {
 
     @Test fun unlinkedAccountPermissionsRateLimitsOutagesAndNonJsonErrorsAreSafeAndFailOnce() = runBlocking {
         for ((status, reason) in listOf(400 to "ACCOUNT_NOT_LINKED", 403 to "SERVICE_DISABLED", 401 to "REJECTED", 429 to "LIMIT", 503 to "OUTAGE")) {
+            ShadowLog.clear()
             var count = 0
             HealthFixture {
                 count++
@@ -49,6 +51,11 @@ class GoogleHealthTokenExchangeTest {
                 val error = f.repository.connect("new@example.test", "synthetic-access", GoogleHealthConfig.SCOPES).exceptionOrNull()!!
                 assertFalse(error.message!!.contains("synthetic-secret"))
                 assertEquals(before, f.prefs.all); assertEquals(1, count)
+                val logs = ShadowLog.getLogsForTag("Petu").joinToString { it.msg }
+                assertTrue(logs.contains("status=$status"))
+                assertFalse(logs.contains("synthetic-secret"))
+                assertFalse(logs.contains("synthetic-access"))
+                assertFalse(logs.contains("new@example.test"))
                 if (status == 400) assertTrue(error.message!!.contains("Link this Google account"))
             }
         }
