@@ -36,16 +36,16 @@ These are coverage areas, not additional suites to run alongside `ciUnitTest`.
 | Area | Distinct invariants to keep covered |
 | --- | --- |
 | Spends | Relevant capture / dedupe; amount, direction, merchant digits and dates; reusable format/prompt rules and applied revisions; filters; live analysis updates preserve unsaved edits. |
-| Nutrition | Typed nutrient normalization and totals; text/photo/voice inputs; notification routing by saved status; local meal deletion is immediate while bounded Fitbit cleanup stays durable and independent. |
+| Nutrition | Typed nutrient normalization and totals; text/photo/voice inputs; notification routing by saved status; local meal deletion is immediate while bounded Google Health cleanup stays durable and independent. |
 | Period | Cycle/date boundaries, predictions, symptom persistence and history formatting. |
 | Durable analysis | Pinned model/generation; pending/running/success/failure; stale result rejection after retry/delete/import; cancellation; one failed attempt, explicit retry only. |
-| AI / credentials | Routing and capabilities; malformed JSON/stream completion; quota/auth guidance; PKCE/OIDC/callback checks; grant rotation, revocation and account isolation; Fitbit 401 expiry without replay; token-error status before decoding, safe error guidance and HTTP 410 retirement across sign-in/refresh/food calls while retaining credentials and saved meals. |
+| AI / credentials | Routing and capabilities; malformed JSON/stream completion; quota/auth guidance; PKCE/OIDC/callback checks; grant rotation, revocation and account isolation; Google Health account/scope verification, native token renewal without API replay, canonical resource ownership, JSON/operation responses, unknown-create guards and legacy ID/backup migration. |
 | Backup / persistence | Historical Room migrations; export/import records, rules, photos and split history; large recent history beyond 4 MiB without dropping records; inline v2 and streamed v3 payload compatibility; record path/size/hash/JSON rejection before mutation; large rollback/restart recovery; automatic encrypted replacement retains the previous backup until success; excluded credentials; retired-store cleanup preserves retained data. |
 | Nearby sharing | Allocation totals; approved/pinned peers; version/digest/replay checks; failed deliveries and discovery stay paused across restart; unrelated new work remains eligible. |
 | Runtime / shell / build | Download bounds/checksums and coroutine ABI regression; registry/provider choices; user-key preservation and legacy-seed removal; cached source/module guards detect changed inputs; CI candidate source/version/input validation. |
 
 Use fake clocks, network/storage responses and synthetic credentials. No live LLM,
-Fitbit requests or paid tokens in unit tests. New durable state needs one owning
+Google Health requests or paid tokens in unit tests. New durable state needs one owning
 round-trip/migration case; a second identical backup test adds no coverage.
 
 ## Local emulator prerequisite
@@ -79,7 +79,7 @@ and the distinction between fixtures and a running Android app.
   navigation and deletion confirmation. Successful details must show saved values.
 - Export fixture data, restore on a fresh test installation, and compare retained
   records/rules/photos/splits. Reconnect excluded credentials explicitly.
-- Exercise real browser/provider/Fitbit login, cancellation, expiry and plan errors
+- Exercise real browser/provider/Google Health login, cancellation, expiry and plan errors
   when those paths change. Mocks do not prove account eligibility or live access.
 - For sharing changes, use two devices on Wi-Fi: approval, duplicate delivery,
   disconnect/restart and explicit Retry. For Period UI changes, check date selection
@@ -106,7 +106,7 @@ Android work, and superseded PR runs cancel. The single `verify-pr` job builds
 APKs. Local test requirements remain unchanged.
 
 Every build ships without AI provider keys. Owner-triggered same-repository PR
-candidates compile only the public Fitbit OAuth client ID and retain the unsigned
+candidates use credential-free Google package/certificate registration and retain the unsigned
 release APK plus provenance for three days. Fork/unapproved builds cannot supply
 production candidates. Signing keys stay on main.
 
@@ -119,3 +119,21 @@ hosted build success and signing success are different evidence; report each
 accurately. Preserve strict configuration caching and build caching.
 
 Security-review context: [docs/threat-model.md](docs/threat-model.md).
+
+### Explicit Google Health account acceptance
+
+Register the installed `com.srikrishna.petu` package/certificate in the enabled
+Google Health project and connect a test account in Settings. On that local phone,
+use a dedicated test device with matching debug/androidTest signatures; keep any
+installed production app and its data intact. Opt in explicitly:
+
+```bash
+adb shell am instrument -w -e class com.example.petu.GoogleHealthLiveIntegrationTest -e googleHealthLive true com.srikrishna.petu.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+This check uses the real native grant, creates one temporary meal, reads back its
+name/calories, replaces it, verifies the old resource is absent, then verifies
+background deletion remotely. Cleanup touches only its test records. Unconfirmed
+uploads remain available for review. The test is skipped without the explicit
+argument; ordinary local gates compile it, and hosted CI never executes it. A
+passing MockEngine/Room test is protocol evidence, not live Google acceptance.

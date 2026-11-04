@@ -73,7 +73,7 @@ class CandidateDeliveryTest(unittest.TestCase):
                 stream.truncate(512 * 1024**2 + 1)
             with self.assertRaisesRegex(ValueError, "oversized"):
                 candidate.pack_play_bundle()
-            with patch.dict(os.environ, {"FITBIT_CLIENT_ID": "changed"}):
+            with patch.object(candidate.ci, "input_fingerprint", return_value="changed"):
                 with self.assertRaisesRegex(ValueError, "current verified"):
                     candidate.pack_play_bundle()
             self.assertFalse(Path("play-bundle").exists())

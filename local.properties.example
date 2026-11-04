@@ -1,20 +1,10 @@
-# Copy this file to local.properties (already gitignored - never commit real
-# values) and fill in only the integrations needed for the build. Local Android
-# Studio / `./gradlew assembleDebug` builds can leave these values blank; online
-# AI needs a provider key and Fitbit needs its registered client ID.
-#
-# --- Fitbit ---
-# Register an app at https://dev.fitbit.com/apps/new to get a client ID:
-#   - OAuth 2.0 Application Type: Client
-#   - Redirect URL: petuapp://logincallback
-# Fitbit's OAuth2 flow is Authorization Code + PKCE for a public client, so
-# there is no client secret to configure - only the client ID below. The
-# OAuth/API endpoint URLs are public and hardcoded in FitbitConfig.kt.
-#
-# --- AI providers ---
-# AI provider keys are never compiled into Petu. Add your own keys on the device
-# in Settings > AI Provider Keys. Local models do not require online keys.
-# sdk.dir is normally written automatically by Android Studio on first sync.
+# Android Studio normally writes sdk.dir automatically; otherwise set it locally.
 # sdk.dir=/path/to/Android/sdk
-
-FITBIT_CLIENT_ID=
+#
+# No provider credentials are compiled into Petu. Add AI API keys on the device
+# in Settings > AI Provider Keys. Local models need no online keys.
+#
+# Google Health uses native Google authorization. Enable Google Health API in the
+# Cloud project, register Petu's Android package and signing certificate SHA-1,
+# and configure consent scopes/test users. There is no client secret or OAuth
+# value to place in this file. See docs/super-app/03-shared-infra.md.

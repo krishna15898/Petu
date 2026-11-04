@@ -58,14 +58,14 @@ class NutritionRetryModelTest {
     }
     @Test fun deletingRunningMealInvalidatesRowBeforeCancellingItsGeneration() = runBlocking {
         val meal = LoggedMeal(id = 7, foodName = "Synthetic meal", imageFileName = null, timestamp = 0,
-            nutrients = emptyList(), analysisStatus = "RUNNING", analysisJobId = "synthetic-job", fitbitLogId = 77)
+            nutrients = emptyList(), analysisStatus = "RUNNING", analysisJobId = "synthetic-job", googleHealthLogName = "users/test-user/dataTypes/nutrition-log/dataPoints/77")
         val meals = mock<MealLogger>()
         whenever(meals.getMealById(7)).thenReturn(meal)
         val scheduler = mock<NutritionLocalAnalysisScheduler>()
         val dates = mock<LocalDateSource>()
         whenever(dates.current).thenReturn(MutableStateFlow(LocalDay(LocalDate.of(2026, 10, 9), ZoneId.of("UTC"))))
         val gate = BackupStateGate(RuntimeEnvironment.getApplication())
-        val remote = mock<com.example.petu.feature.nutrition.domain.async.FitbitMealDeletionScheduler>()
+        val remote = mock<com.example.petu.feature.nutrition.domain.async.GoogleHealthMealDeletionScheduler>()
         val deletion = com.example.petu.feature.nutrition.domain.service.MealDeletionService(meals, gate, scheduler, remote)
         val model = DailyAnalysisViewModel(meals, mock(), scheduler, mock(), gate, dates, SavedStateHandle(), deletion)
         store.put("daily", model)
@@ -74,7 +74,7 @@ class NutritionRetryModelTest {
         inOrder(meals, scheduler, remote) {
             verify(meals).deleteMealById(7)
             verify(scheduler).cancel(7, "synthetic-job")
-            verify(remote).enqueue(77)
+            verify(remote).enqueue("users/test-user/dataTypes/nutrition-log/dataPoints/77")
         }
     }
 

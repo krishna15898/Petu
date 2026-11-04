@@ -24,11 +24,12 @@ and promotes the saved APK after merge without running Gradle. Keep that flow in
 All tests and lint run locally, before pushing.
 
 The same trusted PR build now assembles and retains a separate unsigned Play bundle
-artifact with the public Fitbit OAuth configuration and source/input/hash provenance.
+artifact with credential-free inputs and source/input/hash provenance.
 Use `play-bundle-pr-<pr>-<run>-<attempt>` from that successful owner-built run when
 preparing upload signing; it expires after three days. Keep it separate from the
 two-file APK candidate consumed by main. Local unsigned bundles are preparation
-evidence and may lack production public OAuth configuration. Neither a local test
+evidence; native Google authorization additionally requires the installed package/certificate
+to be registered in the enabled Google Health project. Neither a local test
 signature nor an Actions artifact is a Play-upload signature. Verify the registered
 upload certificate before signing; this does not change automatic APK publication.
 
@@ -41,8 +42,8 @@ Use JDK 17, the configured Android SDK and a clean, verified checkout. Set
 `PETU_VERSION_CODE` and `PETU_VERSION_NAME` explicitly; the code must exceed all
 previous Play/installable releases. Do not ship the local development defaults.
 All builds ship without provider API keys, as specified in
-[ADR-003](adr/ADR-003-llm-provider-abstraction.md). CI supplies only the public Fitbit
-OAuth client ID. Old personal keys in already distributed APKs must be revoked at
+[ADR-003](adr/ADR-003-llm-provider-abstraction.md). Google authorization uses registered Android package/certificate identity; CI supplies
+no OAuth credential. Old personal keys in already distributed APKs must be revoked at
 the provider; deleting a GitHub secret cannot revoke those copies.
 
 ```bash
@@ -93,7 +94,7 @@ selection and speech recognition use system entry points.
 
 The source stays private. A public privacy-policy URL must be accessible without
 repository access and must be reachable inside the app. Maintain accurate data-flow,
-retention/deletion, backup, third-party AI/Fitbit, notification-access and nearby
+retention/deletion, backup, third-party AI/Google Health, notification-access and nearby
 sharing disclosures. Local-first does not mean every operation stays on-device.
 Use the [threat model](../threat-model.md) and actual provider configuration as inputs,
 not an assumption that optional transfers are exempt from disclosure.

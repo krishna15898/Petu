@@ -83,22 +83,20 @@ class PlanningTest(unittest.TestCase):
                 self.assertNotEqual(original, CI.input_fingerprint(dict(keys, **{key: "changed"})))
         self.assertEqual(original, CI.input_fingerprint(dict(reversed(list(keys.items())))))
 
-    def test_empty_release_inputs_fail_without_writing(self):
+    def test_releases_need_no_provider_credentials(self):
         with tempfile.TemporaryDirectory() as root, working_directory(root), \
-                patch.dict(os.environ, {"GITHUB_EVENT_NAME": "push"}, clear=True):
-            with self.assertRaises(RuntimeError):
-                CI.prepare_inputs()
-            self.assertFalse(Path("local.properties").exists())
+                patch.dict(os.environ, {"GITHUB_EVENT_NAME": "push"}, clear=True), \
+                patch.object(CI, "output") as output:
+            CI.prepare_inputs()
+            self.assertEqual("", Path("local.properties").read_text())
 
-    def test_pr_without_secrets_still_has_build_inputs_but_no_candidate(self):
+    def test_pr_without_secrets_has_credential_free_candidate(self):
         with tempfile.TemporaryDirectory() as root, working_directory(root), \
                 patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request"}, clear=True), \
                 patch.object(CI, "output") as output:
             CI.prepare_inputs()
-            output.assert_called_once_with("candidate_ready", False)
-            self.assertEqual(set(Path("local.properties").read_text().splitlines()), {
-                "FITBIT_CLIENT_ID=",
-            })
+            output.assert_called_once_with("candidate_ready", True)
+            self.assertEqual("", Path("local.properties").read_text())
 
     def test_minified_navigation_enum_must_keep_its_reflective_class_name(self):
         with tempfile.TemporaryDirectory() as root, working_directory(root):
@@ -119,7 +117,7 @@ class PlanningTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, working_directory(root), \
                 patch.dict(os.environ, inputs, clear=True), patch.object(CI, "output") as output:
             CI.prepare_inputs()
-            self.assertEqual("FITBIT_CLIENT_ID=public-client\n", Path("local.properties").read_text())
+            self.assertEqual("", Path("local.properties").read_text())
             output.assert_called_once_with("candidate_ready", True)
         self.assertEqual(CI.input_fingerprint(inputs), CI.input_fingerprint({"FITBIT_CLIENT_ID": "public-client"}))
 

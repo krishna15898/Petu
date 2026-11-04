@@ -1,7 +1,7 @@
 # Feature Spec — Nutrition (`:feature:nutrition`)
 
 Nutrition owns meals, saved meals, daily totals/targets and capture/edit flows.
-Shared AI and Fitbit adapters live in core; feature prompts and data stay here.
+Shared AI and Google Health adapters live in core; feature prompts and data stay here.
 
 ## Mini-app integration
 
@@ -9,17 +9,17 @@ Shared AI and Fitbit adapters live in core; feature prompts and data stay here.
 - `dashboardCard`: daily calories vs. target + "Log a meal" action (data from
   `LoggedMealDao.getMealsForDay` + targets).
 - `settingsEntries`: contributes the feature-owned Daily Nutrition Targets,
-  Favourite meals and Connect to Fitbit controls directly to main Settings.
+  Favourite meals and Connect to Google Health controls directly to main Settings.
   The same group is reused by `NutritionSettingsScreen`, reached via the gear
-  icon on `DailyAnalysisScreen`; Fitbit retains its explicit connection action.
-- `backupContributor`: domain `nutrition` v5 — meals, **saved meals**, targets,
+  icon on `DailyAnalysisScreen`; Google Health retains its explicit connection action.
+- `backupContributor`: domain `nutrition` v6 — meals, **saved meals**, targets,
   profile prefs, plus meal images via `BackupWriteContext.putFile`.
 - Nav graph: `capture → analysis ⇄ dailyLog`, `savedMeals`, `textInput`, targets
   screens — converted to `@Serializable` routes; the URL-encoded-JSON argument
   passing (`savedMealJson`, `textResult`) becomes typed route args / shared
   ViewModel state.
 
-## AI and Fitbit behavior
+## AI and Google Health behavior
 
 Meal analysis, AI edits and target calculation use Nutrition’s model selection
 and pin it in their background queue. ChatGPT in
@@ -33,22 +33,23 @@ diagnostics; raw native messages and user input are never part of that guidance.
 Existing meals/profile input and current targets survive failed attempts. Import
 preserves failed state while assigning fresh generations; only pending/interrupted
 jobs resume automatically. Photo input requires a model with implemented image support.
-Fitbit failures keep local meal changes and a durable per-meal retry handle.
-The legacy Fitbit service is retired (see [shared integration](../03-shared-infra.md)).
-Its HTTP 410 response keeps the saved meal, remote link and retry handle; nutrient
-details explain that Google Health support is required instead of recommending
-another reconnect to the retired service. Working Google Health sync is not yet
-implemented. Local logging/editing remain available.
-Daily Nutrition shows only a small Fitbit logo beside the meal time while an account
-is linked: red until the current meal is synced, Fitbit teal after success, and
+Google Health failures keep local meal changes and a durable per-meal retry handle.
+The connection uses native Google authorization, verified Health account identity
+and account-bound resource names (see [shared integration](../03-shared-infra.md)).
+Legacy Fitbit numeric IDs remain preserved until explicit user review/removal of
+the previous remote copy. They are never converted to Google resource names.
+Daily Nutrition shows only a small sync badge beside the meal time while an account
+is linked: red until the current meal is synced, teal after success, and
 hidden when unlinked. A remote ID alone is not success if a newer edit or sync is
-pending/failed. Connection changes update the badges live. Cards contain no Fitbit
+pending/failed. Connection changes update the badges live. Cards contain no Google Health
 error paragraph or retry button; nutrient details retain the saved error and explicit
-Fitbit-only Retry. Automatic sync failures produce no failure toast and do not turn
+Google Health-only Retry. Automatic sync failures produce no failure toast and do not turn
 successful meal analysis/save feedback into an error. AI completion still reports
-the successful analysis. Retry never reruns AI.
-Full meal edits replace the Fitbit entry: its edit endpoint only supports quantity
-and calories, not a new name/date/macros. Delete the saved remote ID once; only after
+the successful analysis. Its completion fence ignores remote-sync bookkeeping
+(resource links, error/attempt, unconfirmed-write marker and operation name), while
+still rejecting genuine meal or analysis changes. Retry never reruns AI.
+Full meal edits replace the Google Health entry: Google does not support modifying anonymous
+nutrition logs after creation. Delete the saved remote ID once; only after
 success (or 404) clear that matching ID durably, then create the current saved meal
 and attach its returned ID. A failed deletion retains the old ID; a failed creation
 retains no ID, so explicit Retry creates without repeating a confirmed deletion.
@@ -62,30 +63,32 @@ queued snapshots send nothing. Cancellation retains the newer retry handle. A ne
 edit is new work; failed work still requires explicit Retry. Manual saves (including
 favourite quick logging) and AI completion commit the sync retry handle with new
 nutrients before external sync. Local success still navigates to Daily Nutrition.
-Manual Save/Update admits one operation at a time while its local write and Fitbit
+Manual Save/Update admits one operation at a time while its local write and Google Health
 request finish; repeated taps cannot create another meal or repeat the update.
-Fitbit dates use the meal's local day in ISO Gregorian format with ASCII digits,
-independent of the device language or display calendar.
+Google Health receives the original RFC 3339 instant and local UTC offset, independent
+of the display locale. Fractions and nutrient units are preserved/conformed to API units.
 Startup and import never retry failed sync automatically;
 import gives retry handles fresh identities. Older responses cannot clear or replace
 a newer attempt, restored state or a changed food payload. Expiry is checked
 before a later user attempt, without replaying a failed API request. Confirmed meal deletion from both Daily Nutrition and nutrient details removes the local
-row first and cancels its analysis/notifications without waiting for Fitbit. A linked
-Fitbit cleanup intent is committed atomically with local removal in a device-local
+row first and cancels its analysis/notifications without waiting for Google Health. A linked
+Google Health cleanup intent is committed atomically with local removal in a device-local
 outbox. Startup recovers unscheduled intents into independent unique WorkManager
 work; enqueue failure cannot lose the log ID. Attempts are persisted before sending,
 and retired intents prevent late work from sending again. There is one initial
 attempt plus at most three retries, with linear 10-second backoff and a 30-second
 limit per attempt. Success (including an already-absent log) is silent; final failure
 persists a delivery receipt before retiring the cleanup intent. The foreground
-consumer shows “Couldn't delete this meal from Fitbit.” and then acknowledges it;
+consumer shows “Couldn't delete this meal from Google Health.” and then acknowledges it;
 a headless process stop cannot lose the warning. Receipt write failure retains the
 cleanup handle without sending a fifth request. Abrupt death after showing but before
 acknowledgement may repeat the toast. This never restores the local meal. Leaving the screen does not cancel cleanup. This is
-the owner-authorized exception to automatic retry restrictions; AI and other Fitbit
+the owner-authorized exception to automatic retry restrictions; AI and other Google Health
 operations retain fail-fast behavior.
-An already-started Fitbit creation request completes inside a cancellation-shielded
-section bounded by the configured 60-second HTTP request timeout. Its returned ID
+An already-started Google Health creation request completes inside a cancellation-shielded
+section with a configured 60-second HTTP request timeout and a separate
+30-second native authorization bound. Rejected-token cache invalidation is bounded
+to 10 seconds and never replays the failed API request. Its returned ID
 is atomically attached to the current meal, preserving concurrent fields, or queued
 for deletion if the meal disappeared or already has another ID. A stale restore
 generation queues cleanup instead of attaching to an imported/reused row. Ordinary
@@ -94,6 +97,19 @@ Local deletion never waits for this section; it also cannot resurrect the meal o
 a delivered ID when the analysis job is cancelled. No creation retry is introduced.
 If the server commits but the connection/process dies before delivering any ID,
 the remote outcome is unknown; the app never guesses IDs or deletes by meal text.
+Before creation, persist a write marker independently of ordinary edits. A pending
+operation, uncertain server result or process stop keeps this marker and any returned
+operation name. Retry first requires the user to check/remove a possible remote copy
+and explicitly authorize a new upload. Legacy Fitbit links use the same review gate.
+Create admission also commits the actual upload name/time/account to a device-only
+journal. If the local meal is deleted or replaced by restore before an uncertain
+result, Settings retains an unconfirmed-upload reminder for explicit food-log
+review. A confirmed result instead attaches or queues cleanup and retires the
+journal entry. No journal entry is automatically uploaded again.
+A pending deletion retains its existing resource and can be explicitly retried
+idempotently. Same-install cleanup receipt storage keeps its historical namespace;
+old WorkManager class names resolve to a compatibility worker that never calls the
+retired endpoint. Legacy numeric cleanup handles remain preserved in their old table.
 
 Four `LlmTask`s (see `03-shared-infra.md` §1 table), prompts centralized in
 `NutritionPrompts`. Typed task invariants:
@@ -187,7 +203,7 @@ system-speech transcripts, camera photos, and gallery photos all persist a pendi
 - Daily Nutrition renders Waiting/Analyzing state immediately and excludes empty
   nutrients from totals until the same row is updated;
 - foreground WorkManager executes the pinned model, whether it is local or online,
-  normalizes the result, updates the existing row, syncs Fitbit, and posts completion
+  normalizes the result, updates the existing row, syncs Google Health, and posts completion
   macros when notifications are allowed;
 - deleting a pending/running/failed meal requires confirmation; deletion cancels
   its unique work and immediately clears that meal’s ongoing/result notifications.
@@ -216,7 +232,7 @@ Favourite meals are structured data and bypass AI entirely.
 AI meal edits use the same durable worker: save the instruction, draft nutrition,
 selected model and fresh generation, then return immediately to Daily Nutrition.
 The existing row shows **Editing meal…** and retains its prior nutrients, photo,
-date and Fitbit link until success. A failed edit keeps its instruction for explicit
+date and Google Health link until success. A failed edit keeps its instruction for explicit
 Retry; deletion/import fences also reject late edit results. Nutrition backup v3
 carries pending edit instructions; older archives default to ordinary analysis.
 The Today, Yesterday and Past date shortcuts spread across the available row.
@@ -232,8 +248,8 @@ software-decoded pixels; stored JPEGs must not apply that orientation again.
 Nutrients fits the whole photo without stretching or cropping. Rotate photo turns
 an older incorrectly oriented image clockwise. A logged meal saves a new uniquely
 named image and atomically replaces only its expected image reference; nutrients,
-dates and Fitbit links remain unchanged. A photo-only change does not invalidate an
-already queued food sync, since the image is not part of Fitbit's food payload;
+dates and Google Health links remain unchanged. A photo-only change does not invalidate an
+already queued food sync, since the image is not part of Google Health's food payload;
 the rotate action itself starts no AI or remote sync. Keep the original file and request normal
 automatic backup after a successful reference change. Existing nutrition backups
 already carry the referenced image, so no payload/schema migration is needed.
@@ -306,4 +322,4 @@ they do not change saved meals or targets.
 
 Manual targets keep unsaved edits when returning from AI target setting. Background results update saved goals; clean draft fields follow those updates while unsaved manual edits and validation errors remain. Reloading a logged meal after process recreation retains its unsaved manual nutrient draft, original comparison source and picked date. The date draft belongs to that meal-detail entry; opening another meal or favourite does not inherit it. Picking a date preserves the logged meal's time of day and changes no saved record until explicit **Save changes**. A new successful explicit AI edit replaces the draft once; loading or failed AI requests do not.
 
-Nutrition mutations participate in the shared backup state gate. Commands capture the restore generation at the UI event, and durable commits reject stale commands after import or incomplete recovery. Provider and Fitbit calls run outside short stable state leases; failed or stale commits keep local drafts and show actionable feedback.
+Nutrition mutations participate in the shared backup state gate. Commands capture the restore generation at the UI event, and durable commits reject stale commands after import or incomplete recovery. Provider and Google Health calls run outside short stable state leases; failed or stale commits keep local drafts and show actionable feedback.

@@ -18,7 +18,7 @@ object NotificationListenerAccess {
     fun isEnabled(context: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
-    /** Mirrors FitbitConnectLauncher's try/catch+Toast fallback for launching outside the normal permission flow. */
+    /** Mirrors GoogleHealthConnectLauncher's try/catch+Toast fallback for launching outside the normal permission flow. */
     fun openSettings(context: Context) {
         try {
             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))

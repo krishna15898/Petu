@@ -14,7 +14,11 @@ data class LoggedMeal(
     val imageFileName: String?,
     val timestamp: Long,
     val nutrients: List<NutrientDetail>,
+    val googleHealthLogName: String? = null,
+    /** Numeric IDs are retained for old archives; they are never used as Google Health resource IDs. */
     val fitbitLogId: Long? = null,
+    val googleHealthWriteState: String? = null,
+    val googleHealthOperationName: String? = null,
     /** null for normal/completed meals; PENDING/RUNNING/FAILED for durable AI work. */
     val analysisStatus: String? = null,
     /** Original text/voice transcript, or the serialized meal draft for a pending edit. */
@@ -26,7 +30,7 @@ data class LoggedMeal(
     val analysisError: String? = null,
     /** Pending AI edit; existing nutrients remain available until a successful result. */
     val analysisEditInstruction: String? = null,
-    /** Retained until Fitbit succeeds; pending attempts also survive process death. */
+    /** Retained until GoogleHealth succeeds; pending attempts also survive process death. */
     val fitbitSyncError: String? = null,
     /** Fences an older sync response after another edit/retry. */
     val fitbitSyncAttemptId: String? = null,

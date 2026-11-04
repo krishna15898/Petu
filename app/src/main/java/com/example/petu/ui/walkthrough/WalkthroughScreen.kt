@@ -60,7 +60,7 @@ fun WalkthroughScreen(
                     WalkthroughScreenshot(R.drawable.walkthrough_backup, IntRect(42, 1310, 1038, 1700),
                         "Settings → Backup & Restore", "Backup & Restore screenshot showing Export encrypted data and Import data")
                     WalkthroughCard("Your backups, your choice", "Save password-encrypted backups wherever you choose. Keep the password safe—you need it to restore your data.")
-                    WalkthroughCard("You control what is shared", "Online AI, Fitbit, sharing and notification access are optional.")
+                    WalkthroughCard("You control what is shared", "Online AI, Google Health, sharing and notification access are optional.")
                 }
                 1 -> {
                     Text("AI can stay on your phone", style = MaterialTheme.typography.headlineMedium)
@@ -68,7 +68,7 @@ fun WalkthroughScreen(
                     WalkthroughScreenshot(R.drawable.walkthrough_local_models, IntRect(42, 515, 1038, 1030),
                         "Settings → AI Model Settings → Local", "AI Models screenshot showing the Local provider and model selector")
                     WalkthroughCard("Choose the right model", "Most local models support text. Choose a text-and-image model for meal photos. Speed and accuracy vary; check the results.")
-                    WalkthroughCard("When internet is needed", "Downloads, online AI and Fitbit need internet. Online AI sends the text or photos you analyze to your selected provider.")
+                    WalkthroughCard("When internet is needed", "Downloads, online AI and Google Health need internet. Online AI sends the text or photos you analyze to your selected provider.")
                 }
                 2 -> {
                     Text("Three spaces, one app", style = MaterialTheme.typography.headlineMedium)

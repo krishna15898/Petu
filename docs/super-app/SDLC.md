@@ -54,7 +54,8 @@ unit/helper/device tests or run lint. Skipped, failed or cancelled builds cannot
 satisfy the build gate. [Workflow rules](../../.github/AGENTS.md) own the implementation.
 Keep build caching and strict Gradle configuration caching; incompatibilities fail.
 Use standard Ubuntu x64 runners. Every build ships without AI provider keys.
-Only the public Fitbit OAuth client ID is a compiled configuration input.
+Google authorization uses package/certificate registration; no provider or OAuth
+credential is a compiled CI input.
 Owner-controlled same-repository producers remain required for promotion. PR jobs
 never receive production signing credentials.
 

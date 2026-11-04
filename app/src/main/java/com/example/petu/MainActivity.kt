@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.example.petu.core.common.LocalDateSource
 import com.example.petu.core.designsystem.theme.PetuTheme
-import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
 import com.example.petu.core.miniapp.MiniAppRegistry
 import com.example.petu.core.miniapp.PetuDeepLinks
 import com.example.petu.core.sharing.domain.NearbySharingRuntime
@@ -25,14 +24,11 @@ import com.example.petu.ui.walkthrough.WalkthroughOverlay
 import com.example.petu.ui.walkthrough.WalkthroughViewModel
 import com.example.petu.ui.settings.ThemeViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import javax.inject.Provider
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    @Inject lateinit var fitbitAuthRepository: Provider<FitbitAuthRepository>
     @Inject lateinit var actionFeedback: ActionFeedback
     @Inject lateinit var miniAppRegistry: MiniAppRegistry
     @Inject lateinit var nearbySharingRuntime: NearbySharingRuntime
@@ -60,7 +56,6 @@ class MainActivity : ComponentActivity() {
         // The restored navigation state already owns that entry and its drafts.
         acceptDeepLink(intent, consume = savedInstanceState == null)
         enableEdgeToEdge()
-        lifecycleScope.launch(Dispatchers.IO) { fitbitAuthRepository.get().refreshTokenOnAppStart() }
         lifecycleScope.launch {
             actionFeedback.messages.collect { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
         }

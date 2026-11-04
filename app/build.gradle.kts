@@ -101,7 +101,7 @@ dependencies {
     implementation(project(":core:miniapp"))
     implementation(project(":core:backup"))
     implementation(project(":core:sharing"))
-    implementation(project(":core:integrations:fitbit"))
+    implementation(project(":core:integrations:googlehealth"))
     implementation(project(":feature:nutrition"))
     implementation(project(":feature:period"))
     implementation(project(":feature:finance"))

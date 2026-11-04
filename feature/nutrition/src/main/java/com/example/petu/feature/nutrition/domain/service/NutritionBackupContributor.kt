@@ -61,7 +61,7 @@ class NutritionBackupContributor @Inject constructor(
 ) : BackupContributor, LegacyV1BackupImporter {
 
     override val domain: String = "nutrition"
-    override val version: Int = 5
+    override val version: Int = 6
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -94,6 +94,12 @@ class NutritionBackupContributor @Inject constructor(
         require(payloadVersion in 1..version)
         val decoded = json.decodeFromJsonElement<NutritionBackupPayload>(payload)
         decoded.targetCalculation?.validate()
+        // Validate all remote resource references before any mutation. They remain account-bound
+        // in portable archives; credentials and device cleanup intents never enter this payload.
+        decoded.meals.forEach { meal ->
+            meal.googleHealthLogName?.let(com.example.petu.core.integrations.googlehealth.HealthFoodResource::owner)
+            require(meal.googleHealthWriteState == null || meal.googleHealthWriteState.isNotBlank())
+        }
         restoreImages(decoded.meals.mapNotNull { it.imageFileName } + decoded.savedMeals.mapNotNull { it.imageUrl }, ctx)
         mealLogger.replaceAll(decoded.meals.map { saved ->
             val meal = saved.copy(fitbitSyncAttemptId = saved.fitbitSyncError?.let { java.util.UUID.randomUUID().toString() })
@@ -123,6 +129,7 @@ class NutritionBackupContributor @Inject constructor(
     override suspend fun tryImportLegacyV1(root: JsonObject, ctx: BackupReadContext): Boolean {
         if ("backupVersion" !in root || "meals" !in root || "targets" !in root) return false
         val meals = json.decodeFromJsonElement<List<LoggedMeal>>(root.getValue("meals"))
+        meals.forEach { it.googleHealthLogName?.let(com.example.petu.core.integrations.googlehealth.HealthFoodResource::owner) }
         val targets = json.decodeFromJsonElement<List<NutritionTarget>>(root.getValue("targets"))
         mealLogger.replaceAll(meals)
         targetRepository.replaceAll(targets)
