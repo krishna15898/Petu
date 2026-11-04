@@ -407,7 +407,7 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                         style = MaterialTheme.typography.bodySmall,
                         color = PetuInkMuted,
                     )
-                    MealFitbitBadge(meal)
+                    MealGoogleHealthBadge(meal)
                 }
                 Spacer(Modifier.height(10.dp))
 

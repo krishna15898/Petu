@@ -33,7 +33,7 @@ needed for the task, plus applicable directory `AGENTS.md` files.
   from historical documents; preserve intentional upgrade/old-backup compatibility.
 - Fail fast: no automatic app-error retries or cross-provider fallback. Retain input
   and useful errors; explicit user Retry alone starts another failed attempt. The
-  owner-authorized bounded Fitbit meal-deletion exception is documented in Nutrition.
+  owner-authorized bounded Google Health meal-deletion exception is documented in Nutrition.
 - Durable user state must survive backup/import. Keep device-bound secrets out of
   archives and never print/commit credentials. Respect saved owner exceptions.
 - Reuse shared same-purpose controls; no bare clickable Save/Cancel/Retry/Download

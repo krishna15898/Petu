@@ -15,6 +15,6 @@ data class AnalysisUiState(
     val mealId: Long? = null,
     val imageFileName: String? = null,
     val timestamp: Long? = null,
-    val fitbitLogId: Long? = null,
+    val googleHealthLogName: String? = null,
     val selectedDate: Long? = null
 )

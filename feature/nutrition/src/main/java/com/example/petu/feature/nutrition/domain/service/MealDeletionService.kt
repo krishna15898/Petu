@@ -1,7 +1,7 @@
 package com.example.petu.feature.nutrition.domain.service
 
 import com.example.petu.core.backup.BackupStateGate
-import com.example.petu.feature.nutrition.domain.async.FitbitMealDeletionScheduler
+import com.example.petu.feature.nutrition.domain.async.GoogleHealthMealDeletionScheduler
 import com.example.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import javax.inject.Inject
@@ -11,7 +11,7 @@ class MealDeletionService @Inject constructor(
     private val meals: MealLogger,
     private val gate: BackupStateGate,
     private val analysis: NutritionLocalAnalysisScheduler,
-    private val fitbit: FitbitMealDeletionScheduler,
+    private val fitbit: GoogleHealthMealDeletionScheduler,
 ) {
     suspend fun delete(mealId: Long) {
         val deleted = gate.withStableState {
@@ -20,6 +20,6 @@ class MealDeletionService @Inject constructor(
             analysis.cancel(mealId, meal.analysisJobId)
             meal
         } ?: return
-        deleted.fitbitLogId?.let(fitbit::enqueue)
+        deleted.googleHealthLogName?.let(fitbit::enqueue)
     }
 }

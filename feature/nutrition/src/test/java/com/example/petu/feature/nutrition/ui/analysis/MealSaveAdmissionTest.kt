@@ -7,7 +7,7 @@ import com.example.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.model.NutrientDetail
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
-import com.example.petu.feature.nutrition.domain.service.FitbitLogService
+import com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
 class MealSaveAdmissionTest {
     private val models = ViewModelStore()
     private val meals = mock<MealLogger>()
-    private val fitbit = mock<FitbitLogService>()
+    private val fitbit = mock<GoogleHealthLogService>()
     private val response = ParsedNutritionResponse("Rice bowl", listOf(NutrientDetail("Calories", 420.0, "kcal")))
     private val existing = LoggedMeal(7, response.foodName, null, 1234, response.nutrients)
 
@@ -44,8 +44,8 @@ class MealSaveAdmissionTest {
         BackupStateGate(RuntimeEnvironment.getApplication()), SavedStateHandle(), mock(), mock(), mock())
         .also { models.put("analysis", it) }
 
-    @Test fun repeatedSaveWhileFitbitIsSlowCreatesOneMealAndOneUpload() = blockedSync(existingMeal = false)
-    @Test fun repeatedUpdateWhileFitbitIsSlowCommitsAndUploadsOnlyOnce() = blockedSync(existingMeal = true)
+    @Test fun repeatedSaveWhileGoogleHealthIsSlowCreatesOneMealAndOneUpload() = blockedSync(existingMeal = false)
+    @Test fun repeatedUpdateWhileGoogleHealthIsSlowCommitsAndUploadsOnlyOnce() = blockedSync(existingMeal = true)
 
     private fun blockedSync(existingMeal: Boolean) = runTest {
         whenever(fitbit.isConnected()).thenReturn(true)
@@ -56,7 +56,7 @@ class MealSaveAdmissionTest {
         doSuspendableAnswer {
             reachedSync.complete(Unit)
             releaseSync.await()
-        }.whenever(fitbit).logMealToFitbitIfConnected(any(), eq(false))
+        }.whenever(fitbit).logMealToGoogleHealthIfConnected(any(), eq(false))
         val vm = model()
         if (existingMeal) vm.loadLoggedMealById(7)
         val messages = mutableListOf<String>()
@@ -71,7 +71,7 @@ class MealSaveAdmissionTest {
         save()
         verify(meals, times(if (existingMeal) 0 else 1)).logMeal(any())
         verify(meals, times(if (existingMeal) 1 else 0)).updateMeal(any())
-        verify(fitbit, times(1)).logMealToFitbitIfConnected(any(), eq(false))
+        verify(fitbit, times(1)).logMealToGoogleHealthIfConnected(any(), eq(false))
         assertTrue(navigations.isEmpty())
 
         releaseSync.complete(Unit)
@@ -95,7 +95,7 @@ class MealSaveAdmissionTest {
         assertFalse(vm.uiState.value.isSavingMeal)
         assertNotNull(vm.uiState.value.error)
         assertTrue(navigations.isEmpty())
-        verify(fitbit, never()).logMealToFitbitIfConnected(any(), eq(false))
+        verify(fitbit, never()).logMealToGoogleHealthIfConnected(any(), eq(false))
 
         fail = false
         vm.saveMeal(response)

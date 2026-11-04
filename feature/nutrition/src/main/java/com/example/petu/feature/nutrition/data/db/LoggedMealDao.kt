@@ -7,7 +7,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
-import com.example.petu.feature.nutrition.data.model.FitbitMealDeletion
+import com.example.petu.feature.nutrition.data.model.GoogleHealthMealDeletion
+import com.example.petu.feature.nutrition.data.model.GoogleHealthUpload
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import kotlinx.coroutines.flow.Flow
 
@@ -39,51 +40,113 @@ interface LoggedMealDao {
     suspend fun deleteLoggedMeal(loggedMeal: LoggedMeal)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertFitbitDeletion(deletion: FitbitMealDeletion)
+    suspend fun insertGoogleHealthDeletion(deletion: GoogleHealthMealDeletion)
 
-    @Query("SELECT logId FROM fitbit_meal_deletions")
-    fun pendingFitbitDeletions(): Flow<List<Long>>
+    @Query("SELECT logId FROM google_health_meal_deletions")
+    fun pendingGoogleHealthDeletions(): Flow<List<String>>
 
-    @Query("SELECT attempts FROM fitbit_meal_deletions WHERE logId = :logId")
-    suspend fun fitbitDeletionAttempts(logId: Long): Int?
+    @Query("SELECT attempts FROM google_health_meal_deletions WHERE logId = :logId")
+    suspend fun fitbitDeletionAttempts(logId: String): Int?
 
-    @Query("UPDATE fitbit_meal_deletions SET attempts = attempts + 1 WHERE logId = :logId AND attempts < 4")
-    suspend fun claimFitbitDeletionAttempt(logId: Long): Int
+    @Query("UPDATE google_health_meal_deletions SET attempts = attempts + 1 WHERE logId = :logId AND attempts < 4")
+    suspend fun claimGoogleHealthDeletionAttempt(logId: String): Int
 
-    @Query("DELETE FROM fitbit_meal_deletions WHERE logId = :logId")
-    suspend fun retireFitbitDeletion(logId: Long)
+    @Query("DELETE FROM google_health_meal_deletions WHERE logId = :logId")
+    suspend fun retireGoogleHealthDeletion(logId: String)
 
     /** Commit the last durable remote ID and local removal together, before scheduling. */
     @Transaction
-    suspend fun deleteLoggedMealAndQueueFitbit(mealId: Long) {
+    suspend fun deleteLoggedMealAndQueueGoogleHealth(mealId: Long) {
         val meal = getLoggedMealByIdOnce(mealId) ?: return
-        meal.fitbitLogId?.takeIf { it > 0 }?.let { insertFitbitDeletion(FitbitMealDeletion(it)) }
+        meal.googleHealthLogName?.takeIf { it.isNotBlank() }?.let { insertGoogleHealthDeletion(GoogleHealthMealDeletion(it)) }
+        meal.googleHealthWriteState?.let { attempt ->
+            insertGoogleHealthUpload(GoogleHealthUpload(attempt, meal.foodName, meal.timestamp,
+                operationName = meal.googleHealthOperationName))
+        }
         deleteLoggedMealById(mealId)
     }
 
     /** Ordinary edits cannot clear/replace a link attached by a concurrent upload. */
     @Transaction
-    suspend fun updateLoggedMealKeepingFitbitId(meal: LoggedMeal) {
+    suspend fun updateLoggedMealKeepingGoogleHealthId(meal: LoggedMeal) {
         val current = getLoggedMealByIdOnce(meal.id) ?: return
-        updateLoggedMeal(meal.copy(fitbitLogId = current.fitbitLogId))
+        updateLoggedMeal(meal.copy(googleHealthLogName = current.googleHealthLogName, fitbitLogId = current.fitbitLogId,
+            googleHealthWriteState = current.googleHealthWriteState, googleHealthOperationName = current.googleHealthOperationName))
     }
 
     /** Persist a confirmed remote removal without changing newer edits or another link. */
-    @Query("UPDATE logged_meals SET fitbitLogId = NULL WHERE id = :mealId AND fitbitLogId = :logId")
-    suspend fun clearDeletedFitbitLog(mealId: Long, logId: Long): Int
+    @Query("UPDATE logged_meals SET googleHealthLogName = NULL WHERE id = :mealId AND googleHealthLogName = :logId")
+    suspend fun clearDeletedGoogleHealthLog(mealId: Long, logId: String): Int
 
     /** Attach only the returned ID, preserving concurrent edits; otherwise retain cleanup. */
     @Transaction
-    suspend fun attachFitbitLogOrQueueCleanup(mealId: Long, logId: Long): Boolean {
-        require(logId > 0)
+    suspend fun attachGoogleHealthLogOrQueueCleanup(mealId: Long, logId: String): Boolean {
+        com.example.petu.core.integrations.googlehealth.HealthFoodResource.owner(logId)
         val current = getLoggedMealByIdOnce(mealId)
-        if (current?.fitbitLogId == logId) return true
-        if (current != null && current.fitbitLogId == null) {
-            updateLoggedMeal(current.copy(fitbitLogId = logId))
+        if (current?.googleHealthLogName == logId) return true
+        if (current != null && current.googleHealthLogName == null) {
+            updateLoggedMeal(current.copy(googleHealthLogName = logId, googleHealthWriteState = null, googleHealthOperationName = null))
             return true
         }
-        insertFitbitDeletion(FitbitMealDeletion(logId))
+        insertGoogleHealthDeletion(GoogleHealthMealDeletion(logId))
         return false
+    }
+
+
+    /** A confirmed result must never become an orphaned unconfirmed-write reminder. */
+    @Transaction
+    suspend fun applyConfirmedGoogleHealthUpload(mealId: Long, logName: String, attempt: String): Boolean {
+        val attached = attachGoogleHealthLogOrQueueCleanup(mealId, logName)
+        completeGoogleHealthUpload(attempt)
+        return attached
+    }
+
+    @Transaction
+    suspend fun queueConfirmedStaleGoogleHealthUpload(logName: String, attempt: String) {
+        insertGoogleHealthDeletion(GoogleHealthMealDeletion(logName))
+        completeGoogleHealthUpload(attempt)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertGoogleHealthUpload(upload: GoogleHealthUpload)
+
+    @Query("UPDATE google_health_uploads SET operationName = :operation WHERE attemptId = :attempt")
+    suspend fun updateGoogleHealthUploadOperation(attempt: String, operation: String?)
+
+    @Query("DELETE FROM google_health_uploads WHERE attemptId = :attempt")
+    suspend fun completeGoogleHealthUpload(attempt: String)
+
+    @Query("SELECT * FROM google_health_uploads WHERE NOT EXISTS (SELECT 1 FROM logged_meals WHERE googleHealthWriteState = attemptId) ORDER BY timestamp DESC")
+    fun orphanGoogleHealthUploads(): Flow<List<GoogleHealthUpload>>
+
+    /** Sync bookkeeping is independent of ordinary (possibly stale) edits. */
+    @Transaction
+    suspend fun updateGoogleHealthWriteState(mealId: Long, attempt: String, clear: Boolean, operation: String?, accountId: String?): Boolean {
+        // Journal completion is device-local even if the meal was deleted while HTTP ran.
+        if (clear) completeGoogleHealthUpload(attempt)
+        else updateGoogleHealthUploadOperation(attempt, operation)
+        val current = getLoggedMealByIdOnce(mealId) ?: return false
+        if (clear) {
+            if (current.googleHealthWriteState != attempt) return false
+        } else if (current.fitbitSyncAttemptId != attempt ||
+            (current.googleHealthWriteState != null && current.googleHealthWriteState != attempt)) return false
+        if (!clear) {
+            insertGoogleHealthUpload(GoogleHealthUpload(attempt, current.foodName, current.timestamp, accountId, operation))
+            updateGoogleHealthUploadOperation(attempt, operation)
+        }
+        updateLoggedMeal(current.copy(googleHealthWriteState = if (clear) null else attempt,
+            googleHealthOperationName = if (clear) null else operation))
+        return true
+    }
+
+    @Transaction
+    suspend fun clearReviewedGoogleHealthSync(expected: LoggedMeal): Boolean {
+        val current = getLoggedMealByIdOnce(expected.id) ?: return false
+        if (current != expected) return false
+        current.googleHealthWriteState?.let { completeGoogleHealthUpload(it) }
+        updateLoggedMeal(current.copy(fitbitLogId = null, googleHealthWriteState = null,
+            googleHealthOperationName = null))
+        return true
     }
 
     @Query("DELETE FROM logged_meals WHERE id = :mealId")

@@ -40,7 +40,7 @@ class MealAiEditQueueTest {
 
     @Test fun instructionIsDurableBeforeReturningToDailyAndNeverRunsFromTheScreen() = runTest {
         val original = LoggedMeal(7, "Two eggs", "meal.jpg", 1234,
-            listOf(NutrientDetail("Calories", 150.0, "kcal")), fitbitLogId = 88)
+            listOf(NutrientDetail("Calories", 150.0, "kcal")), googleHealthLogName = "users/test-user/dataTypes/nutrition-log/dataPoints/88")
         var stored = original
         val meals = mock<MealLogger>()
         whenever(meals.getMealById(7)).thenAnswer { stored }
@@ -61,26 +61,26 @@ class MealAiEditQueueTest {
         assertTrue(stored.analysisInputText!!.contains("Two eggs with toast"))
         assertEquals(original.nutrients, stored.nutrients)
         assertEquals(original.timestamp, stored.timestamp)
-        assertEquals(original.fitbitLogId, stored.fitbitLogId)
+        assertEquals(original.googleHealthLogName, stored.googleHealthLogName)
         assertEquals(original.imageFileName, stored.imageFileName)
         inOrder(meals, queue) { verify(meals).updateMeal(stored); verify(queue).enqueue(7, "edit-job") }
         verifyNoInteractions(service)
         models.clear()
         assertEquals("Only one egg", stored.analysisEditInstruction)
     }
-    @Test fun manualEditPersistsItsSyncHandleBeforeCallingFitbit() = runTest {
+    @Test fun manualEditPersistsItsSyncHandleBeforeCallingGoogleHealth() = runTest {
         val original = LoggedMeal(7, "One egg", null, 1234,
-            listOf(NutrientDetail("Calories", 75.0, "kcal")), fitbitLogId = 88)
+            listOf(NutrientDetail("Calories", 75.0, "kcal")), googleHealthLogName = "users/test-user/dataTypes/nutrition-log/dataPoints/88")
         var stored = original
         val meals = mock<MealLogger>()
         whenever(meals.getMealById(7)).thenAnswer { stored }
         whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
-        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
+        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService>()
         val admitted = kotlinx.coroutines.CompletableDeferred<LoggedMeal>()
         doSuspendableAnswer { invocation ->
             admitted.complete(invocation.getArgument(0))
             kotlinx.coroutines.awaitCancellation()
-        }.whenever(fitbit).logMealToFitbitIfConnected(any(), eq(false))
+        }.whenever(fitbit).logMealToGoogleHealthIfConnected(any(), eq(false))
         val llm = mock<LlmService>()
         val vm = AnalysisViewModel(llm, meals, mock(), fitbit, BackupStateGate(RuntimeEnvironment.getApplication()),
             SavedStateHandle(), mock(), mock(), mock())
@@ -90,7 +90,7 @@ class MealAiEditQueueTest {
         val sent = admitted.await()
         assertEquals(stored, sent)
         assertEquals("Two eggs", stored.foodName)
-        assertEquals(com.example.petu.feature.nutrition.domain.service.FitbitLogService.PENDING_MESSAGE, stored.fitbitSyncError)
+        assertEquals(com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService.PENDING_MESSAGE, stored.fitbitSyncError)
         assertNotNull(stored.fitbitSyncAttemptId)
         models.clear()
         assertEquals(sent, stored) // Cancellation does not lose the durable retry.
@@ -99,18 +99,18 @@ class MealAiEditQueueTest {
 
     @Test fun rejectedEditorSyncKeepsLocalSuccessAndSavedEditAndNavigation() = runTest {
         val original = LoggedMeal(7, "One egg", null, 1234,
-            listOf(NutrientDetail("Calories", 75.0, "kcal")), fitbitLogId = 88)
+            listOf(NutrientDetail("Calories", 75.0, "kcal")), googleHealthLogName = "users/test-user/dataTypes/nutrition-log/dataPoints/88")
         var stored = original
         val meals = mock<MealLogger>()
         whenever(meals.getMealById(7)).thenAnswer { stored }
         whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
-        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.FitbitLogService>()
+        val fitbit = mock<com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService>()
         whenever(fitbit.activeAttempts).thenReturn(kotlinx.coroutines.flow.MutableStateFlow(emptySet()))
         doSuspendableAnswer { invocation ->
             meals.updateMeal(invocation.getArgument<LoggedMeal>(0).copy(
-                fitbitSyncError = com.example.petu.feature.nutrition.domain.service.FitbitLogService.FAILURE_MESSAGE))
+                fitbitSyncError = com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService.FAILURE_MESSAGE))
             Unit
-        }.whenever(fitbit).logMealToFitbitIfConnected(any(), eq(false))
+        }.whenever(fitbit).logMealToGoogleHealthIfConnected(any(), eq(false))
         val llm = mock<LlmService>()
         val vm = AnalysisViewModel(llm, meals, mock(), fitbit, BackupStateGate(RuntimeEnvironment.getApplication()),
             SavedStateHandle(), mock(), mock(), mock())
@@ -122,7 +122,7 @@ class MealAiEditQueueTest {
         assertEquals(Unit, navigation.await())
         assertEquals("Two eggs", stored.foodName)
         assertEquals(150.0, stored.nutrients.single().amount, 0.0)
-        assertEquals(com.example.petu.feature.nutrition.domain.service.FitbitLogService.FAILURE_MESSAGE, stored.fitbitSyncError)
+        assertEquals(com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService.FAILURE_MESSAGE, stored.fitbitSyncError)
         assertNotNull(stored.fitbitSyncAttemptId)
         verifyNoInteractions(llm)
     }

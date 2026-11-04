@@ -362,43 +362,56 @@ knowledge; only the execution machinery is shared).
 
 ---
 
-## 2. `:core:integrations:fitbit` (decision #7)
+## 2. `:core:integrations:googlehealth` (decision #7)
 
-Fitbit is a shared integration: `auth` (OAuth flow + device-bound token storage via
-`KeyVault`) is separate from the typed food-log client and feature callers.
+Google Health is the shared connection and typed nutrition client. Feature-owned
+`GoogleHealthLogService` coordinates saved meals, edits, attempt fencing and cleanup.
+Upgrade removes only the retired Fitbit credential namespace; it never transfers old grants.
+The retired Fitbit OAuth endpoints and exported `petuapp://logincallback` activity
+are absent from the runtime.
 
-The implemented adapter still targets the legacy Fitbit Web API and Fitbit OAuth.
-[Google's service notice](https://developers.google.com/health/about) states that
-both were turned off on November 2, 2026 and return HTTP 410. HTTP 410 during code
-exchange, token refresh, meal creation or deletion reports that Google Health
-support is required. It never becomes a missing-token-field parser error, clears
-the saved grant, marks a failed deletion successful or makes the HTTP adapter replay
-the operation. Nutrition's separate bounded deletion-cleanup policy is unchanged.
-Other token errors are checked before decoding, expose only safe guidance and
-preserve existing credentials after a failed sign-in. Raw provider messages may
-echo authorization codes and must not appear in UI or logs. A rejected refresh
-grant still expires the legacy session as before.
+The Android connection uses Google Identity Services `AuthorizationClient` and an
+explicit account picker. Register Petu's package and distribution certificate SHA-1
+as an Android OAuth client in a Google Cloud project with Google Health API enabled.
+Configure consent, test users and the restricted nutrition read/write scopes;
+production Google authorization verification is separate from Play registration.
+No OAuth client secret, API key, refresh token or client ID is bundled from CI.
+Google Play services owns access-token renewal. Petu stores only the verified Google
+account binding and Health user ID in its separate, fail-closed encrypted namespace.
+These values are installation-bound and excluded from backups. A worker may renew
+an existing grant but cannot start consent UI or select another account. Sign-in
+verifies both required scopes and `users/me/identity` before replacing a connection.
+Disconnect stops future requests; existing remote meals and Google account grants
+remain until the user removes them in Google Health/Google account connections.
 
-This error handling does not restore remote sync. The replacement requires
-[Google Cloud/OAuth setup](https://developers.google.com/health/setup), Google
-Health nutrition endpoints and new user consent. Legacy tokens cannot be reused;
-old and new remote identifiers must not be treated as interchangeable. Migration
-delivery and external acceptance belong in the Notion project.
+The client uses Google Health v4 JSON `nutrition-log` creation and `batchDelete`.
+Persist canonical server-returned resource names, including their Health owner.
+Never delete a record belonging to a different connected account. Meal timestamps
+retain their original instant and local UTC offset; a logged instant is represented
+as a one-second interval. Quantities preserve fractions; mg/mcg are converted to
+Google's grams and energy is kcal. Anonymous meal edits delete the prior resource
+before creating its replacement, because Google does not support editing anonymous
+nutrition records directly. Only completed successful operations are success;
+embedded RPC errors, pending operations and malformed successful responses are not.
+There is no automatic API-error replay. Google status guidance is sanitized; raw
+responses, tokens and user payloads never enter diagnostics or error toasts.
 
-Moves in: `FitbitAuthRepository(+Impl)`, `FitbitAuthActivity/ViewModel`, the
-`@FitbitClient` Ktor setup, `FitbitLogService`, DTOs. Fixes folded in:
+Legacy Fitbit numeric food IDs have no documented conversion to Google's resource
+names. Retain them as compatibility data, without guessing paths or uploading a
+second copy. Nutrient details require explicit review/removal of the old remote meal
+before clearing that link and sending a replacement. Likewise, interruption after
+create admission, an ambiguous transport/server outcome or an unfinished operation
+retains an unconfirmed write marker. The user must check/remove a possible remote
+copy before explicitly authorizing another create. Google currently ignores
+client-assigned IDs, and its published REST reference supplies no operation-polling
+method; the adapter does not invent an idempotency key or polling URL.
 
-- **PKCE** on the legacy authorization-code flow uses a public/client registration,
-  without a bundled client secret;
-- Activity startup resolves Fitbit authentication through a provider in a
-  lifecycle-owned IO task, then performs the existing token refresh. Opening its
-  encrypted preferences must not block Activity injection or contend with
-  background encryption initialization on the main thread;
-- `SavedMealsViewModel`'s direct `fitbitAuthRepository.logFood(...)` call (which
-  loses the returned `fitbitLogId`) is rerouted through `FitbitLogService`.
-
-Nutrition keeps its Fitbit *usage* (food logging) inside `:feature:nutrition`; only
-the connection machinery is shared.
+Primary contracts: [native authorization](https://developer.android.com/identity/authorization),
+[Google Health setup](https://developers.google.com/health/setup),
+[nutrition](https://developers.google.com/health/data-types/nutrition),
+[identity migration](https://developers.google.com/health/migration/data-access),
+[resource identity limitations](https://developers.google.com/health/data-management).
+Account/device acceptance and release readiness belong in Notion.
 
 ---
 
