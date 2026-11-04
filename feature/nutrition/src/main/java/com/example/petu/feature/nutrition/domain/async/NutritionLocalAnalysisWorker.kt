@@ -166,6 +166,9 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                 backupStateGate.withStableState {
                     val latest = mealLogger.getMealById(mealId)
                     if (latest != null && latest.copy(googleHealthLogName = completed.googleHealthLogName,
+                            fitbitLogId = completed.fitbitLogId,
+                            googleHealthWriteState = completed.googleHealthWriteState,
+                            googleHealthOperationName = completed.googleHealthOperationName,
                             fitbitSyncError = completed.fitbitSyncError, fitbitSyncAttemptId = completed.fitbitSyncAttemptId) == completed) {
                         notifyCompleted(latest)
                     }
