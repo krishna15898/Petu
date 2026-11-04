@@ -2,6 +2,7 @@ package com.example.petu.feature.nutrition.domain.service
 
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
 import com.example.petu.core.integrations.fitbit.FitbitFoodLogEntry
+import com.example.petu.core.integrations.fitbit.FitbitServiceRetiredException
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
 import com.example.petu.feature.nutrition.domain.repository.MealLogger
 import javax.inject.Inject
@@ -70,6 +71,7 @@ class FitbitLogService @Inject constructor(
         val (attempt, generation, token) = admitted
         val id = checkNotNull(attempt.fitbitSyncAttemptId)
         suspend fun finish(result: Result<*>) {
+            val failureMessage = (result.exceptionOrNull() as? FitbitServiceRetiredException)?.message ?: FAILURE_MESSAGE
             val changed = backupStateGate.withCommandGeneration(generation) {
                 backupStateGate.withStableState {
                     val latest = mealLogger.getMealById(attempt.id) ?: return@withStableState false
@@ -77,13 +79,13 @@ class FitbitLogService @Inject constructor(
                             imageFileName = attempt.imageFileName, fitbitLogId = attempt.fitbitLogId,
                         ) != attempt) return@withStableState false
                     mealLogger.updateMeal(latest.copy(
-                        fitbitSyncError = if (result.isFailure) FAILURE_MESSAGE else null,
+                        fitbitSyncError = if (result.isFailure) failureMessage else null,
                         fitbitSyncAttemptId = if (result.isFailure) id else null,
                     ))
                     true
                 }
             }
-            if (changed && result.isFailure && emitFailureFeedback) feedback.show(FAILURE_MESSAGE)
+            if (changed && result.isFailure && emitFailureFeedback) feedback.show(failureMessage)
         }
         try {
             requests.computeIfAbsent(meal.id) { kotlinx.coroutines.sync.Mutex() }.withLock {

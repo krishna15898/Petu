@@ -364,16 +364,32 @@ knowledge; only the execution machinery is shared).
 
 ## 2. `:core:integrations:fitbit` (decision #7)
 
-Fitbit becomes the first **shared integration**, structured so future integrations
-(broker APIs for finance, Google Fit/Health Connect for a fitness mini-app) follow
-the same pattern: `auth` (OAuth flow + token storage via `KeyVault`) separated from
-`api` (typed client), consumed by any feature.
+Fitbit is a shared integration: `auth` (OAuth flow + device-bound token storage via
+`KeyVault`) is separate from the typed food-log client and feature callers.
+
+The implemented adapter still targets the legacy Fitbit Web API and Fitbit OAuth.
+[Google's service notice](https://developers.google.com/health/about) states that
+both were turned off on November 2, 2026 and return HTTP 410. HTTP 410 during code
+exchange, token refresh, meal creation or deletion reports that Google Health
+support is required. It never becomes a missing-token-field parser error, clears
+the saved grant, marks a failed deletion successful or makes the HTTP adapter replay
+the operation. Nutrition's separate bounded deletion-cleanup policy is unchanged.
+Other token errors are checked before decoding, expose only safe guidance and
+preserve existing credentials after a failed sign-in. Raw provider messages may
+echo authorization codes and must not appear in UI or logs. A rejected refresh
+grant still expires the legacy session as before.
+
+This error handling does not restore remote sync. The replacement requires
+[Google Cloud/OAuth setup](https://developers.google.com/health/setup), Google
+Health nutrition endpoints and new user consent. Legacy tokens cannot be reused;
+old and new remote identifiers must not be treated as interchangeable. Migration
+delivery and external acceptance belong in the Notion project.
 
 Moves in: `FitbitAuthRepository(+Impl)`, `FitbitAuthActivity/ViewModel`, the
 `@FitbitClient` Ktor setup, `FitbitLogService`, DTOs. Fixes folded in:
 
-- **PKCE** on the authorization-code flow (today: none, and the client secret ships
-  in the APK — with PKCE the secret can be dropped for this public-client flow);
+- **PKCE** on the legacy authorization-code flow uses a public/client registration,
+  without a bundled client secret;
 - Activity startup resolves Fitbit authentication through a provider in a
   lifecycle-owned IO task, then performs the existing token refresh. Opening its
   encrypted preferences must not block Activity injection or contend with

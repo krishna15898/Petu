@@ -4,6 +4,7 @@ import androidx.room.Room
 import com.example.petu.core.backup.BackupStateGate
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepository
 import com.example.petu.core.integrations.fitbit.FitbitAuthRepositoryImpl
+import com.example.petu.core.integrations.fitbit.FitbitServiceRetiredException
 import com.example.petu.core.ui.feedback.ActionFeedback
 import com.example.petu.feature.nutrition.data.db.AppDatabase
 import com.example.petu.feature.nutrition.data.model.LoggedMeal
@@ -101,6 +102,30 @@ class FitbitMealReplacementTest {
             verify(remote, times(1)).deleteFoodLog(88)
             verify(remote, times(2)).logFood(any())
         } finally { disk.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun retiredApiPreservesTheSavedMealAndOldLinkWithoutCreatingOrShowingAutomaticErrors() = runTest {
+        meals.logMeal(meal)
+        val prefs = context.getSharedPreferences("synthetic-retired-fitbit", 0)
+        prefs.edit().putString("fitbit_access_token", "synthetic-access")
+            .putLong("fitbit_expires_at", System.currentTimeMillis() + 600_000).commit()
+        val requests = mutableListOf<HttpMethod>()
+        val client = HttpClient(MockEngine { request ->
+            requests += request.method
+            assertEquals("/1/user/-/foods/log/88.json", request.url.encodedPath)
+            respond("""{"error":"gone"}""", HttpStatusCode.Gone, headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
+        val feedback = mock<ActionFeedback>()
+        try {
+            FitbitLogService(FitbitAuthRepositoryImpl(client, prefs), meals, feedback, gate)
+                .logMealToFitbitIfConnected(meal, emitFailureFeedback = false)
+            val failed = meals.getMealById(meal.id)!!
+            assertEquals(meal, failed.copy(fitbitSyncError = null, fitbitSyncAttemptId = null))
+            assertEquals(FitbitServiceRetiredException().message, failed.fitbitSyncError)
+            assertFalse(failed.fitbitSyncAttemptId.isNullOrBlank())
+            assertEquals(listOf(HttpMethod.Delete), requests)
+            verifyNoInteractions(feedback)
+        } finally { client.close() }
     }
 
     @Test fun localDeletionWhileOldLogIsBeingRemovedNeverCreatesAReplacement() = runTest {

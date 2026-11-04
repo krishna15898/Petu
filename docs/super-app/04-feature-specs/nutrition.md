@@ -34,6 +34,11 @@ Existing meals/profile input and current targets survive failed attempts. Import
 preserves failed state while assigning fresh generations; only pending/interrupted
 jobs resume automatically. Photo input requires a model with implemented image support.
 Fitbit failures keep local meal changes and a durable per-meal retry handle.
+The legacy Fitbit service is retired (see [shared integration](../03-shared-infra.md)).
+Its HTTP 410 response keeps the saved meal, remote link and retry handle; nutrient
+details explain that Google Health support is required instead of recommending
+another reconnect to the retired service. Working Google Health sync is not yet
+implemented. Local logging/editing remain available.
 Daily Nutrition shows only a small Fitbit logo beside the meal time while an account
 is linked: red until the current meal is synced, Fitbit teal after success, and
 hidden when unlinked. A remote ID alone is not success if a newer edit or sync is

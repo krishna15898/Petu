@@ -13,12 +13,20 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.UUID
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToStream
+import kotlinx.serialization.json.decodeFromStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.PushbackInputStream
 import java.time.Instant
+import java.security.DigestOutputStream
+import java.security.MessageDigest
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -34,11 +42,12 @@ import javax.inject.Singleton
  * versions merely because Petu normally produced them.
  */
 @Singleton
+@OptIn(ExperimentalSerializationApi::class)
 class BackupEngine @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val stateGate: BackupStateGate,
 ) {
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun export(
         destination: OutputStream,
@@ -73,23 +82,72 @@ class BackupEngine @Inject constructor(
     ) {
         requireUniqueContributors(contributors)
         require(contributors.size <= MAX_DOMAINS) { "Backup contains too many domains." }
-        ZipOutputStream(NonClosingOutputStream(destination)).use { zip ->
-            val writeContext = ZipBackupWriteContext(zip)
-            val domains = contributors.associate { contributor ->
+        val tempDir = File(context.cacheDir, "backup_export_${UUID.randomUUID()}")
+        require(tempDir.mkdirs()) { "Could not create backup staging directory." }
+        try {
+            ZipOutputStream(NonClosingOutputStream(destination)).use { zip ->
+                val writeContext = ZipBackupWriteContext(zip)
+                val domains = linkedMapOf<String, DomainBlock>()
+                var inlineBytes = 0L
+                var payloadBytes = 0L
+                for (contributor in contributors) {
+                    currentCoroutineContext().ensureActive()
+                    require(contributor.version >= 1) { "Invalid backup version for ${contributor.domain}." }
+                    val block = exportDomain(contributor, writeContext, tempDir, MAX_INLINE_TOTAL_BYTES - inlineBytes)
+                    val size = block.dataBytes ?: encodedPayloadSize(block.data)
+                    payloadBytes += size
+                    require(payloadBytes <= MAX_TOTAL_PAYLOAD_BYTES) { "Backup record data exceeds the supported size." }
+                    if (block.dataFile == null) inlineBytes += size
+                    domains[contributor.domain] = block
+                }
                 currentCoroutineContext().ensureActive()
-                requireValidDomain(contributor.domain)
-                require(contributor.version >= 1) { "Invalid backup version for ${contributor.domain}." }
-                val scopedContext = ScopedBackupWriteContext(writeContext, contributor.domain)
-                contributor.domain to DomainBlock(contributor.version, contributor.export(scopedContext))
+                // Keep small archives readable by older apps. Only externalized
+                // payloads require the new format; per-feature schemas are unchanged.
+                val format = if (domains.values.any { it.dataFile != null }) BACKUP_FORMAT_VERSION else EMBEDDED_BACKUP_FORMAT_VERSION
+                val envelope = BackupEnvelope(format, Instant.now().toString(), appVersionCode, domains)
+                val bytes = json.encodeToString(BackupEnvelope.serializer(), envelope).toByteArray()
+                require(bytes.size <= MAX_ENVELOPE_BYTES) { "Backup metadata is too large." }
+                zip.putNextEntry(ZipEntry(ENVELOPE_ENTRY_NAME))
+                zip.write(bytes)
+                zip.closeEntry()
             }
-            currentCoroutineContext().ensureActive()
-            val envelope = BackupEnvelope(BACKUP_FORMAT_VERSION, Instant.now().toString(), appVersionCode, domains)
-            val bytes = json.encodeToString(BackupEnvelope.serializer(), envelope).toByteArray()
-            require(bytes.size <= MAX_ENVELOPE_BYTES) { "Backup metadata is too large." }
-            zip.putNextEntry(ZipEntry(ENVELOPE_ENTRY_NAME))
-            zip.write(bytes)
-            zip.closeEntry()
+        } finally {
+            tempDir.deleteRecursively()
         }
+    }
+
+    private suspend fun exportDomain(
+        contributor: BackupContributor,
+        context: ZipBackupWriteContext,
+        tempDir: File,
+        inlineBudget: Long,
+    ): DomainBlock {
+        val payload = contributor.export(ScopedBackupWriteContext(context, contributor.domain))
+        val file = File(tempDir, "${contributor.domain}.json")
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val size = file.outputStream().use { raw ->
+                val bounded = PayloadOutputStream(DigestOutputStream(raw, digest))
+                json.encodeToStream(JsonElement.serializer(), payload, bounded)
+                bounded.flush()
+                bounded.bytesWritten
+            }
+            if (size <= minOf(MAX_INLINE_DOMAIN_BYTES, inlineBudget)) return DomainBlock(contributor.version, payload)
+            val path = payloadPath(contributor.domain)
+            context.putPayload(path, file)
+            return DomainBlock(contributor.version, JsonNull, path, size, digest.digest().hex())
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun encodedPayloadSize(payload: JsonElement): Long {
+        val counter = PayloadOutputStream(object : OutputStream() {
+            override fun write(value: Int) = Unit
+            override fun write(bytes: ByteArray, offset: Int, length: Int) = Unit
+        })
+        json.encodeToStream(JsonElement.serializer(), payload, counter)
+        return counter.bytesWritten
     }
 
     /** Holds publication until every domain commits or every rollback domain is restored. */
@@ -151,7 +209,7 @@ class BackupEngine @Inject constructor(
         stateGate.withNonCancellableRestore {
             try {
                 check(file.isFile) { "Restore recovery archive is unavailable." }
-                val result = file.inputStream().use { importV2(it, contributors, continueOnFailure = true, isRollback = true) }
+                val result = file.inputStream().use { importZip(it, contributors, continueOnFailure = true, isRollback = true) }
                 check(result is AppResult.Success) { "Restore recovery failed: $result" }
                 stateGate.completeRestore()
                 null
@@ -177,13 +235,13 @@ class BackupEngine @Inject constructor(
         val prefix = input.readBackupPrefix(ZIP_MAGIC.size)
         if (prefix.isNotEmpty()) input.unread(prefix)
         return if (prefix.contentEquals(ZIP_MAGIC)) {
-            importV2(input, contributors, state)
+            importZip(input, contributors, state)
         } else {
             importLegacyV1(readLimited(input, MAX_LEGACY_JSON_BYTES), contributors, state)
         }
     }
 
-    private suspend fun importV2(
+    private suspend fun importZip(
         source: InputStream,
         contributors: List<BackupContributor>,
         state: ImportState = ImportState(),
@@ -197,7 +255,9 @@ class BackupEngine @Inject constructor(
             var envelopeJson: String? = null
             var entryCount = 0
             var extractedBytes = 0L
+            var extractedPayloadBytes = 0L
             val seenEntries = mutableSetOf<String>()
+            val payloadEntries = mutableSetOf<String>()
 
             ZipInputStream(source).use { zip ->
                 var entry = zip.nextEntry
@@ -213,19 +273,27 @@ class BackupEngine @Inject constructor(
                             envelopeJson = readLimited(zip, MAX_ENVELOPE_BYTES).decodeToString()
                         }
                         entry.isDirectory -> {
-                            require(name == "files" || name.startsWith("files/")) {
+                            require(name == "files" || name.startsWith("files/") || name == PAYLOAD_DIRECTORY) {
                                 "Unexpected directory in backup: $name"
                             }
                         }
                         else -> {
-                            require(name.startsWith("files/")) { "Unexpected file in backup: $name" }
+                            val isPayload = name.startsWith("$PAYLOAD_DIRECTORY/")
+                            require(name.startsWith("files/") || isPayload) { "Unexpected file in backup: $name" }
+                            if (isPayload) {
+                                require(PAYLOAD_PATH.matches(name)) { "Invalid backup payload path." }
+                                payloadEntries += name
+                            }
                             val outFile = safeChild(tempDir, name)
                             outFile.parentFile?.let { parent ->
                                 require(parent.mkdirs() || parent.isDirectory) { "Could not create backup staging path." }
                             }
                             outFile.outputStream().use { out ->
-                                val copied = copyLimited(zip, out, MAX_SINGLE_FILE_BYTES)
+                                val limit = if (isPayload) minOf(MAX_DOMAIN_PAYLOAD_BYTES,
+                                    MAX_TOTAL_PAYLOAD_BYTES - extractedPayloadBytes) else MAX_SINGLE_FILE_BYTES
+                                val copied = copyLimited(zip, out, minOf(limit, MAX_TOTAL_EXTRACTED_BYTES - extractedBytes))
                                 extractedBytes += copied
+                                if (isPayload) extractedPayloadBytes += copied
                                 require(extractedBytes <= MAX_TOTAL_EXTRACTED_BYTES) {
                                     "Backup expands beyond the supported size."
                                 }
@@ -242,6 +310,7 @@ class BackupEngine @Inject constructor(
                 requireNotNull(envelopeJson) { "Archive has no $ENVELOPE_ENTRY_NAME entry." },
             )
             validateEnvelope(envelope, contributors)
+            validatePayloadFiles(envelope, tempDir, payloadEntries)
             if (continueOnFailure) require(contributors.all { it.domain in envelope.domains }) {
                 "Restore recovery archive is missing a required domain."
             }
@@ -258,7 +327,8 @@ class BackupEngine @Inject constructor(
                 currentCoroutineContext().ensureActive()
                 state.startMutation()
                 try {
-                    contributor.import(block.data, block.version, scopedContext)
+                    val payload = block.dataFile?.let { readPayload(safeChild(tempDir, it)) } ?: block.data
+                    contributor.import(payload, block.version, scopedContext)
                 } catch (failure: Exception) {
                     if (!continueOnFailure) throw failure
                     if (restorationFailure == null) restorationFailure = failure else restorationFailure.addSuppressed(failure)
@@ -273,7 +343,7 @@ class BackupEngine @Inject constructor(
     }
 
     private fun validateEnvelope(envelope: BackupEnvelope, contributors: List<BackupContributor>) {
-        require(envelope.formatVersion == BACKUP_FORMAT_VERSION) {
+        require(envelope.formatVersion in EMBEDDED_BACKUP_FORMAT_VERSION..BACKUP_FORMAT_VERSION) {
             "Unsupported backup format ${envelope.formatVersion}; expected $BACKUP_FORMAT_VERSION."
         }
         require(envelope.domains.size <= MAX_DOMAINS) { "Backup contains too many domains." }
@@ -281,6 +351,14 @@ class BackupEngine @Inject constructor(
         envelope.domains.forEach { (domain, block) ->
             requireValidDomain(domain)
             require(block.version >= 1) { "Invalid payload version for $domain." }
+            if (block.dataFile != null) {
+                require(envelope.formatVersion >= 3 && block.data == JsonNull) { "Ambiguous backup payload for $domain." }
+                require(block.dataFile == payloadPath(domain)) { "Invalid backup payload path for $domain." }
+                require(block.dataBytes != null && block.dataBytes in 1..MAX_DOMAIN_PAYLOAD_BYTES) { "Invalid backup payload size." }
+                require(block.dataSha256 != null && SHA256.matches(block.dataSha256)) { "Invalid backup payload checksum." }
+            } else {
+                require(block.dataBytes == null && block.dataSha256 == null) { "Ambiguous backup payload for $domain." }
+            }
             byDomain[domain]?.let { contributor ->
                 require(block.version <= contributor.version) {
                     "Backup domain $domain is version ${block.version}, newer than this app supports (${contributor.version})."
@@ -288,6 +366,42 @@ class BackupEngine @Inject constructor(
             }
         }
     }
+
+    private suspend fun validatePayloadFiles(envelope: BackupEnvelope, root: File, entries: Set<String>) {
+        val referenced = envelope.domains.values.mapNotNull { it.dataFile }.toSet()
+        require(referenced == entries) { "Backup contains missing or unreferenced record data." }
+        var total = 0L
+        for (block in envelope.domains.values) {
+            total += block.dataBytes ?: encodedPayloadSize(block.data)
+            require(total <= MAX_TOTAL_PAYLOAD_BYTES) { "Backup record data exceeds the supported size." }
+        }
+        for (block in envelope.domains.values) {
+            val name = block.dataFile ?: continue
+            currentCoroutineContext().ensureActive()
+            val file = safeChild(root, name)
+            require(file.isFile && file.length() == block.dataBytes) { "Backup record data is incomplete." }
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            require(digest.digest().hex() == block.dataSha256) { "Backup record data checksum does not match." }
+            // Validate every JSON payload before any domain can mutate. Discard
+            // this tree, then load just the domain being applied, to bound memory.
+            validatePayloadJson(file)
+        }
+    }
+
+    private fun readPayload(file: File): JsonElement = file.inputStream().use {
+        json.decodeFromStream(JsonElement.serializer(), it)
+    }
+
+    private fun validatePayloadJson(file: File) { readPayload(file) }
 
     private suspend fun importLegacyV1(
         bytes: ByteArray,
@@ -316,14 +430,37 @@ class BackupEngine @Inject constructor(
         override fun close() { flush() }
     }
 
+    private class PayloadOutputStream(destination: OutputStream) : java.io.FilterOutputStream(destination) {
+        var bytesWritten = 0L
+            private set
+        override fun write(value: Int) {
+            require(bytesWritten < MAX_DOMAIN_PAYLOAD_BYTES) { "Backup record data exceeds the supported size." }
+            out.write(value)
+            bytesWritten++
+        }
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            require(length.toLong() <= MAX_DOMAIN_PAYLOAD_BYTES - bytesWritten) { "Backup record data exceeds the supported size." }
+            out.write(bytes, offset, length)
+            bytesWritten += length
+        }
+    }
+
     private class ZipBackupWriteContext(private val zip: ZipOutputStream) : BackupWriteContext {
         private var entries = 0
         private var totalBytes = 0L
         override suspend fun putFile(relativePath: String, source: File) {
             val safe = normalizeRelativePath(relativePath)
+            putEntry("files/$safe", source)
+        }
+        suspend fun putPayload(path: String, source: File) {
+            require(PAYLOAD_PATH.matches(path)) { "Invalid backup payload path." }
+            putEntry(path, source)
+        }
+        private suspend fun putEntry(path: String, source: File) {
+            currentCoroutineContext().ensureActive()
             require(++entries < MAX_ZIP_ENTRIES) { "Backup contains too many files." }
-            zip.putNextEntry(ZipEntry("files/$safe"))
-            totalBytes += source.inputStream().use { copyLimited(it, zip, MAX_SINGLE_FILE_BYTES) }
+            zip.putNextEntry(ZipEntry(path))
+            totalBytes += source.inputStream().use { copyLimited(it, zip, minOf(MAX_SINGLE_FILE_BYTES, MAX_TOTAL_EXTRACTED_BYTES - totalBytes)) }
             require(totalBytes <= MAX_TOTAL_EXTRACTED_BYTES) { "Backup expands beyond the supported size." }
             zip.closeEntry()
         }
@@ -379,7 +516,17 @@ class BackupEngine @Inject constructor(
         const val MAX_LEGACY_JSON_BYTES = 16 * 1024 * 1024
         const val MAX_SINGLE_FILE_BYTES = 128L * 1024 * 1024
         const val MAX_TOTAL_EXTRACTED_BYTES = 1024L * 1024 * 1024
+        const val MAX_DOMAIN_PAYLOAD_BYTES = 64L * 1024 * 1024
+        const val MAX_TOTAL_PAYLOAD_BYTES = 128L * 1024 * 1024
+        const val MAX_INLINE_DOMAIN_BYTES = 256L * 1024
+        const val MAX_INLINE_TOTAL_BYTES = 1024L * 1024
+        const val PAYLOAD_DIRECTORY = "payloads"
+        val PAYLOAD_PATH = Regex("payloads/[a-z0-9][a-z0-9_-]{0,39}\\.json")
+        val SHA256 = Regex("[a-f0-9]{64}")
         val ZIP_MAGIC = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4)
+
+        fun payloadPath(domain: String) = "$PAYLOAD_DIRECTORY/$domain.json"
+        fun ByteArray.hex(): String = joinToString("") { "%02x".format(Locale.ROOT, it) }
 
         fun requireUniqueContributors(contributors: List<BackupContributor>) {
             val domains = contributors.map { it.domain }
