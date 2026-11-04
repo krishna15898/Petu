@@ -1,6 +1,7 @@
 package com.example.petu.core.integrations.googlehealth
 
 import android.content.SharedPreferences
+import com.example.petu.core.common.PetuDiagnostics
 import io.ktor.client.HttpClient
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
@@ -169,6 +170,10 @@ class GoogleHealthAuthRepositoryImpl @Inject constructor(
             ((parseObject(response)["error"] as? JsonObject)?.get("details") as? JsonArray)
                 ?.mapNotNull { (it as? JsonObject)?.string("reason") }.orEmpty()
         } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+        val category = listOf("ACCOUNT_NOT_LINKED", "SERVICE_DISABLED", "ACCESS_NOT_CONFIGURED")
+            .firstOrNull { it in reason } ?: "OTHER"
+        // Only a numeric status and a fixed allowlisted category: no tokens, URLs or provider messages.
+        PetuDiagnostics.status("google_health.api", "http_error.$category", response.status.value)
         throw when {
             "ACCOUNT_NOT_LINKED" in reason -> GoogleHealthException("Link this Google account in the Google Health app, then connect again in Petu.")
             "SERVICE_DISABLED" in reason || "ACCESS_NOT_CONFIGURED" in reason -> GoogleHealthException("Google Health isn't enabled for this Petu build. Contact support.")
