@@ -23,6 +23,15 @@ sealed interface AnthropicContentBlock
 @SerialName("text")
 data class AnthropicTextBlock(val text: String) : AnthropicContentBlock
 
+// Recognize these response-only blocks without retaining reasoning or signature data.
+@Serializable
+@SerialName("thinking")
+data object AnthropicThinkingBlock : AnthropicContentBlock
+
+@Serializable
+@SerialName("redacted_thinking")
+data object AnthropicRedactedThinkingBlock : AnthropicContentBlock
+
 @Serializable
 @SerialName("image")
 data class AnthropicImageBlock(val source: AnthropicImageSource) : AnthropicContentBlock

@@ -18,6 +18,7 @@ import com.example.petu.feature.finance.domain.parsing.MerchantNormalizer
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
+import com.example.petu.feature.finance.domain.rules.AnalysisRulePreferences
 import com.example.petu.feature.finance.domain.rules.AnalysisRules
 import com.example.petu.feature.finance.domain.ingestion.RawMessage
 import com.example.petu.feature.finance.domain.split.*
@@ -52,6 +53,8 @@ data class FinanceTxnEditorUiState(
     val aiAnalysisError: String? = null,
     val error: String? = null,
     val ruleProposal: AnalysisRule? = null,
+    val isSavingRulePrompt: Boolean = false,
+    val rulePromptError: String? = null,
     val analysisRuleJson: String? = null,
 ) {
     val isEditingExisting get() = txnId != null
@@ -111,7 +114,10 @@ internal fun FinanceTxnEditorUiState.withAnalysisUpdate(previous: Txn, latest: T
         analysisRuleJson = latest.analysisRuleJson,
     )
 }
-sealed interface FinanceTxnEditorEffect { data object NavigateBack : FinanceTxnEditorEffect }
+sealed interface FinanceTxnEditorEffect {
+    data object NavigateBack : FinanceTxnEditorEffect
+    data object ReviewRule : FinanceTxnEditorEffect
+}
 private data class SharingSnapshot(val profile: LocalProfile, val people: List<SavedPerson>, val outbox: List<PendingSplit>)
 
 @HiltViewModel
@@ -121,6 +127,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
     private val profiles: ProfileStore, private val localAiScheduler: FinanceLocalAiScheduler,
     private val aiPolicy: LocalAiExecutionPolicy,
     private val analysisRules: AnalysisRuleRepository,
+    private val rulePreferences: AnalysisRulePreferences,
     private val backupGate: BackupStateGate,
     savedStateHandle: SavedStateHandle,
 ) : PetuViewModel<FinanceTxnEditorUiState, FinanceTxnEditorEffect>(FinanceTxnEditorUiState()) {
@@ -300,13 +307,15 @@ class FinanceTxnEditorViewModel @Inject constructor(
                     val before = original
                     if (before != null && !current.isShared && !before.sourceMessageBody.isNullOrBlank()) {
                         try {
-                            val message = RawMessage(
-                                sourceId = before.sourceId.orEmpty(), sender = before.sourceSender.orEmpty(),
-                                body = checkNotNull(before.sourceMessageBody), postedAt = before.occurredAt,
-                            )
-                            val owner = AnalysisRules.correctionOwner(before, txn)
-                            val currentOwner = owner?.let { analysisRules.get(it.id) }
-                            proposal = AnalysisRules.propose(before, txn, message, currentOwner)
+                            if (rulePreferences.showCorrectionPrompt.first()) {
+                                val message = RawMessage(
+                                    sourceId = before.sourceId.orEmpty(), sender = before.sourceSender.orEmpty(),
+                                    body = checkNotNull(before.sourceMessageBody), postedAt = before.occurredAt,
+                                )
+                                val owner = AnalysisRules.correctionOwner(before, txn)
+                                val currentOwner = owner?.let { analysisRules.get(it.id) }
+                                proposal = AnalysisRules.propose(before, txn, message, currentOwner)
+                            }
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (changed: BackupStateException) { throw changed }
                         catch (_: Exception) { feedback.show("Spend saved. Couldn't suggest a rule this time.") }
@@ -443,8 +452,39 @@ class FinanceTxnEditorViewModel @Inject constructor(
             finally { setState { copy(isSaving = false) } }
         }
     }
+    fun onRulePromptChoice(dontShowAgain: Boolean, reviewRule: Boolean) {
+        if (state.value.ruleProposal == null || state.value.isSavingRulePrompt) return
+        if (!dontShowAgain) {
+            completeRulePromptChoice(reviewRule)
+            return
+        }
+        val generation = try { backupGate.captureCommandGeneration() }
+        catch (error: BackupStateException) {
+            setState { copy(rulePromptError = error.message) }
+            return
+        }
+        setState { copy(isSavingRulePrompt = true, rulePromptError = null) }
+        launchCommand(generation) {
+            try {
+                rulePreferences.setShowCorrectionPrompt(false)
+                completeRulePromptChoice(reviewRule)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(rulePromptError = error.message) } }
+            catch (_: Exception) {
+                setState { copy(rulePromptError = "Your spend is saved, but we couldn't remember this choice. Try again.") }
+            } finally { setState { copy(isSavingRulePrompt = false) } }
+        }
+    }
+
+    private fun completeRulePromptChoice(reviewRule: Boolean) {
+        if (reviewRule) {
+            setState { copy(rulePromptError = null) }
+            sendEffect(FinanceTxnEditorEffect.ReviewRule)
+        } else finishRuleReview()
+    }
+
     fun finishRuleReview() {
-        setState { copy(ruleProposal = null) }
+        setState { copy(ruleProposal = null, rulePromptError = null) }
         sendEffect(FinanceTxnEditorEffect.NavigateBack)
     }
     private fun buildTxn(current: FinanceTxnEditorUiState): Txn {

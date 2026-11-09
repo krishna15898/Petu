@@ -63,6 +63,9 @@ class LocalLlmProvider @Inject constructor(
         }
 
     private suspend fun generateSerially(request: LlmRequest): AppResult<LlmResponse> {
+        if (!modelManager.isRuntimeCompatible) {
+            return AppResult.Failure(AppError.Llm.IncompatibleLocalRuntime)
+        }
         if (isLikelyEmulator()) {
             // LiteRT-LM's XNNPACK delegate crashes with SIGILL on Android Studio's ARM64
             // emulator images (CPU feature detection picks a SIMD kernel the emulated CPU

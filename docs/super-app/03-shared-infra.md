@@ -84,6 +84,14 @@ fail with explicit replacement guidance and never choose another provider. There
 no Previous downloads section. Ready rows are selectable; deletion retains a selected local model without billing
 fallback. Catalog/download handling remains keyed by model id:
 
+LiteRT-LM requires a 64-bit process (arm64-v8a or x86_64). AI Models labels local
+entries incompatible on 32-bit devices and disables selection/download while
+retaining Cancel/Delete controls. Download enqueue, already queued workers and
+inference also check process bitness. Saved choices and model files are retained;
+manual tracking and online models remain available, with no automatic fallback.
+Advertised sizes, storage preflight and final checksums remain the download controls;
+the owner has declined an additional in-flight transfer byte ceiling.
+
 | Catalog entry | Model | Size | Role |
 |---|---|---|---|
 | `local-qwen3-0.6b-direct` | Qwen3 0.6B no-think INT4 | ~332 MB | **Fastest text option**; direct answers, no reasoning preamble |
@@ -161,6 +169,12 @@ SDK statuses; no raw native messages, model paths, token contents or inputs ente
 request the same JSON shape. Invalid typed output returns `AppError.Llm.UnparseableOutput` immediately,
 without a second repair inference. The owner requires fail-fast errors with explicit
 user retry. Enumerated-label decoding remains deferred until a real task needs it.
+
+Claude `thinking` and `redacted_thinking` blocks are recognized without retaining
+their payloads. They return a classified, safe error explaining that Petu could
+not read the reasoning response, with explicit Retry and model-selection guidance.
+The adapter does not silently skip those blocks, retry or switch providers. Normal
+text-only replies, refusal/HTTP classification and cancellation retain their behavior.
 
 The AI provider dropdown shows Gemini, ChatGPT, Claude and the local option.
 ChatGPT now offers API-key use only in the UI (owner decision).

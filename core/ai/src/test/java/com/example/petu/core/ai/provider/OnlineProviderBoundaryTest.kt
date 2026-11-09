@@ -192,6 +192,23 @@ class OnlineProviderBoundaryTest {
         }
     }
 
+    @Test fun claudeReasoningBlocksFailWithSafeExplicitRetryGuidance() = runBlocking {
+        for (block in listOf(
+            """{"type":"thinking","thinking":"$privateText","signature":"$privateText"}""",
+            """{"type":"redacted_thinking","data":"$privateText"}""",
+        )) {
+            exercise(ProviderId.ANTHROPIC, listOf(Reply(body =
+                """{"stop_reason":"end_turn","content":[$block,{"type":"text","text":"{}"}]}"""))) { result, calls ->
+                val error = (result as AppResult.Failure).error
+                assertEquals(AppError.Llm.UnsupportedReasoningResponse, error)
+                assertTrue(error.toUserMessage().contains("Claude"))
+                assertTrue(error.toUserMessage().contains("Retry"))
+                assertFalse(error.toUserMessage().contains(privateText))
+                assertEquals(1, calls)
+            }
+        }
+    }
+
     @Test fun missingRequiredKeysNeverMakeRequests() = runBlocking {
         for (id in ids.filter { it != ProviderId.OPENAI_COMPAT }) exercise(id, missingKey = true) { result, calls ->
             assertEquals(ApiFailureReason.KEY_MISSING, ((result as AppResult.Failure).error as AppError.Api).reason)

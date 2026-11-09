@@ -51,6 +51,7 @@ class SettingsViewModelTest {
         whenever(settings.modelSelection).thenReturn(flowOf(com.example.petu.core.ai.settings.AiModelSelection("gpt-6-sol", false)))
         val models = mock<ModelManager>()
         whenever(models.isDownloaded("local-gemma4-e2b")).thenReturn(true)
+        whenever(models.isRuntimeCompatible).thenReturn(true)
         val backup = mock<AutoBackupScheduler>()
         val vm = SettingsViewModel(settings, backup, models, ActionFeedback(),
             BackupStateGate(org.robolectric.RuntimeEnvironment.getApplication()),
@@ -71,6 +72,21 @@ class SettingsViewModelTest {
             verify(backup, org.mockito.kotlin.times(3)).requestBackup()
             verify(settings, never()).setDefaultModelId(any())
         } finally { store.clear() }
+    }
+
+    @Test fun incompatibleLocalModelCannotBeSelectedOrDownloadedEvenWhenItsFileExists() {
+        val settings = mock<AiSettings>()
+        whenever(settings.modelSelection).thenReturn(flowOf(com.example.petu.core.ai.settings.AiModelSelection("gpt-6-sol")))
+        val models = mock<ModelManager>()
+        whenever(models.isDownloaded("local-gemma4-e2b")).thenReturn(true)
+        whenever(models.isRuntimeCompatible).thenReturn(false)
+        val backup = mock<AutoBackupScheduler>()
+        val vm = SettingsViewModel(settings, backup, models, ActionFeedback(), mock(), mock { on { runs } doReturn flowOf(emptyList()) })
+        vm.onModelSelected("local-gemma4-e2b")
+        vm.downloadLocalModel("local-gemma4-e2b")
+        verify(models, never()).requestDownload(any())
+        runBlocking { verify(settings, never()).selectModel(any(), any()) }
+        verify(backup, never()).requestBackup()
     }
 
 }

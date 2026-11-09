@@ -5,6 +5,7 @@ import com.example.petu.core.designsystem.components.PetuActionStyle
 import com.example.petu.core.designsystem.components.PetuRetryButton
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -46,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
@@ -110,6 +113,7 @@ fun FinanceTxnEditorScreen(
         if (effect == AnalysisRulesEffect.Saved) viewModel.finishRuleReview()
     }
     state.ruleProposal?.let { proposal ->
+        var dontShowAgain by rememberSaveable(proposal.id) { mutableStateOf(false) }
         fun keepThisSpendOnly() {
             rulesViewModel.close()
             viewModel.finishRuleReview()
@@ -118,11 +122,37 @@ fun FinanceTxnEditorScreen(
             AnalysisRuleEditorScreen(rulesViewModel, onDismiss = ::keepThisSpendOnly)
         } else {
             AlertDialog(
-                onDismissRequest = ::keepThisSpendOnly,
+                onDismissRequest = { viewModel.onRulePromptChoice(dontShowAgain, reviewRule = false) },
                 title = { Text("Use this correction for similar messages?") },
-                text = { Text("Your spend is saved. Review ${if (proposal.revision > 0) "an update to" else "a new rule for"} ${proposal.name} before using it for future messages.") },
-                confirmButton = { PetuActionButton(onClick = { reviewingRule = true }, style = PetuActionStyle.Primary) { Text("Review rule") } },
-                dismissButton = { PetuActionButton(onClick = ::keepThisSpendOnly) { Text("Just this spend") } },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Your spend is saved. Review ${if (proposal.revision > 0) "an update to" else "a new rule for"} ${proposal.name} before using it for future messages.")
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                                value = dontShowAgain,
+                                enabled = !state.isSavingRulePrompt,
+                                role = Role.Checkbox,
+                                onValueChange = { dontShowAgain = it },
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = dontShowAgain, onCheckedChange = null, enabled = !state.isSavingRulePrompt)
+                            Text("Don't show this again", Modifier.weight(1f))
+                        }
+                        Text("Create rules anytime in Spends settings → Analysis Rules.", style = MaterialTheme.typography.bodySmall)
+                        state.rulePromptError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    }
+                },
+                confirmButton = {
+                    PetuActionButton(onClick = { viewModel.onRulePromptChoice(dontShowAgain, reviewRule = true) },
+                        enabled = !state.isSavingRulePrompt, style = PetuActionStyle.Primary) {
+                        Text(if (state.isSavingRulePrompt) "Saving…" else "Review rule")
+                    }
+                },
+                dismissButton = {
+                    PetuActionButton(onClick = { viewModel.onRulePromptChoice(dontShowAgain, reviewRule = false) },
+                        enabled = !state.isSavingRulePrompt) { Text("Just this spend") }
+                },
             )
         }
     }
@@ -130,7 +160,10 @@ fun FinanceTxnEditorScreen(
     LaunchedEffect(txnId) { viewModel.load(txnId) }
 
     CollectEffects(viewModel) { effect ->
-        if (effect == FinanceTxnEditorEffect.NavigateBack) onNavigateBack()
+        when (effect) {
+            FinanceTxnEditorEffect.NavigateBack -> onNavigateBack()
+            FinanceTxnEditorEffect.ReviewRule -> reviewingRule = true
+        }
     }
 
     var showDatePicker by remember { mutableStateOf(false) }

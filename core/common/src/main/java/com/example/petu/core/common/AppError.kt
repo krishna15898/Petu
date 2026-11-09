@@ -7,6 +7,8 @@ sealed interface AppError {
     sealed interface Llm : AppError {
         data object InvalidModelSelection : Llm
         data object LocalModelUnavailable : Llm
+        data object IncompatibleLocalRuntime : Llm
+        data object UnsupportedReasoningResponse : Llm
         data class UnsupportedCapability(val capability: String, val modelName: String) : Llm
         data class UnparseableOutput(val raw: String) : Llm
         /** Safe account guidance. retryable classifies user retry; it never authorizes automatic retry. */
