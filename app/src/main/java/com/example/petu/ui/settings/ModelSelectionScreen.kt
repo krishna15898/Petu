@@ -168,6 +168,10 @@ fun ModelSelectionScreen(
             }
 
             if (selectedProvider == ProviderId.LOCAL) {
+                if (!viewModel.modelManager.isRuntimeCompatible) item {
+                    Text("Incompatible with 32-bit devices. Local AI requires a 64-bit app and device. Choose an online model to use AI on this device.",
+                        color = MaterialTheme.colorScheme.error)
+                }
                 item {
                     Spacer(modifier = Modifier.height(2.dp))
                     SectionLabel(
@@ -214,6 +218,7 @@ fun ModelSelectionScreen(
                                     onShowTimings = { timingModelId = model.id },
                                     isSelected = model.id == selectedModelId,
                                     downloadState = downloadState,
+                                    isCompatible = viewModel.modelManager.isRuntimeCompatible,
                                     onSelect = { viewModel.onModelSelected(model.id) },
                                     onDownload = { viewModel.downloadLocalModel(model.id) },
                                     onCancelDownload = { viewModel.cancelLocalModelDownload(model.id) },
@@ -270,7 +275,7 @@ private fun ModelDropdown(
                 if (model.provider == ProviderId.LOCAL) {
                     val state by modelManager.downloadState(model.id).collectAsStateWithLifecycle(initialValue = ModelDownloadState.NotDownloaded)
                     PetuSelectOption(model.displayName, selected = model.id == selected?.id,
-                        enabled = state == ModelDownloadState.Downloaded,
+                        enabled = modelManager.isRuntimeCompatible && state == ModelDownloadState.Downloaded,
                         onClick = { close(); onSelected(model) })
                 } else {
                     PetuSelectOption(model.displayName, selected = model.id == selected?.id,
@@ -321,6 +326,7 @@ private fun LocalModelRow(
     onShowTimings: () -> Unit,
     isSelected: Boolean,
     downloadState: ModelDownloadState,
+    isCompatible: Boolean,
     onSelect: () -> Unit,
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
@@ -344,7 +350,7 @@ private fun LocalModelRow(
         previousDownloadState = downloadState
     }
 
-    val ready = downloadState == ModelDownloadState.Downloaded
+    val ready = isCompatible && downloadState == ModelDownloadState.Downloaded
     val progress = when (downloadState) {
         is ModelDownloadState.Downloading -> downloadState.progressPercent.coerceIn(0, 100) / 100f
         ModelDownloadState.Downloaded -> 1f
@@ -373,6 +379,8 @@ private fun LocalModelRow(
                 Text(modelInfo.displayName, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
                 Text("${modelCapabilityLabel(modelInfo)} · ${localModelMenuSubtitle(modelInfo, downloadState)}",
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                if (!isCompatible) Text("Incompatible with 32-bit devices", style = MaterialTheme.typography.bodySmall,
+                    color = colors.error)
                 timingLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
                 if (downloadState is ModelDownloadState.Failed) Text(downloadState.message,
                     style = MaterialTheme.typography.bodySmall, color = colors.error)
@@ -382,7 +390,7 @@ private fun LocalModelRow(
                     Icon(Icons.Filled.Timer, "Run times: ${modelInfo.displayName}", tint = colors.primary)
                 }
             }
-            IconButton(onClick = {
+            IconButton(enabled = isCompatible || downloadState is ModelDownloadState.Downloading || downloadState == ModelDownloadState.Downloaded, onClick = {
                 when (downloadState) {
                     is ModelDownloadState.Downloading -> onCancelDownload()
                     ModelDownloadState.Downloaded -> showDeleteConfirm = true

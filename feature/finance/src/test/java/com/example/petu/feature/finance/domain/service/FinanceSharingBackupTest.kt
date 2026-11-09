@@ -52,7 +52,7 @@ class FinanceSharingBackupTest {
     private val receiver = "00000000-0000-0000-0000-000000000002"
     private val readContext = object : BackupReadContext { override suspend fun getFile(relativePath: String): File? = null }
     private val writeContext = object : BackupWriteContext { override suspend fun putFile(relativePath: String, source: File) = Unit }
-    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>, val consent: MutableStateFlow<Boolean>, val budget: MutableStateFlow<Long?>, val patterns: MutableStateFlow<List<com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern>>)
+    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>, val consent: MutableStateFlow<Boolean>, val budget: MutableStateFlow<Long?>, val patterns: MutableStateFlow<List<com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern>>, val showCorrectionPrompt: MutableStateFlow<Boolean>)
 
     private suspend fun fixture(id: String): Fixture {
         val context: Context = RuntimeEnvironment.getApplication()
@@ -76,6 +76,10 @@ class FinanceSharingBackupTest {
         val limit = MutableStateFlow<Long?>(null)
         whenever(budgets.monthlyLimitMinor).thenReturn(limit)
         whenever(budgets.setMonthlyLimit(org.mockito.kotlin.anyOrNull())).thenAnswer { limit.value = it.getArgument(0); Unit }
+        val rulePreferences = mock<com.example.petu.feature.finance.domain.rules.AnalysisRulePreferences>()
+        val showCorrectionPrompt = MutableStateFlow(true)
+        whenever(rulePreferences.showCorrectionPrompt).thenReturn(showCorrectionPrompt)
+        whenever(rulePreferences.setShowCorrectionPrompt(any())).thenAnswer { showCorrectionPrompt.value = it.getArgument(0); Unit }
         val scheduler = mock<AutoBackupScheduler>()
         val repo = RoomFinanceRepositoryImpl(
             db.accountDao(),
@@ -89,19 +93,20 @@ class FinanceSharingBackupTest {
         return Fixture(
             db,
             SharingRepository(db, profiles, scheduler, people, gate),
-            FinanceBackupContributor(repo, consent, db, profiles, mock(), people, budgets),
+            FinanceBackupContributor(repo, consent, db, profiles, mock(), people, budgets, rulePreferences),
             gate,
             tracked,
             expandedConsent,
             limit,
             patterns,
+            showCorrectionPrompt,
         )
     }
 
     @Test fun versionedAllAppConsentRoundTripsButOlderArchivesNeverGrantExpandedScope() = runBlocking {
         val from = fixture(sender)
         val payload = from.backup.export(writeContext)
-        assertEquals(15, from.backup.version)
+        assertEquals(16, from.backup.version)
         val restored = fixture(receiver)
         restored.backup.import(payload, 11, readContext)
         assertTrue(restored.consent.value)
@@ -109,6 +114,16 @@ class FinanceSharingBackupTest {
         assertFalse(restored.consent.value)
         restored.backup.import(payload, 10, readContext)
         assertFalse(restored.consent.value)
+    }
+
+    @Test fun correctionPromptChoiceRoundTripsAndLegacyArchivesRestoreDefault() = runBlocking {
+        val from = fixture(sender); val into = fixture(receiver)
+        from.showCorrectionPrompt.value = false
+        val payload = from.backup.export(writeContext)
+        into.backup.import(payload, from.backup.version, readContext)
+        assertFalse(into.showCorrectionPrompt.value)
+        into.backup.import(JsonObject(payload.jsonObject - "showCorrectionPrompt"), 15, readContext)
+        assertTrue(into.showCorrectionPrompt.value)
     }
 
     @Test fun trackingFormatsRoundTripAndOlderArchivesNeverEnableThem() = runBlocking {

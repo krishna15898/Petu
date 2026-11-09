@@ -23,8 +23,11 @@ import kotlinx.coroutines.flow.map
 @Singleton
 class ModelManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    private val runtimeCompatibility: LocalRuntimeCompatibility = LocalRuntimeCompatibility(),
 ) {
     private val invalidations = MutableStateFlow(0)
+
+    val isRuntimeCompatible: Boolean get() = runtimeCompatibility.isSupported
 
     /** Free bytes on the filesystem that actually holds model downloads. */
     fun availableStorageBytes(): Long? = try {
@@ -58,6 +61,7 @@ class ModelManager @Inject constructor(
         }
 
     fun requestDownload(modelId: String) {
+        if (!isRuntimeCompatible) return
         if (ModelCatalog.find(modelId)?.local == null) return
         val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
             .setInputData(workDataOf(ModelDownloadWorker.KEY_MODEL_ID to modelId))
