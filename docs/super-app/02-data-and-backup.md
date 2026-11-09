@@ -384,6 +384,12 @@ It does not trigger automatic backups.
 
 Finance database/backup v15 adds nullable rule account mappings. Migration14→15 preserves existing rules with no mapping; backups carry the chosen account ID alongside accounts. Older rule snapshots default to no mapping; invalid current-rule references reject import before replacement.
 
+Finance backup v16 adds `showCorrectionPrompt`, backed by the
+`finance_rule_preferences` DataStore. Automatic correction prompts default on;
+opting out is portable user state and requests automatic backup. Restoring a v15
+or older archive uses the default enabled prompt. This does not change the Room
+schema, existing analysis rules or access to manual rule creation.
+
 Finance v14 retains split receipt revision metadata, including acknowledged removals
 with no transaction. Finance database v14 adds its nullable receipt column without
 changing existing receipt IDs or digests. It backfills matching latest received

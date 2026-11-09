@@ -46,6 +46,7 @@ internal data class FinanceBackupPayload(
     val captureConsentVersion: Int = 0,
     val monthlyBudgetMinor: Long? = null,
     val trackingPatterns: List<com.example.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern> = emptyList(),
+    val showCorrectionPrompt: Boolean = true,
 )
 
 @Singleton
@@ -57,9 +58,10 @@ class FinanceBackupContributor @Inject constructor(
     private val localAiScheduler: FinanceLocalAiScheduler,
     private val people: PeopleRepository,
     private val budgets: com.example.petu.feature.finance.domain.budget.FinanceBudgetSettings,
+    private val rulePreferences: com.example.petu.feature.finance.domain.rules.AnalysisRulePreferences,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 15
+    override val version = 16
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
@@ -68,13 +70,14 @@ class FinanceBackupContributor @Inject constructor(
         val tracked = consentState.trackedApps.first()
         val patterns = consentState.trackingPatterns.first()
         val monthlyBudget = budgets.monthlyLimitMinor.first()
+        val showCorrectionPrompt = rulePreferences.showCorrectionPrompt.first()
         val captureCutoff = NotificationRetention.cutoff()
         val payload = db.withTransaction {
             FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
                 repository.getAllRawMessagesSnapshot().filter { !it.postedAt.isBefore(captureCutoff) }, repository.getAllCategoryRulesSnapshot(), consent,
                 people.backupSnapshot(), db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
                 db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot(), tracked,
-                if (consent) FinanceConsentState.ALL_APPS_CONSENT_VERSION else 0, monthlyBudget, patterns)
+                if (consent) FinanceConsentState.ALL_APPS_CONSENT_VERSION else 0, monthlyBudget, patterns, showCorrectionPrompt)
         }
         return json.encodeToJsonElement(payload)
     }
@@ -236,6 +239,7 @@ class FinanceBackupContributor @Inject constructor(
         consentState.replaceTrackedApps(decoded.trackedApps)
         consentState.replaceTrackingPatterns(decoded.trackingPatterns)
         budgets.setMonthlyLimit(decoded.monthlyBudgetMinor)
+        rulePreferences.setShowCorrectionPrompt(if (payloadVersion >= 16) decoded.showCorrectionPrompt else true)
         localAiScheduler.resumeRestoredPending()
     }
 }

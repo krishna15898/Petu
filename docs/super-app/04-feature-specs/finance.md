@@ -171,8 +171,15 @@ manual entry.
 ### Remembered corrections and Analysis Rules
 
 Saving a correction to a captured, non-shared spend saves that spend first, then
-offers **Use this correction for similar messages?**. **Just this spend** creates
-no preference. **Review rule** opens a reusable-rule editor with its name,
+offers **Use this correction for similar messages?** by default. **Just this spend**
+creates no rule. The optional **Don't show this again** checkbox remembers a global
+opt-out from these automatic prompts when either action is chosen or the dialog is
+dismissed. An unchecked checkbox leaves the prompt enabled. The choice survives
+restart and Finance backup/restore, requests automatic backup, and never disables
+existing rules or manual creation under **Spends settings → Analysis Rules**.
+Failure to save the choice keeps the already-saved spend and the prompt, with an
+explicit retry message. **Review rule** still opens the requested editor even when
+the checkbox is checked. The reusable-rule editor contains its name,
 read-only message format, an **Edit format** button and the full editable AI prompt.
 The full-screen editor returns through **Back** and cannot be dragged down or dismissed by tapping outside. Back while typing
 clears focus and closes the keyboard, keeping the rule editor open. Account corrections can be reviewed as a fixed account mapping for future matching messages. Notes/date edits,

@@ -17,10 +17,13 @@ import com.example.petu.feature.finance.data.model.Txn
 import com.example.petu.feature.finance.domain.async.FinanceLocalAiScheduler
 import com.example.petu.feature.finance.domain.repository.FinanceRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
+import com.example.petu.feature.finance.domain.rules.AnalysisRulePreferences
+import com.example.petu.feature.finance.data.model.TxnSource
 import com.example.petu.core.sharing.domain.NearbySharingNetwork
 import com.example.petu.feature.finance.domain.split.SharingRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -48,10 +51,12 @@ class FinanceTxnEditorViewModelTest {
     private val store = ViewModelStore()
     private lateinit var lastRepository: FinanceRepository
     private lateinit var lastPolicy: LocalAiExecutionPolicy
+    private lateinit var lastRulePreferences: AnalysisRulePreferences
+    private lateinit var lastRules: AnalysisRuleRepository
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     @After fun close() = store.clear()
 
-    private fun model(accounts: List<Account> = emptyList(), selectedTxn: Txn? = txn, gate: BackupStateGate = BackupStateGate(RuntimeEnvironment.getApplication()), requestedId: Long? = selectedTxn?.id) = runBlocking {
+    private fun model(accounts: List<Account> = emptyList(), selectedTxn: Txn? = txn, gate: BackupStateGate = BackupStateGate(RuntimeEnvironment.getApplication()), requestedId: Long? = selectedTxn?.id, showCorrectionPrompts: Boolean = true) = runBlocking {
         val repository = mock<FinanceRepository>().also { lastRepository = it }
         val policy = mock<LocalAiExecutionPolicy>().also { lastPolicy = it }
         val profiles = mock<ProfileStore>()
@@ -65,9 +70,67 @@ class FinanceTxnEditorViewModelTest {
         whenever(sharing.people).thenReturn(flowOf(emptyList()))
         whenever(sharing.outbox).thenReturn(flowOf(emptyList()))
         whenever(network.nearbyPeers).thenReturn(MutableStateFlow(emptyList()))
+        val preferences = mock<AnalysisRulePreferences>().also { lastRulePreferences = it }
+        whenever(preferences.showCorrectionPrompt).thenReturn(flowOf(showCorrectionPrompts))
+        val rules = mock<AnalysisRuleRepository>().also { lastRules = it }
         FinanceTxnEditorViewModel(repository, mock<ActionFeedback>(), network, sharing, profiles,
-            mock<FinanceLocalAiScheduler>(), policy, mock<AnalysisRuleRepository>(), gate, SavedStateHandle())
+            mock<FinanceLocalAiScheduler>(), policy, rules, preferences, gate, SavedStateHandle())
             .also { store.put("editor", it); it.load(requestedId); idle() }
+    }
+
+    private fun correction(showPrompts: Boolean = true): FinanceTxnEditorViewModel {
+        val captured = txn.copy(aiAnalysisStatus = null, source = TxnSource.NOTIFICATION,
+            sourceId = "notification", sourceSender = "Synthetic bank",
+            sourceMessageBody = "Rs.150.00 debited at SWIGGY. Ref 12345678")
+        txns.value = listOf(captured)
+        return model(selectedTxn = captured, showCorrectionPrompts = showPrompts)
+            .also { it.onMerchantChanged("Office lunch"); it.onSave(); idle() }
+    }
+
+    @Test fun optedOutEditsStillSaveWithoutProposingOrSavingRules() = runBlocking {
+        val vm = correction(showPrompts = false)
+        verify(lastRepository).upsertTxn(org.mockito.kotlin.argThat { merchant == "Office lunch" })
+        assertNull(vm.state.value.ruleProposal)
+        assertEquals(FinanceTxnEditorEffect.NavigateBack, vm.effects.first())
+        verify(lastRules, never()).get(any())
+        verify(lastRules, never()).save(any())
+        Unit
+    }
+
+    @Test fun checkboxIsOptionalAndRememberedForEitherPromptActionWithoutSavingARule() = runBlocking {
+        for (review in listOf(false, true)) for (remember in listOf(false, true)) {
+            val vm = correction()
+            assertNotNull(vm.state.value.ruleProposal)
+            vm.onRulePromptChoice(remember, review)
+            idle()
+            if (remember) verify(lastRulePreferences).setShowCorrectionPrompt(false)
+            else verify(lastRulePreferences, never()).setShowCorrectionPrompt(any())
+            assertEquals(if (review) FinanceTxnEditorEffect.ReviewRule else FinanceTxnEditorEffect.NavigateBack,
+                vm.effects.first())
+            assertEquals(review, vm.state.value.ruleProposal != null)
+            verify(lastRules, never()).save(any())
+        }
+    }
+
+    @Test fun failedPreferenceWriteKeepsSavedSpendAndPromptForExplicitRetry() = runBlocking {
+        val vm = correction()
+        org.mockito.kotlin.doAnswer { throw java.io.IOException("Synthetic storage error") }
+            .whenever(lastRulePreferences).setShowCorrectionPrompt(false)
+        vm.onRulePromptChoice(dontShowAgain = true, reviewRule = false)
+        idle()
+        assertNotNull(vm.state.value.ruleProposal)
+        assertTrue(vm.state.value.rulePromptError.orEmpty().contains("spend is saved"))
+        assertFalse(vm.state.value.isSavingRulePrompt)
+        verify(lastRulePreferences).setShowCorrectionPrompt(false)
+        verify(lastRepository, org.mockito.kotlin.times(1)).upsertTxn(any())
+        // An explicit retry only repeats the preference write, never the transaction save.
+        org.mockito.kotlin.doAnswer { Unit }.whenever(lastRulePreferences).setShowCorrectionPrompt(false)
+        vm.onRulePromptChoice(dontShowAgain = true, reviewRule = false)
+        idle()
+        assertNull(vm.state.value.ruleProposal)
+        verify(lastRulePreferences, org.mockito.kotlin.times(2)).setShowCorrectionPrompt(false)
+        verify(lastRepository, org.mockito.kotlin.times(1)).upsertTxn(any())
+        Unit
     }
 
     @Test fun missingRequestedTransactionIsTerminalDeletedAndCannotCreateOrDeleteAnotherRow() = runBlocking {
