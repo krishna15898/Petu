@@ -199,7 +199,7 @@ private fun CaptureConsentDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) { Text(
                 "Petu can read all app notifications. History stays on your device and in encrypted backups. " +
-                    "Local AI keeps processing on-device; online AI sends transaction text to your selected provider.",
+                    "Local AI keeps processing on-device; online AI sends transaction text to your selected provider. Foreign-currency spends also request Frankfurter exchange rates online using only the currency pair and date, not the amount or notification text.",
             ) }
         },
         confirmButton = { PetuActionButton(onClick = onAllow) { Text("Allow") } },

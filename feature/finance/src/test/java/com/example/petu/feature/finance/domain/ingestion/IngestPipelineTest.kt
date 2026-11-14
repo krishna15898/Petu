@@ -975,6 +975,32 @@ class IngestPipelineTest {
         assertEquals(138L, txn.sourceAmountMinor)
     }
 
+    @Test fun `failed foreign conversions preserve each original without matching unknown INR amounts`() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val converter = mock<CurrencyConverter>()
+        whenever(converter.toInr(any(), any(), any())).thenReturn(null)
+        val body = "USD92233720368547758.07 spent on your SBI Credit Card ending 9317 at CAFE on 24/09/2026."
+        val postedAt = LocalDate.of(2026, 9, 24).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant()
+        val subject = pipeline(repo, currencyConverter = converter)
+        val outcome = subject.process(sms(body, postedAt = postedAt))
+        assertTrue(outcome is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(0L, txn.amountMinor)
+        assertEquals("INR", txn.currency)
+        assertEquals("USD", txn.sourceCurrency)
+        assertEquals(Long.MAX_VALUE, txn.sourceAmountMinor)
+        assertEquals(body, txn.sourceMessageBody)
+        assertTrue(txn.needsReview)
+        val second = subject.process(sms(body.replace("758.07", "758.06"), postedAt = postedAt.plusSeconds(1)))
+        assertTrue(second is IngestOutcome.Created)
+        assertEquals(2, repo.txns.size)
+        assertEquals(Long.MAX_VALUE - 1, repo.txns.last().sourceAmountMinor)
+        assertTrue(repo.txns.last().needsReview)
+        verify(converter).toInr(Long.MAX_VALUE, "USD", LocalDate.of(2026, 9, 24))
+        verify(converter).toInr(Long.MAX_VALUE - 1, "USD", LocalDate.of(2026, 9, 24))
+        Unit
+    }
+
     @Test fun unparsedCapturedMessageKeepsItsRuleAccountWhileAiIsQueued() = runBlocking {
         val repo = FakeFinanceRepository()
         val id = repo.upsertAccount(Account(name = "Swiggy money", type = AccountType.WALLET))

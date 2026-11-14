@@ -223,14 +223,15 @@ class IngestPipeline @Inject constructor(
         val merchantRaw = parsed.merchantRaw
         val merchantNormalized = merchantRaw?.let { MerchantNormalizer.normalize(it) }.orEmpty()
 
-        val existing = repository.findNearbyTxn(
+        // A failed rate lookup has no comparable INR amount; zero is only a review placeholder.
+        val existing = if (convertedAmountMinor != null) repository.findNearbyTxn(
             direction = parsed.direction,
             amountMinor = amountMinor,
             accountId = accountId,
             merchantNormalized = merchantNormalized,
             start = message.postedAt.minus(dedupeWindow),
             end = message.postedAt.plus(dedupeWindow),
-        )
+        ) else null
         if (existing != null) {
             repository.updateRawMessageResult(recordId, RawMessageStatus.AUTO_MATCHED, existing.id)
             return IngestOutcome.MatchedExisting(existing.id)

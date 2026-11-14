@@ -46,6 +46,8 @@ fun FinanceTrackedAppsScreen(
             item { Text(if (picker) "Choose apps whose notifications should be considered for automatic spend tracking."
                 else "Recognised finance apps and your default SMS app start enabled. Other apps stay in captured history locally. Enabled apps and saved message formats control automatic spends. Online AI can receive transaction text.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text("Foreign-currency spends look up exchange rates online using only the currency pair and date, even with local AI. Amounts and notification text are not sent for conversion.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (!picker) item { PetuOutlinedPillButton(text = "Add another app", onClick = onAddApp) }
             item { OutlinedTextField(search, viewModel::search, label = { Text("Search apps") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
             if (visible.isEmpty()) item { Text(if (picker) "No more apps match. Apps that post notifications can also appear here."
