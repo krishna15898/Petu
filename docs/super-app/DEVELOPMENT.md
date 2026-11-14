@@ -80,7 +80,10 @@ saved user edit. Persist rules and their version history in Finance's database a
 backup payload. Rule changes apply to future captures; existing spends retain the
 exact applied prompt versions and manual corrections. The rule editor exposes the
 message format and full prompt, defaults to all four analysis fields, and omits
-scope/sender/source/field/priority/example/test controls. Back while typing clears
+scope/sender/source/field/priority/editable-example/test controls. A copyable,
+read-only original message may accompany the current settings. New rules can be
+drafted locally from retained captured messages or saved transaction originals;
+selection must not track a spend, run AI or save/apply a rule. Back while typing clears
 focus and dismisses the keyboard before leaving the editor. The editor fills the
 screen and returns through Back; it cannot be dragged down or dismissed by tapping
 outside. Its fields can scroll within the page. Show only the latest rule settings,

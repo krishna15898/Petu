@@ -77,6 +77,12 @@ fun FinanceAnalysisRulesScreen(
         }
     }
     CollectEffects(viewModel) { }
+    if (state.messagePicker.isOpen) {
+        RuleMessagePickerScreen(state.messagePicker, viewModel::closeMessagePicker,
+            viewModel::changeMessageQuery, viewModel::loadMoreMessages, viewModel::retryMessages,
+            viewModel::useMessage, viewModel::create)
+        return
+    }
     if (state.draft != null) AnalysisRuleEditorScreen(viewModel, onDismiss = viewModel::close)
     deleting?.let { rule ->
         AlertDialog(
@@ -95,7 +101,7 @@ fun FinanceAnalysisRulesScreen(
         Text("Control how matching messages become spends. Rules and editable prompts are included in your backups.",
             style = MaterialTheme.typography.bodyMedium)
         state.error?.takeIf { state.draft == null }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        PetuPillButton(text = "Add rule", onClick = viewModel::create)
+        PetuPillButton(text = "Add rule", onClick = viewModel::chooseMessage)
         if (state.rules.isEmpty()) Text("No rules yet. Edit a captured spend and choose to remember a correction, or add a rule here.")
         state.rules.forEach { rule ->
             PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp)) {

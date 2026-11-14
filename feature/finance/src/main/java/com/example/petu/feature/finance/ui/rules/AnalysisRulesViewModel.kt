@@ -9,6 +9,8 @@ import com.example.petu.feature.finance.data.model.AnalysisRuleVersion
 import com.example.petu.feature.finance.domain.rules.AnalysisRulePreviewScheduler
 import com.example.petu.feature.finance.domain.rules.AnalysisRuleRepository
 import com.example.petu.feature.finance.domain.rules.AnalysisRules
+import com.example.petu.feature.finance.domain.rules.RuleMessageRepository
+import com.example.petu.feature.finance.data.db.RuleMessageSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -29,6 +31,18 @@ data class AnalysisRulesState(
     val isSaving: Boolean = false,
     val isTesting: Boolean = false,
     val error: String? = null,
+    val messagePicker: RuleMessagePickerState = RuleMessagePickerState(),
+)
+
+data class RuleMessagePickerState(
+    val isOpen: Boolean = false,
+    val query: String = "",
+    val messages: List<RuleMessageSource> = emptyList(),
+    val isLoading: Boolean = false,
+    val hasMore: Boolean = true,
+    val isSelecting: Boolean = false,
+    val error: String? = null,
+    val selectionError: String? = null,
 )
 
 sealed interface AnalysisRulesEffect { data object Saved : AnalysisRulesEffect }
@@ -39,9 +53,13 @@ class AnalysisRulesViewModel @Inject constructor(
     private val db: FinanceDatabase,
     private val previews: AnalysisRulePreviewScheduler,
     private val backupGate: BackupStateGate,
+    private val messages: RuleMessageRepository,
 ) : PetuViewModel<AnalysisRulesState, AnalysisRulesEffect>(AnalysisRulesState()) {
     private var previewObserver: Job? = null
     private var openedPreviewId: String? = null
+    private var messageJob: Job? = null
+    private var messageRequest = 0L
+    private var messageGeneration: Long? = null
 
     init {
         viewModelScope.launch { db.accountDao().observeAll().collect { setState { copy(accounts = it) } } }
@@ -49,6 +67,7 @@ class AnalysisRulesViewModel @Inject constructor(
     }
 
     fun open(rule: AnalysisRule) {
+        closeMessagePicker()
         previewObserver?.cancel()
         setState { copy(draft = AnalysisRules.forEditor(rule), previousPrompt = null, versions = emptyList(), preview = null, isTesting = false, error = null) }
         viewModelScope.launch {
@@ -81,6 +100,88 @@ class AnalysisRulesViewModel @Inject constructor(
         prompt = "${AnalysisRules.promptIntroduction}\nCategory: Other\nDirection: DEBIT",
         exampleMessage = "",
     ))
+
+    fun chooseMessage() {
+        if (state.value.isSaving || state.value.draft != null) return
+        messageGeneration = captureGeneration() ?: return
+        closeMessagePicker()
+        setState { copy(messagePicker = RuleMessagePickerState(isOpen = true)) }
+        loadMessages()
+    }
+
+    fun closeMessagePicker() {
+        messageRequest++
+        messageJob?.cancel()
+        setState { copy(messagePicker = RuleMessagePickerState()) }
+    }
+
+    fun changeMessageQuery(value: String) {
+        val current = state.value.messagePicker
+        val query = value.take(200)
+        if (!current.isOpen || current.isSelecting || query == current.query) return
+        messageRequest++
+        messageJob?.cancel()
+        setState { copy(messagePicker = RuleMessagePickerState(isOpen = true, query = query)) }
+        loadMessages()
+    }
+
+    fun loadMoreMessages() {
+        if (state.value.messagePicker.error == null) loadMessages()
+    }
+
+    fun retryMessages() { loadMessages() }
+
+    private fun loadMessages() {
+        val current = state.value.messagePicker
+        val generation = messageGeneration ?: return
+        if (!current.isOpen || current.isLoading || current.isSelecting || !current.hasMore) return
+        val request = ++messageRequest
+        setState { copy(messagePicker = messagePicker.copy(isLoading = true, error = null)) }
+        messageJob = viewModelScope.launch {
+            try {
+                val page = messages.page(current.query, current.messages.lastOrNull(), generation)
+                if (request != messageRequest) return@launch
+                setState { copy(messagePicker = messagePicker.copy(
+                    messages = (current.messages + page).distinctBy { it.sourceKind to it.rowId },
+                    hasMore = page.size == RuleMessageRepository.PAGE_SIZE,
+                )) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) {
+                if (request == messageRequest) setState { copy(messagePicker = messagePicker.copy(error = error.message)) }
+            } catch (_: Exception) {
+                if (request == messageRequest) setState { copy(messagePicker = messagePicker.copy(error = "Couldn't load messages. Try again.")) }
+            } finally {
+                if (request == messageRequest) setState { copy(messagePicker = messagePicker.copy(isLoading = false)) }
+            }
+        }
+    }
+
+    fun useMessage(source: RuleMessageSource) {
+        val current = state.value.messagePicker
+        val generation = messageGeneration ?: return
+        if (!current.isOpen || current.isSelecting) return
+        messageJob?.cancel()
+        val request = ++messageRequest
+        setState { copy(messagePicker = messagePicker.copy(isSelecting = true, isLoading = false, selectionError = null)) }
+        messageJob = viewModelScope.launch {
+            try {
+                val draft = messages.draft(source, generation)
+                if (request == messageRequest) {
+                    messageJob = null
+                    open(draft)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) {
+                if (request == messageRequest) setState { copy(messagePicker = messagePicker.copy(selectionError = error.message)) }
+            } catch (error: IllegalArgumentException) {
+                if (request == messageRequest) setState { copy(messagePicker = messagePicker.copy(selectionError = error.message)) }
+            } catch (_: Exception) {
+                if (request == messageRequest) setState { copy(messagePicker = messagePicker.copy(selectionError = "Couldn't use this message. Choose another message or create a blank rule.")) }
+            } finally {
+                if (request == messageRequest) setState { copy(messagePicker = messagePicker.copy(isSelecting = false)) }
+            }
+        }
+    }
 
     /** Reattach to the persisted draft/job after a notification tap or process recreation. */
     fun openPreview(id: String) {
