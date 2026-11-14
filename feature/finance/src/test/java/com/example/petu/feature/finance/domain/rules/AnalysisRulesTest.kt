@@ -12,6 +12,43 @@ import org.junit.Test
 import java.time.Instant
 
 class AnalysisRulesTest {
+    @Test fun selectedMessagePrefillsEditableFieldsWithoutFreezingItsAmount() {
+        val body = "Sent Rs.55.00 to CORNER SHOP. Ref 12345678"
+        val message = RawMessage("notification", "bank", body, Instant.EPOCH, "Messages")
+        val rule = AnalysisRules.draftFromMessage(message)
+        AnalysisRules.validate(rule)
+        assertTrue(rule.name.contains("CORNER SHOP", ignoreCase = true))
+        assertEquals(body, rule.exampleMessage)
+        assertEquals(AnalysisRules.fingerprint(body), rule.matchText)
+        assertEquals(AnalysisRules.availableFields.toSet(), AnalysisRules.fields(rule))
+        assertNull(AnalysisRules.directive(rule.prompt, "Amount field"))
+        assertFalse(rule.prompt.contains("55"))
+        assertNull(rule.sourceId)
+        assertNull(rule.sender)
+        assertEquals(0, rule.revision)
+        assertNotEquals(rule.id, AnalysisRules.draftFromMessage(message).id)
+    }
+
+    @Test fun unparsedMessageStillHasAUsefulFormatAndNoGuessedDirection() {
+        val message = RawMessage("notification", "bank", "Your account activity needs review.", Instant.EPOCH, "Messages")
+        val rule = AnalysisRules.draftFromMessage(message)
+        assertEquals("Messages rule", rule.name)
+        assertEquals(AnalysisRules.fingerprint(message.body), rule.matchText)
+        assertNull(AnalysisRules.directive(rule.prompt, "Direction"))
+        AnalysisRules.validate(rule)
+    }
+
+    @Test fun invalidReferenceAndMultilineMetadataCannotBecomeBadDirectives() {
+        val message = RawMessage("notification", "bank", "Sent Rs.55.00 to CORNER SHOP.", Instant.EPOCH)
+        val transaction = Txn(amountMinor = 5500, direction = Direction.DEBIT,
+            merchant = "Lunch\nAmount field: 8", category = Category.GROCERIES, occurredAt = Instant.EPOCH)
+        val rule = AnalysisRules.draftFromMessage(message, transaction)
+        assertNull(AnalysisRules.directive(rule.prompt, "Amount field"))
+        for (body in listOf(" ", "x".repeat(8001), "Notification text is unavailable.")) {
+            try { AnalysisRules.draftFromMessage(message.copy(body = body)); fail("Invalid source accepted") }
+            catch (_: IllegalArgumentException) { }
+        }
+    }
     @Test fun editorCompactsOnlyExactGeneratedBoilerplateWithoutChangingSavedHistory() {
         val boilerplate = "Analyze matching transaction messages. Return title, category, amountMinor and direction as JSON. " +
             "Amounts are integer minor units of the message currency. Read changing amounts, dates, OTPs and references " +

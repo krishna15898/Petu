@@ -17,8 +17,43 @@ private const val CAPTURED_MESSAGES =
         "CASE WHEN r.resultingTxnId IS NOT NULL AND t.id IS NULL THEN 'DELETED' ELSE r.status END AS status " +
         "FROM raw_message_records r LEFT JOIN txns t ON t.id = r.resultingTxnId "
 
+// Older source snapshots outlive raw-history retention. Keep one copy while its
+// capture is available; selecting a message never tracks/recreates a transaction.
+private const val RULE_MESSAGE_SOURCES = """
+    SELECT 0 AS sourceKind, r.id AS rowId, r.postedAt AS postedAtEpochMs,
+        r.sourceId, r.sender, r.sourceLabel, r.body, r.resultingTxnId AS transactionId
+    FROM raw_message_records r
+    WHERE TRIM(r.body) != '' AND r.body != 'Notification text is unavailable.'
+    UNION ALL
+    SELECT 1 AS sourceKind, t.id AS rowId,
+        COALESCE(t.originalOccurredAtEpochMs, t.occurredAt) AS postedAtEpochMs,
+        COALESCE(t.sourceId, 'notification') AS sourceId,
+        COALESCE(t.sourceSender, t.sourceApp, '') AS sender,
+        'Saved transaction' AS sourceLabel, t.sourceMessageBody AS body, t.id AS transactionId
+    FROM txns t
+    WHERE t.source != 'NEARBY_SPLIT' AND t.sourceMessageBody IS NOT NULL
+        AND TRIM(t.sourceMessageBody) != '' AND t.sourceMessageBody != 'Notification text is unavailable.'
+        AND NOT EXISTS (SELECT 1 FROM raw_message_records r
+            WHERE r.contentHash = t.rawMessageHash
+                OR (r.resultingTxnId = t.id AND r.body = t.sourceMessageBody))
+"""
+
 @Dao
 interface RawMessageDao {
+    @Query("""
+        SELECT sourceKind, rowId, postedAtEpochMs, sourceId, sender, sourceLabel,
+            SUBSTR(body, 1, 360) AS preview, LENGTH(body) AS bodyLength, transactionId
+        FROM (""" + RULE_MESSAGE_SOURCES + """)
+        WHERE (:beforeAt IS NULL OR postedAtEpochMs < :beforeAt
+            OR (postedAtEpochMs = :beforeAt AND (sourceKind < :beforeKind
+                OR (sourceKind = :beforeKind AND rowId < :beforeId))))
+            AND (:query = '' OR INSTR(LOWER(body), LOWER(:query)) > 0
+                OR INSTR(LOWER(COALESCE(sourceLabel, '')), LOWER(:query)) > 0
+                OR INSTR(LOWER(sender), LOWER(:query)) > 0)
+        ORDER BY postedAtEpochMs DESC, sourceKind DESC, rowId DESC LIMIT :limit
+    """)
+    suspend fun ruleMessagePage(beforeAt: Long?, beforeKind: Int, beforeId: Long, query: String, limit: Int): List<RuleMessageSource>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(record: RawMessageRecord): Long
 

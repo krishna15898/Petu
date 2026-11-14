@@ -47,6 +47,8 @@ import com.example.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.example.petu.core.designsystem.components.PetuTopBar
 import com.example.petu.core.designsystem.components.PetuPillButton
 import com.example.petu.feature.finance.domain.rules.AnalysisRules
+import androidx.compose.foundation.text.selection.SelectionContainer
+import com.example.petu.core.designsystem.components.PetuOutlineCard
 
 @Composable
 fun AnalysisRuleEditorScreen(
@@ -115,7 +117,7 @@ fun AnalysisRuleEditorScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 PetuTopBar(
-                    title = if (draft.revision > 0) "Edit analysis rule" else "Remember this correction",
+                    title = if (draft.revision > 0) "Edit analysis rule" else "Create analysis rule",
                     onNavigateBack = { handleDismissRequest?.invoke() },
                 )
                 Column(
@@ -124,6 +126,14 @@ fun AnalysisRuleEditorScreen(
                 ) {
                     Text("Applies to future matching messages. Existing spends keep their saved values.",
                         style = MaterialTheme.typography.bodySmall)
+                    if (draft.exampleMessage.isNotBlank()) {
+                        PetuOutlineCard(Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Original message", style = MaterialTheme.typography.labelLarge)
+                                SelectionContainer { Text(draft.exampleMessage) }
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = draft.name, onValueChange = { value -> viewModel.change { it.copy(name = value.take(120)) } },
                         label = { Text("Rule name") }, modifier = fieldModifier("name"), singleLine = true,

@@ -33,6 +33,38 @@ object AnalysisRules {
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     val availableFields = listOf("title", "category", "amount", "direction")
     const val promptIntroduction = "When the message matches this format:"
+    const val MAX_EXAMPLE_LENGTH = 8_000
+
+    /** A new, reviewable draft; never copies a fixed sample amount or edits a saved rule. */
+    fun draftFromMessage(message: RawMessage, transaction: Txn? = null): AnalysisRule {
+        require(message.body.isNotBlank() && message.body != "Notification text is unavailable.") { "Choose a message with readable text." }
+        require(message.body.length <= MAX_EXAMPLE_LENGTH) { "This message is too long for a rule. Choose a shorter message or create a blank rule." }
+        val parsed = TemplateParser.parse(message)
+        val merchant = (transaction?.merchant?.trim()?.takeIf(String::isNotBlank)
+            ?: parsed?.merchantRaw?.trim()?.takeIf(String::isNotBlank))
+            ?.lineSequence()?.joinToString(" ")
+        val title = merchant?.let { titleTemplate(it, message.body) }
+        val direction = transaction?.direction ?: parsed?.direction
+        val name = merchant?.take(80)?.let { "$it messages" }
+            ?: message.sourceLabel.takeIf { it.isNotBlank() && it !in setOf("Captured message", "Saved transaction") }
+                ?.lineSequence()?.joinToString(" ")?.take(80)?.let { "$it rule" } ?: "Message rule"
+        val format = formatFor(message, parsed, generalizeMerchant = false)
+        require(format.length <= MAX_EXAMPLE_LENGTH) { "This message's format is too long for a rule. Choose another message or create a blank rule." }
+        val category = (transaction?.customCategory ?: transaction?.category?.label ?: Category.OTHER.label)
+            .lineSequence().joinToString(" ")
+        return AnalysisRule(
+            id = UUID.randomUUID().toString(), name = name,
+            matchText = format,
+            fields = availableFields.joinToString(","),
+            prompt = buildString {
+                append(promptIntroduction)
+                title?.let { append("\nTitle: $it") }
+                append("\nCategory: $category")
+                direction?.let { append("\nDirection: ${it.name}") }
+            },
+            exampleMessage = message.body,
+        )
+    }
     private const val oldGeneratedIntroduction =
         "Analyze matching transaction messages. Return title, category, amountMinor and direction as JSON. " +
             "Amounts are integer minor units of the message currency. Read changing amounts, dates, OTPs and references " +
@@ -270,7 +302,7 @@ object AnalysisRules {
         require(rule.name.length <= 120 && rule.prompt.length in 1..16_000) { "Keep the name under 120 characters and the prompt under 16,000." }
         require(rule.scope in setOf(AnalysisRule.FORMAT, AnalysisRule.MERCHANT)) { "Choose a matching scope." }
         require(rule.matchText.isNotBlank() && rule.matchText.length <= 8_000) { "Provide the message format or merchant to match." }
-        require(rule.exampleMessage.length <= 8_000) { "Keep the saved message under 8,000 characters." }
+        require(rule.exampleMessage.length <= MAX_EXAMPLE_LENGTH) { "Keep the saved message under 8,000 characters." }
         require((fields(rule).isNotEmpty() || rule.accountId != null) && fields(rule).all { it in availableFields }) { "Select the fields this rule can change." }
         directive(rule.prompt, "Amount field")?.takeIf { "amount" in fields(rule) }?.let { value ->
             require(value.toIntOrNull()?.let { it > 0 } == true) { "Amount field must be a positive index, counting currency amounts from 1." }
