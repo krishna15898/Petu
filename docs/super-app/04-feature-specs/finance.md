@@ -162,8 +162,15 @@ transaction's stated date (or notification date when no date was parsed). Only t
 currency pair/date is sent to that rate service; the notification body never leaves
 the device for conversion. `Txn.amountMinor`/`currency` remain INR for summaries
 and splitting, while `sourceCurrency` + `sourceAmountMinor` preserve what the
-notification actually said. If the rate lookup fails, the transaction stays in
+notification actually said. Rates and amounts use exact decimal arithmetic with
+half-up rounding to paise; invalid currency pairs/rates, HTTP failures and
+out-of-range results return no converted amount. Cancellation propagates without
+another request. The privacy policy, capture consent, tracked-app settings,
+walkthrough and About disclose the date/currency lookup and connection metadata,
+including when local AI is selected. If the rate lookup fails, the transaction stays in
 review with the original foreign amount visible so the user can enter INR manually.
+A failed conversion does not use the zero review placeholder for approximate
+transaction matching; matching of known amounts and exact captures remains active.
 The editor labels the retained foreign amount **Original:** and keeps **enter the
 INR amount** guidance until a positive INR value is supplied, including during
 manual entry.

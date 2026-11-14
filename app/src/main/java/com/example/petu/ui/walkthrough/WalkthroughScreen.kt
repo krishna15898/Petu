@@ -97,7 +97,7 @@ fun WalkthroughScreen(
                     WalkthroughScreenshot(R.drawable.walkthrough_local_models, IntRect(42, 515, 1038, 1030),
                         "Settings → AI Model Settings", "AI Models screenshot showing the Local provider and model selector")
                     WalkthroughCard("Choose separately for each mini-app", "You can use an online model for Nutrition and a local model for Spends. Online models use your own API keys and send the input you analyse to that provider.")
-                    WalkthroughCard("Optional connections are your choice", "Model downloads and Google Health use internet. Nearby sharing sends chosen data directly to another approved device. Your backup destination and any speech-recognition service may also use cloud storage or processing.")
+                    WalkthroughCard("Optional connections are your choice", "Model downloads and Google Health use internet. Nearby sharing sends chosen data directly to another approved device. Your backup destination and any speech-recognition service may also use cloud storage or processing. Foreign-currency spends look up exchange rates online using only the currency pair and date, even with local AI; amounts and notification text stay on-device for that lookup.")
                     PetuOutlinedPillButton("Read privacy policy", onClick = { document = LegalDocument.PRIVACY })
                 }
                 2 -> {
