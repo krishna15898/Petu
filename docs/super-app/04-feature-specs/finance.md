@@ -402,6 +402,11 @@ new message. Account, date, note and original message are outside this AI result
 Failures preserve parsed values. Explicit editor saves invalidate an older job, and
 live results preserve unsaved drafts. The spend badge and applied-rule details show
 the rule name without a revision number; stored capture snapshots/history remain intact.
+Captured currency amounts convert directly to exact integer minor units. Values
+outside the stored signed 64-bit range are rejected rather than rounded or saturated;
+no floating-point conversion may lose paise. Unsupported fractional-paise or
+exponent-form amounts cannot be tracked by matching just a numeric prefix. An invalid balance does not discard an
+otherwise valid spend.
 Recognised balance and available-limit amounts never become the transaction amount,
 regardless of their position in the message. Multiple unexplained currency amounts
 keep a medium-confidence result for user review rather than a high-confidence guess.

@@ -14,7 +14,7 @@ class CoroutinesRuntimeCompatibilityTest {
         val numbers = version.substringBefore('-').split('.').map(String::toInt)
         val minimum = listOf(1, 11, 0)
         assertTrue(
-            "LiteRT-LM 0.18.0 requires kotlinx-coroutines >= 1.11.0, but runtime is $version",
+            "LiteRT-LM 0.19.1 requires kotlinx-coroutines >= 1.11.0, but runtime is $version",
             numbers.zip(minimum).firstOrNull { (actual, required) -> actual != required }
                 ?.let { (actual, required) -> actual > required }
                 ?: true,

@@ -15,6 +15,10 @@ updates:
     patterns:
       - "*"
     multi-ecosystem-group: "petu-dependencies"
+    ignore:
+      # Factory-generation regression: https://github.com/google/ksp/issues/3286
+      - dependency-name: "com.google.devtools.ksp*"
+        versions: ["2.3.13"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

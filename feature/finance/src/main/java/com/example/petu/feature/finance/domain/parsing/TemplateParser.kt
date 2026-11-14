@@ -28,7 +28,7 @@ import java.time.LocalDate
 object TemplateParser {
 
     private val amountRegex = Regex(
-        "(rs\\.?|inr|₹|sgd|usd|\\$|eur|€|gbp|£|aed|thb|฿)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",
+        "(rs\\.?|inr|₹|sgd|usd|\\$|eur|€|gbp|£|aed|thb|฿)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)(?![0-9]|[.,][0-9]|e[+-]?[0-9])",
         RegexOption.IGNORE_CASE,
     )
 
@@ -43,7 +43,7 @@ object TemplateParser {
     )
 
     private val balanceRegex = Regex(
-        """(?:avl\.?\s*bal|available\s*balance|bal)\.?:?\s*(?:rs\.?|inr|₹)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
+        """(?:avl\.?\s*bal|available\s*balance|bal)\.?:?\s*(?:rs\.?|inr|₹)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?![0-9]|[.,][0-9]|e[+-]?[0-9])""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -207,9 +207,10 @@ object TemplateParser {
         else -> raw.trim().uppercase()
     }
 
-    /** "1,234.50" -> 123450 (minor currency units). Null for unparsable amount text. */
-    internal fun parseAmountToMinor(amountText: String): Long? {
-        val value = amountText.replace(",", "").trim().toDoubleOrNull() ?: return null
-        return Math.round(value * 100)
-    }
+    /** Exact minor units; invalid, fractional-paise and out-of-range amounts are rejected. */
+    internal fun parseAmountToMinor(amountText: String): Long? = runCatching {
+        val value = amountText.replace(",", "").trim()
+        require(Regex("[0-9]+(?:\\.[0-9]{1,2})?").matches(value))
+        java.math.BigDecimal(value).movePointRight(2).longValueExact().takeIf { it >= 0 }
+    }.getOrNull()
 }
