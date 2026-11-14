@@ -5,16 +5,19 @@ import com.example.petu.core.designsystem.components.PetuActionStyle
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +31,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.petu.core.designsystem.components.PetuDatePickerDialog
@@ -134,7 +139,8 @@ fun PeriodHistoryScreen(
  *
  * A new log starts with the configured/history period length. Both endpoints remain
  * editable drafts until Save. Moving the start preserves the current draft duration,
- * including a manually adjusted end; existing entries begin with their recorded end.
+ * including a manually adjusted end; existing ongoing entries retain a null end until
+ * the user explicitly sets one. Ongoing state is also a saveable draft.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -161,6 +167,9 @@ fun CycleEditDialog(
         mutableStateOf((recordedEnd ?: startDate.plusDays(defaultPeriodLengthDays.coerceAtLeast(1).toLong() - 1)).toEpochDay())
     }
     val endDate = LocalDate.ofEpochDay(endDateEpochDay)
+    var isOngoing by rememberSaveable(existing?.id, initialStartDate.toEpochDay()) {
+        mutableStateOf(existing != null && existing.endDate == null)
+    }
     val periodLengthDays = ChronoUnit.DAYS.between(startDate, endDate) + 1
     val dateError = if (startDate.isAfter(today)) "Choose today or an earlier start date." else null
 
@@ -186,6 +195,7 @@ fun CycleEditDialog(
             onDismiss = { showEndPicker = false },
             onDateSelected = {
                 endDateEpochDay = it.toEpochDay()
+                isOngoing = false
                 showEndPicker = false
                 onDatesChanged()
             },
@@ -206,10 +216,29 @@ fun CycleEditDialog(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("End date", style = MaterialTheme.typography.labelMedium, color = PetuInkMuted)
-                    PetuPillButton(text = formatFullPeriodDate(endDate), onClick = { showEndPicker = true }, enabled = !isSaving)
+                    PetuPillButton(text = if (isOngoing) "Set end date" else formatFullPeriodDate(endDate), onClick = { showEndPicker = true }, enabled = !isSaving)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().toggleable(
+                        value = isOngoing,
+                        enabled = !isSaving,
+                        role = Role.Checkbox,
+                        onValueChange = {
+                            isOngoing = it
+                            onDatesChanged()
+                        },
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = isOngoing,
+                        enabled = !isSaving,
+                        onCheckedChange = null,
+                    )
+                    Text("Period is ongoing")
                 }
                 Text(
-                    text = "$periodLengthDays day${if (periodLengthDays == 1L) "" else "s"}",
+                    text = if (isOngoing) "No end date saved yet." else "$periodLengthDays day${if (periodLengthDays == 1L) "" else "s"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = PetuInkMuted,
                 )
@@ -217,7 +246,7 @@ fun CycleEditDialog(
             }
         },
         confirmButton = {
-            PetuActionButton(onClick = { onSave(startDate, endDate) }, enabled = !isSaving && dateError == null, style = PetuActionStyle.Primary) { Text(if (isSaving) "Saving…" else "Save") }
+            PetuActionButton(onClick = { onSave(startDate, endDate.takeUnless { isOngoing }) }, enabled = !isSaving && dateError == null, style = PetuActionStyle.Primary) { Text(if (isSaving) "Saving…" else "Save") }
         },
         dismissButton = { PetuActionButton(onClick = onDismiss, enabled = !isSaving) { Text("Cancel") } },
     )

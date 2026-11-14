@@ -54,7 +54,9 @@ Current interaction rules from device feedback:
   start and end dates are editable with the shared date picker. The start must be
   today or earlier and the end cannot precede it. Moving the start preserves the
   current draft duration, including a manually changed end. Save commits both
-  endpoints; Cancel leaves the existing period unchanged. Open history edits and
+  endpoints for a completed period. Existing ongoing periods keep their absent end
+  until the user sets an end date or clears **Period is ongoing**. Selecting an end
+  date turns ongoing off; enabling it saves no end date. Cancel leaves the existing period unchanged. Open history edits and
   their date drafts survive rotation and process recreation.
 - Period detail screens live inside the shell scaffold, so they must not add a second
   system-bar top inset. Keep the title close to the normal Petu detail-screen top.

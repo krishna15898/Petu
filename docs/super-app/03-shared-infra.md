@@ -64,7 +64,7 @@ existing create/retrieve flow checks both HTTP boundaries independently.
 
 ### Layer 2 — Local inference (`LocalLlmProvider` + `ModelManager`)
 
-Runtime: **LiteRT-LM Android 0.18.0** (`com.google.ai.edge.litertlm:litertlm-android`) —
+Runtime: **LiteRT-LM Android 0.19.1** (`com.google.ai.edge.litertlm:litertlm-android`) —
 ADR-004. MediaPipe LLM Inference (`tasks-genai`) was the
 codebase's original pick, but Google's docs now mark it maintenance-only with
 LiteRT-LM as the recommended successor, and the swap happened before any

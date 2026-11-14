@@ -19,6 +19,31 @@ class TemplateParserTest {
     private fun msg(body: String, sender: String = "VM-HDFCBK") =
         RawMessage(sourceId = "notification", sender = sender, body = body, postedAt = Instant.parse("2026-07-22T10:00:00Z"))
 
+    @Test fun `large SMS amounts preserve every paise without floating point rounding`() {
+        val parsed = requireNotNull(TemplateParser.parse(msg(
+            "INR 90,071,992,547,409.91 debited to CAFE.",
+        )))
+        assertEquals(9_007_199_254_740_991L, parsed.amountMinor)
+        assertEquals(Long.MAX_VALUE, TemplateParser.parseAmountToMinor("92233720368547758.07"))
+        assertEquals(0L, TemplateParser.parseAmountToMinor("0.00"))
+    }
+
+    @Test fun `oversized or invalid amounts cannot saturate into a tracked spend`() {
+        for (amount in listOf("92233720368547758.08", "999999999999999999999999999999999999999", "1.234", "1e309")) {
+            assertNull(TemplateParser.parse(msg("INR $amount debited to CAFE.")))
+        }
+        for (amount in listOf("NaN", "Infinity", "-1", "1e5", "1.234", "")) {
+            assertNull(TemplateParser.parseAmountToMinor(amount))
+        }
+        for (balance in listOf("99999999999999999999999999", "1.234", "1e309")) {
+            val parsed = requireNotNull(TemplateParser.parse(msg(
+                "INR 61.83 debited to CAFE. Avl Bal INR $balance.",
+            )))
+            assertEquals(6183L, parsed.amountMinor)
+            assertNull(parsed.balanceMinor)
+        }
+    }
+
     @Test fun blankMerchantCaptureCannotCreateAnInvalidRange() {
         for (preposition in listOf("to", "from", "at")) {
             val message = "Paid INR 1 $preposition    "
