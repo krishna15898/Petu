@@ -36,6 +36,12 @@ jobs resume automatically. Photo input requires a model with implemented image s
 Google Health failures keep local meal changes and a durable per-meal retry handle.
 The connection uses native Google authorization, verified Health account identity
 and account-bound resource names (see [shared integration](../03-shared-infra.md)).
+Initial connection and explicit reconnection first show a dedicated data-use
+disclosure. It explains nutrition read access for account binding, meal name/time/
+nutrient uploads, write/delete access and disconnect limits. Only Continue to Google
+launches authorization; Not now or dismissal leaves local tracking available. The
+open disclosure survives configuration recreation and never starts authorization
+merely because it was restored.
 Legacy Fitbit numeric IDs remain preserved until explicit user review/removal of
 the previous remote copy. They are never converted to Google resource names.
 Daily Nutrition shows only a small sync badge beside the meal time while an account

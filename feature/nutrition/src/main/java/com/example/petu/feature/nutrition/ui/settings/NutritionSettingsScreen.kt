@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.AlertDialog
 import com.example.petu.core.designsystem.components.PetuPillButton
@@ -68,6 +69,7 @@ fun NutritionSettingsContent(
     val unconfirmed by viewModel.unconfirmedUploads.collectAsStateWithLifecycle()
     var reviewUpload by remember { mutableStateOf<com.example.petu.feature.nutrition.data.model.GoogleHealthUpload?>(null) }
     var manageConnection by remember { mutableStateOf(false) }
+    var showHealthDisclosure by rememberSaveable { mutableStateOf(false) }
     PetuOutlineCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -89,10 +91,26 @@ fun NutritionSettingsContent(
         PetuListRow(
             title = if (linked) "Google Health connected" else "Connect to Google Health",
             subtitle = if (linked) "Manage meal syncing and connection" else "Sync meals with Google Health (Fitbit)",
-            onClick = { if (linked) manageConnection = true else viewModel.connectGoogleHealth(context) },
+            onClick = { if (linked) manageConnection = true else showHealthDisclosure = true },
             trailing = { RowChevron() },
         )
     }
+    if (showHealthDisclosure) AlertDialog(
+        onDismissRequest = { showHealthDisclosure = false },
+        title = { Text("Connect your Google Health meals") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text("Petu requests nutrition read access to verify your Google Health account identity and link meals to the right account.")
+            Spacer(Modifier.height(12.dp))
+            Text("When you sync, Petu sends meal names, logged times and nutrient amounts to Google Health. Write access lets Petu add meals and replace or delete the meal records it created.")
+            Spacer(Modifier.height(12.dp))
+            Text("This connection is optional. You can keep tracking meals locally without connecting. Disconnecting stops future syncing but does not delete meals already in Google Health or revoke your Google account grant.")
+        } },
+        confirmButton = { PetuPillButton("Continue to Google", onClick = {
+            showHealthDisclosure = false
+            viewModel.connectGoogleHealth(context)
+        }) },
+        dismissButton = { PetuOutlinedPillButton("Not now", onClick = { showHealthDisclosure = false }) },
+    )
     if (unconfirmed.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
         PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
@@ -127,7 +145,7 @@ fun NutritionSettingsContent(
             })
         } },
         confirmButton = { PetuPillButton(text = "Reconnect", onClick = {
-            manageConnection = false; viewModel.connectGoogleHealth(context)
+            manageConnection = false; showHealthDisclosure = true
         }) },
         dismissButton = { PetuOutlinedPillButton(text = "Disconnect", onClick = {
             manageConnection = false; viewModel.disconnectGoogleHealth()
