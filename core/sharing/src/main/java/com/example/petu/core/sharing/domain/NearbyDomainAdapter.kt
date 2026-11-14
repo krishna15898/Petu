@@ -28,5 +28,7 @@ interface NearbyDomainAdapter {
     suspend fun markDelivered(transferId: String)
     suspend fun markFailed(transferId: String, waitingForApproval: Boolean)
     suspend fun blockForeignDelivery(transferId: String)
+    /** A fresh authenticated peer approval may resume setup waits, never network failures. */
+    suspend fun peerApproved(peerId: String) = Unit
     suspend fun retryFailed()
 }

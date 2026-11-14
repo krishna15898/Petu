@@ -440,7 +440,8 @@ class NearbySharingNetwork @Inject constructor(
                             val current = profiles.snapshot()
                             if (!current.nearbyEnabled) return@withStableState null
                             val sender = current.toNearbyProfile(local.publicKey)
-                            val reply = exchange(address, resolved.port, NearbyRequest(type = "hello", sender = sender)) {
+                            val challenge = java.util.UUID.randomUUID().toString()
+                            val reply = exchange(address, resolved.port, NearbyRequest(type = "hello", sender = sender, transferId = challenge)) {
                                 stage = it
                             }
                             stage = "probe_response"
@@ -448,6 +449,7 @@ class NearbySharingNetwork @Inject constructor(
                                 !services.containsKey(info.serviceName)) return@withStableState null
                             stage = "probe_remember"
                             people.remember(reply.profile)
+                            applyHelloApproval(reply, challenge, sender)
                             reply.profile
                         } ?: continue
                         stage = "probe_presence"
@@ -498,6 +500,20 @@ class NearbySharingNetwork @Inject constructor(
             if (multicast.isHeld) multicast.release()
             nearby.value = emptyList()
         }
+    }
+
+    /** Called within the stable-state gate after discovery. A nonce prevents replayed approval. */
+    internal suspend fun applyHelloApproval(reply: NearbyReply, challenge: String, local: NearbyProfile): Boolean {
+        if (!reply.ok || reply.protocolVersion != 3 || reply.transferId != challenge || reply.profile.deviceId == local.deviceId) return false
+        val proof = reply.proof ?: return false
+        val saved = people.savedPerson(reply.profile.deviceId) ?: return false
+        if (saved.publicKey != reply.profile.publicKey) return false
+        val valid = try { crypto.verifyProof(reply.profile.publicKey,
+            approvalValue(local.deviceId, reply.profile.deviceId, challenge), proof) }
+        catch (_: IllegalArgumentException) { false }
+        if (!valid) return false
+        domains.values.forEach { it.peerApproved(reply.profile.deviceId) }
+        return true
     }
 
     internal suspend fun applyReply(domain: NearbyDomainAdapter, item: NearbyTransfer, peer: NearbyPeer, reply: NearbyReply) {
@@ -559,7 +575,13 @@ class NearbySharingNetwork @Inject constructor(
             onStage(NearbyIncomingStage.REMEMBER)
             people.remember(request.sender)
             onStage(NearbyIncomingStage.DISPATCH)
-            if (request.type == "hello") NearbyReply(ok = true, profile = stableLocal) else {
+            if (request.type == "hello") {
+                val challenge = request.transferId?.takeIf { runCatching { java.util.UUID.fromString(it).toString() == it }.getOrDefault(false) }
+                val approved = people.savedPerson(request.sender.deviceId)?.publicKey == request.sender.publicKey
+                NearbyReply(ok = true, profile = stableLocal, transferId = challenge,
+                    proof = if (approved && challenge != null) crypto.proof(request.sender.publicKey,
+                        approvalValue(request.sender.deviceId, stableLocal.deviceId, challenge)) else null)
+            } else {
                 val domain = domains[request.type]
                 if (domain == null) NearbyReply(ok = false, profile = stableLocal) else {
                     val transferId = checkNotNull(request.transferId)
@@ -578,7 +600,9 @@ class NearbySharingNetwork @Inject constructor(
                             ok = result.acknowledged, profile = stableLocal, transferId = result.transferId, digest = result.digest,
                             proof = if (result.acknowledged) crypto.proof(request.sender.publicKey,
                                 ackValue(domain.type, result.transferId, result.digest)) else null,
-                            waitingForApproval = !result.acknowledged,
+                            // A validated, approved peer can still reject invalid/stale domain data.
+                            // That is a real failure, not an approval wait to resume on discovery.
+                            waitingForApproval = false,
                         )
                     }
                 }
@@ -664,3 +688,7 @@ internal fun nearbyConnectionStatus(peerCount: Int, failedProbeCount: Int): Stri
     peerCount == 1 -> "1 person nearby · shares sync automatically"
     else -> "$peerCount people nearby · shares sync automatically"
 }
+
+/** Domain-separated approval proof; contains no health data and binds both identities. */
+internal fun approvalValue(requester: String, approver: String, challenge: String): String =
+    "petu-people-approval|$requester|$approver|$challenge"

@@ -332,6 +332,31 @@ class PeriodPartnerRepositoryTest {
         assertEquals(1, from.own.getAllCycleEntriesSnapshot().size)
     }
 
+    @Test fun `fresh approval resumes restored invitation waits but not network failures or changed devices`() = runBlocking {
+        val original = store(a); original.approve(b)
+        original.partners.invite(b.deviceId)
+        val invite = original.partners.dueFor(b.deviceId).single()
+        original.partners.markFailed(invite.transferId, waitingForApproval = true)
+        val archive = original.partners.backup()
+        val restored = store(a); restored.approve(b)
+        restored.partners.restore(archive)
+        assertTrue(restored.partners.dueFor(b.deviceId).isEmpty())
+        restored.partners.peerApproved(c.deviceId)
+        assertTrue(restored.partners.dueFor(b.deviceId).isEmpty())
+        restored.partners.peerApproved(b.deviceId)
+        assertEquals(invite.transferId, restored.partners.dueFor(b.deviceId).single().transferId)
+        assertFalse(restored.db.partnerDao().links().single().localSharing)
+        restored.partners.markFailed(invite.transferId, waitingForApproval = false)
+        restored.partners.peerApproved(b.deviceId)
+        assertTrue(restored.partners.dueFor(b.deviceId).isEmpty())
+        restored.partners.markFailed(invite.transferId, waitingForApproval = true)
+        restored.approve(b.copy(publicKey = key(9)))
+        restored.partners.dueFor(b.deviceId) // Current pin change requires a new invitation.
+        restored.partners.peerApproved(b.deviceId)
+        assertTrue(restored.partners.dueFor(b.deviceId).isEmpty())
+        assertEquals(PeriodPartnerLink.NEEDS_RELINK, restored.db.partnerDao().links().single().status)
+    }
+
     @Test fun `own save and derived sharing queue roll back together when persistence fails`() = runBlocking {
         val (from, _) = pair()
         from.partners.setSharing(from.db.partnerDao().links().single().linkId, true)

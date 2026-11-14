@@ -3,6 +3,9 @@ package com.example.petu.feature.period.ui.home
 import com.example.petu.core.designsystem.components.PetuActionButton
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +48,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PeriodHomeScreen(
     onNavigateBack: () -> Unit,
@@ -58,6 +62,12 @@ fun PeriodHomeScreen(
     val today = uiState.today
     // Store epoch days rather than LocalDate objects so an open dialog survives rotation.
     var selectedDateEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedPartner by rememberSaveable { mutableStateOf(false) }
+    var selectedPartnerLink by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(uiState.isLoaded, uiState.showPartner, uiState.partnerLinkId) {
+        if (uiState.isLoaded && (selectedPartner != uiState.showPartner ||
+                (selectedPartner && selectedPartnerLink != uiState.partnerLinkId))) selectedDateEpochDay = null
+    }
     var periodEditorEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var periodEditorEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
 
@@ -73,41 +83,52 @@ fun PeriodHomeScreen(
     }
     SymptomLogEditor(symptomViewModel)
 
-    selectedDateEpochDay?.takeIf { uiState.isLoaded }?.let { epochDay ->
+    selectedDateEpochDay?.takeIf { uiState.isLoaded && selectedPartner == uiState.showPartner && (!selectedPartner || selectedPartnerLink == uiState.partnerLinkId) }?.let { epochDay ->
         val date = LocalDate.ofEpochDay(epochDay)
         val existing = periodEntryForDate(uiState.entries, date, today)
         AlertDialog(
             onDismissRequest = { selectedDateEpochDay = null },
             title = { Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PetuPillButton(
-                        text = if (existing == null) "Log period" else "Edit period",
-                        onClick = {
-                            selectedDateEpochDay = null
-                            viewModel.onCycleEditorOpened()
-                            periodEditorEpochDay = epochDay
-                            periodEditorEntryId = existing?.id
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = existing != null || !date.isAfter(today),
-                    )
-                    if (date.isAfter(today)) {
-                        Text("Periods and symptoms can be logged for today or earlier.", style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (uiState.showPartner) {
+                        periodEntryForDate(uiState.partnerEntries, date, today)?.let { entry ->
+                            Text("Period: ${formatCycleHistoryDate(entry.startDate, today.year)} – ${entry.endDate?.let { formatCycleHistoryDate(it, today.year) } ?: "end not logged"}")
+                        }
+                        uiState.partnerSymptoms[date]?.let { Text(it) }
+                        if (date in uiState.predictedPeriodDatesInMonth) Text("Estimated period")
+                        if (date in uiState.ovulationDatesInMonth) Text("Estimated ovulation")
+                        if (date in uiState.fertileWindowDatesInMonth) Text("Estimated fertile window")
+                        Text(if (uiState.partnerSharing) "Shared by ${uiState.partnerName}. Only your partner can edit these records." else "Your partner has sharing turned off.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        PetuPillButton(
+                            text = if (existing == null) "Log period" else "Edit period",
+                            onClick = {
+                                selectedDateEpochDay = null
+                                viewModel.onCycleEditorOpened()
+                                periodEditorEpochDay = epochDay
+                                periodEditorEntryId = existing?.id
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = existing != null || !date.isAfter(today),
+                        )
+                        if (date.isAfter(today)) {
+                            Text("Periods and symptoms can be logged for today or earlier.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        PetuOutlinedPillButton(
+                            text = if (date in uiState.loggedSymptomDates) "Edit symptoms" else "Log symptoms",
+                            onClick = {
+                                selectedDateEpochDay = null
+                                symptomViewModel.onOpenEditor(date)
+                            },
+                            enabled = !date.isAfter(today),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                    PetuOutlinedPillButton(
-                        text = if (date in uiState.loggedSymptomDates) "Edit symptoms" else "Log symptoms",
-                        onClick = {
-                            selectedDateEpochDay = null
-                            symptomViewModel.onOpenEditor(date)
-                        },
-                        enabled = !date.isAfter(today),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             },
             confirmButton = {
-                PetuActionButton(onClick = { selectedDateEpochDay = null }) { Text("Cancel") }
+                PetuActionButton(onClick = { selectedDateEpochDay = null }) { Text(if (uiState.showPartner) "Close" else "Cancel") }
             },
         )
     }
@@ -115,7 +136,7 @@ fun PeriodHomeScreen(
     // Resolve a restored edit against the stored entries before rendering its draft.
     // Otherwise the initial empty state briefly treats it as a new period and resets
     // rememberSaveable dates when the existing row arrives.
-    periodEditorEpochDay?.takeIf { uiState.isLoaded }?.let { epochDay ->
+    periodEditorEpochDay?.takeIf { uiState.isLoaded && !uiState.showPartner }?.let { epochDay ->
         val date = LocalDate.ofEpochDay(epochDay)
         // Retain the chosen row even if a time-zone change moves today before the
         // selected day of an ongoing period. Relative shading must not reset its draft.
@@ -153,7 +174,7 @@ fun PeriodHomeScreen(
             title = "Period",
             onNavigateBack = onNavigateBack,
             actions = {
-                IconButton(onClick = onNavigateToHistory) {
+                IconButton(onClick = onNavigateToHistory, enabled = !uiState.showPartner) {
                     Icon(Icons.Filled.History, contentDescription = "Cycle history")
                 }
                 IconButton(onClick = onNavigateToSettings) {
@@ -162,7 +183,19 @@ fun PeriodHomeScreen(
             },
         )
 
-        CycleSummary(stats = uiState.stats, today = today)
+        if (uiState.partnerCalendarAvailable) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (uiState.showPartner) PetuOutlinedPillButton("My calendar", onClick = { viewModel.showPartnerCalendar(false) })
+            else PetuPillButton("My calendar", onClick = { viewModel.showPartnerCalendar(false) })
+            if (uiState.showPartner) PetuPillButton("Partner's calendar", onClick = { viewModel.showPartnerCalendar(true) })
+            else PetuOutlinedPillButton("Partner's calendar", onClick = { viewModel.showPartnerCalendar(true) }, enabled = uiState.partnerName != null)
+        }
+        if (uiState.showPartner) {
+            Text("${uiState.partnerName}'s calendar · read only", style = MaterialTheme.typography.titleMedium)
+            Text(if (!uiState.partnerSharing) "Your partner has sharing turned off."
+                else "Estimates use your partner's shared history. Their personal length settings are not shared.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+        }
+        if (uiState.showPartner && uiState.partnerEntries.isEmpty()) Text("No shared period dates yet.", color = PetuInkMuted)
+        else CycleSummary(stats = uiState.stats, today = today, readOnly = uiState.showPartner)
 
         MonthCalendar(
             month = uiState.month,
@@ -174,7 +207,7 @@ fun PeriodHomeScreen(
             today = today,
             onPreviousMonth = viewModel::onPreviousMonth,
             onNextMonth = viewModel::onNextMonth,
-            onDateClick = { selectedDateEpochDay = it.toEpochDay() },
+            onDateClick = { selectedPartner = uiState.showPartner; selectedPartnerLink = uiState.partnerLinkId; selectedDateEpochDay = it.toEpochDay() },
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -189,12 +222,13 @@ fun PeriodHomeScreen(
 }
 
 @Composable
-private fun CycleSummary(stats: CycleStats, today: LocalDate, modifier: Modifier = Modifier) {
+private fun CycleSummary(stats: CycleStats, today: LocalDate, modifier: Modifier = Modifier, readOnly: Boolean = false) {
     Column(modifier = modifier) {
         if (stats.currentDayOfCycle == null) {
             Text(
                 text = stats.futureLoggedPeriodStart?.let {
-                    "A period is logged for ${formatCycleHistoryDate(it, today.year)}. Edit its start date to continue tracking."
+                    "A period is logged for ${formatCycleHistoryDate(it, today.year)}. " +
+                        if (readOnly) "Your partner can review its start date." else "Edit its start date to continue tracking."
                 } ?: "No periods logged yet. Tap a date on the calendar to begin.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = PetuInkMuted,

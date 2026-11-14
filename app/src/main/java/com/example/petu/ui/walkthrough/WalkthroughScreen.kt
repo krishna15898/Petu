@@ -3,6 +3,12 @@ package com.example.petu.ui.walkthrough
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.ui.platform.LocalContext
+import com.example.petu.ui.settings.AboutUsScreen
+import com.example.petu.ui.settings.LegalDocument
+import com.example.petu.ui.settings.LegalInfoScreen
+import com.example.petu.ui.settings.sendPetuFeedback
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.example.petu.core.designsystem.components.*
 import com.example.petu.R
 
-private const val WALKTHROUGH_PAGES = 4
+private const val WALKTHROUGH_PAGES = 7
 
 @Composable
 fun WalkthroughScreen(
@@ -38,6 +44,27 @@ fun WalkthroughScreen(
     saving: Boolean = false,
     error: String? = null,
 ) {
+    val context = LocalContext.current
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+    var document by rememberSaveable { mutableStateOf<LegalDocument?>(null) }
+    if (showAbout || document != null) {
+        fun closeInfo() { if (document != null) document = null else showAbout = false }
+        Dialog(onDismissRequest = ::closeInfo, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            val view = LocalView.current
+            SideEffect { (view.parent as? DialogWindowProvider)?.window?.let { window ->
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = true
+                    isAppearanceLightNavigationBars = true
+                }
+            } }
+            Surface(Modifier.fillMaxSize()) {
+                Box(Modifier.safeDrawingPadding()) {
+                    document?.let { LegalInfoScreen(it, ::closeInfo) }
+                        ?: AboutUsScreen(onNavigateBack = ::closeInfo, onOpenLegalInfo = { document = it })
+                }
+            }
+        }
+    }
     var page by rememberSaveable { mutableIntStateOf(0) }
     val scroll = rememberScrollState()
     var displayedPage by rememberSaveable { mutableIntStateOf(page) }
@@ -55,37 +82,67 @@ fun WalkthroughScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
             when (page) {
                 0 -> {
-                    Text("Your life, kept private", style = MaterialTheme.typography.headlineMedium)
-                    Text("Petu is a personal project built for privacy. Your nutrition, spending and period records stay on your phone.")
-                    WalkthroughScreenshot(R.drawable.walkthrough_backup, IntRect(42, 1310, 1038, 1700),
-                        "Settings → Backup & Restore", "Backup & Restore screenshot showing Export encrypted data and Import data")
-                    WalkthroughCard("Your backups, your choice", "Save password-encrypted backups wherever you choose. Keep the password safe—you need it to restore your data.")
-                    WalkthroughCard("You control what is shared", "Online AI, Google Health, sharing and notification access are optional.")
-                }
-                1 -> {
-                    Text("AI can stay on your phone", style = MaterialTheme.typography.headlineMedium)
-                    Text("Core tracking works offline. Choose Local in AI Model Settings, download a model once, then select it for on-device AI.")
-                    WalkthroughScreenshot(R.drawable.walkthrough_local_models, IntRect(42, 515, 1038, 1030),
-                        "Settings → AI Model Settings → Local", "AI Models screenshot showing the Local provider and model selector")
-                    WalkthroughCard("Choose the right model", "Most local models support text. Choose a text-and-image model for meal photos. Speed and accuracy vary; check the results.")
-                    WalkthroughCard("When internet is needed", "Downloads, online AI and Google Health need internet. Online AI sends the text or photos you analyze to your selected provider.")
-                }
-                2 -> {
                     Text("Three spaces, one app", style = MaterialTheme.typography.headlineMedium)
+                    Text("Keep track of meals, spends and periods in one place. Pick a mini-app from Home whenever you need it.")
                     WalkthroughScreenshot(R.drawable.walkthrough_home, IntRect(42, 895, 1038, 1240),
                         "Home → choose a mini-app", "Home screenshot showing Nutrition, Period and Spends buttons")
-                    WalkthroughCard("Nutrition", "Log meals, review nutrients and set daily targets.")
-                    WalkthroughCard("Spends", "Track spending manually or from notifications of apps you choose.")
-                    WalkthroughCard("Period", "Log periods and symptoms, and see cycle estimates.")
+                    WalkthroughCard("Nutrition", "Log meals and review estimated calories and nutrients against your daily targets.")
+                    WalkthroughCard("Spends", "Track transactions, organise categories and accounts, and split expenses with people.")
+                    WalkthroughCard("Period", "Record periods and symptoms, see cycle estimates and optionally share with a partner.")
+                }
+                1 -> {
+                    Text("Privacy comes first", style = MaterialTheme.typography.headlineMedium)
+                    Text("Your records are stored on your device. Petu has no ads, usage analytics or server collecting your personal records.")
+                    WalkthroughCard("AI can stay on your phone", "Choose Local in AI Model Settings and download a model once. Local AI processes your input on your phone. Model speed and accuracy vary, so review its results.")
+                    WalkthroughScreenshot(R.drawable.walkthrough_local_models, IntRect(42, 515, 1038, 1030),
+                        "Settings → AI Model Settings", "AI Models screenshot showing the Local provider and model selector")
+                    WalkthroughCard("Choose separately for each mini-app", "You can use an online model for Nutrition and a local model for Spends. Online models use your own API keys and send the input you analyse to that provider.")
+                    WalkthroughCard("Optional connections are your choice", "Model downloads and Google Health use internet. Nearby sharing sends chosen data directly to another approved device. Your backup destination and any speech-recognition service may also use cloud storage or processing.")
+                    PetuOutlinedPillButton("Read privacy policy", onClick = { document = LegalDocument.PRIVACY })
+                }
+                2 -> {
+                    Text("Keep a safe backup", style = MaterialTheme.typography.headlineMedium)
+                    Text("Petu does not keep a server copy of your records. Set up a password-encrypted backup from Backup & Restore and keep the password safe—you need it to restore the file.")
+                    WalkthroughScreenshot(R.drawable.walkthrough_backup, IntRect(42, 1310, 1038, 1700),
+                        "Settings → Backup & Restore", "Backup & Restore screenshot showing Export encrypted data and Import data")
+                    WalkthroughCard("Keep it updated", "Choose a folder and password, then enable automatic backups. Saved changes request an updated backup. Check the backup status; a failed update keeps the previous file until a successful replacement.")
+                    WalkthroughCard("Your file, your responsibility", "Store the file somewhere you can find again. Deleting it removes that recovery copy, but does not erase records still in Petu. If you uninstall, clear app data or lose your phone without a usable backup, those records cannot be recovered by us.")
+                    WalkthroughCard("Restore deliberately", "Choose Import data and enter the file's password. Restoring replaces the app's saved dataset. Device-bound credentials and connections may need to be set up again.")
+                }
+                3 -> {
+                    Text("The story behind Petu", style = MaterialTheme.typography.headlineMedium)
+                    Text("Petu is a personal passion project. Read how it started, revisit this guide and help make it better.")
+                    PetuPillButton("About Petu", onClick = { showAbout = true })
+                    PetuOutlinedPillButton("Send feedback", onClick = { sendPetuFeedback(context) })
+                    Text("Your email app opens a draft to feedback.petu@gmail.com with the app version. You choose what to include and when to send it; personal records and logs are not attached automatically.")
+                    PetuOutlinedPillButton("Privacy policy", onClick = { document = LegalDocument.PRIVACY })
+                    PetuOutlinedPillButton("Health information", onClick = { document = LegalDocument.HEALTH })
+                    PetuOutlinedPillButton("Third-party notices", onClick = { document = LegalDocument.NOTICES })
+                    Text("Find About Petu, App walkthrough and Send feedback at the bottom of Settings.")
+                }
+                4 -> {
+                    Text("Nutrition: know what you eat", style = MaterialTheme.typography.headlineMedium)
+                    WalkthroughCard("Add a meal", "Describe what you ate, use a photo with an image-capable model, or dictate a description with your phone's speech service. Speech recognition may use an online service. AI analysis can continue while you navigate elsewhere.")
+                    WalkthroughCard("Review and adjust", "Check the estimated calories, carbs, protein and fats. Edit a meal yourself or ask AI to adjust it. Save favourite meals to reuse them quickly.")
+                    WalkthroughCard("Follow your daily targets", "Open Daily Nutrition to browse dates and compare totals with your goals. Set targets manually or ask AI for a starting point. Nutrition estimates and AI targets are for reference, not medical advice.")
+                    WalkthroughCard("Optional Google Health sync", "Connect your account in Settings if you want meals to sync with Google Health. Adding, editing and deleting meals can update the connected account. Keep the integration off if you want those records to remain only in Petu and your chosen backups.")
+                    WalkthroughCard("Pick the right AI", "Choose Nutrition's model in AI Model Settings. Meal photos need a text-and-image model; a text-only model can still analyse descriptions. Online AI sends your selected meal input to its provider.")
+                }
+                5 -> {
+                    Text("Spends: see where it goes", style = MaterialTheme.typography.headlineMedium)
+                    WalkthroughCard("Start with a transaction", "Add an amount, title, category, account and date yourself. Or enable optional notification access and choose which apps Petu should track. Captured notifications can be reviewed even when they were not tracked.")
+                    WalkthroughCard("Choose how messages are analysed", "Use a local Spends model to keep AI processing on your phone. An online Spends model can send tracked transaction text to its provider. Captured notification history is kept for 30 days; saved transactions and their originals stay until you delete them.")
+                    WalkthroughCard("Teach it your preferences", "Edit a captured spend and review a rule for similar messages, or open Analysis Rules and choose a message to build a rule from. You can turn off automatic rule suggestions and create rules whenever you want.")
+                    WalkthroughCard("Understand your month", "Browse months, open the total for the category breakdown, search transactions, and keep notes or create accounts to organise your spending.")
+                    WalkthroughCard("Split with people", "Save and approve each other in People & sharing, then choose people and their shares on a transaction. You can add or remove people and use a zero share. Pending shared changes sync when approved devices are nearby on the same Wi-Fi.")
                 }
                 else -> {
-                    Text("Help make Petu better", style = MaterialTheme.typography.headlineMedium)
-                    Text("Found a bug or have an idea? Send feedback from the bottom of Settings.")
-                    WalkthroughScreenshot(R.drawable.walkthrough_feedback, IntRect(42, 370, 1038, 1100),
-                        "Settings → About us → Send feedback", "About us screenshot showing About Petu, App walkthrough and Send feedback")
-                    Text("Your email app opens a draft to feedback.petu@gmail.com. You choose what to include and when to send it.")
-                    Text("Revisit this guide anytime from App walkthrough in the same section.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Period: follow your cycle", style = MaterialTheme.typography.headlineMedium)
+                    WalkthroughCard("Log from the calendar", "Tap today or an earlier date to log or edit a period, or add symptoms and notes. Browse months and use cycle or symptom history to review saved entries.")
+                    WalkthroughCard("Read the colours", "The calendar distinguishes logged periods, estimated future periods, ovulation estimates, fertile windows and symptom days. Cycle and period-length settings can adjust your personal estimates.")
+                    WalkthroughCard("A partner's calendar", "Invite one saved, approved person and wait for them to accept. Each of you separately chooses whether to share saved history. Switch between My calendar and Partner's calendar to see their shared dates and estimates. Their records are read-only and stay separate from yours.")
+                    WalkthroughCard("Sharing stays in your control", "Sharing uses nearby Wi-Fi. Turning sharing off removes the other person's received copy at the next connection. Ending a connection removes received partner history here immediately; removal from their offline device remains pending until it reaches them.")
+                    WalkthroughCard("Estimates, not medical advice", "These dates are calendar estimates, not ovulation measurements. Do not use them as contraception. Petu is not a medical device; consult a qualified healthcare professional for advice.")
                 }
             }
         }
@@ -105,10 +162,13 @@ fun WalkthroughScreen(
 @Composable
 private fun WalkthroughScreenshot(@DrawableRes resource: Int, source: IntRect, caption: String, description: String) {
     val bitmap = ImageBitmap.imageResource(resource)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().border(2.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium)
+        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("App screenshot · illustration only", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         Image(
             painter = BitmapPainter(bitmap, srcOffset = source.topLeft, srcSize = source.size),
-            contentDescription = description,
+            contentDescription = "$description. Screenshot preview, not interactive.",
             modifier = Modifier.fillMaxWidth().aspectRatio(source.width.toFloat() / source.height)
                 .clip(MaterialTheme.shapes.medium),
         )

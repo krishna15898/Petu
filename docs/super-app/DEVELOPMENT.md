@@ -67,7 +67,9 @@ failed API request. Fail-fast workers must persist and surface failures with a
 usable user retry path. Streaming and HTTP errors must give the same quota/auth
 guidance, and one failed item must not block unrelated new work. Device-local failure
 gates must survive process restart and clear only on explicit Retry; document deliberate
-backup exclusions for network-specific state. Retain the last retry handle until a remote change succeeds; a failed synced-item deletion normally must not discard its local record. Nutrition meal deletion is the explicit exception: delete locally first, then attempt Google Health cleanup independently with at most three retries and a final failure toast.
+backup exclusions for network-specific state. Mutual People approval is a Period
+setup wait: a fresh authenticated approval can continue only approval-marked Period
+work, while genuine network/domain failures still require explicit Retry. Retain the last retry handle until a remote change succeeds; a failed synced-item deletion normally must not discard its local record. Nutrition meal deletion is the explicit exception: delete locally first, then attempt Google Health cleanup independently with at most three retries and a final failure toast.
 
 
 ## Product behavior

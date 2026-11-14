@@ -49,6 +49,10 @@ fun PeriodPartnerScreen(
         Text("Invite one partner. Acceptance links you; each person separately chooses whether to share their saved period dates, symptoms and notes.", style = MaterialTheme.typography.bodyMedium)
         Text(state.nearbyStatus, style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
         PetuOutlinedPillButton(text = "People and Sharing", onClick = onNavigateToPeople)
+        if (state.waitingForApproval) {
+            Text("Both people need to save and approve each other in People and Sharing. With both apps updated, your invitation or pending change continues automatically after approval when you're nearby. You can also send it now after approval.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+            PetuOutlinedPillButton(text = "Send now", onClick = viewModel::retry, enabled = !state.busy)
+        }
         state.actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.failure?.let {
             Text(it, color = MaterialTheme.colorScheme.error)

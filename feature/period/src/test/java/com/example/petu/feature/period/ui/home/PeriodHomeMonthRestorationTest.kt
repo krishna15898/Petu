@@ -1,6 +1,14 @@
 package com.example.petu.feature.period.ui.home
 
 import android.os.Looper
+import com.example.petu.feature.period.domain.sharing.PeriodPartnerRepository
+import com.example.petu.feature.period.domain.sharing.PeriodSharedRecord
+import com.example.petu.feature.period.domain.sharing.periodPartnerJson
+import com.example.petu.feature.period.data.model.PeriodPartnerLink
+import com.example.petu.feature.period.data.model.PeriodPartnerRecord
+import kotlinx.coroutines.runBlocking
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.never
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.example.petu.core.common.LocalDateSource
@@ -59,8 +67,8 @@ class PeriodHomeMonthRestorationTest {
         )))
     }
 
-    private fun model(repository: PeriodRepository, handle: SavedStateHandle): PeriodHomeViewModel =
-        PeriodHomeViewModel(repository, ActionFeedback(), handle, localDateSource).also {
+    private fun model(repository: PeriodRepository, handle: SavedStateHandle, partners: PeriodPartnerRepository? = null): PeriodHomeViewModel =
+        PeriodHomeViewModel(repository, ActionFeedback(), handle, localDateSource, partners = partners).also {
             store.put("period", it)
             shadowOf(Looper.getMainLooper()).idle()
         }
@@ -158,4 +166,57 @@ class PeriodHomeMonthRestorationTest {
         assertEquals(YearMonth.of(2026, 1), retained.state.value.month)
         assertEquals(ongoing, retained.state.value.entries)
     }
+    @Test fun partnerCalendarUsesOnlyConsentedPartnerHistoryAndNeverEditsOwnData() = runBlocking {
+        val link = PeriodPartnerLink("link", "local", "peer", "Sam", "pin", "stream", status = PeriodPartnerLink.ACCEPTED,
+            remoteSharing = true, remoteConsentRevision = 1)
+        val links = MutableStateFlow(listOf(link))
+        val sharedCycles = listOf(
+            PeriodSharedRecord.Cycle(1, LocalDate.of(2025, 12, 1), LocalDate.of(2025, 12, 5)),
+            PeriodSharedRecord.Cycle(2, LocalDate.of(2025, 12, 29), LocalDate.of(2026, 1, 2)),
+        )
+        val symptom = PeriodSharedRecord.Symptoms(LocalDate.of(2026, 1, 7), listOf(SymptomTag.FATIGUE), "First note", listOf("Another note"))
+        val records = MutableStateFlow((sharedCycles + symptom).map {
+            PeriodPartnerRecord("link", it.key, 1, periodPartnerJson.encodeToString(PeriodSharedRecord.serializer(), it))
+        } + PeriodPartnerRecord("another link", "cycle:9", 1, periodPartnerJson.encodeToString(PeriodSharedRecord.serializer(),
+            PeriodSharedRecord.Cycle(9, january, january.plusDays(9)))))
+        val partners = mock<PeriodPartnerRepository>()
+        whenever(partners.links).thenReturn(links); whenever(partners.records).thenReturn(records)
+        val own = repository(flowOf(rows)); val handle = SavedStateHandle(mapOf("period.browsedMonth" to "2026-01"))
+        val vm = model(own, handle, partners)
+        vm.showPartnerCalendar(true)
+        assertTrue(vm.state.value.showPartner)
+        assertTrue(vm.state.value.partnerCalendarAvailable)
+        assertEquals(rows, vm.state.value.entries)
+        assertEquals(setOf(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2)), vm.state.value.periodDatesInMonth)
+        assertTrue(LocalDate.of(2026, 1, 26) in vm.state.value.predictedPeriodDatesInMonth)
+        assertTrue(LocalDate.of(2026, 1, 12) in vm.state.value.ovulationDatesInMonth)
+        assertTrue(LocalDate.of(2026, 1, 7) in vm.state.value.fertileWindowDatesInMonth)
+        assertEquals(5, vm.state.value.stats.averagePeriodLengthDays) // Never the owner's 7-day override.
+        assertTrue(vm.state.value.partnerSymptoms[symptom.date]!!.contains("Another note"))
+        vm.onLogPeriod(null, january, january)
+        verify(own, never()).upsertCycleEntry(any())
+        val restored = model(own, recreatedHandle(handle), partners)
+        assertTrue(restored.state.value.showPartner)
+        assertEquals(YearMonth.of(2026, 1), restored.state.value.month)
+        links.value = listOf(link.copy(remoteSharing = false, remoteConsentRevision = 2))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(restored.state.value.partnerCalendarAvailable)
+        assertFalse(restored.state.value.showPartner)
+        assertEquals(setOf(january, january.plusDays(1)), restored.state.value.periodDatesInMonth)
+        assertTrue(restored.state.value.partnerSymptoms.isEmpty())
+        links.value = listOf(link)
+        records.value = emptyList()
+        shadowOf(Looper.getMainLooper()).idle()
+        restored.showPartnerCalendar(true)
+        assertFalse(restored.state.value.partnerCalendarAvailable)
+        assertFalse(restored.state.value.showPartner)
+        links.value = listOf(link.copy(status = PeriodPartnerLink.ENDED))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(restored.state.value.showPartner)
+        assertEquals(rows, restored.state.value.entries)
+        assertEquals(setOf(january, january.plusDays(1)), restored.state.value.periodDatesInMonth)
+        verify(own, never()).upsertCycleEntry(any())
+        Unit
+    }
+
 }

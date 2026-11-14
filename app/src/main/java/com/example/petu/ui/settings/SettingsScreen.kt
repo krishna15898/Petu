@@ -112,7 +112,7 @@ fun SettingsScreen(
                 }
 
             Spacer(Modifier.height(18.dp))
-            SectionLabel(text = "About us", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+            SectionLabel(text = "About Petu", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
             PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                 PetuListRow(title = "About Petu", subtitle = "A personal project built for privacy", onClick = onNavigateToAboutUs, trailing = { RowChevron() })
                 PetuListDivider()
