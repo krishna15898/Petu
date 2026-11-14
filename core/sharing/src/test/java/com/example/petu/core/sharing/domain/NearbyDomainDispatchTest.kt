@@ -60,6 +60,39 @@ class NearbyDomainDispatchTest {
         whenever(crypto.proof(any(), any())).thenReturn("proof")
     }
 
+    @Test fun helloApprovalProofRequiresExplicitApprovalAndEchoesOnlyAFreshValidChallenge() = runBlocking {
+        val period = adapter("period"); val transport = network(period)
+        val challenge = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        val hello = NearbyRequest(type = "hello", sender = sender, transferId = challenge)
+        assertNull(transport.receiveRequest(hello, local).proof)
+        approve()
+        val reply = transport.receiveRequest(hello, local)
+        assertEquals(challenge, reply.transferId)
+        assertEquals("proof", reply.proof)
+        verify(crypto).proof(pin, approvalValue(sender.deviceId, local.deviceId, challenge))
+        assertNull(transport.receiveRequest(hello.copy(transferId = null), local).proof) // Legacy hello stays compatible.
+        assertNull(transport.receiveRequest(hello.copy(transferId = "invalid"), local).proof)
+        verifyNoInteractions(period)
+    }
+
+    @Test fun onlyPinnedAuthenticatedApprovalCanResumeSetupAndNeverCallsDeliveryRetry() = runBlocking {
+        approve()
+        val period = adapter("period"); val split = adapter("split"); val transport = network(period, split)
+        val challenge = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        val reply = NearbyReply(ok = true, profile = sender, transferId = challenge, proof = "approval proof")
+        assertFalse(transport.applyHelloApproval(reply.copy(transferId = "old challenge"), challenge, local))
+        assertFalse(transport.applyHelloApproval(reply.copy(proof = null), challenge, local))
+        assertFalse(transport.applyHelloApproval(reply.copy(profile = sender.copy(publicKey = "changed key")), challenge, local))
+        assertFalse(transport.applyHelloApproval(reply, challenge, local)) // Bad cryptographic proof.
+        verifyNoInteractions(period, split)
+        whenever(crypto.verifyProof(pin, approvalValue(local.deviceId, sender.deviceId, challenge), "approval proof")).thenReturn(true)
+        assertTrue(transport.applyHelloApproval(reply, challenge, local))
+        verify(period).peerApproved(sender.deviceId)
+        verify(period, never()).retryFailed()
+        verify(split, never()).retryFailed()
+        Unit
+    }
+
     @Test fun unsupportedDomainIsRefusedWithoutDecryptingOrInvokingAnAdapter() = runBlocking {
         val split = adapter("split")
         val reply = network(split).receiveRequest(request("unsupported"), local)
@@ -102,7 +135,7 @@ class NearbyDomainDispatchTest {
             .thenReturn(NearbyReceiveResult("transfer", "digest", false, "not a success"))
         val reply = network(period).receiveRequest(request("period"), local)
         assertFalse(reply.ok)
-        assertTrue(reply.waitingForApproval)
+        assertFalse(reply.waitingForApproval)
         assertNull(reply.proof)
         verify(crypto, never()).proof(any(), any())
         verifyNoInteractions(feedback)

@@ -40,13 +40,11 @@ fun AboutUsScreen(onNavigateBack: () -> Unit, onOpenLegalInfo: (LegalDocument) -
     Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            PetuTopBar("About us", onNavigateBack)
+            PetuTopBar("About Petu", onNavigateBack)
             PetuOutlineCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("A personal project, built for privacy", style = MaterialTheme.typography.titleLarge)
-                    Text("Petu is a personal project created to protect privacy and help you keep control of your information. It brings nutrition, spending and period tracking together, with local AI available on your device.")
-                    Text("Your records live on your device. Local AI processes your input there. If you choose an online AI model, the text or photos you analyze go to that provider. Automatic spend analysis can include transaction text from your tracked apps.")
-                    Text("Captured notification history is kept for 30 days. Saved transactions and their source messages stay until you delete them. Google Health, sharing and backup destinations are optional connections you control.")
+                    Text("The story behind Petu", style = MaterialTheme.typography.titleLarge)
+                    ABOUT_PETU_STORY.forEach { paragraph -> Text(paragraph) }
                 }
             }
             PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
@@ -62,3 +60,17 @@ fun AboutUsScreen(onNavigateBack: () -> Unit, onOpenLegalInfo: (LegalDocument) -
         }
     }
 }
+
+
+private val ABOUT_PETU_STORY = listOf(
+    "Around 2024 I quit my software job, was unemployed, and was having the time of my life! Great health, eating well, regular gym, time for my hobbies, etc. I was tracking the calories I was burning with Fitbit and thought of measuring the calories I was putting in too.",
+    "AI was already huge at this point, so using a model to look at a meal image and estimate its calories was feasible. With some time on my hands, I cuck coded this app called Petu—a Hindi word for someone who loves to eat (see the belly in the logo)—to start tracking my calorie intake.",
+    "Earlier, I used to track my expenses in another app. I gave it access to all my messages, and later it was bought by a big tech company :// I hate it when an app or service I use sells my data to advertisers and god knows who. Reports about Flo sharing sensitive reproductive-health data were especially upsetting. So I added expense tracking and period tracking too.",
+    "I originally used an online AI model in Petu to track calories. Then I thought: why not use smaller local models that can run on phones, rather than sending my data to an AI company? And when tracking spends, categorising restaurants, subscriptions, rent and so on could also be done by AI.",
+    "What better privacy guarantee than keeping the data and its processing on your own device? That's the idea behind the current Petu. Your records are stored on your phone, and local AI processes them there. I don't track your actions or collect usage analytics, and Petu has no ads. It's something you can use for free because why not—what do I have to lose, right?",
+    "You decide which optional connections to use: internet to download a local model, online AI if you choose it, Google Health (which replaced the Fitbit integration), nearby sharing with approved people, and the backup destination you choose. Those choices can send data outside your phone; keeping local AI and leaving optional integrations off keeps the app's records and AI processing on-device. Petu has no server collecting your records.",
+    "I plan to open-source the code later, once I've cleaned up the Git repository and its history.",
+    "I personally use an online model for calorie tracking because I'm comfortable sharing what I eat, and local models don't do a very good job at estimating calories TBH. But I don't want corporations getting my spends or ovulation-cycle data. That's why you can choose a local or online model individually for each mini-app. Period tracking itself doesn't use AI.",
+    "Not stretching this too long: please share feedback and bugs with the Send feedback button in Settings, and I'll try my best to fix them right away! This is a passion project with no Petu server connection (also saves cloud costs lol), so code fixes need an app update :/",
+    "Thanks for using Petu. I'll look forward to your feedback through email or on the Play Store. Stay safe online!",
+)

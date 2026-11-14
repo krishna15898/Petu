@@ -554,22 +554,27 @@ injectable internally for deterministic midnight and daylight-saving tests.
 
 ---
 
-The shell's About us group comes last in Settings, after every mini-app's settings,
+The shell's About Petu group comes last in Settings, after every mini-app's settings,
 and links to About Petu, App walkthrough and Send feedback.
-The four-page walkthrough explains local records/password-encrypted backups,
-local AI versus optional internet services, Nutrition/Spends/Period, and feedback.
-Focused excerpts of real app screenshots with sample data show the relevant controls;
-accessible descriptions and short navigation captions explain where to find them.
-These offline product illustrations are bundled resources, separate from PR evidence;
-refresh their viewports when the illustrated controls change. The walkthrough never
+The seven-page walkthrough starts with Nutrition/Spends/Period, then privacy,
+password-encrypted backups, About/feedback links, and one scrollable guide per
+mini-app. Backup copy distinguishes deleting the recovery file from deleting live
+app data, and explains automatic updates/failure status and password responsibility.
+Privacy copy discloses optional online AI, Google Health, nearby sharing, backup
+destinations and OS speech services; it never promises every operation stays local.
+Real bundled screenshots sit inside a visible frame labelled as non-interactive
+illustrations, with accessible descriptions and navigation captions. These product
+illustrations are separate from PR evidence. About, feedback and legal-document
+buttons in the guide work in first-run and Settings replay without completing it.
+The walkthrough never
 changes permissions, providers or connections. A full-screen first-run overlay
 keeps the existing navigation/deep-link state underneath; Skip/Get started persist
 an installation-local completion flag. Back/Next and page scroll survive recreation.
 Settings replay closes back to Settings without writing that flag. Failed flag
 writes show feedback and let the user continue without saving; the introduction
 may reappear on restart. A failed initial flag read must not block existing data.
-About explains the personal project's privacy goal alongside the actual local/optional
-online AI, captured-history backup and integration boundaries. Feedback opens an
+About Petu presents the creator's story, privacy motivation, per-app AI choices and
+future open-source intent, with accurate local/optional-transfer boundaries. Feedback opens an
 ACTION_SENDTO mailto draft addressed to feedback.petu@gmail.com containing the app version, never automatically
 attaches personal records/logs, and never sends without the user's email client.
 

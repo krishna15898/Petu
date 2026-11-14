@@ -113,7 +113,7 @@ them complete from source inspection. Build success is not Play acceptance.
 
 ## In-app documents
 
-Settings → About us provides offline Privacy policy, Health information and
+Settings → About Petu provides offline Privacy policy, Health information and
 Third-party notices from `app/src/main/assets/legal`. The privacy text is also the
 source for the publicly hosted policy; keep the public copy synchronized. Do not
 use a private repository URL for Play's policy field. Period's calendar displays

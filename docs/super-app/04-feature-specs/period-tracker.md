@@ -99,6 +99,19 @@ invitation; common People approval alone never accepts a partnership. Each perso
 opts in to sharing their own history separately. Opt-in sends all saved period
 dates, symptoms and notes, then later edits and deletions, over nearby Wi-Fi only.
 Received partner history remains separate from personal logging and estimates.
+The main calendar shows **My calendar** and **Partner's calendar** only when an
+accepted partner is sharing and at least one received period/symptom record exists.
+Otherwise it shows only the owner's normal calendar, without a switch or connection
+hint. Sharing off, removal or loss of all received records returns to the owner's
+view and hides the switch. The partner view shows received periods, symptom days and
+notes, estimated future periods, ovulation and fertile windows with the same
+calendar colours and health limitations. Partner date details are read-only.
+Estimates use only the partner's consented shared cycle history and normal defaults;
+the owner's length overrides never affect them, and the partner's own length
+settings are not transmitted. The UI explains this distinction. Sharing off hides
+received dates/notes immediately; ending the link returns to the owner's calendar.
+The browsed month and selected view survive recreation without writing or merging
+partner rows into personal history.
 
 Turning own sharing off removes the receiver's copy when the devices next connect.
 Ending the connection clears received history on this device immediately and sends
@@ -110,8 +123,15 @@ Links bind immutable identifiers, directional stream identities and approved pee
 keys. Consent generations, record revisions, durable unlink/delete tombstones and
 transfer-digest receipts reject conflicting or stale messages without reviving
 history. Acceptance and consent must be acknowledged before dependent health
-records can be delivered. A failed delivery stays paused through restart until
-explicit Retry; Period Retry does not restart another mini-app's failed deliveries.
+records can be delivered. A genuine failed delivery stays paused through restart until explicit Retry;
+Period Retry does not restart another mini-app's failed deliveries. A missing
+mutual People approval is a setup wait, not a required Retry step: discovery uses a
+fresh challenge and a pinned-key authenticated approval proof to resume only Period
+deliveries marked as waiting for approval. Plain advertisements, changed keys,
+replayed proofs and rejected domain payloads cannot resume work. Existing persisted
+approval markers remain compatible with backups. **Send now** remains an explicit
+fallback for a companion still using the older hello exchange. Partnership acceptance
+and each person's history-sharing consent remain separate requirements.
 Delivery eligibility reads links, queued controls and statuses in one Room
 transaction, so concurrent opt-in or opt-out cannot discard a newly queued consent
 message against an older link generation. Network transmission runs afterward.

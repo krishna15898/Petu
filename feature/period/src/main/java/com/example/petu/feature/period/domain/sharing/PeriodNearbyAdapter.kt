@@ -15,5 +15,6 @@ class PeriodNearbyAdapter @Inject constructor(private val partners: PeriodPartne
     override suspend fun markDelivered(transferId: String) = partners.markDelivered(transferId)
     override suspend fun markFailed(transferId: String, waitingForApproval: Boolean) = partners.markFailed(transferId, waitingForApproval)
     override suspend fun blockForeignDelivery(transferId: String) = partners.blockForeignDelivery(transferId)
+    override suspend fun peerApproved(peerId: String) = partners.peerApproved(peerId)
     override suspend fun retryFailed() = partners.retryFailed()
 }

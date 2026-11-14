@@ -31,6 +31,7 @@ data class PeriodPartnerUiState(
     val nearbyStatus: String = "Nearby sharing is off",
     val removalPending: Boolean = false,
     val pending: Boolean = false,
+    val waitingForApproval: Boolean = false,
     val failure: String? = null,
     val busy: Boolean = false,
     val actionError: String? = null,
@@ -61,7 +62,8 @@ class PeriodPartnerViewModel @Inject constructor(
                     loaded = true, active = active,
                     records = records.filter { it.linkId == active?.linkId && it.contentJson != null },
                     pending = waiting.isNotEmpty(), removalPending = removal,
-                    failure = waiting.firstOrNull { it.status == PeriodPartnerDelivery.FAILED }?.error ?: sent.firstNotNullOfOrNull { it.error },
+                    waitingForApproval = waiting.any { it.status == PeriodPartnerDelivery.FAILED && it.error == PeriodPartnerRepository.APPROVAL_REQUIRED },
+                    failure = waiting.firstOrNull { it.status == PeriodPartnerDelivery.FAILED && it.error != PeriodPartnerRepository.APPROVAL_REQUIRED }?.error ?: sent.firstNotNullOfOrNull { it.error },
                 )
             }.combine(people.people) { loaded, saved -> loaded.copy(
                 people = saved.filter { it.isSaved },

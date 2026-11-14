@@ -370,13 +370,29 @@ class PeriodPartnerRepository @Inject constructor(
 
     suspend fun markFailed(id: String, waitingForApproval: Boolean = false) {
         dao.delivery(id)?.let { dao.putDelivery(it.copy(status = PeriodPartnerDelivery.FAILED,
-            error = if (waitingForApproval) "Approve this connection in People and Sharing, then choose Retry. A changed device needs a new invitation." else "Couldn't sync with your partner. Choose Retry when you're nearby.")) }
+            error = if (waitingForApproval) APPROVAL_REQUIRED else "Couldn't sync with your partner. Choose Retry when you're nearby.")) }
         scheduler.requestBackup()
     }
 
     suspend fun blockForeignDelivery(id: String) {
         dao.delivery(id)?.let { dao.putDelivery(it.copy(status = PeriodPartnerDelivery.FAILED, error = "This restored connection needs a new invitation.")) }
         scheduler.requestBackup()
+    }
+
+    /** Discovery already verified fresh mutual People approval. Resume only approval waits. */
+    suspend fun peerApproved(peerId: String) {
+        val changed = db.withTransaction {
+            var changed = false
+            for (item in dao.outbox().filter { it.recipientDeviceId == peerId && it.status == PeriodPartnerDelivery.FAILED && it.error == APPROVAL_REQUIRED }) {
+                val link = dao.link(item.linkId) ?: continue
+                if (isTrusted(link) && link.status !in listOf(PeriodPartnerLink.NEEDS_RELINK, PeriodPartnerLink.DISCONNECTED)) {
+                    dao.putDelivery(item.copy(status = PeriodPartnerDelivery.PENDING, error = null))
+                    changed = true
+                }
+            }
+            changed
+        }
+        if (changed) scheduler.requestBackup()
     }
 
     suspend fun retryFailed() {
@@ -538,6 +554,11 @@ class PeriodPartnerRepository @Inject constructor(
             require(it.linkId in links && Regex("[0-9a-f]{64}").matches(it.digest))
             require(UUID.fromString(it.transferId).toString() == it.transferId)
         }
+    }
+
+    companion object {
+        // Keep the existing persisted value so old approval waits resume without an archive migration.
+        const val APPROVAL_REQUIRED = "Approve this connection in People and Sharing, then choose Retry. A changed device needs a new invitation."
     }
 
     internal fun closeForTest() = scope.cancel()

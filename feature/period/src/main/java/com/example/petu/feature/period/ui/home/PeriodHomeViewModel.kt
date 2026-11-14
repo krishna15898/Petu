@@ -11,6 +11,10 @@ import com.example.petu.core.ui.mvi.PetuViewModel
 import com.example.petu.feature.period.data.model.CycleEntry
 import com.example.petu.feature.period.data.model.SymptomLog
 import com.example.petu.feature.period.domain.model.CycleProjection
+import com.example.petu.feature.period.domain.model.CycleCalculator
+import com.example.petu.feature.period.domain.sharing.PeriodPartnerRepository
+import com.example.petu.feature.period.ui.symptom.displayLabel
+import kotlinx.coroutines.flow.flowOf
 import com.example.petu.feature.period.domain.model.CycleStats
 import com.example.petu.feature.period.domain.model.OvulationWindow
 import com.example.petu.feature.period.domain.repository.PeriodRepository
@@ -40,6 +44,13 @@ data class PeriodHomeUiState(
     val openCycle: CycleEntry? = null,
     /** Retain complete entries so tapping a day can edit its existing period. */
     val entries: List<CycleEntry> = emptyList(),
+    val showPartner: Boolean = false,
+    val partnerCalendarAvailable: Boolean = false,
+    val partnerLinkId: String? = null,
+    val partnerName: String? = null,
+    val partnerSharing: Boolean = false,
+    val partnerEntries: List<CycleEntry> = emptyList(),
+    val partnerSymptoms: Map<LocalDate, String> = emptyMap(),
     val isSavingCycle: Boolean = false,
     val cycleSaveError: String? = null,
 )
@@ -54,6 +65,7 @@ private data class LoadedData(
     val projections: List<CycleProjection> = emptyList(),
     val retrospective: List<OvulationWindow> = emptyList(),
     val symptomLogs: List<SymptomLog> = emptyList(),
+    val partner: PartnerCalendarData? = null,
 )
 
 @HiltViewModel
@@ -64,11 +76,13 @@ class PeriodHomeViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val localDateSource: LocalDateSource,
     private val stability: BackupStateGate? = null,
+    partners: PeriodPartnerRepository? = null,
 ) : PetuViewModel<PeriodHomeUiState, CycleEditorEffect>(initialState(savedStateHandle, localDateSource.current.value.date)) {
 
     private var loaded = LoadedData(state.value.today)
 
     init {
+        val shared = partners?.let { combine(it.links, it.records, ::partnerCalendarData) } ?: flowOf(null)
         viewModelScope.launch {
             localDateSource.current.flatMapLatest { day ->
                 combine(
@@ -80,11 +94,18 @@ class PeriodHomeViewModel @Inject constructor(
                 ) { entries, stats, projections, retrospective, symptomLogs ->
                     LoadedData(day.date, entries, stats, projections, retrospective, symptomLogs)
                 }
-            }.collect { data ->
+            }.combine(shared) { own, partner -> own.copy(partner = partner) }.collect { data ->
                 loaded = data
+                if (data.partner?.hasSharedHistory != true) savedStateHandle[PARTNER_VIEW_KEY] = false
                 setState { recomputeForMonth(month, data) }
             }
         }
+    }
+
+    fun showPartnerCalendar(show: Boolean) {
+        if (show && loaded.partner?.hasSharedHistory != true) return
+        savedStateHandle[PARTNER_VIEW_KEY] = show
+        setState { copy(showPartner = show).recomputeForMonth(month, loaded) }
     }
 
     fun onPreviousMonth() = moveMonth(-1)
@@ -98,7 +119,7 @@ class PeriodHomeViewModel @Inject constructor(
 
     /** Registers a new period, or saves edits to an existing one selected from the calendar. */
     fun onLogPeriod(id: Long?, startDate: LocalDate, endDate: LocalDate?) {
-        if (state.value.isSavingCycle) return
+        if (state.value.isSavingCycle || state.value.showPartner) return
         val command = try { PeriodCommandToken.capture(stability) }
             catch (e: BackupStateException) { setState { copy(cycleSaveError = e.message) }; return }
         setState { copy(isSavingCycle = true, cycleSaveError = null) }
@@ -123,24 +144,42 @@ class PeriodHomeViewModel @Inject constructor(
     fun onCycleEditorOpened() = setState { copy(cycleSaveError = null) }
 
     private fun PeriodHomeUiState.recomputeForMonth(newMonth: YearMonth, data: LoadedData): PeriodHomeUiState {
+        val partner = data.partner
+        val partnerView = showPartner && partner?.hasSharedHistory == true
+        val partnerEntries = partner?.cycles.orEmpty()
+        val visible = if (partnerView) LoadedData(
+            today = data.today, entries = partnerEntries,
+            stats = CycleCalculator.computeStats(partnerEntries, data.today),
+            projections = CycleCalculator.projectFutureCycles(partnerEntries, today = data.today),
+            retrospective = CycleCalculator.retrospectiveOvulations(partnerEntries, data.today),
+        ) else data
         val today = data.today
         val monthStart = newMonth.atDay(1)
         val monthEnd = newMonth.atEndOfMonth()
-        val symptomDates = data.symptomLogs.map { it.date }.toSet()
+        val symptomDates = if (partnerView) partner!!.symptoms.map { it.date }.toSet() else data.symptomLogs.map { it.date }.toSet()
 
         return copy(
             isLoaded = true,
+            showPartner = partnerView,
+            partnerCalendarAvailable = partner?.hasSharedHistory == true,
+            partnerLinkId = partner?.linkId,
+            partnerName = partner?.name,
+            partnerSharing = partner?.sharing == true,
+            partnerEntries = partnerEntries,
+            partnerSymptoms = partner?.symptoms.orEmpty().associate { entry -> entry.date to
+                (listOf(entry.tags.joinToString { it.displayLabel() }) + listOfNotNull(entry.note) + entry.additionalNotes)
+                    .filter(String::isNotBlank).joinToString("\n") },
             today = today,
             month = newMonth,
-            periodDatesInMonth = periodDatesForMonth(data.entries, monthStart, monthEnd, today),
-            predictedPeriodDatesInMonth = predictedPeriodDatesForMonth(data.projections, monthStart, monthEnd),
-            ovulationDatesInMonth = ovulationDatesForMonth(data.projections, data.retrospective, monthStart, monthEnd),
-            fertileWindowDatesInMonth = fertileWindowDatesForMonth(data.projections, data.retrospective, monthStart, monthEnd),
+            periodDatesInMonth = periodDatesForMonth(visible.entries, monthStart, monthEnd, today),
+            predictedPeriodDatesInMonth = predictedPeriodDatesForMonth(visible.projections, monthStart, monthEnd),
+            ovulationDatesInMonth = ovulationDatesForMonth(visible.projections, visible.retrospective, monthStart, monthEnd),
+            fertileWindowDatesInMonth = fertileWindowDatesForMonth(visible.projections, visible.retrospective, monthStart, monthEnd),
             loggedSymptomDates = symptomDates,
             symptomDatesInMonth = symptomDates
                 .filter { !it.isBefore(monthStart) && !it.isAfter(monthEnd) }
                 .toSet(),
-            stats = data.stats,
+            stats = visible.stats,
             openCycle = data.entries.filter { it.endDate == null }.maxByOrNull { it.startDate },
             entries = data.entries,
         )
@@ -191,9 +230,11 @@ class PeriodHomeViewModel @Inject constructor(
 
     private companion object {
         const val BROWSED_MONTH_KEY = "period.browsedMonth"
+        const val PARTNER_VIEW_KEY = "period.partnerCalendar"
 
         fun initialState(handle: SavedStateHandle, today: LocalDate) = PeriodHomeUiState(
             today = today,
+            showPartner = handle[PARTNER_VIEW_KEY] ?: false,
             month = handle.get<String>(BROWSED_MONTH_KEY)?.let(YearMonth::parse) ?: YearMonth.from(today),
         )
     }
