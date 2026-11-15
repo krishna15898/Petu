@@ -56,6 +56,7 @@ class GoogleHealthAuthActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!GoogleHealthConfig.ENABLED) { finish(); return }
         accountName = savedInstanceState?.getString("account")
         waitingForResult = savedInstanceState?.getBoolean("waiting") == true
         if (!waitingForResult) {

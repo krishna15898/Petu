@@ -21,6 +21,8 @@ class GoogleHealthMealDeletionWorker @AssistedInject constructor(
     private val meals: LoggedMealDao,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        // Retire old WorkManager requests without consuming the durable deletion outbox.
+        if (fitbit.isSyncDisabled) return Result.success()
         val logId = inputData.getString(GoogleHealthMealDeletionScheduler.KEY_LOG_ID) ?: return Result.failure()
         if (runCatching { com.example.petu.core.integrations.googlehealth.HealthFoodResource.owner(logId) }.isFailure) return Result.failure()
         val durable = inputData.getBoolean(GoogleHealthMealDeletionScheduler.KEY_OUTBOX, false)

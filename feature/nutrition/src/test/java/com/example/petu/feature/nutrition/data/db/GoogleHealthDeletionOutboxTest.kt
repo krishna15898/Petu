@@ -31,6 +31,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class GoogleHealthDeletionOutboxTest {
+    @Test fun disabledReleaseRetainsOutboxWithoutObservingOrSchedulingIt() = runTest {
+        val id = linked(); meals().deleteMealById(id)
+        val startup = mock<LoggedMealDao>()
+        val feedback = mock<ActionFeedback>()
+        val scheduler = GoogleHealthMealDeletionScheduler(context, feedback, startup,
+            StandardTestDispatcher(testScheduler),
+            com.example.petu.core.integrations.googlehealth.DisabledGoogleHealthAuthRepository())
+        scheduler.resumePending()
+        scheduler.enqueue("users/test-user/dataTypes/nutrition-log/dataPoints/77")
+        advanceUntilIdle()
+        verifyNoInteractions(startup, feedback)
+        assertEquals(0, dao.fitbitDeletionAttempts("users/test-user/dataTypes/nutrition-log/dataPoints/77"))
+        assertEquals(1, dao.pendingGoogleHealthDeletions().first().size)
+    }
     private val context = RuntimeEnvironment.getApplication()
     private val name = "outbox-${UUID.randomUUID()}"
     private fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name)
@@ -86,7 +100,7 @@ class GoogleHealthDeletionOutboxTest {
         // Bound the actual Room observation to one startup snapshot for this process fixture.
         val startup = mock<LoggedMealDao>()
         whenever(startup.pendingGoogleHealthDeletions()).thenReturn(dao.pendingGoogleHealthDeletions().take(1))
-        val scheduler = GoogleHealthMealDeletionScheduler(context, feedback, startup, StandardTestDispatcher(testScheduler))
+        val scheduler = GoogleHealthMealDeletionScheduler(context, feedback, startup, StandardTestDispatcher(testScheduler), mock())
         val manager = mock<WorkManagerImpl>()
         mockStatic(WorkManagerImpl::class.java).use { work ->
             work.`when`<WorkManagerImpl> { WorkManagerImpl.getInstance(context) }.thenThrow(IllegalStateException("synthetic rejected enqueue"))

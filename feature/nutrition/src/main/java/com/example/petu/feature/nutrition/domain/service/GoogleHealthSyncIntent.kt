@@ -15,6 +15,9 @@ internal suspend fun prepareMealForGoogleHealthSync(
         fitbitLogId = latest?.fitbitLogId ?: meal.fitbitLogId,
         googleHealthWriteState = latest?.googleHealthWriteState ?: meal.googleHealthWriteState,
         googleHealthOperationName = latest?.googleHealthOperationName ?: meal.googleHealthOperationName)
+    if (fitbitLogService.isSyncDisabled) return if (latest == null) linked else linked.copy(
+        fitbitSyncError = latest.fitbitSyncError, fitbitSyncAttemptId = latest.fitbitSyncAttemptId,
+    )
     return if (linked.googleHealthLogName != null || linked.fitbitLogId != null || linked.googleHealthWriteState != null || latest?.fitbitSyncError != null || fitbitLogService.isConnected())
         linked.copy(fitbitSyncError = GoogleHealthLogService.PENDING_MESSAGE,
             fitbitSyncAttemptId = UUID.randomUUID().toString())

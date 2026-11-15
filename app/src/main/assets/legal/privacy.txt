@@ -30,9 +30,9 @@ Photos and voice
 
 Meal photos are selected through Android's system picker or taken with camera permission. Choosing a local model keeps supported image processing on-device; choosing an online model sends the selected image to that provider. Voice entry uses your device's speech-recognition provider, which may process audio online under its own terms. Petu does not operate that speech service.
 
-Optional Google Health connection
+Google Health and Fitbit sync are unavailable
 
-Connecting Google Health uses Google account authorization to read the account identity and nutrition records and to add or delete meal records. Petu sends the meal name, logged time and nutrient amounts when you sync. Google Play services manages authorization tokens; Petu stores an encrypted account binding on this device, outside backups. This connection is optional. A failed sync does not discard your locally saved meal. Disconnecting in Petu stops future syncing but does not delete remote food records or revoke your Google account grant. Manage those records in Google Health and remove access through https://myaccount.google.com/connections. Old Fitbit meal links require review before re-uploading so Petu does not create duplicate records.
+This release does not offer Google Health or Fitbit meal syncing. Petu does not request Google Health authorization or send meal changes to Google Health, including on previously connected installations. Existing meal references and connection information are retained for compatibility; device-bound connection information remains excluded from backups. Existing food records in Google Health are unchanged. Disabling this integration does not revoke an earlier Google account grant or delete Google's copies. Manage those records in Google Health and remove earlier access through https://myaccount.google.com/connections
 
 Optional sharing
 

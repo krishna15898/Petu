@@ -87,15 +87,17 @@ fun NutritionSettingsContent(
             onClick = onNavigateToSavedMeals,
             trailing = { RowChevron() },
         )
-        PetuListDivider()
-        PetuListRow(
-            title = if (linked) "Google Health connected" else "Connect to Google Health",
-            subtitle = if (linked) "Manage meal syncing and connection" else "Sync meals with Google Health (Fitbit)",
-            onClick = { if (linked) manageConnection = true else showHealthDisclosure = true },
-            trailing = { RowChevron() },
-        )
+        if (com.example.petu.core.integrations.googlehealth.GoogleHealthConfig.ENABLED) {
+            PetuListDivider()
+            PetuListRow(
+                title = if (linked) "Google Health connected" else "Connect to Google Health",
+                subtitle = if (linked) "Manage meal syncing and connection" else "Sync meals with Google Health (Fitbit)",
+                onClick = { if (linked) manageConnection = true else showHealthDisclosure = true },
+                trailing = { RowChevron() },
+            )
+        }
     }
-    if (showHealthDisclosure) AlertDialog(
+    if (com.example.petu.core.integrations.googlehealth.GoogleHealthConfig.ENABLED && showHealthDisclosure) AlertDialog(
         onDismissRequest = { showHealthDisclosure = false },
         title = { Text("Connect your Google Health meals") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -111,7 +113,7 @@ fun NutritionSettingsContent(
         }) },
         dismissButton = { PetuOutlinedPillButton("Not now", onClick = { showHealthDisclosure = false }) },
     )
-    if (unconfirmed.isNotEmpty()) {
+    if (com.example.petu.core.integrations.googlehealth.GoogleHealthConfig.ENABLED && unconfirmed.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
         PetuOutlineCard(modifier = Modifier.fillMaxWidth()) {
             Text("Review unconfirmed uploads (${unconfirmed.size})", style = MaterialTheme.typography.titleSmall)
@@ -123,7 +125,7 @@ fun NutritionSettingsContent(
             }
         }
     }
-    reviewUpload?.let { upload -> AlertDialog(
+    reviewUpload?.takeIf { com.example.petu.core.integrations.googlehealth.GoogleHealthConfig.ENABLED }?.let { upload -> AlertDialog(
         onDismissRequest = { reviewUpload = null },
         title = { Text("Check Google Health") },
         text = { Text("Check for “${upload.foodName}” in the Google Health account used for this meal. Remove any copy there before clearing this reminder. This does not upload another meal.") },
@@ -132,7 +134,7 @@ fun NutritionSettingsContent(
         }) },
         dismissButton = { PetuOutlinedPillButton("Cancel", onClick = { reviewUpload = null }) },
     ) }
-    if (manageConnection) AlertDialog(
+    if (com.example.petu.core.integrations.googlehealth.GoogleHealthConfig.ENABLED && manageConnection) AlertDialog(
         onDismissRequest = { manageConnection = false },
         title = { Text("Google Health") },
         text = { Column {

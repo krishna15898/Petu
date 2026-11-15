@@ -35,6 +35,8 @@ env:
 
 jobs:
   verify-pr:
+    # A delayed skipped draft event must not mask the successful ready-PR check.
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'draft-no-build' || 'verify-pr' }}
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.pull_request.draft == false)

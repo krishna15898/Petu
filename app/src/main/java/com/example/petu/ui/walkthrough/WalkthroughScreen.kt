@@ -97,7 +97,7 @@ fun WalkthroughScreen(
                     WalkthroughScreenshot(R.drawable.walkthrough_local_models, IntRect(42, 515, 1038, 1030),
                         "Settings → AI Model Settings", "AI Models screenshot showing the Local provider and model selector")
                     WalkthroughCard("Choose separately for each mini-app", "You can use an online model for Nutrition and a local model for Spends. Online models use your own API keys and send the input you analyse to that provider.")
-                    WalkthroughCard("Optional connections are your choice", "Model downloads and Google Health use internet. Nearby sharing sends chosen data directly to another approved device. Your backup destination and any speech-recognition service may also use cloud storage or processing. Foreign-currency spends look up exchange rates online using only the currency pair and date, even with local AI; amounts and notification text stay on-device for that lookup.")
+                    WalkthroughCard("Optional connections are your choice", "Model downloads use internet. Nearby sharing sends chosen data directly to another approved device. Your backup destination and any speech-recognition service may also use cloud storage or processing. Foreign-currency spends look up exchange rates online using only the currency pair and date, even with local AI; amounts and notification text stay on-device for that lookup.")
                     PetuOutlinedPillButton("Read privacy policy", onClick = { document = LegalDocument.PRIVACY })
                 }
                 2 -> {
@@ -125,7 +125,6 @@ fun WalkthroughScreen(
                     WalkthroughCard("Add a meal", "Describe what you ate, use a photo with an image-capable model, or dictate a description with your phone's speech service. Speech recognition may use an online service. AI analysis can continue while you navigate elsewhere.")
                     WalkthroughCard("Review and adjust", "Check the estimated calories, carbs, protein and fats. Edit a meal yourself or ask AI to adjust it. Save favourite meals to reuse them quickly.")
                     WalkthroughCard("Follow your daily targets", "Open Daily Nutrition to browse dates and compare totals with your goals. Set targets manually or ask AI for a starting point. Nutrition estimates and AI targets are for reference, not medical advice.")
-                    WalkthroughCard("Optional Google Health sync", "Connect your account in Settings if you want meals to sync with Google Health. Adding, editing and deleting meals can update the connected account. Keep the integration off if you want those records to remain only in Petu and your chosen backups.")
                     WalkthroughCard("Pick the right AI", "Choose Nutrition's model in AI Model Settings. Meal photos need a text-and-image model; a text-only model can still analyse descriptions. Online AI sends your selected meal input to its provider.")
                 }
                 5 -> {
