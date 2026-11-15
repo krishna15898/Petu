@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.petu.core.ui"
+    namespace = "com.mrperfectlyfine.petu.core.ui"
 }
 
 dependencies {

@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.petu.core.security"
+    namespace = "com.mrperfectlyfine.petu.core.security"
 }
 
 dependencies {

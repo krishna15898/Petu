@@ -1,0 +1,154 @@
+package com.mrperfectlyfine.petu.feature.nutrition.ui.capture
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
+import com.mrperfectlyfine.petu.core.ai.catalog.ModelInfo
+import com.mrperfectlyfine.petu.core.ai.provider.ProviderId
+import com.mrperfectlyfine.petu.core.ai.settings.AiSettings
+import com.mrperfectlyfine.petu.core.ai.task.LlmRouter
+import com.mrperfectlyfine.petu.core.backup.BackupStateGate
+import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
+import com.mrperfectlyfine.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
+import com.mrperfectlyfine.petu.feature.nutrition.domain.repository.ImagePersistor
+import com.mrperfectlyfine.petu.feature.nutrition.domain.repository.MealLogger
+import com.mrperfectlyfine.petu.feature.nutrition.ui.navigation.CaptureRoute
+import com.mrperfectlyfine.petu.feature.nutrition.ui.navigation.TextInputRoute
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Before
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.kotlin.*
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE)
+@OptIn(ExperimentalCoroutinesApi::class)
+class TextInputDateTest {
+    private val store = ViewModelStore()
+    private val meals = mock<MealLogger>()
+    private val scheduler = mock<NutritionLocalAnalysisScheduler>()
+    private val images = mock<ImagePersistor>()
+    private val selected = LocalDate.of(2026, 10, 8)
+
+    @Before fun prepare() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After fun close() {
+        store.clear()
+        Dispatchers.resetMain()
+    }
+
+    private suspend fun model(state: SavedStateHandle): TextInputViewModel {
+        val router = mock<LlmRouter>()
+        val settings = mock<AiSettings>()
+        val model = ModelInfo("test-vision", ProviderId.GEMINI, "Test model", supportsVision = true)
+        whenever(settings.modelIdFor(com.mrperfectlyfine.petu.core.ai.settings.AiMiniApp.NUTRITION)).thenReturn(flowOf(model.id))
+        whenever(router.resolve(any())).thenReturn(model)
+        whenever(meals.logMeal(any())).thenReturn(91L)
+        whenever(scheduler.newJobId()).thenReturn("capture-job")
+        whenever(images.saveImage(any())).thenReturn("captured-photo.png")
+        return TextInputViewModel(router, settings, meals, images, scheduler,
+            RuntimeEnvironment.getApplication(), BackupStateGate(RuntimeEnvironment.getApplication()), state)
+            .also { store.put("capture", it) }
+    }
+
+    private fun restoredTextState(): SavedStateHandle {
+        val capture = Json.decodeFromString<CaptureRoute>(Json.encodeToString(CaptureRoute(selected.toEpochDay())))
+        val text = Json.decodeFromString<TextInputRoute>(Json.encodeToString(TextInputRoute(capture.selectedDateEpochDay)))
+        val state = SavedStateHandle(mapOf("selectedDateEpochDay" to text.selectedDateEpochDay))
+        return SavedStateHandle(state.keys().associateWith { state.get<Any?>(it) })
+    }
+
+    @Test fun `restored capture date becomes the pending text meals durable timestamp`() = runBlocking {
+        val model = model(restoredTextState())
+        val queued = async(start = CoroutineStart.UNDISPATCHED) { model.navigationEvent.first() }
+        model.performTextAnalysis("Two eggs")
+        assertEquals(TextInputNavigationEvent.Queued(91), queued.await())
+        val meal = argumentCaptor<LoggedMeal>()
+        verify(meals, times(1)).logMeal(meal.capture())
+        assertEquals(selected, Instant.ofEpochMilli(meal.firstValue.timestamp).atZone(ZoneId.systemDefault()).toLocalDate())
+        assertEquals("Two eggs", meal.firstValue.analysisInputText)
+        assertEquals(NutritionLocalAnalysisScheduler.STATUS_PENDING, meal.firstValue.analysisStatus)
+        verify(scheduler, times(1)).enqueue(91, "capture-job")
+        Unit
+    }
+
+    @Test fun `explicit timestamp still overrides the selected capture day`() = runBlocking {
+        val model = model(restoredTextState())
+        val explicit = Instant.parse("2026-10-09T15:23:45.789Z").toEpochMilli()
+        val queued = async(start = CoroutineStart.UNDISPATCHED) { model.navigationEvent.first() }
+        model.performTextAnalysis("Rice bowl", timestamp = explicit)
+        queued.await()
+        val meal = argumentCaptor<LoggedMeal>()
+        verify(meals).logMeal(meal.capture())
+        assertEquals(explicit, meal.firstValue.timestamp)
+        Unit
+    }
+
+    @Test(timeout = 10_000)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `photo captured today is queued on the restored selected day`() = runBlocking {
+        val model = model(restoredTextState())
+        val file = File.createTempFile("nutrition-date-", ".png", RuntimeEnvironment.getApplication().cacheDir)
+        val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        try {
+            file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            val queued = async(start = CoroutineStart.UNDISPATCHED) { model.navigationEvent.first() }
+            val failed = async(start = CoroutineStart.UNDISPATCHED) { model.uiState.first { it.error != null } }
+            try {
+                model.performImageAnalysis(Uri.fromFile(file))
+                val event = select {
+                    queued.onAwait { it }
+                    failed.onAwait { error(it.error.orEmpty()) }
+                }
+                assertEquals(TextInputNavigationEvent.Queued(91), event)
+                val meal = argumentCaptor<LoggedMeal>()
+                verify(meals, times(1)).logMeal(meal.capture())
+                assertEquals(selected, Instant.ofEpochMilli(meal.firstValue.timestamp).atZone(ZoneId.systemDefault()).toLocalDate())
+                assertEquals("captured-photo.png", meal.firstValue.imageFileName)
+                verify(scheduler, times(1)).enqueue(91, "capture-job")
+            } finally {
+                queued.cancel()
+                failed.cancel()
+            }
+        } finally {
+            bitmap.recycle()
+            file.delete()
+        }
+        Unit
+    }
+    @Test fun photoAvailabilityUsesNutritionChoiceInsteadOfTheSharedDefault() = runBlocking {
+        val settings = mock<AiSettings>()
+        whenever(settings.defaultModelId).thenReturn(flowOf("local-qwen2.5-1.5b"))
+        whenever(settings.modelIdFor(com.mrperfectlyfine.petu.core.ai.settings.AiMiniApp.NUTRITION)).thenReturn(flowOf("gpt-6-sol"))
+        val model = TextInputViewModel(mock(), settings, meals, images, scheduler,
+            RuntimeEnvironment.getApplication(), BackupStateGate(RuntimeEnvironment.getApplication()), restoredTextState())
+        store.put("photo-capability", model)
+        assertTrue(model.photoAnalysisSupported.first())
+        verify(settings, org.mockito.kotlin.never()).defaultModelId
+        Unit
+    }
+
+}

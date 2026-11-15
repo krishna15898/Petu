@@ -2,7 +2,7 @@ import java.util.*;
 import java.nio.charset.StandardCharsets;
 import java.lang.reflect.*;
 public final class FunctionalCases {
-  static Object object(String name) throws Exception { return Class.forName("com.example.petu."+name).getField("INSTANCE").get(null); }
+  static Object object(String name) throws Exception { return Class.forName("com.mrperfectlyfine.petu."+name).getField("INSTANCE").get(null); }
   static Object call(Object o,String method,Object...args)throws Exception {Class<?>[] types=new Class<?>[args.length];Arrays.fill(types,String.class);return o.getClass().getMethod(method,types).invoke(o,args);}
   static String encode(Object s){return Base64.getEncoder().encodeToString(String.valueOf(s).getBytes(StandardCharsets.UTF_8));}
   static Object prompts(String group)throws Exception{return object("feature."+group+".domain.ai."+(group.equals("finance")?"FinancePrompts":"NutritionPrompts"));}

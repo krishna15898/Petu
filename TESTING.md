@@ -13,6 +13,10 @@ Use controllable schedulers/executors for asynchronous framework tests; a short
 wall-clock deadline should not decide correctness on a cold runner. Fix timing
 flakiness rather than adding test retries.
 
+Count reports only for modules included in the current Gradle build. Reused
+workspaces may contain ignored reports from retired modules; those reports are
+historical evidence, not tests executed by the current verification.
+
 ## Commands
 
 | Purpose | Command |
@@ -122,13 +126,13 @@ Security-review context: [docs/threat-model.md](docs/threat-model.md).
 
 ### Explicit Google Health account acceptance
 
-Register the installed `com.srikrishna.petu` package/certificate in the enabled
+Register the installed `com.mrperfectlyfine.petu` package/certificate in the enabled
 Google Health project and connect a test account in Settings. On that local phone,
 use a dedicated test device with matching debug/androidTest signatures; keep any
 installed production app and its data intact. Opt in explicitly:
 
 ```bash
-adb shell am instrument -w -e class com.example.petu.GoogleHealthLiveIntegrationTest -e googleHealthLive true com.srikrishna.petu.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e class com.mrperfectlyfine.petu.GoogleHealthLiveIntegrationTest -e googleHealthLive true com.mrperfectlyfine.petu.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 This check uses the real native grant, creates one temporary meal, reads back its

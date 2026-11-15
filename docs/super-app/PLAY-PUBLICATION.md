@@ -7,15 +7,19 @@ This procedure does not publish or change repository visibility.
 
 ## Identity and signing
 
-The installed application ID is `com.srikrishna.petu`; `com.example.petu` is the
-internal code namespace. Do not rename either as cosmetic cleanup. A new application
-ID is a separate app and requires an explicit owner decision and data-migration plan.
+The installed application ID and current source namespace are `com.mrperfectlyfine.petu`.
+Use that exact package when creating the Play app. Previous sideloaded installs are
+separate Android apps; transfer data with encrypted export/import as described in
+[Data and backup](02-data-and-backup.md#publication-identity-and-transfer). Do not
+promise an in-place Play update from an earlier package.
 
 Confirm Play App Signing enrollment and the app-signing certificate before the
-first upload. Retaining updates over existing production-signed installations
-requires a compatible app-signing identity. The Play upload key and app-signing key
-have different roles; never generate/replace either implicitly or retrieve private
-keys from CI. Follow [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756).
+first upload. The Play upload key and app-signing key have different roles; never
+generate/replace either implicitly or retrieve private keys from CI. The current
+GitHub release path retains its approved certificate. A package rename does not
+change names inside existing public signing certificates or Git history; review
+those separately if the publication identity needs a pseudonymous signer. Follow
+[Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756).
 
 ## APK releases and Play bundles
 

@@ -51,8 +51,10 @@ Owner decisions for provider keys and model routing:
   generation. Mappings and shared mode survive encrypted backup/import.
 
 Other audit follow-ups that genuinely need external evidence or an owner decision
-belong in the Notion project rather than being guessed (notably the final package-id
-rename and physical-device acceptance).
+belong in the Notion project rather than being guessed (notably signing enrollment
+and physical-device acceptance). Current source and installed identity are both
+`com.mrperfectlyfine.petu`; follow the package-transfer procedure described in
+[Data and backup](02-data-and-backup.md).
 
 
 ## Error handling
