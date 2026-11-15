@@ -19,7 +19,17 @@ Shared AI and Google Health adapters live in core; feature prompts and data stay
   passing (`savedMealJson`, `textResult`) becomes typed route args / shared
   ViewModel state.
 
-## AI and Google Health behavior
+## AI and retained Google Health implementation
+
+Google Health/Fitbit sync is deferred for the first public release.
+`GoogleHealthConfig.ENABLED` is false: settings, badges, status/retry/review UI and
+authorization entry points are hidden/inactive. Production DI selects an inert
+repository lazily, so it does not initialize credentials or Google HTTP access.
+Meal saves/AI completion admit no new sync attempt. Old deletion workers exit
+without requests or consuming durable outbox records; no cleanup recovery/toast
+observer starts. Existing meal references, bindings and archives remain compatible.
+The integration contracts below describe retained code for future re-enablement,
+which also requires renewed consent, public Google review and migration acceptance.
 
 Meal analysis, AI edits and target calculation use Nutrition’s model selection
 and pin it in their background queue. ChatGPT in

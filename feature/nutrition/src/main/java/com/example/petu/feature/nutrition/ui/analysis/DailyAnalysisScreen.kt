@@ -407,7 +407,7 @@ fun MealItem(meal: LoggedMeal, onClick: () -> Unit, onRetry: () -> Unit = {}, on
                         style = MaterialTheme.typography.bodySmall,
                         color = PetuInkMuted,
                     )
-                    MealGoogleHealthBadge(meal)
+                    if (com.example.petu.core.integrations.googlehealth.GoogleHealthConfig.ENABLED) MealGoogleHealthBadge(meal)
                 }
                 Spacer(Modifier.height(10.dp))
 

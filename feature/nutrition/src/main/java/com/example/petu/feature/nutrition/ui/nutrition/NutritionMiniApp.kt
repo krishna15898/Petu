@@ -50,7 +50,8 @@ class NutritionMiniApp @Inject constructor(
 ) : MiniApp {
 
     override fun onAppForegroundChanged(isForeground: Boolean) {
-        cleanupFeedback.get().onAppForegroundChanged(isForeground)
+        if (com.example.petu.core.integrations.googlehealth.GoogleHealthConfig.ENABLED)
+            cleanupFeedback.get().onAppForegroundChanged(isForeground)
     }
 
     override val manifest = MiniAppManifest(
@@ -69,7 +70,7 @@ class NutritionMiniApp @Inject constructor(
     override val settingsEntries = listOf(
         SettingsEntry(
             "Nutrition settings",
-            "Targets, favourite meals and Google Health",
+            "Targets and favourite meals",
             Icons.Filled.Restaurant,
             NutritionSettingsRoute,
             content = { navigate ->

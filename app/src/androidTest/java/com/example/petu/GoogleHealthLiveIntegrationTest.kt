@@ -26,6 +26,7 @@ import org.junit.Test
 class GoogleHealthLiveIntegrationTest {
 
     @Test fun authorizedAccountCreatesReplacesAndDeletesATemporaryMeal() = runBlocking {
+        assumeTrue("Google Health is deferred in this release", com.example.petu.core.integrations.googlehealth.GoogleHealthConfig.ENABLED)
         assumeTrue("Connect a test Google Health account and opt in with -e googleHealthLive true",
             InstrumentationRegistry.getArguments().getString("googleHealthLive") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext

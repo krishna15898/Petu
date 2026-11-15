@@ -1,6 +1,8 @@
 package com.example.petu.core.integrations.googlehealth
 
 object GoogleHealthConfig {
+    // Deferred for the first public release. Re-enable only after production review.
+    const val ENABLED = false
     const val API_URL = "https://health.googleapis.com/v4"
     const val NUTRITION_READ = "https://www.googleapis.com/auth/googlehealth.nutrition.readonly"
     const val NUTRITION_WRITE = "https://www.googleapis.com/auth/googlehealth.nutrition.writeonly"

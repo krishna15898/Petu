@@ -152,14 +152,14 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                     val latest = mealLogger.getMealById(mealId) ?: return@withStableState null
                     if (latest.analysisJobId != jobId || latest.analysisStatus !in setOf(
                             NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) return@withStableState null
-                    val needsGoogleHealth = latest.googleHealthLogName != null || latest.fitbitSyncError != null || fitbitLogService.isConnected()
+                    val needsGoogleHealth = !fitbitLogService.isSyncDisabled && (latest.googleHealthLogName != null || latest.fitbitSyncError != null || fitbitLogService.isConnected())
                     latest.copy(
                         foodName = normalized.foodName.ifBlank { input.text ?: "Analyzed meal" },
                         nutrients = normalized.nutrients,
                         analysisStatus = null, analysisInputText = null, analysisModelId = null,
                         analysisJobId = null, analysisError = null, analysisEditInstruction = null,
-                        fitbitSyncError = if (needsGoogleHealth) com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService.PENDING_MESSAGE else null,
-                        fitbitSyncAttemptId = if (needsGoogleHealth) java.util.UUID.randomUUID().toString() else null,
+                        fitbitSyncError = if (fitbitLogService.isSyncDisabled) latest.fitbitSyncError else if (needsGoogleHealth) com.example.petu.feature.nutrition.domain.service.GoogleHealthLogService.PENDING_MESSAGE else null,
+                        fitbitSyncAttemptId = if (fitbitLogService.isSyncDisabled) latest.fitbitSyncAttemptId else if (needsGoogleHealth) java.util.UUID.randomUUID().toString() else null,
                     ).also { mealLogger.updateMeal(it) }
                 } ?: return Result.success()
                 fitbitLogService.logMealToGoogleHealthIfConnected(completed, emitFailureFeedback = false)

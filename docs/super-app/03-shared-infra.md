@@ -378,6 +378,12 @@ knowledge; only the execution machinery is shared).
 
 ## 2. `:core:integrations:googlehealth` (decision #7)
 
+Google Health is retained for a future release and disabled by
+`GoogleHealthConfig.ENABLED = false`. Production DI supplies an inert repository
+without constructing the credential/HTTP implementation. UI, authorization, meal
+sync and queued deletion execution are inactive; references/outbox data survive.
+The remaining integration details describe the retained implementation.
+
 Google Health is the shared connection and typed nutrition client. Feature-owned
 `GoogleHealthLogService` coordinates saved meals, edits, attempt fencing and cleanup.
 Upgrade removes only the retired Fitbit credential namespace; it never transfers old grants.
@@ -560,7 +566,7 @@ The seven-page walkthrough starts with Nutrition/Spends/Period, then privacy,
 password-encrypted backups, About/feedback links, and one scrollable guide per
 mini-app. Backup copy distinguishes deleting the recovery file from deleting live
 app data, and explains automatic updates/failure status and password responsibility.
-Privacy copy discloses optional online AI, Google Health, nearby sharing, backup
+Privacy copy discloses optional online AI, disabled Google Health, nearby sharing, backup
 destinations and OS speech services; it never promises every operation stays local.
 Real bundled screenshots sit inside a visible frame labelled as non-interactive
 illustrations, with accessible descriptions and navigation captions. These product
@@ -605,7 +611,7 @@ access) get a guided settings-redirect flow.
 
 | App | Leaves the device |
 |---|---|
-| Nutrition | Meal photos/descriptions to the *user-selected* online LLM; food logs to Fitbit if connected |
+| Nutrition | Meal photos/descriptions to the *user-selected* online LLM; Google Health/Fitbit sync disabled for this release |
 | Finance | Explicit nearby expense shares go to saved peers. AI title/category request text goes to the user-selected online provider when one is selected; a downloaded local model keeps inference on-device |
 | Period | Dates, symptoms and notes go to an accepted nearby partner after each person opts in to sharing their own stream |
 | Shell | Profile name/photo visible to nearby Petu peers while sharing is enabled; no analytics |

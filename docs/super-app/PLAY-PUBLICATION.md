@@ -92,6 +92,13 @@ selection and speech recognition use system entry points.
 
 ## Public information and declarations
 
+Google Health/Fitbit sync is disabled for the first public release. Google OAuth
+branding/domain/scope verification and Health API security review are future
+re-enablement prerequisites, not current launch gates. Play Health apps and Data
+safety declarations still apply to Nutrition/Period and the actual remaining
+optional transfers. A public privacy/support website is still required; a paid
+custom domain is not required just for hosting the Play privacy policy.
+
 The source stays private. A public privacy-policy URL must be accessible without
 repository access and must be reachable inside the app. Maintain accurate data-flow,
 retention/deletion, backup, third-party AI/Google Health, notification-access and nearby

@@ -19,6 +19,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class GoogleHealthMealDeletionWorkerTest {
+    @Test fun disabledReleaseLeavesDurableAndLegacyDeletionStateUntouched() = runTest {
+        whenever(auth.isSyncDisabled).thenReturn(true)
+        for (durable in listOf(false, true)) {
+            assertEquals(Result.success(), worker(0, durable = durable).doWork())
+        }
+        verify(auth, never()).getAccessToken()
+        verify(auth, never()).deleteFoodLog(any())
+        verifyNoInteractions(meals, feedback)
+    }
     private val auth = mock<GoogleHealthAuthRepository>()
     private val feedback = mock<GoogleHealthCleanupFeedback>()
     private val meals = mock<com.example.petu.feature.nutrition.data.db.LoggedMealDao>()
@@ -76,7 +85,9 @@ class GoogleHealthMealDeletionWorkerTest {
     @Test fun missingRetiredOutboxNeverSendsOrWarnsAgain() = runTest {
         whenever(meals.fitbitDeletionAttempts("users/test-user/dataTypes/nutrition-log/dataPoints/7")).thenReturn(null)
         assertEquals(Result.success(), worker(0, durable = true).doWork())
-        verifyNoInteractions(auth, feedback)
+        verify(auth, never()).getAccessToken()
+        verify(auth, never()).deleteFoodLog(any())
+        verifyNoInteractions(feedback)
     }
 
     @Test fun durableAttemptBudgetSurvivesFreshWorkRequestsAfterRestart() = runTest {
@@ -112,7 +123,7 @@ class GoogleHealthMealDeletionWorkerTest {
         whenever(meals.fitbitDeletionAttempts("users/test-user/dataTypes/nutrition-log/dataPoints/7")).thenReturn(4)
         whenever(meals.claimGoogleHealthDeletionAttempt("users/test-user/dataTypes/nutrition-log/dataPoints/7")).thenReturn(0)
         assertEquals(Result.failure(), worker(0, durable = true).doWork())
-        verifyNoInteractions(auth)
+        verify(auth, never()).getAccessToken(); verify(auth, never()).deleteFoodLog(any())
         inOrder(feedback, meals) {
             verify(feedback).record("users/test-user/dataTypes/nutrition-log/dataPoints/7")
             verify(meals).retireGoogleHealthDeletion("users/test-user/dataTypes/nutrition-log/dataPoints/7")
@@ -126,17 +137,19 @@ class GoogleHealthMealDeletionWorkerTest {
         try { worker(0, durable = true).doWork(); fail("Expected persistence failure") }
         catch (_: java.io.IOException) { }
         verify(meals, never()).retireGoogleHealthDeletion("users/test-user/dataTypes/nutrition-log/dataPoints/7")
-        verifyNoInteractions(auth)
+        verify(auth, never()).getAccessToken(); verify(auth, never()).deleteFoodLog(any())
     }
 
     @Test fun malformedWorkNeverCallsGoogleHealth() = runTest {
         assertEquals(Result.failure(), worker(0, "").doWork())
-        verifyNoInteractions(auth, feedback)
+        verify(auth, never()).getAccessToken()
+        verify(auth, never()).deleteFoodLog(any())
+        verifyNoInteractions(feedback)
     }
 
     @Test fun restartedWorkBeyondRetryLimitNeverSendsAnotherRequest() = runTest {
         assertEquals(Result.failure(), worker(4).doWork())
-        verifyNoInteractions(auth)
+        verify(auth, never()).getAccessToken(); verify(auth, never()).deleteFoodLog(any())
         verify(feedback).record("users/test-user/dataTypes/nutrition-log/dataPoints/7")
     }
 }

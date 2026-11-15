@@ -28,6 +28,7 @@ class GoogleHealthMealDeletionScheduler @Inject constructor(
     private val feedback: ActionFeedback,
     private val meals: LoggedMealDao,
     @IoDispatcher dispatcher: CoroutineDispatcher,
+    private val health: com.example.petu.core.integrations.googlehealth.GoogleHealthAuthRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var recovery: Job? = null
@@ -35,6 +36,7 @@ class GoogleHealthMealDeletionScheduler @Inject constructor(
     /** Observe both committed deletions and startup recovery without delaying a screen. */
     @Synchronized
     fun resumePending() {
+        if (health.isSyncDisabled) return
         if (recovery?.isActive == true) return
         recovery = scope.launch {
             try {
@@ -48,6 +50,7 @@ class GoogleHealthMealDeletionScheduler @Inject constructor(
     }
 
     fun enqueue(logId: String) {
+        if (health.isSyncDisabled) return
         try {
             val request = OneTimeWorkRequestBuilder<GoogleHealthMealDeletionWorker>()
                 .setInputData(Data.Builder().putString(KEY_LOG_ID, logId).putBoolean(KEY_OUTBOX, true).build())

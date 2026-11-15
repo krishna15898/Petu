@@ -31,6 +31,7 @@ class GoogleHealthLogService @Inject constructor(
 ) {
     private val active = MutableStateFlow<Set<String>>(emptySet())
     val activeAttempts = active.asStateFlow()
+    val isSyncDisabled: Boolean get() = fitbitAuthRepository.isSyncDisabled
 
     fun observeLinked() = fitbitAuthRepository.observeLinked()
     fun observeUserId() = fitbitAuthRepository.observeUserId()
@@ -46,6 +47,7 @@ class GoogleHealthLogService @Inject constructor(
     // Foreground save screens own their qualified result message; background work
     // and explicit Retry use this service's app-wide failure feedback.
     suspend fun logMealToGoogleHealthIfConnected(meal: LoggedMeal, emitFailureFeedback: Boolean = true) {
+        if (isSyncDisabled) return
         val admitted = admission.withLock {
             val accountId = observeUserId().first()
             if (accountId == null && meal.googleHealthLogName == null && meal.fitbitLogId == null && meal.fitbitSyncError == null)
