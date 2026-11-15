@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.petu.feature.nutrition"
+    namespace = "com.mrperfectlyfine.petu.feature.nutrition"
 }
 
 dependencies {

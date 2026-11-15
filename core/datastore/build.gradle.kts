@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.petu.core.datastore"
+    namespace = "com.mrperfectlyfine.petu.core.datastore"
 }
 
 dependencies {

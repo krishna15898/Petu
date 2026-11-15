@@ -96,9 +96,9 @@ def export(work):
     (work / 'production-cases.json').write_text(json.dumps(cases, indent=2))
     (work / 'catalog-manifest.json').write_text(json.dumps(models, indent=2))
     (work / 'java-command.json').write_text(json.dumps(java))
-    inputs = [ROOT / 'core/ai/src/main/java/com/example/petu/core/ai/provider/local/LocalLlmProvider.kt',
-              ROOT / 'core/ai/src/main/java/com/example/petu/core/ai/provider/local/LocalResponseSchema.kt']
-    inputs.extend(ROOT.glob('feature/*/src/main/java/com/example/petu/feature/*/domain/ai/*.kt'))
+    inputs = [ROOT / 'core/ai/src/main/java/com/mrperfectlyfine/petu/core/ai/provider/local/LocalLlmProvider.kt',
+              ROOT / 'core/ai/src/main/java/com/mrperfectlyfine/petu/core/ai/provider/local/LocalResponseSchema.kt']
+    inputs.extend(ROOT.glob('feature/*/src/main/java/com/mrperfectlyfine/petu/feature/*/domain/ai/*.kt'))
     (work / 'source.json').write_text(json.dumps(dict(
         source_sha=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
         dirty=bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip()),

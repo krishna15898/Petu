@@ -38,6 +38,6 @@
 #
 # Keep this deliberately narrow to route packages; domain/data payload classes keep
 # normal R8 optimization/obfuscation.
--keep,allowoptimization class com.example.petu.ui.navigation.** { *; }
--keep,allowoptimization class com.example.petu.feature.**.ui.navigation.** { *; }
+-keep,allowoptimization class com.mrperfectlyfine.petu.ui.navigation.** { *; }
+-keep,allowoptimization class com.mrperfectlyfine.petu.feature.**.ui.navigation.** { *; }
 -keepattributes RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations,AnnotationDefault,InnerClasses,EnclosingMethod,Signature

@@ -105,7 +105,7 @@ class PlanningTest(unittest.TestCase):
             lines = [f"{route} -> {route}:" for route in CI.ROUTES]
             mapping.write_text("\n".join(lines))
             CI.check_routes()
-            enum = "com.example.petu.ui.settings.LegalDocument"
+            enum = "com.mrperfectlyfine.petu.ui.settings.LegalDocument"
             mapping.write_text("\n".join(lines).replace(f"{enum} -> {enum}:", f"{enum} -> a.b:"))
             with self.assertRaisesRegex(RuntimeError, "LegalDocument"):
                 CI.check_routes()
