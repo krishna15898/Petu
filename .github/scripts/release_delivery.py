@@ -23,7 +23,7 @@ from summarize_tests import summarize
 
 REPO = "krishna15898/Petu"
 CERT = "962e299f24ba64d168a7c9176050c6a62c9315f757b30343c4f2b0121d05dd20"
-PACKAGE = "com.srikrishna.petu"
+PACKAGE = "com.mrperfectlyfine.petu"
 TAG = re.compile(r"^v\d+\.\d+\.\d+(?:-rc\.\d+\.\d+)?$")
 HASH = re.compile(r"^[a-f0-9]{64}$")
 UNSIGNED = "petu-release-unsigned.apk"

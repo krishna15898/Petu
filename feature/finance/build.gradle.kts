@@ -6,7 +6,7 @@ plugins {
 
 // Use AGP's public DSL, not the legacy AndroidLibrarySourceSet bridge.
 extensions.configure<com.android.build.api.dsl.LibraryExtension> {
-    namespace = "com.example.petu.feature.finance"
+    namespace = "com.mrperfectlyfine.petu.feature.finance"
     testOptions.unitTests.isIncludeAndroidResources = true
     sourceSets.getByName("test").resources.srcDir("schemas")
 }
@@ -26,4 +26,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.mockito.kotlin)
+    testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.ktor.client.content.negotiation)
+    testImplementation(libs.ktor.serialization.kotlinx.json)
 }

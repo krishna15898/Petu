@@ -83,12 +83,12 @@ while IFS= read -r class_name; do
     exit 1
   }
 done <<'EOF'
-com.example.petu.ui.navigation.HomeRoute
-com.example.petu.ui.settings.LegalDocument
-com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute
-com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
-com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
-com.example.petu.feature.finance.ui.navigation.FinanceAnalysisRulesRoute
+com.mrperfectlyfine.petu.ui.navigation.HomeRoute
+com.mrperfectlyfine.petu.ui.settings.LegalDocument
+com.mrperfectlyfine.petu.feature.nutrition.ui.navigation.AnalysisRoute
+com.mrperfectlyfine.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
+com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
+com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceAnalysisRulesRoute
 EOF
 
 APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"

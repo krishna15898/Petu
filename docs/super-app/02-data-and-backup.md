@@ -1,12 +1,31 @@
 # Data & Backup Strategy
 
+## Publication identity and transfer
+
+Current source packages, module namespaces and the installed application ID use
+`com.mrperfectlyfine.petu`. This publication identity is a separate Android app from
+previous sideloaded installations. Installing it does not update, read or erase the
+previous app's private data. Export an encrypted all-domain backup in the previous
+installation, keep that installation and backup until verification, then import the
+file into the new app and compare records, photos and settings.
+
+Database files, SQL schemas, preference keys, archive schemas and stable sharing
+protocol fields remain unchanged. Local database/schema tests and archive import
+coverage apply across the source rename. Device-bound tokens, private sharing keys,
+notification/camera permissions and folder grants do not transfer between package
+sandboxes. Re-enter provider keys, download selected local models again and grant optional
+access in the new installation; set its automatic-backup destination explicitly. Imported sharing records still
+follow the existing reapproval/pin rules for a changed device identity. Do not copy
+private app files across package sandboxes as a substitute for supported import.
+Historical retired-alarm identifiers remain only for intentional cleanup compatibility.
+
 ## Databases: one Room DB per mini-app (decision #2, ADR-002)
 
 | Mini-app | DB file | Notes |
 |---|---|---|
 | Nutrition | `petu_database` | **Keeps the existing file name** so current installs keep their data through the refactor. The original entities/DAOs move to `:feature:nutrition` unchanged (`LoggedMeal`, `SavedMeal`, `NutritionTarget`, `NutrientListConverter`). |
 | Finance | `finance_database` | Ledger, split queues/receipts and the retained physical `saved_people` table. |
-| Period Tracker | `period.db` | Shipped — see `04-feature-specs/period-tracker.md`. |
+| Period Tracker | `period_database` | Shipped — see `04-feature-specs/period-tracker.md`. |
 
 Rationale: independent schema versions and migrations per app (no lockstep global
 version bump), clean per-app backup contributors, stronger isolation for financial

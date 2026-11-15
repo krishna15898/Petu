@@ -6,10 +6,10 @@ plugins {
 }
 
 extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
-    namespace = "com.example.petu"
+    namespace = "com.mrperfectlyfine.petu"
 
     defaultConfig {
-        applicationId = "com.srikrishna.petu"
+        applicationId = "com.mrperfectlyfine.petu"
         // One monotonically increasing Android version code for every CI-produced
         // candidate. The promoted APK is byte-for-byte this PR candidate apart from
         // signing, so it retains the code that was actually tested.

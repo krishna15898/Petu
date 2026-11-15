@@ -28,7 +28,7 @@ for task-specific reading; read this document for module/contract changes.
 | 3 | Finance + AI | **Honor the selected mini-app model.** Finance categorization/title extraction run exactly once against Spends' saved model (or the shared model when shared mode is enabled); there is no finance-only privacy gate or cross-provider fallback (ADR-003). |
 | 4 | Distribution | **Play Store, one build.** Transaction ingestion runs entirely on `NotificationListenerService` (Play-compliant); the sideload-only `READ_SMS`/`SmsInboxSource` flavor was tried (ADR-005) and removed (ADR-009) - two APKs plus Google Play Protect blocking the sideloaded one on-device cost more than the historical-backfill capability delivered. |
 | 5 | Shell UX | **Registry-driven dashboard.** Home renders registered mini-apps. Nutrition, Spends and Period are the complete shipped set; the former hidden apps were removed by owner decision. |
-| 6 | App identity | **Current identity.** Namespace is `com.example.petu` and applicationId is `com.srikrishna.petu`; changing identity requires explicit owner choice and an upgrade/data plan. |
+| 6 | App identity | **Current identity.** Namespace is `com.mrperfectlyfine.petu` and applicationId is `com.mrperfectlyfine.petu`; changing identity requires explicit owner choice and an upgrade/data plan. |
 | 7 | Google Health | **Shared integration module** (`:core:integrations:googlehealth`), abstracted like the AI module so a future fitness mini-app can reuse it. |
 
 An additional requirement cuts across everything: **all AI usage goes through one

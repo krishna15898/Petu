@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.petu.core.backup"
+    namespace = "com.mrperfectlyfine.petu.core.backup"
 }
 
 dependencies {

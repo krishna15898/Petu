@@ -21,7 +21,7 @@ any fixes found during testing; an older APK does not verify a newer change.
 adb devices
 adb shell getprop sys.boot_completed
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.srikrishna.petu/com.example.petu.MainActivity
+adb shell am start -n com.mrperfectlyfine.petu/com.mrperfectlyfine.petu.MainActivity
 ```
 
 Select the intended device with `adb -s <serial>` if several are connected. Preserve

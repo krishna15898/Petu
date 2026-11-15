@@ -16,6 +16,10 @@ If you select an online AI model, the relevant text, photos, meal-edit instructi
 
 Petu does not opt you in to provider training or data-sharing programs. If you separately enable an OpenAI sharing incentive, eligible requests and responses may be used by OpenAI to improve models. Review the provider's controls before sending sensitive information. API billing is separate from chat subscriptions.
 
+Foreign-currency conversion
+
+When you track a foreign-currency transaction, Petu requests an INR exchange rate from Frankfurter, even if Spends uses a local AI model. This lookup sends the currency pair and transaction date, not the amount, merchant, account details or notification text. The service also receives connection information such as your IP address. INR transactions do not need this lookup. If conversion fails, the original foreign amount stays available for review and manual INR entry.
+
 Notification access
 
 With your explicit consent and Android notification access enabled, Petu captures notifications from other apps, including apps you have not selected for automatic transaction tracking. Notification text can contain personal or sensitive information. App selections and saved transaction-format rules control which captures may create transactions; they do not restrict local capture to only those apps. Petu does not request access to your SMS inbox or call log and does not backfill notification history.
@@ -26,17 +30,13 @@ Photos and voice
 
 Meal photos are selected through Android's system picker or taken with camera permission. Choosing a local model keeps supported image processing on-device; choosing an online model sends the selected image to that provider. Voice entry uses your device's speech-recognition provider, which may process audio online under its own terms. Petu does not operate that speech service.
 
-Optional Google Health connection
-
-Connecting Google Health uses Google account authorization to read the account identity and nutrition records and to add or delete meal records. Petu sends the meal name, logged time and nutrient amounts when you sync. Google Play services manages authorization tokens; Petu stores an encrypted account binding on this device, outside backups. This connection is optional. A failed sync does not discard your locally saved meal. Disconnecting in Petu stops future syncing but does not delete remote food records or revoke your Google account grant. Manage those records in Google Health and remove access through https://myaccount.google.com/connections. Old Fitbit meal links require review before re-uploading so Petu does not create duplicate records.
-
 Optional sharing
 
 Nearby sharing uses Wi-Fi/local-network discovery and exchanges the profile information needed to identify participating devices. Expense splits and period information are shared only through the sharing features you choose and approve. Each direction of period sharing is controlled separately. Recipients keep independent copies, and removing a local record or disconnecting does not guarantee a recipient has deleted their copy.
 
 Backups and deletion
 
-Petu backups are password-encrypted and saved only to a destination you choose. Keep your password safe: Petu cannot recover it. Backup copies may include notification history within the retention window, health and finance records, photos, preferences and sharing history. Device-bound provider credentials and Google Health connection settings are excluded. Saved meal sync references may be included so restored meals retain their remote links. The app's 30-day notification cleanup does not erase older backup files held elsewhere.
+Petu backups are password-encrypted and saved only to a destination you choose. Keep your password safe: Petu cannot recover it. Backup copies may include notification history within the retention window, health and finance records, photos, preferences and sharing history. Device-bound provider credentials and connection settings are excluded. The app's 30-day notification cleanup does not erase older backup files held elsewhere.
 
 You can delete records using the relevant mini app and remove provider keys or connections in Settings. Clearing Petu's app storage or uninstalling removes its private on-device records. Separately delete exported files, backups and copies held by recipients or connected providers when needed. Petu has no server account to delete and cannot erase another provider's records for you.
 
@@ -51,6 +51,6 @@ Provider information
 OpenAI: https://openai.com/policies/privacy-policy/
 Google Gemini API: https://ai.google.dev/gemini-api/terms
 Anthropic: https://www.anthropic.com/legal/privacy
-Google Health / Google: https://policies.google.com/privacy
 Hugging Face model hosting: https://huggingface.co/privacy
+Frankfurter exchange rates: https://frankfurter.dev/
 For an OpenAI-compatible endpoint, review the operator of the URL you configure.
