@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.petu.core.sharing"
+    namespace = "com.mrperfectlyfine.petu.core.sharing"
     testOptions.unitTests.isIncludeAndroidResources = true
 }
 

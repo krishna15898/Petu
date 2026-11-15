@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.kotlinx.serialization)
 }
 
-android { namespace = "com.example.petu.core.integrations.googlehealth" }
+android { namespace = "com.mrperfectlyfine.petu.core.integrations.googlehealth" }
 
 dependencies {
     implementation(project(":core:common"))

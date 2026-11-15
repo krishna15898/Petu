@@ -27,12 +27,12 @@ SCHEMA = 1
 ROOT_DOCS = {"AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md", "TESTING.md"}
 INPUT_NAMES = ()
 ROUTES = (
-    "com.example.petu.ui.settings.LegalDocument",
-    "com.example.petu.ui.navigation.HomeRoute",
-    "com.example.petu.feature.nutrition.ui.navigation.AnalysisRoute",
-    "com.example.petu.feature.period.ui.navigation.PeriodSymptomLogRoute",
-    "com.example.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute",
-    "com.example.petu.feature.finance.ui.navigation.FinanceAnalysisRulesRoute",
+    "com.mrperfectlyfine.petu.ui.settings.LegalDocument",
+    "com.mrperfectlyfine.petu.ui.navigation.HomeRoute",
+    "com.mrperfectlyfine.petu.feature.nutrition.ui.navigation.AnalysisRoute",
+    "com.mrperfectlyfine.petu.feature.period.ui.navigation.PeriodSymptomLogRoute",
+    "com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute",
+    "com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceAnalysisRulesRoute",
 )
 SHA = re.compile(r"^[0-9a-f]{40}$")
 SEMVER = re.compile(r"^v\d+\.\d+\.\d+$")

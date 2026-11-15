@@ -51,8 +51,10 @@ Owner decisions for provider keys and model routing:
   generation. Mappings and shared mode survive encrypted backup/import.
 
 Other audit follow-ups that genuinely need external evidence or an owner decision
-belong in the Notion project rather than being guessed (notably the final package-id
-rename and physical-device acceptance).
+belong in the Notion project rather than being guessed (notably signing enrollment
+and physical-device acceptance). Current source and installed identity are both
+`com.mrperfectlyfine.petu`; follow the package-transfer procedure described in
+[Data and backup](02-data-and-backup.md).
 
 
 ## Error handling
@@ -67,7 +69,9 @@ failed API request. Fail-fast workers must persist and surface failures with a
 usable user retry path. Streaming and HTTP errors must give the same quota/auth
 guidance, and one failed item must not block unrelated new work. Device-local failure
 gates must survive process restart and clear only on explicit Retry; document deliberate
-backup exclusions for network-specific state. Retain the last retry handle until a remote change succeeds; a failed synced-item deletion normally must not discard its local record. Nutrition meal deletion is the explicit exception: delete locally first, then attempt Google Health cleanup independently with at most three retries and a final failure toast.
+backup exclusions for network-specific state. Mutual People approval is a Period
+setup wait: a fresh authenticated approval can continue only approval-marked Period
+work, while genuine network/domain failures still require explicit Retry. Retain the last retry handle until a remote change succeeds; a failed synced-item deletion normally must not discard its local record. Nutrition meal deletion is the explicit exception: delete locally first, then attempt Google Health cleanup independently with at most three retries and a final failure toast.
 
 
 ## Product behavior
@@ -80,7 +84,10 @@ saved user edit. Persist rules and their version history in Finance's database a
 backup payload. Rule changes apply to future captures; existing spends retain the
 exact applied prompt versions and manual corrections. The rule editor exposes the
 message format and full prompt, defaults to all four analysis fields, and omits
-scope/sender/source/field/priority/example/test controls. Back while typing clears
+scope/sender/source/field/priority/editable-example/test controls. A copyable,
+read-only original message may accompany the current settings. New rules can be
+drafted locally from retained captured messages or saved transaction originals;
+selection must not track a spend, run AI or save/apply a rule. Back while typing clears
 focus and dismisses the keyboard before leaving the editor. The editor fills the
 screen and returns through Back; it cannot be dragged down or dismissed by tapping
 outside. Its fields can scroll within the page. Show only the latest rule settings,

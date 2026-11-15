@@ -89,7 +89,7 @@ abstract class VerifySourceHygiene : DefaultTask() {
         sources.files.sortedBy { it.path }.forEach { file ->
             val relative = file.relativeTo(root).invariantSeparatorsPath
             val text = file.readText()
-            if (relative != "core/common/src/main/java/com/example/petu/core/common/PetuDiagnostics.kt") {
+            if (relative != "core/common/src/main/java/com/mrperfectlyfine/petu/core/common/PetuDiagnostics.kt") {
                 // Split these literals so the validator does not flag itself.
                 if ("printStackTrace" + "(" in text) {
                     violations += "$relative: use PetuDiagnostics instead of printStackTrace"

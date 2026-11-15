@@ -7,15 +7,19 @@ This procedure does not publish or change repository visibility.
 
 ## Identity and signing
 
-The installed application ID is `com.srikrishna.petu`; `com.example.petu` is the
-internal code namespace. Do not rename either as cosmetic cleanup. A new application
-ID is a separate app and requires an explicit owner decision and data-migration plan.
+The installed application ID and current source namespace are `com.mrperfectlyfine.petu`.
+Use that exact package when creating the Play app. Previous sideloaded installs are
+separate Android apps; transfer data with encrypted export/import as described in
+[Data and backup](02-data-and-backup.md#publication-identity-and-transfer). Do not
+promise an in-place Play update from an earlier package.
 
 Confirm Play App Signing enrollment and the app-signing certificate before the
-first upload. Retaining updates over existing production-signed installations
-requires a compatible app-signing identity. The Play upload key and app-signing key
-have different roles; never generate/replace either implicitly or retrieve private
-keys from CI. Follow [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756).
+first upload. The Play upload key and app-signing key have different roles; never
+generate/replace either implicitly or retrieve private keys from CI. The current
+GitHub release path retains its approved certificate. A package rename does not
+change names inside existing public signing certificates or Git history; review
+those separately if the publication identity needs a pseudonymous signer. Follow
+[Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756).
 
 ## APK releases and Play bundles
 
@@ -28,8 +32,8 @@ artifact with credential-free inputs and source/input/hash provenance.
 Use `play-bundle-pr-<pr>-<run>-<attempt>` from that successful owner-built run when
 preparing upload signing; it expires after three days. Keep it separate from the
 two-file APK candidate consumed by main. Local unsigned bundles are preparation
-evidence; native Google authorization additionally requires the installed package/certificate
-to be registered in the enabled Google Health project. Neither a local test
+evidence. Future Google Health re-enablement additionally requires the installed
+package/certificate to be registered in its enabled Cloud project. Neither a local test
 signature nor an Actions artifact is a Play-upload signature. Verify the registered
 upload certificate before signing; this does not change automatic APK publication.
 
@@ -92,9 +96,16 @@ selection and speech recognition use system entry points.
 
 ## Public information and declarations
 
+Google Health/Fitbit sync is disabled for the first public release. Google OAuth
+branding/domain/scope verification and Health API security review are future
+re-enablement prerequisites, not current launch gates. Play Health apps and Data
+safety declarations still apply to Nutrition/Period and the actual remaining
+optional transfers. A public privacy/support website is still required; a paid
+custom domain is not required just for hosting the Play privacy policy.
+
 The source stays private. A public privacy-policy URL must be accessible without
 repository access and must be reachable inside the app. Maintain accurate data-flow,
-retention/deletion, backup, third-party AI/Google Health, notification-access and nearby
+retention/deletion, backup, third-party AI, notification-access and nearby
 sharing disclosures. Local-first does not mean every operation stays on-device.
 Use the [threat model](../threat-model.md) and actual provider configuration as inputs,
 not an assumption that optional transfers are exempt from disclosure.
@@ -113,7 +124,7 @@ them complete from source inspection. Build success is not Play acceptance.
 
 ## In-app documents
 
-Settings → About us provides offline Privacy policy, Health information and
+Settings → About Petu provides offline Privacy policy, Health information and
 Third-party notices from `app/src/main/assets/legal`. The privacy text is also the
 source for the publicly hosted policy; keep the public copy synchronized. Do not
 use a private repository URL for Play's policy field. Period's calendar displays

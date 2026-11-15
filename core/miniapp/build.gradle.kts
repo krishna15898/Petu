@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.petu.core.miniapp"
+    namespace = "com.mrperfectlyfine.petu.core.miniapp"
 }
 
 dependencies {

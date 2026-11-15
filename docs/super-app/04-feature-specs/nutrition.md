@@ -8,10 +8,10 @@ Shared AI and Google Health adapters live in core; feature prompts and data stay
 - `manifest`: id `nutrition`, entry route `DailyAnalysisRoute` (daily totals and meals).
 - `dashboardCard`: daily calories vs. target + "Log a meal" action (data from
   `LoggedMealDao.getMealsForDay` + targets).
-- `settingsEntries`: contributes the feature-owned Daily Nutrition Targets,
-  Favourite meals and Connect to Google Health controls directly to main Settings.
+- `settingsEntries`: contributes the feature-owned Daily Nutrition Targets and
+  Favourite meals controls directly to main Settings.
   The same group is reused by `NutritionSettingsScreen`, reached via the gear
-  icon on `DailyAnalysisScreen`; Google Health retains its explicit connection action.
+  icon on `DailyAnalysisScreen`. Integration controls remain dormant for future work.
 - `backupContributor`: domain `nutrition` v6 — meals, **saved meals**, targets,
   profile prefs, plus meal images via `BackupWriteContext.putFile`.
 - Nav graph: `capture → analysis ⇄ dailyLog`, `savedMeals`, `textInput`, targets
@@ -19,7 +19,22 @@ Shared AI and Google Health adapters live in core; feature prompts and data stay
   passing (`savedMealJson`, `textResult`) becomes typed route args / shared
   ViewModel state.
 
-## AI and Google Health behavior
+## AI and retained Google Health implementation
+
+Google Health/Fitbit sync is deferred for the first public release.
+Keep its implementation and engineering notes for future development, but omit all
+feature mentions from public policy/support pages, About, walkthroughs, listing copy
+and screenshots. This includes notices saying the integration is unavailable and
+historical brand references in the founder story. Remove unused branded screenshot
+assets; never replace real app illustrations with generated mock UI.
+`GoogleHealthConfig.ENABLED` is false: settings, badges, status/retry/review UI and
+authorization entry points are hidden/inactive. Production DI selects an inert
+repository lazily, so it does not initialize credentials or Google HTTP access.
+Meal saves/AI completion admit no new sync attempt. Old deletion workers exit
+without requests or consuming durable outbox records; no cleanup recovery/toast
+observer starts. Existing meal references, bindings and archives remain compatible.
+The integration contracts below describe retained code for future re-enablement,
+which also requires renewed consent, public Google review and migration acceptance.
 
 Meal analysis, AI edits and target calculation use Nutrition’s model selection
 and pin it in their background queue. ChatGPT in
@@ -36,6 +51,12 @@ jobs resume automatically. Photo input requires a model with implemented image s
 Google Health failures keep local meal changes and a durable per-meal retry handle.
 The connection uses native Google authorization, verified Health account identity
 and account-bound resource names (see [shared integration](../03-shared-infra.md)).
+Initial connection and explicit reconnection first show a dedicated data-use
+disclosure. It explains nutrition read access for account binding, meal name/time/
+nutrient uploads, write/delete access and disconnect limits. Only Continue to Google
+launches authorization; Not now or dismissal leaves local tracking available. The
+open disclosure survives configuration recreation and never starts authorization
+merely because it was restored.
 Legacy Fitbit numeric IDs remain preserved until explicit user review/removal of
 the previous remote copy. They are never converted to Google resource names.
 Daily Nutrition shows only a small sync badge beside the meal time while an account

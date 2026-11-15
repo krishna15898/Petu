@@ -105,7 +105,7 @@ class PlanningTest(unittest.TestCase):
             lines = [f"{route} -> {route}:" for route in CI.ROUTES]
             mapping.write_text("\n".join(lines))
             CI.check_routes()
-            enum = "com.example.petu.ui.settings.LegalDocument"
+            enum = "com.mrperfectlyfine.petu.ui.settings.LegalDocument"
             mapping.write_text("\n".join(lines).replace(f"{enum} -> {enum}:", f"{enum} -> a.b:"))
             with self.assertRaisesRegex(RuntimeError, "LegalDocument"):
                 CI.check_routes()
@@ -316,6 +316,12 @@ class CandidateTest(unittest.TestCase):
 
 
 class WorkflowContractTest(unittest.TestCase):
+    def test_skipped_draft_checks_do_not_share_the_ready_build_check_name(self):
+        workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
+        build = workflow.split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
+        # Ready and draft events can finish out of order on the same SHA. Their
+        # check names must differ so a skipped draft result cannot hide the build.
+        self.assertIn("name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'draft-no-build' || 'verify-pr' }}", build)
     def test_hosted_verification_keeps_production_secrets_and_publication_separate(self):
         workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text().split("  publish-main:\n", 1)[0]
         self.assertIn("contents: read", workflow)

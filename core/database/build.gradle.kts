@@ -4,5 +4,5 @@ plugins {
 }
 
 android {
-    namespace = "com.example.petu.core.database"
+    namespace = "com.mrperfectlyfine.petu.core.database"
 }

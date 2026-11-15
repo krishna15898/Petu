@@ -64,7 +64,7 @@ existing create/retrieve flow checks both HTTP boundaries independently.
 
 ### Layer 2 — Local inference (`LocalLlmProvider` + `ModelManager`)
 
-Runtime: **LiteRT-LM Android 0.18.0** (`com.google.ai.edge.litertlm:litertlm-android`) —
+Runtime: **LiteRT-LM Android 0.19.1** (`com.google.ai.edge.litertlm:litertlm-android`) —
 ADR-004. MediaPipe LLM Inference (`tasks-genai`) was the
 codebase's original pick, but Google's docs now mark it maintenance-only with
 LiteRT-LM as the recommended successor, and the swap happened before any
@@ -378,6 +378,12 @@ knowledge; only the execution machinery is shared).
 
 ## 2. `:core:integrations:googlehealth` (decision #7)
 
+Google Health is retained for a future release and disabled by
+`GoogleHealthConfig.ENABLED = false`. Production DI supplies an inert repository
+without constructing the credential/HTTP implementation. UI, authorization, meal
+sync and queued deletion execution are inactive; references/outbox data survive.
+The remaining integration details describe the retained implementation.
+
 Google Health is the shared connection and typed nutrition client. Feature-owned
 `GoogleHealthLogService` coordinates saved meals, edits, attempt fencing and cleanup.
 Upgrade removes only the retired Fitbit credential namespace; it never transfers old grants.
@@ -554,22 +560,27 @@ injectable internally for deterministic midnight and daylight-saving tests.
 
 ---
 
-The shell's About us group comes last in Settings, after every mini-app's settings,
+The shell's About Petu group comes last in Settings, after every mini-app's settings,
 and links to About Petu, App walkthrough and Send feedback.
-The four-page walkthrough explains local records/password-encrypted backups,
-local AI versus optional internet services, Nutrition/Spends/Period, and feedback.
-Focused excerpts of real app screenshots with sample data show the relevant controls;
-accessible descriptions and short navigation captions explain where to find them.
-These offline product illustrations are bundled resources, separate from PR evidence;
-refresh their viewports when the illustrated controls change. The walkthrough never
+The seven-page walkthrough starts with Nutrition/Spends/Period, then privacy,
+password-encrypted backups, About/feedback links, and one scrollable guide per
+mini-app. Backup copy distinguishes deleting the recovery file from deleting live
+app data, and explains automatic updates/failure status and password responsibility.
+Privacy copy discloses optional online AI, disabled Google Health, nearby sharing, backup
+destinations and OS speech services; it never promises every operation stays local.
+Real bundled screenshots sit inside a visible frame labelled as non-interactive
+illustrations, with accessible descriptions and navigation captions. These product
+illustrations are separate from PR evidence. About, feedback and legal-document
+buttons in the guide work in first-run and Settings replay without completing it.
+The walkthrough never
 changes permissions, providers or connections. A full-screen first-run overlay
 keeps the existing navigation/deep-link state underneath; Skip/Get started persist
 an installation-local completion flag. Back/Next and page scroll survive recreation.
 Settings replay closes back to Settings without writing that flag. Failed flag
 writes show feedback and let the user continue without saving; the introduction
 may reappear on restart. A failed initial flag read must not block existing data.
-About explains the personal project's privacy goal alongside the actual local/optional
-online AI, captured-history backup and integration boundaries. Feedback opens an
+About Petu presents the creator's story, privacy motivation, per-app AI choices and
+future open-source intent, with accurate local/optional-transfer boundaries. Feedback opens an
 ACTION_SENDTO mailto draft addressed to feedback.petu@gmail.com containing the app version, never automatically
 attaches personal records/logs, and never sends without the user's email client.
 
@@ -600,7 +611,7 @@ access) get a guided settings-redirect flow.
 
 | App | Leaves the device |
 |---|---|
-| Nutrition | Meal photos/descriptions to the *user-selected* online LLM; food logs to Fitbit if connected |
+| Nutrition | Meal photos/descriptions to the *user-selected* online LLM; Google Health/Fitbit sync disabled for this release |
 | Finance | Explicit nearby expense shares go to saved peers. AI title/category request text goes to the user-selected online provider when one is selected; a downloaded local model keeps inference on-device |
 | Period | Dates, symptoms and notes go to an accepted nearby partner after each person opts in to sharing their own stream |
 | Shell | Profile name/photo visible to nearby Petu peers while sharing is enabled; no analytics |

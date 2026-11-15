@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.petu.core.ai"
+    namespace = "com.mrperfectlyfine.petu.core.ai"
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")
     }
