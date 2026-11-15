@@ -63,7 +63,7 @@ fun AboutUsScreen(onNavigateBack: () -> Unit, onOpenLegalInfo: (LegalDocument) -
 
 
 private val ABOUT_PETU_STORY = listOf(
-    "Around 2024 I quit my software job, was unemployed, and was having the time of my life! Great health, eating well, regular gym, time for my hobbies, etc. I was tracking the calories I was burning with Fitbit and thought of measuring the calories I was putting in too.",
+    "Around 2024 I quit my software job, was unemployed, and was having the time of my life! Great health, eating well, regular gym, time for my hobbies, etc. I was tracking the calories I was burning with a fitness tracker and thought of measuring the calories I was putting in too.",
     "AI was already huge at this point, so using a model to look at a meal image and estimate its calories was feasible. With some time on my hands, I cuck coded this app called Petu—a Hindi word for someone who loves to eat (see the belly in the logo)—to start tracking my calorie intake.",
     "Earlier, I used to track my expenses in another app. I gave it access to all my messages, and later it was bought by a big tech company :// I hate it when an app or service I use sells my data to advertisers and god knows who. Reports about Flo sharing sensitive reproductive-health data were especially upsetting. So I added expense tracking and period tracking too.",
     "I originally used an online AI model in Petu to track calories. Then I thought: why not use smaller local models that can run on phones, rather than sending my data to an AI company? And when tracking spends, categorising restaurants, subscriptions, rent and so on could also be done by AI.",

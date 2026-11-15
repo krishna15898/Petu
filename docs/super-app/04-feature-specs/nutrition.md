@@ -8,10 +8,10 @@ Shared AI and Google Health adapters live in core; feature prompts and data stay
 - `manifest`: id `nutrition`, entry route `DailyAnalysisRoute` (daily totals and meals).
 - `dashboardCard`: daily calories vs. target + "Log a meal" action (data from
   `LoggedMealDao.getMealsForDay` + targets).
-- `settingsEntries`: contributes the feature-owned Daily Nutrition Targets,
-  Favourite meals and Connect to Google Health controls directly to main Settings.
+- `settingsEntries`: contributes the feature-owned Daily Nutrition Targets and
+  Favourite meals controls directly to main Settings.
   The same group is reused by `NutritionSettingsScreen`, reached via the gear
-  icon on `DailyAnalysisScreen`; Google Health retains its explicit connection action.
+  icon on `DailyAnalysisScreen`. Integration controls remain dormant for future work.
 - `backupContributor`: domain `nutrition` v6 — meals, **saved meals**, targets,
   profile prefs, plus meal images via `BackupWriteContext.putFile`.
 - Nav graph: `capture → analysis ⇄ dailyLog`, `savedMeals`, `textInput`, targets
@@ -22,6 +22,11 @@ Shared AI and Google Health adapters live in core; feature prompts and data stay
 ## AI and retained Google Health implementation
 
 Google Health/Fitbit sync is deferred for the first public release.
+Keep its implementation and engineering notes for future development, but omit all
+feature mentions from public policy/support pages, About, walkthroughs, listing copy
+and screenshots. This includes notices saying the integration is unavailable and
+historical brand references in the founder story. Remove unused branded screenshot
+assets; never replace real app illustrations with generated mock UI.
 `GoogleHealthConfig.ENABLED` is false: settings, badges, status/retry/review UI and
 authorization entry points are hidden/inactive. Production DI selects an inert
 repository lazily, so it does not initialize credentials or Google HTTP access.
