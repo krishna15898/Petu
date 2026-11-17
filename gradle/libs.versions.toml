@@ -11,12 +11,12 @@ activityCompose = "1.8.0"
 composeBom = "2026.09.00"
 room = "2.8.5"
 # KSP 2.3.13 has a published factory-generation regression (google/ksp#3286).
-ksp = "2.3.12"
+ksp = "2.3.14"
 kotlinxSerialization = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 litertlm = "0.19.1"
 documentfile = "1.1.0"
-robolectric = "4.17"
+robolectric = "4.18"
 
 # Android SDK levels (single source of truth for convention plugins)
 compileSdk = "37.2"
