@@ -8,6 +8,8 @@ import com.mrperfectlyfine.petu.core.datastore.profile.LocalProfile
 import com.mrperfectlyfine.petu.core.datastore.profile.ProfileStore
 import com.mrperfectlyfine.petu.core.designsystem.theme.AccentColor
 import com.mrperfectlyfine.petu.data.preferences.ThemeSettings
+import com.mrperfectlyfine.petu.data.preferences.HomeLayout
+import com.mrperfectlyfine.petu.data.preferences.HomeLayoutSettings
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -24,11 +26,13 @@ class ChatGptSelectionBackupTest {
         whenever(theme.accentColor).thenReturn(flowOf(AccentColor.entries.first()))
         val profile = mock<ProfileStore>()
         whenever(profile.snapshot()).thenReturn(LocalProfile(name = "Test user"))
-        val source = ShellBackupContributor(theme, sourceAi, profile)
+        val home = mock<HomeLayoutSettings>()
+        whenever(home.layout).thenReturn(flowOf(HomeLayout()))
+        val source = ShellBackupContributor(theme, sourceAi, profile, home)
         val exported = source.export(mock())
         val archived = Json.parseToJsonElement(exported.toString())
         val restoredAi = mock<AiSettings>()
-        val restored = ShellBackupContributor(theme, restoredAi, profile)
+        val restored = ShellBackupContributor(theme, restoredAi, profile, home)
         restored.import(archived, source.version, mock())
         verify(restoredAi).restoreModelSelection(AiModelSelection(modelId))
         assertEquals(ProviderId.CHATGPT, ModelCatalog.find(modelId)?.provider)

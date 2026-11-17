@@ -62,6 +62,7 @@ fun FinanceHomeScreen(
     onNavigateToEditTxn: (Long) -> Unit,
     onNavigateToSources: () -> Unit,
     viewModel: FinanceHomeViewModel = hiltViewModel(),
+    onNavigateToSettlements: () -> Unit = {},
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     var showingPending by rememberSaveable { mutableStateOf(false) }
@@ -234,6 +235,11 @@ fun FinanceHomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            PetuOutlinedPillButton(
+                text = "Pending settlements",
+                onClick = onNavigateToSettlements,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

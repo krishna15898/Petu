@@ -6,8 +6,8 @@ Shared AI and Google Health adapters live in core; feature prompts and data stay
 ## Mini-app integration
 
 - `manifest`: id `nutrition`, entry route `DailyAnalysisRoute` (daily totals and meals).
-- `dashboardCard`: daily calories vs. target + "Log a meal" action (data from
-  `LoggedMealDao.getMealsForDay` + targets).
+- `dashboardCard`: daily calories vs. target. Wide adds protein, carbs and fat.
+  Expanded adds macro goals and available fiber and sugar totals.
 - `settingsEntries`: contributes the feature-owned Daily Nutrition Targets and
   Favourite meals controls directly to main Settings.
   The same group is reused by `NutritionSettingsScreen`, reached via the gear

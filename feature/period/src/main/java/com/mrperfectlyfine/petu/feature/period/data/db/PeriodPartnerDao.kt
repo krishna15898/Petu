@@ -19,6 +19,7 @@ interface PeriodPartnerDao {
     @Query("SELECT * FROM period_partner_records WHERE linkId = :linkId AND recordKey = :key") suspend fun record(linkId: String, key: String): PeriodPartnerRecord?
     @Query("SELECT * FROM period_partner_sent") suspend fun sent(): List<PeriodPartnerSentRecord>
     @Query("SELECT * FROM period_partner_outbox ORDER BY queueOrder") suspend fun outbox(): List<PeriodPartnerDelivery>
+    @Query("SELECT * FROM period_partner_outbox WHERE linkId = :linkId ORDER BY queueOrder LIMIT 1") suspend fun firstDelivery(linkId: String): PeriodPartnerDelivery?
     @Query("SELECT * FROM period_partner_outbox WHERE transferId = :id") suspend fun delivery(id: String): PeriodPartnerDelivery?
     @Query("SELECT * FROM period_partner_receipts") suspend fun receipts(): List<PeriodPartnerReceipt>
     @Query("SELECT * FROM period_partner_receipts WHERE transferId = :id") suspend fun receipt(id: String): PeriodPartnerReceipt?

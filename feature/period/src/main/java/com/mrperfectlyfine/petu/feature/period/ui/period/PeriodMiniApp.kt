@@ -3,6 +3,8 @@ package com.mrperfectlyfine.petu.feature.period.ui.period
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.mrperfectlyfine.petu.core.miniapp.DashboardWidgetSize
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -10,8 +12,10 @@ import com.mrperfectlyfine.petu.core.designsystem.theme.AppTints
 import com.mrperfectlyfine.petu.core.miniapp.BackupContributor
 import com.mrperfectlyfine.petu.core.miniapp.MiniApp
 import com.mrperfectlyfine.petu.core.miniapp.MiniAppManifest
+import com.mrperfectlyfine.petu.core.miniapp.MiniAppPrompt
 import com.mrperfectlyfine.petu.core.miniapp.SettingsEntry
 import com.mrperfectlyfine.petu.feature.period.domain.service.PeriodBackupContributor
+import com.mrperfectlyfine.petu.feature.period.domain.sharing.PERIOD_INVITATION_PATH
 import com.mrperfectlyfine.petu.feature.period.ui.history.PeriodHistoryScreen
 import com.mrperfectlyfine.petu.feature.period.ui.home.PeriodHomeScreen
 import com.mrperfectlyfine.petu.feature.period.ui.navigation.PeriodHistoryRoute
@@ -20,6 +24,7 @@ import com.mrperfectlyfine.petu.feature.period.ui.navigation.PeriodSettingsRoute
 import com.mrperfectlyfine.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
 import com.mrperfectlyfine.petu.feature.period.ui.navigation.PeriodPartnerRoute
 import com.mrperfectlyfine.petu.feature.period.ui.sharing.PeriodPartnerScreen
+import com.mrperfectlyfine.petu.feature.period.ui.sharing.PeriodInvitationPrompt
 import com.mrperfectlyfine.petu.core.sharing.ui.PeopleRoute
 import com.mrperfectlyfine.petu.feature.period.ui.settings.PeriodSettingsContent
 import com.mrperfectlyfine.petu.feature.period.ui.settings.PeriodSettingsScreen
@@ -40,8 +45,12 @@ class PeriodMiniApp @Inject constructor(
         order = 3,
     )
 
-    override val dashboardCard: (@Composable (onOpenApp: () -> Unit) -> Unit) = { onOpenApp ->
-        PeriodDashboardCard(onOpenApp = onOpenApp)
+    override val dashboardCard: @Composable (DashboardWidgetSize, Modifier) -> Unit = { size, modifier ->
+        PeriodDashboardCard(size, modifier)
+    }
+
+    override val appPrompt = MiniAppPrompt(PERIOD_INVITATION_PATH) { openFromNotification ->
+        PeriodInvitationPrompt(openFromNotification)
     }
 
     override val settingsEntries = listOf(
@@ -60,8 +69,6 @@ class PeriodMiniApp @Inject constructor(
 
     override val backupContributor: BackupContributor
         get() = periodBackupContributor.get()
-
-    // No permissions, no workers, no notification channels in v1 - per 04-feature-specs/period-tracker.md.
 
     override fun NavGraphBuilder.registerNavGraph(navController: NavHostController) {
         composable<PeriodHomeRoute> {

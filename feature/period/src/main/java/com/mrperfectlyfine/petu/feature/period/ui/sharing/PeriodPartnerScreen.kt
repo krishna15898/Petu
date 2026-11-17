@@ -46,7 +46,7 @@ fun PeriodPartnerScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         PetuTopBar(title = "Partner sharing", onNavigateBack = onNavigateBack)
-        Text("Invite one partner. Acceptance links you; each person separately chooses whether to share their saved period dates, symptoms and notes.", style = MaterialTheme.typography.bodyMedium)
+        Text("Invite one partner to receive your period dates, symptoms and notes. After they accept, you choose when to start sharing.", style = MaterialTheme.typography.bodyMedium)
         Text(state.nearbyStatus, style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
         PetuOutlinedPillButton(text = "People and Sharing", onClick = onNavigateToPeople)
         if (state.waitingForApproval) {
@@ -82,18 +82,21 @@ fun PeriodPartnerScreen(
             if (!state.trusted) Text("Connection needs approval. Reconnect in People and Sharing. A changed or restored device needs a new invitation.", color = MaterialTheme.colorScheme.error)
             when (link.status) {
                 PeriodPartnerLink.INCOMING -> {
-                    Text("This person invited you. Accepting connects you without sharing your own history.")
+                    Text("This person invited you to view their period history. Accepting keeps your own history private.")
                     PetuPillButton(text = "Accept invitation", onClick = viewModel::accept, enabled = !state.busy && state.trusted)
                     PetuOutlinedPillButton(text = "Decline", onClick = viewModel::decline, enabled = !state.busy)
                 }
                 PeriodPartnerLink.OUTGOING -> Text("Waiting for your partner to accept. Your own history is not shared yet.")
                 PeriodPartnerLink.ACCEPTED -> {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Share my saved history", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = link.localSharing, onCheckedChange = viewModel::setSharing, enabled = !state.busy && (state.trusted || link.localSharing))
+                    if (state.canShareHistory) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Share my saved history", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Switch(checked = link.localSharing, onCheckedChange = viewModel::setSharing, enabled = !state.busy && (state.trusted || link.localSharing))
+                        }
+                        Text("Turning this on shares your saved dates, symptoms and notes, then future changes. Turning it off removes your history from your partner’s phone when you reconnect nearby.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+                    } else {
+                        Text(if (link.remoteSharing) "Your partner is sharing their history with you." else "Your partner hasn’t turned on sharing yet.")
                     }
-                    Text("Turning this on shares all saved dates, symptoms and notes, then future changes. Turning it off removes the partner's received copy when you reconnect nearby.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
-                    Text(if (link.remoteSharing) "Your partner is sharing their history with you." else "Your partner has their own sharing off.", style = MaterialTheme.typography.bodyMedium)
                 }
                 else -> Text("End this connection, then send a new invitation to share again.")
             }
