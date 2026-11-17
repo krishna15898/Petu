@@ -13,6 +13,7 @@ data class MiniAppManifest(
     val order: Int,
     /** False retains data/routes/backups while hiding the app from shell surfaces. */
     val visibleInShell: Boolean = true,
+    val defaultWidgetSize: DashboardWidgetSize = DashboardWidgetSize.COMPACT,
 )
 
 data class SettingsEntry(

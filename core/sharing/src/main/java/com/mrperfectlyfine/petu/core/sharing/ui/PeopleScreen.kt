@@ -3,6 +3,13 @@ package com.mrperfectlyfine.petu.core.sharing.ui
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionButton
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionStyle
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,6 +35,12 @@ fun PeopleScreen(
     viewModel: PeopleViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var canNotify by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+    }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { canNotify = it }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var submittedEditorId by rememberSaveable { mutableStateOf<String?>(null) }
     var removingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -69,6 +82,7 @@ fun PeopleScreen(
                 PetuActionButton(onClick = {
                     showSharingConsent = false
                     viewModel.toggleNearby(true)
+                    if (Build.VERSION.SDK_INT >= 33 && !canNotify) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }) { Text("Enable sharing") }
             },
             dismissButton = { PetuActionButton(onClick = { showSharingConsent = false }) { Text("Not now") } },
@@ -150,6 +164,15 @@ fun PeopleScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item { PetuTopBar(title = "People & sharing", onNavigateBack = onNavigateBack) }
+        if (state.profile.nearbyEnabled && !canNotify) {
+            item {
+                PetuOutlinedPillButton(
+                    text = "Allow sharing notifications",
+                    onClick = { notifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                )
+            }
+        }
+
 
         item {
             PetuOutlineCard(

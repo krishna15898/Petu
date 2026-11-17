@@ -287,7 +287,7 @@ private fun ModelDropdown(
 }
 
 internal fun localModelGroups(models: List<ModelInfo>): List<Pair<String, List<ModelInfo>>> =
-    listOf(false, true).mapNotNull { vision ->
+    listOf(true, false).mapNotNull { vision ->
         models.filter { it.supportsVision == vision }.sortedBy { it.displayName.lowercase() }.takeIf { it.isNotEmpty() }
             ?.let { (if (vision) "Text and picture" else "Text only") to it }
     }

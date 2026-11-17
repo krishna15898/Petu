@@ -69,22 +69,25 @@ class NutritionLocalDayTest {
     private fun meal(id: Long, instant: String, calories: Double) = LoggedMeal(
         id = id, foodName = "Meal $id", imageFileName = null,
         timestamp = Instant.parse(instant).toEpochMilli(),
-        nutrients = listOf(NutrientDetail("Calories", calories, "kcal")),
+        nutrients = listOf(NutrientDetail("Calories", calories, "kcal"), NutrientDetail("Protein", id * 10.0, "g")),
     )
 
     @Test fun retainedDashboardRebindsForNewDayAndSameDateZoneWithoutRowOrTargetChanges() = runBlocking {
         val model = NutritionDashboardViewModel(logger, targets, dates)
         store.put("dashboard", model)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(NutritionSummary(421, 2300), model.summary.value)
+        assertEquals(NutritionSummary(421, 2300), model.summary.value.copy(nutrients = emptyList()))
+        assertEquals(DailyNutrient("Protein", 10, 50), model.summary.value.nutrients.first())
 
         days.value = LocalDay(day2, utc)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(NutritionSummary(140, 2300), model.summary.value)
+        assertEquals(NutritionSummary(140, 2300), model.summary.value.copy(nutrients = emptyList()))
+        assertEquals(DailyNutrient("Protein", 20, 50), model.summary.value.nutrients.first())
 
         days.value = LocalDay(day2, losAngeles)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(NutritionSummary(0, 2300), model.summary.value)
+        assertEquals(NutritionSummary(0, 2300), model.summary.value.copy(nutrients = emptyList()))
+        assertEquals(DailyNutrient("Protein", 0, 50), model.summary.value.nutrients.first())
         verify(logger).getMealsForDate(day1, utc)
         verify(logger).getMealsForDate(day2, utc)
         verify(logger).getMealsForDate(day2, losAngeles)

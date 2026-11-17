@@ -13,7 +13,10 @@ interface MiniApp {
 
     fun NavGraphBuilder.registerNavGraph(navController: NavHostController)
 
-    val dashboardCard: (@Composable (onOpenApp: () -> Unit) -> Unit)?
+    val dashboardCard: (@Composable (size: DashboardWidgetSize, modifier: Modifier) -> Unit)?
+        get() = null
+
+    val appPrompt: MiniAppPrompt?
         get() = null
 
     val settingsEntries: List<SettingsEntry>
@@ -39,6 +42,7 @@ data class MiniAppManifest(
     val entryRoute: Any,
     val order: Int,
     val visibleInShell: Boolean = true,
+    val defaultWidgetSize: DashboardWidgetSize = DashboardWidgetSize.COMPACT,
 )
 ```
 
@@ -82,9 +86,14 @@ Activity service injection.
 Each feature contributes its own type-safe Navigation Compose destinations inside
 `registerNavGraph`. The shell only navigates to `manifest.entryRoute`.
 
-A feature that wants a Home summary supplies `dashboardCard`; the card owns its
-own ViewModel and can surface feature-specific status such as pending Spends shares.
-The shell simply lays out the non-null cards in manifest order.
+A feature supplies `dashboardCard` and owns the data and content shown at each
+size. The shell passes a size and the modifier for opening the feature or editing
+the widget. It persists widget sizes, order and visibility independently of shortcut
+order. The manifest sets the initial widget size and order.
+
+`appPrompt` lets a feature display its own prompt over any destination. The shell
+passes notification activation when the deep link matches the feature ID and its
+registered prompt path. The feature handles the prompt and its actions.
 
 Feature-specific Settings groups use `settingsEntries`. A `SettingsEntry` can
 supply feature-owned composable `content` that receives a generic route-navigation
