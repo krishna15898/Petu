@@ -21,4 +21,5 @@ data class LlmTask<T>(
     val requiredCapabilities: Set<LlmCapability> = emptySet(),
     val maxOutputTokens: Int = 4096,
     val miniApp: com.mrperfectlyfine.petu.core.ai.settings.AiMiniApp? = null,
+    val prompt: AiPrompt? = null,
 )
