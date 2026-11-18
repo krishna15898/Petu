@@ -1,6 +1,8 @@
 package com.mrperfectlyfine.petu.feature.nutrition.domain.ai
 
+import com.mrperfectlyfine.petu.feature.nutrition.data.model.MealInputContext
 import com.mrperfectlyfine.petu.feature.nutrition.domain.model.Nutrients
+import kotlinx.serialization.json.Json
 
 object NutritionPrompts {
     private fun amountInstructions(field: String): String =
@@ -28,15 +30,25 @@ object NutritionPrompts {
         "Estimate nutrition for the user's food description. Use its actual items and quantities. " + mealInstructions()
 
     fun editWithAiSystem(): String =
-        "Update the supplied meal according to the user's instruction. Recalculate totals for changed quantities, " +
+        "Apply the user's correction to the current meal. Use any original description, favourite meal details, or photo " +
+            "to identify items the user refers to. The current meal reflects earlier edits. Preserve those edits " +
+            "except where the latest correction changes them. Use quantities from the latest correction even if " +
+            "the original photo or description shows a different amount. " +
+            "Recalculate totals for changed quantities, " +
             "removed, replaced or added items; update its foodName. Existing data uses display names and units. " +
             "Return the new totals using the output keys below. " + mealInstructions()
 
-    fun editWithAiUser(currentDataJson: String, instruction: String): String = """
-        Current nutritional data: $currentDataJson
-
-        Instruction: "$instruction"
-    """.trimIndent()
+    fun editWithAiUser(currentDataJson: String, instruction: String, originalContext: MealInputContext?): String =
+        buildString {
+            append("Current nutritional data: ").append(currentDataJson)
+            originalContext?.description?.let {
+                append("\n\nOriginal meal description or voice transcript: ").append(Json.encodeToString(it))
+            }
+            originalContext?.favourite?.let { Json.encodeToString(it) }?.takeUnless { it == currentDataJson }?.let {
+                append("\n\nOriginal favourite meal: ").append(it)
+            }
+            append("\n\nUser correction: ").append(Json.encodeToString(instruction))
+        }
 
     fun computeTargetsSystem(): String =
         "Calculate daily nutrition targets from the supplied age, gender, height, weight, activity and goal. " +

@@ -99,3 +99,10 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
         db.execSQL("CREATE TABLE IF NOT EXISTS google_health_meal_deletions (logId TEXT NOT NULL, attempts INTEGER NOT NULL, PRIMARY KEY(logId))")
     }
 }
+
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE logged_meals ADD COLUMN originalContext TEXT")
+        db.execSQL("ALTER TABLE saved_meals ADD COLUMN originalDescription TEXT")
+    }
+}
