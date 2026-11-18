@@ -52,7 +52,7 @@ class NutritionLocalAnalysisWorkerTest {
         whenever(meals.getMealById(7)).thenAnswer { stored }
         whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
         val llm = mock<LlmService>()
-        whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any()))
+        whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), isNull(), any()))
             .thenReturn(AppResult.Failure(AppError.Network(null)))
         val params = mock<WorkerParameters>()
         whenever(params.id).thenReturn(UUID.randomUUID())
@@ -69,7 +69,7 @@ class NutritionLocalAnalysisWorkerTest {
         assertEquals("job", stored.analysisJobId)
         assertNotNull(stored.analysisError)
         assertEquals(Result.success(), worker.doWork())
-        verify(llm, times(1)).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any())
+        verify(llm, times(1)).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), isNull(), any())
         Unit
     }
     @Test fun visionEditSendsTheOriginalFavouriteAndPhoto() = runBlocking {
@@ -94,7 +94,7 @@ class NutritionLocalAnalysisWorkerTest {
         whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
         val llm = mock<LlmService>()
         val edited = ParsedNutritionResponse("One egg", listOf(NutrientDetail("Calories", 75.0, "kcal")))
-        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), any(), any()))
+        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), isNull(), any()))
             .thenReturn(AppResult.Success(edited))
         val fitbit = mock<com.mrperfectlyfine.petu.feature.nutrition.domain.service.GoogleHealthLogService>()
         val images = mock<ImagePersistor>()
@@ -110,7 +110,7 @@ class NutritionLocalAnalysisWorkerTest {
         assertEquals("One egg", stored.foodName); assertEquals(75.0, stored.nutrients.first().amount, 0.0)
         assertNull(stored.analysisStatus); assertNull(stored.analysisEditInstruction); assertNull(stored.analysisInputText)
         val parts = argumentCaptor<List<LlmPart>>()
-        verify(llm).executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), any(), parts.capture())
+        verify(llm).executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), isNull(), parts.capture())
         val prompt = (parts.firstValue.first() as LlmPart.Text).text
         listOf("Two eggs with toast", "Weekend breakfast", "230.0", "Two fried eggs, toast and jam", "Only one egg")
             .forEach { assertTrue("Expected '$it' in meal edit prompt", prompt.contains(it)) }
@@ -134,7 +134,7 @@ class NutritionLocalAnalysisWorkerTest {
         whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
         val llm = mock<LlmService>()
         val analysis = ParsedNutritionResponse("Eggs with toast", listOf(NutrientDetail("Calories", 240.0, "kcal")))
-        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.analyzeText), any(), any()))
+        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.analyzeText), isNull(), any()))
             .thenReturn(AppResult.Success(analysis))
         val context: Context = RuntimeEnvironment.getApplication()
         val health = mock<com.mrperfectlyfine.petu.feature.nutrition.domain.service.GoogleHealthLogService>()
@@ -147,11 +147,11 @@ class NutritionLocalAnalysisWorkerTest {
 
         stored = stored.copy(analysisModelId = modelId, analysisJobId = "job", analysisStatus = "PENDING",
             analysisEditInstruction = "I had two of those", analysisInputText = kotlinx.serialization.json.Json.encodeToString(analysis))
-        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), any(), any()))
+        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), isNull(), any()))
             .thenReturn(AppResult.Success(analysis))
         assertEquals(Result.success(), worker.doWork())
         val parts = argumentCaptor<List<LlmPart>>()
-        verify(llm).executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), any(), parts.capture())
+        verify(llm).executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), isNull(), parts.capture())
         val prompt = (parts.firstValue.single() as LlmPart.Text).text
         assertTrue(prompt.contains(description))
         assertTrue(prompt.contains("I had two of those"))
@@ -169,7 +169,7 @@ class NutritionLocalAnalysisWorkerTest {
         whenever(meals.getMealById(7)).thenAnswer { stored }
         whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
         val llm = mock<LlmService>()
-        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any()))
+        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), isNull(), any()))
             .thenReturn(AppResult.Success(ParsedNutritionResponse("One egg", listOf(NutrientDetail("Calories", 75.0, "kcal")))))
         val remote = mock<com.mrperfectlyfine.petu.core.integrations.googlehealth.GoogleHealthAuthRepository>()
         whenever(remote.getAccessToken()).thenReturn("synthetic-token"); whenever(remote.observeLinked()).thenReturn(kotlinx.coroutines.flow.flowOf(true)); whenever(remote.observeUserId()).thenReturn(kotlinx.coroutines.flow.flowOf("test-user"))
@@ -203,7 +203,7 @@ class NutritionLocalAnalysisWorkerTest {
         assertNull(stored.fitbitSyncError)
         assertNull(stored.fitbitSyncAttemptId)
         verify(remote, times(2)).deleteFoodLog(eq("users/test-user/dataTypes/nutrition-log/dataPoints/88"))
-        verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any())
+        verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), isNull(), any())
         Unit
     }
 
@@ -217,7 +217,7 @@ class NutritionLocalAnalysisWorkerTest {
         whenever(meals.getMealById(7)).thenAnswer { stored }
         whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
         val llm = mock<LlmService>()
-        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any()))
+        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), isNull(), any()))
             .thenReturn(AppResult.Failure(AppError.Network(null)))
         val fitbit = mock<com.mrperfectlyfine.petu.feature.nutrition.domain.service.GoogleHealthLogService>()
         val worker = NutritionLocalAnalysisWorker(RuntimeEnvironment.getApplication(), params(), llm, meals,
@@ -226,7 +226,7 @@ class NutritionLocalAnalysisWorkerTest {
         assertEquals("FAILED", stored.analysisStatus); assertEquals(original.nutrients, stored.nutrients)
         assertEquals(original.analysisEditInstruction, stored.analysisEditInstruction)
         assertEquals(Result.success(), worker.doWork())
-        verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any())
+        verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), isNull(), any())
         verifyNoInteractions(fitbit)
     }
 
@@ -276,7 +276,7 @@ class NutritionLocalAnalysisWorkerTest {
             assertTrue(engine.export(it, listOf(contributor), 1) is AppResult.Success)
         }.toByteArray()
         val llm = mock<LlmService>()
-        whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any()))
+        whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), isNull(), any()))
             .thenAnswer {
                 runBlocking {
                     assertTrue(engine.import(ByteArrayInputStream(archive), listOf(contributor)) is AppResult.Success)
@@ -315,7 +315,7 @@ class NutritionLocalAnalysisWorkerTest {
             assertTrue(engine.export(it, listOf(contributor), 1) is AppResult.Success)
         }.toByteArray()
         val llm = mock<LlmService>()
-        whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any()))
+        whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), isNull(), any()))
             .thenReturn(AppResult.Failure(AppError.Network(null)))
         val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, mock(), mock(), gate)
         val restoring = async { engine.import(ByteArrayInputStream(archive), listOf(contributor)) }
@@ -328,7 +328,7 @@ class NutritionLocalAnalysisWorkerTest {
         assertEquals(Result.failure(), running.await())
         assertEquals(NutritionLocalAnalysisScheduler.STATUS_FAILED, stored.analysisStatus)
         assertEquals("Restored eggs", stored.analysisInputText)
-        verify(llm, times(1)).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any())
+        verify(llm, times(1)).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), isNull(), any())
         Unit
     }
 
@@ -344,7 +344,7 @@ class NutritionLocalAnalysisWorkerTest {
             val llm = mock<LlmService>()
             val entered = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
-            whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any())) doSuspendableAnswer {
+            whenever(llm.executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), isNull(), any())) doSuspendableAnswer {
                 entered.complete(Unit); release.await()
                 when (outcome) {
                     "success" -> AppResult.Success(ParsedNutritionResponse("Synthetic result", emptyList()))
@@ -381,7 +381,7 @@ class NutritionLocalAnalysisWorkerTest {
         whenever(meals.getMealById(7)).thenAnswer { stored }
         whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
         val llm = mock<LlmService>()
-        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any()))
+        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), isNull(), any()))
             .thenReturn(AppResult.Success(ParsedNutritionResponse("One egg", listOf(NutrientDetail("Calories", 75.0, "kcal")))))
         val health = mock<com.mrperfectlyfine.petu.feature.nutrition.domain.service.GoogleHealthLogService>()
         whenever(health.isConnected()).thenReturn(true)
@@ -401,7 +401,7 @@ class NutritionLocalAnalysisWorkerTest {
             it.extras.getString(android.app.Notification.EXTRA_TITLE)?.startsWith("Meal analyzed:") == true
         }
         assertEquals(!superseded, completion)
-        verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any())
+        verify(llm, times(1)).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), isNull(), any())
     }
 
 }

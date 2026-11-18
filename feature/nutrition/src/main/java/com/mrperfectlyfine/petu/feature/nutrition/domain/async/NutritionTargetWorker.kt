@@ -49,7 +49,7 @@ class NutritionTargetWorker @AssistedInject constructor(
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC))
             val profile = Json.decodeFromString<TargetCalculationProfile>(job.profileJson)
             val result = llm.executeWithModelId(job.modelId, NutritionTasks.computeTargets,
-                NutritionPrompts.computeTargetsSystem(), listOf(LlmPart.Text(NutritionPrompts.computeTargetsUser(
+                parts = listOf(LlmPart.Text(NutritionPrompts.computeTargetsUser(
                     weight = profile.weight, height = profile.height, age = profile.age, gender = profile.gender,
                     activityLevel = profile.activityLevel, goal = profile.goal))))
             when (result) {

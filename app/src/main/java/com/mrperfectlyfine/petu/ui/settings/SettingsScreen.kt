@@ -34,6 +34,7 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToModelSelection: () -> Unit,
     onNavigateToAiProviderKeys: () -> Unit,
+    onNavigateToAiPrompts: () -> Unit,
     onNavigateToBackupRestore: () -> Unit,
     onNavigateToPeople: () -> Unit,
     miniAppSettingsEntries: List<SettingsEntry>,
@@ -83,6 +84,8 @@ fun SettingsScreen(
                 PetuListRow(title = "AI Model Settings", subtitle = "Choose an AI provider, then a model", onClick = onNavigateToModelSelection, trailing = { RowChevron() })
                 PetuListDivider()
                 PetuListRow(title = "AI Provider Keys", subtitle = "Gemini, OpenAI and Anthropic keys", onClick = onNavigateToAiProviderKeys, trailing = { RowChevron() })
+                PetuListDivider()
+                PetuListRow(title = "AI Prompts", subtitle = "View or customize AI instructions", onClick = onNavigateToAiPrompts, trailing = { RowChevron() })
                 PetuListDivider()
                 PetuListRow(title = "Backup & Restore", subtitle = "Save a backup or restore from a file", onClick = onNavigateToBackupRestore, trailing = { RowChevron() })
             }
