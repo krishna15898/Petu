@@ -15,6 +15,9 @@ these explicit assumptions instead of generating a fresh model each review.
   and symptom history, profiles/shared expenses, and exported archives.
 - Secrets: provider keys, OAuth grants, backup password and peer private key on the
   device; release signing credentials in trusted main CI only.
+- Petu Preview has its own application ID and uses the repository debug key.
+  Anyone with that key can sign a Preview update. Use test data and install
+  Preview builds from trusted branches. Production signing keys stay in the release path.
 - No Petu server or verified Petu user accounts. Android sandbox, device lock and
   Keystore are trusted. Rooted devices, a compromised OS and an attacker controlling
   an already-unlocked app session are outside this boundary.

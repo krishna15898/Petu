@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.mrperfectlyfine.petu.core.common.petuInstallation
 
 /** Shared custom-scheme deep links used by feature notifications. */
 object PetuDeepLinks {
@@ -14,7 +15,8 @@ object PetuDeepLinks {
         uri: Uri,
         requestCode: Int,
     ): PendingIntent {
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+        val installedUri = uri.buildUpon().scheme(context.petuInstallation.linkScheme).build()
+        val intent = Intent(Intent.ACTION_VIEW, installedUri).apply {
             setPackage(context.packageName)
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
