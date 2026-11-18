@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -104,8 +105,21 @@ fun AppNavHost(
         }
     }
 
+    val promptApp = deepLinkIntent?.data?.takeIf { it.scheme == "petu" }?.let { uri ->
+        visibleApps.firstOrNull { app ->
+            app.manifest.id == uri.host && app.appPrompt?.notificationPath == uri.path
+        }
+    }
+    visibleApps.forEach { app ->
+        key(app.manifest.id) { app.appPrompt?.content?.invoke(promptApp == app) }
+    }
+
     LaunchedEffect(deepLinkIntent) {
         val incoming = deepLinkIntent ?: return@LaunchedEffect
+        if (promptApp != null) {
+            onDeepLinkHandled()
+            return@LaunchedEffect
+        }
         when (incoming.data?.host) {
             "settings" -> {
                 activeMiniAppId = null

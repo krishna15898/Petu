@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @Singleton
@@ -34,6 +35,12 @@ class PeriodPartnerRepository @Inject constructor(
     val records = dao.observeRecords()
     val sent = dao.observeSent()
     val outbox = dao.observeOutbox()
+    val incomingInvitation = combine(links, people.people, profiles.profile, stability.state) { all, saved, profile, state ->
+        all.firstOrNull { link ->
+            state.isStable && link.status == PeriodPartnerLink.INCOMING && link.localDeviceId == profile.deviceId &&
+                saved.any { it.deviceId == link.peerDeviceId && it.isSaved && it.publicKey == link.peerPublicKey }
+        }
+    }.distinctUntilChanged()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
@@ -94,7 +101,10 @@ class PeriodPartnerRepository @Inject constructor(
         db.withTransaction {
             val link = checkNotNull(dao.link(linkId))
             check(link.status == PeriodPartnerLink.ACCEPTED && link.localDeviceId == profiles.ensureDeviceId()) { "A new accepted partner connection is needed." }
-            if (enabled) check(isTrusted(link)) { "Approve this connection in People and Sharing before sharing." }
+            if (enabled) {
+                check(isInviter(linkId)) { "Only the person who sent the invitation can share history." }
+                check(isTrusted(link)) { "Approve this connection in People and Sharing before sharing." }
+            }
             if (link.localSharing == enabled) return@withTransaction
             val changed = link.copy(localSharing = enabled, localConsentRevision = next(link.localConsentRevision))
             dao.putLink(changed)
@@ -144,7 +154,7 @@ class PeriodPartnerRepository @Inject constructor(
     }
 
     private suspend fun publishOwnRecords(initial: PeriodPartnerLink) {
-        if (initial.localDeviceId != profiles.ensureDeviceId()) return
+        if (initial.localDeviceId != profiles.ensureDeviceId() || !isInviter(initial.linkId)) return
         var link = initial
         val current = buildList<PeriodSharedRecord> {
             db.cycleEntryDao().getAllSnapshot().sortedBy { it.id }.forEach {
@@ -179,13 +189,13 @@ class PeriodPartnerRepository @Inject constructor(
 
     /** Adapter callbacks run inside the network's stable-state gate; never nest it. */
     suspend fun dueFor(peerId: String): List<NearbyTransfer> {
-        refreshTrust()
         val local = profiles.ensureDeviceId()
         // Consent changes and their queued controls commit together. Select and
         // classify deliveries from one generation, or a new revocation could be
         // discarded against an older link snapshot without ever being sent.
         // The caller performs network I/O only after this transaction returns.
         return db.withTransaction {
+            refreshTrust()
             val links = dao.links().associateBy { it.linkId }
             val deliveries = dao.outbox()
             val controlsByLink = deliveries.mapNotNull { item ->
@@ -248,7 +258,6 @@ class PeriodPartnerRepository @Inject constructor(
             if (accepted) {
                 dao.putReceipt(PeriodPartnerReceipt(transferId, transfer.linkId, digest))
                 message = when (transfer.body) {
-                    PeriodPartnerBody.Invite -> if (existing == null && dao.link(transfer.linkId)?.status == PeriodPartnerLink.INCOMING) "Period partner invitation received from ${sender.name}." else null
                     PeriodPartnerBody.Accept -> if (existing?.status == PeriodPartnerLink.OUTGOING) "Your Period partner invitation was accepted." else null
                     PeriodPartnerBody.Decline -> if (existing?.status == PeriodPartnerLink.OUTGOING) "Your Period partner invitation was declined." else null
                     PeriodPartnerBody.Unlink -> if (existing?.isActive == true) "Period partner connection ended." else null
@@ -299,6 +308,7 @@ class PeriodPartnerRepository @Inject constructor(
             is PeriodPartnerBody.Consent -> {
                 if (!canReceive(link, transfer)) return false
                 val current = checkNotNull(link)
+                if (isInviter(current.linkId)) return true
                 if (body.revision < current.remoteConsentRevision) return true
                 if (body.revision == current.remoteConsentRevision) return body.enabled == current.remoteSharing
                 dao.putLink(current.copy(remoteConsentRevision = body.revision, remoteSharing = body.enabled))
@@ -310,12 +320,14 @@ class PeriodPartnerRepository @Inject constructor(
             is PeriodPartnerBody.Upsert -> {
                 if (!canReceive(link, transfer)) return false
                 val current = checkNotNull(link)
+                if (isInviter(current.linkId)) return true
                 if (!current.remoteSharing || body.consentRevision != current.remoteConsentRevision) return true
                 putReceived(current.linkId, body.record.key, body.revision, periodPartnerJson.encodeToString(PeriodSharedRecord.serializer(), body.record))
             }
             is PeriodPartnerBody.Delete -> {
                 if (!canReceive(link, transfer)) return false
                 val current = checkNotNull(link)
+                if (isInviter(current.linkId)) return true
                 if (!current.remoteSharing || body.consentRevision != current.remoteConsentRevision) return true
                 putReceived(current.linkId, body.recordKey, body.revision, null)
             }
@@ -349,9 +361,12 @@ class PeriodPartnerRepository @Inject constructor(
     private suspend fun isTrusted(link: PeriodPartnerLink): Boolean =
         link.localDeviceId == profiles.ensureDeviceId() && people.savedPerson(link.peerDeviceId)?.publicKey == link.peerPublicKey
 
+    private suspend fun isInviter(linkId: String): Boolean = dao.firstDelivery(linkId).isInvitation()
+
     private suspend fun refreshTrust() {
         var changed = false
         db.withTransaction {
+            changed = enforceSharingDirection()
             for (link in dao.links().filter { it.status in listOf(PeriodPartnerLink.OUTGOING, PeriodPartnerLink.INCOMING, PeriodPartnerLink.ACCEPTED) }) {
                 val key = people.person(link.peerDeviceId)?.publicKey
                 if (key != null && key != link.peerPublicKey) {
@@ -361,6 +376,29 @@ class PeriodPartnerRepository @Inject constructor(
             }
         }
         if (changed) scheduler.requestBackup()
+    }
+
+    /** Convert existing two-way links without changing the invite or wire format. */
+    private suspend fun enforceSharingDirection(): Boolean {
+        val local = profiles.ensureDeviceId()
+        var changed = false
+        for (link in dao.links().filter { it.status == PeriodPartnerLink.ACCEPTED && it.localDeviceId == local }) {
+            if (isInviter(link.linkId)) {
+                if (link.remoteSharing) {
+                    dao.clearRecords(link.linkId)
+                    dao.putLink(link.copy(remoteSharing = false))
+                    changed = true
+                }
+            } else if (link.localSharing) {
+                val stopped = link.copy(localSharing = false, localConsentRevision = next(link.localConsentRevision))
+                clearPendingHealth(link.linkId)
+                dao.clearSent(link.linkId)
+                dao.putLink(stopped)
+                queue(stopped, PeriodPartnerBody.Consent(stopped.localConsentRevision, false))
+                changed = true
+            }
+        }
+        return changed
     }
 
     suspend fun markDelivered(id: String) {
@@ -398,8 +436,9 @@ class PeriodPartnerRepository @Inject constructor(
     suspend fun retryFailed() {
         // The common network owns the stability gate for this adapter callback.
         refreshTrust()
+        val local = profiles.ensureDeviceId()
         db.withTransaction {
-            for (item in dao.outbox().filter { it.status == PeriodPartnerDelivery.FAILED }) {
+            for (item in dao.outbox().filter { it.status == PeriodPartnerDelivery.FAILED && it.senderDeviceId == local }) {
                 val link = dao.link(item.linkId) ?: continue
                 if (isTrusted(link) && link.status !in listOf(PeriodPartnerLink.NEEDS_RELINK, PeriodPartnerLink.DISCONNECTED)) {
                     dao.putDelivery(item.copy(status = PeriodPartnerDelivery.PENDING, error = null))
@@ -487,9 +526,10 @@ class PeriodPartnerRepository @Inject constructor(
                     dao.delivery(queued)?.let { dao.putDelivery(it.copy(status = PeriodPartnerDelivery.FAILED, error = "Couldn't sync with your partner. Choose Retry when you're nearby.")) }
                 }
             }
+            enforceSharingDirection()
             // Final restored own records are diffed only after all Period rows exist;
             // transport stays gated until the whole import commits or rolls back.
-            mergedLinks.filter { it.status == PeriodPartnerLink.ACCEPTED && it.localSharing }.forEach { publishOwnRecords(it) }
+            dao.links().filter { it.status == PeriodPartnerLink.ACCEPTED && it.localSharing }.forEach { publishOwnRecords(it) }
         }
         scheduler.requestBackup()
     }
@@ -564,4 +604,17 @@ class PeriodPartnerRepository @Inject constructor(
     internal fun closeForTest() = scope.cancel()
     private fun uuid(): String = UUID.randomUUID().toString()
     private fun next(value: Long): Long { check(value < Long.MAX_VALUE); return value + 1 }
+}
+
+/** The initial outgoing Invite is retained after delivery and in compatible backups. */
+internal fun List<PeriodPartnerDelivery>.wasInvitedByThisDevice(linkId: String): Boolean =
+    filter { it.linkId == linkId }.minByOrNull { it.queueOrder }.isInvitation()
+
+private fun PeriodPartnerDelivery?.isInvitation(): Boolean =
+    this != null && runCatching { PeriodPartnerTransfer.decode(payloadJson).body == PeriodPartnerBody.Invite }.getOrDefault(false)
+
+internal fun List<PeriodPartnerDelivery>.pendingOnThisDevice(deviceId: String, links: List<PeriodPartnerLink>): List<PeriodPartnerDelivery> {
+    val eligible = links.filter { it.localDeviceId == deviceId &&
+        it.status !in setOf(PeriodPartnerLink.DISCONNECTED, PeriodPartnerLink.NEEDS_RELINK) }.map { it.linkId }.toSet()
+    return filter { it.senderDeviceId == deviceId && it.linkId in eligible && it.status != PeriodPartnerDelivery.DELIVERED }
 }

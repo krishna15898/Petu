@@ -77,12 +77,12 @@ class NutritionProgressTest {
         store.put("dashboard", model)
         try {
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(NutritionSummary(0, 0, hasPositiveIntake = true), model.summary.value)
+            assertEquals(NutritionSummary(0, 0, hasPositiveIntake = true), model.summary.value.copy(nutrients = emptyList()))
             assertEquals(100, model.summary.value.percentOfTarget)
 
             meals.value = emptyList()
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(NutritionSummary(0, 0), model.summary.value)
+            assertEquals(NutritionSummary(0, 0), model.summary.value.copy(nutrients = emptyList()))
             assertEquals(0, model.summary.value.percentOfTarget)
 
             meals.value = listOf(LoggedMeal(
@@ -92,7 +92,7 @@ class NutritionProgressTest {
             ))
             goals.value = listOf(NutritionTarget("Calories", 0.25))
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(NutritionSummary(0, 0, hasPositiveIntake = true, isZeroGoal = false), model.summary.value)
+            assertEquals(NutritionSummary(0, 0, hasPositiveIntake = true, isZeroGoal = false), model.summary.value.copy(nutrients = emptyList()))
             assertEquals(0, model.summary.value.percentOfTarget)
         } finally {
             store.clear()

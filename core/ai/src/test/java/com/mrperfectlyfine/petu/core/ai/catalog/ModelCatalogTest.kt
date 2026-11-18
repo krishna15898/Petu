@@ -11,10 +11,11 @@ class ModelCatalogTest {
         val offered = ModelCatalog.offeredModels.filter { it.local != null }
         assertEquals(setOf("local-qwen3-0.6b-direct", "local-qwen2.5-1.5b"),
             offered.filter { it.id.startsWith("local-qwen") && !it.supportsVision }.map { it.id }.toSet())
-        setOf("local-qwen3-0.6b", "local-qwen3.5-0.8b").forEach { id ->
+        setOf("local-qwen3-0.6b", "local-qwen3.5-0.8b", "local-phi4-mini").forEach { id ->
             org.junit.Assert.assertNull(ModelCatalog.find(id))
             assertFalse(offered.any { it.id == id })
         }
+        assertEquals("local-gemma4-e2b", offered.first().id)
         listOf(false, true).forEach { vision ->
             val names = offered.filter { it.supportsVision == vision }.map { it.displayName }
             assertEquals(names.sortedBy { it.lowercase() }, names)
@@ -24,7 +25,7 @@ class ModelCatalogTest {
     @Test
     fun `local vision capability matches the supported native artifact`() {
         assertEquals(ModelCatalog.models.size, ModelCatalog.models.map { it.id }.toSet().size)
-        listOf("local-gemma4-e2b", "local-phi4-mini", "local-smollm2-360m").forEach { id ->
+        listOf("local-gemma4-e2b", "local-smollm2-360m").forEach { id ->
             val model = checkNotNull(ModelCatalog.find(id))
             assertEquals(com.mrperfectlyfine.petu.core.ai.provider.ProviderId.LOCAL, model.provider)
             assertEquals(id in setOf("local-gemma4-e2b"), model.supportsVision)

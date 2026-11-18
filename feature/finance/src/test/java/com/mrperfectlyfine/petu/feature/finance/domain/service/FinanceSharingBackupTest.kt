@@ -106,7 +106,7 @@ class FinanceSharingBackupTest {
     @Test fun versionedAllAppConsentRoundTripsButOlderArchivesNeverGrantExpandedScope() = runBlocking {
         val from = fixture(sender)
         val payload = from.backup.export(writeContext)
-        assertEquals(16, from.backup.version)
+        assertEquals(17, from.backup.version)
         val restored = fixture(receiver)
         restored.backup.import(payload, 11, readContext)
         assertTrue(restored.consent.value)
@@ -633,6 +633,49 @@ class FinanceSharingBackupTest {
         assertTrue(other.splits.dueFor(receiver).isEmpty())
         other.splits.retryPending()
         assertEquals(transfer.transferId, other.splits.dueFor(receiver).single().transferId)
+    }
+
+    @Test fun `settling net shares survives export and leaves only later adjustments and new splits open`() = runBlocking {
+        val from = fixture(sender)
+        val outgoing = queued(from)
+        val own = from.db.txnDao().getAllSnapshot().single()
+        val incomingId = java.util.UUID.randomUUID().toString()
+        val incoming = outgoing.split.copy(
+            groupId = incomingId,
+            originalAmountMinor = 12_000,
+            senderDeviceId = receiver,
+            senderName = "Bob",
+            participants = listOf(SplitPerson(receiver, "Bob", amountMinor = 5_040), SplitPerson(sender, "Alice", amountMinor = 6_960)),
+            allocationPercents = null,
+        )
+        from.db.txnDao().upsert(own.copy(id = 0, merchant = "Taxi", source = TxnSource.NEARBY_SPLIT,
+            amountMinor = 6_960, originalAmountMinor = 12_000, splitGroupId = incomingId,
+            splitInfoJson = splitJson.encodeToString(SplitInfo.serializer(), incoming)))
+        val repository = SettlementRepository(from.db, from.gate, mock())
+        val reviewed = friendBalances(from.db.txnDao().splitSnapshot(), emptyList()).single()
+        assertEquals(10_000L, reviewed.net.longValueExact())
+        assertEquals(2, reviewed.entries.size)
+        repository.settle(reviewed, repository.captureGeneration())
+        val history = from.db.settlementDao().snapshot()
+        assertEquals(reviewed.entries.map { it.share }, history.single().shares)
+        assertTrue(friendBalances(from.db.txnDao().splitSnapshot(), history).isEmpty())
+        assertTrue(runCatching { repository.settle(reviewed, repository.captureGeneration()) }.isFailure)
+        assertEquals(history, from.db.settlementDao().snapshot())
+
+        from.splits.editSplit(own, listOf(60, 40))
+        from.splits.queueSplit(Txn(amountMinor = 10_000, direction = Direction.DEBIT, merchant = "Coffee",
+            category = Category.OTHER, occurredAt = own.occurredAt.minusSeconds(3600)), listOf(receiver))
+        val restored = fixture(sender)
+        restored.backup.import(from.backup.export(writeContext), from.backup.version, readContext)
+        assertEquals(history, restored.db.settlementDao().snapshot())
+        val newBalance = friendBalances(restored.db.txnDao().splitSnapshot(), history).single()
+        assertEquals(1_608L, newBalance.net.longValueExact())
+        assertEquals(setOf("Dinner", "Coffee"), newBalance.entries.map { it.share.title }.toSet())
+
+        val restoredRepository = SettlementRepository(restored.db, restored.gate, mock())
+        restoredRepository.undo(history.single(), restoredRepository.captureGeneration())
+        assertEquals(11_608L, friendBalances(restored.db.txnDao().splitSnapshot(), emptyList()).single().net.longValueExact())
+        assertTrue(restored.db.settlementDao().snapshot().isEmpty())
     }
 
     @Test fun `account mapping roundtrips with its account and old rule snapshots remain readable`() = runBlocking {

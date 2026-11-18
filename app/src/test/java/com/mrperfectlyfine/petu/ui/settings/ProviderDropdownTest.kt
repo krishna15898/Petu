@@ -18,15 +18,15 @@ class ProviderDropdownTest {
     @Test fun localGroupsRetainEveryModelAndSeparatePhotoCapability() {
         val models = ModelCatalog.models.filter { it.provider == ProviderId.LOCAL }
         val groups = localModelGroups(models)
-        assertEquals(listOf("Text only", "Text and picture"), groups.map { it.first })
+        assertEquals(listOf("Text and picture", "Text only"), groups.map { it.first })
         assertEquals(models.map { it.id }.toSet(), groups.flatMap { it.second }.map { it.id }.toSet())
         assertEquals(models.size, groups.sumOf { it.second.size })
-        assertTrue(groups.first().second.none { it.supportsVision })
-        assertEquals(listOf("local-gemma4-e2b"), groups.last().second.map { it.id })
+        assertTrue(groups.last().second.none { it.supportsVision })
+        assertEquals(listOf("local-gemma4-e2b"), groups.first().second.map { it.id })
         groups.forEach { (_, choices) ->
             assertEquals(choices.map { it.displayName }.sortedBy { it.lowercase() }, choices.map { it.displayName })
         }
-        assertEquals(listOf("Text and picture"), localModelGroups(groups.last().second).map { it.first })
+        assertEquals(listOf("Text and picture"), localModelGroups(groups.first().second).map { it.first })
     }
 
 }

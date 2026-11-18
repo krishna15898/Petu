@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mrperfectlyfine.petu.feature.finance.ui.settlements.FinanceSettlementsViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuEditableRow
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuSelectMenu
@@ -624,6 +625,11 @@ private fun SharedExpenseSummary(
     outbox: List<com.mrperfectlyfine.petu.feature.finance.data.model.PendingSplit>,
     occurredAtLabel: String,
 ) {
+    val settlements: FinanceSettlementsViewModel = hiltViewModel()
+    val history by settlements.history.collectAsStateWithLifecycle(initialValue = emptyList())
+    val reviewed = history.mapNotNull { record ->
+        record.shares.firstOrNull { it.groupId == split.groupId }?.let { record.peerId to it.currentMinor }
+    }.asReversed().toMap()
     val selfDeviceId = if (isSender) split.senderDeviceId else localDeviceId
     val counterpartyNames = split.participants
         .filter { it.included && it.amountMinor > 0 && it.deviceId != selfDeviceId }
@@ -654,6 +660,14 @@ private fun SharedExpenseSummary(
             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
         )
 
+        if (!isSender) {
+            val ownShare = split.participants.firstOrNull { it.deviceId == localDeviceId }?.amountMinor
+            val recorded = reviewed[split.senderDeviceId]
+            if (ownShare != null && recorded != null) {
+                Text(if (-ownShare == recorded) "Your share is settled" else "Settlement adjustment pending",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+        }
         val includedPeople = split.participants.filter { it.included && it.amountMinor > 0 }
         includedPeople.forEachIndexed { index, participant ->
             val person = people.firstOrNull { it.deviceId == participant.deviceId }
@@ -672,10 +686,14 @@ private fun SharedExpenseSummary(
                             it.groupId == split.groupId && it.recipientDeviceId == participant.deviceId
                         }
                         Text(
-                            when (delivery?.status) {
-                                "DELIVERED" -> "Delivered"
-                                "NEEDS_REPAIR" -> "Delivery paused after restore"
-                                else -> delivery?.lastError ?: "Queued for delivery"
+                            when {
+                                reviewed[participant.deviceId] == participant.amountMinor -> "Settled"
+                                participant.deviceId in reviewed -> "Settlement adjustment pending"
+                                else -> when (delivery?.status) {
+                                    "DELIVERED" -> "Delivered"
+                                    "NEEDS_REPAIR" -> "Delivery paused after restore"
+                                    else -> delivery?.lastError ?: "Queued for delivery"
+                                }
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

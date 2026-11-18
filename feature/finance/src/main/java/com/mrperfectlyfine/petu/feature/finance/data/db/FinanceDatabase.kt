@@ -9,6 +9,7 @@ import com.mrperfectlyfine.petu.core.sharing.data.db.PeopleDao
 import com.mrperfectlyfine.petu.feature.finance.data.model.Account
 import com.mrperfectlyfine.petu.feature.finance.data.model.CategoryRule
 import com.mrperfectlyfine.petu.feature.finance.data.model.RawMessageRecord
+import com.mrperfectlyfine.petu.feature.finance.data.model.SplitSettlement
 import com.mrperfectlyfine.petu.feature.finance.data.model.Txn
 import com.mrperfectlyfine.petu.core.sharing.data.model.SavedPerson
 import com.mrperfectlyfine.petu.feature.finance.data.model.PendingSplit
@@ -20,13 +21,14 @@ import com.mrperfectlyfine.petu.feature.finance.domain.split.forReceipt
 
 @Database(entities = [Account::class, Txn::class, RawMessageRecord::class, CategoryRule::class,
     SavedPerson::class, PendingSplit::class, ReceivedSplit::class, AnalysisRule::class,
-    AnalysisRuleVersion::class, AnalysisRulePreview::class], version = 15, exportSchema = true)
+    AnalysisRuleVersion::class, AnalysisRulePreview::class, SplitSettlement::class], version = 16, exportSchema = true)
 @TypeConverters(FinanceConverters::class)
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun txnDao(): TxnDao
     abstract fun rawMessageDao(): RawMessageDao
     abstract fun categoryRuleDao(): CategoryRuleDao
+    abstract fun settlementDao(): SplitSettlementDao
     abstract fun sharingDao(): SharingDao
     abstract fun peopleDao(): PeopleDao
     abstract fun analysisRuleDao(): AnalysisRuleDao
@@ -183,5 +185,11 @@ val MIGRATION_13_14: Migration = object : Migration(13, 14) {
                 db.execSQL("UPDATE split_receipts SET revisionJson = ? WHERE transferId = ?", arrayOf(metadata, transferId))
             }
         }
+    }
+}
+
+val MIGRATION_15_16: Migration = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS split_settlements (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, peerId TEXT NOT NULL, peerName TEXT NOT NULL, recordedAtEpochMs INTEGER NOT NULL, shares TEXT NOT NULL)")
     }
 }

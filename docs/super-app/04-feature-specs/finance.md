@@ -391,6 +391,23 @@ explicit Retry; new shares and saved-person edits do not clear that failure.
 Android may defer background discovery, so delivery is eventual when both apps
 are closed. People & sharing is common to all mini-apps.
 
+### Settlements
+
+Below Pending sync, **Pending settlements** opens lifetime unpaid balances per
+friend. Outgoing shares contribute what the friend owes and incoming shares
+contribute what the user owes the payer. Each balance shows its direction, net
+INR amount and transaction breakdown. Pending deliveries count when their share
+is present in this device's ledger. A zero net can still clear offsetting shares.
+
+Confirming **Mark as settled** records the reviewed shares atomically after
+checking the balance remains current. It records an exchange that already
+happened outside Petu. Settlement records are local, do not change spending
+totals, and are included in encrypted backups. Each friend's recorded share is
+keyed by split group ID, so new expenses start the next balance regardless of
+the entered transaction date. A later split edit contributes only the change
+from that friend's last settled amount. Settlement history keeps its original
+amount and breakdown. Undo is available for the latest settlement per friend.
+
 ## Deferred budgets
 
 No budget controls, summaries or progress appear in the current app. Category-wise

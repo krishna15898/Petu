@@ -71,20 +71,6 @@ object ModelCatalog {
             ),
         ),
         ModelInfo(
-            id = "local-phi4-mini",
-            provider = ProviderId.LOCAL,
-            displayName = "Phi-4 Mini · Microsoft · high RAM",
-            supportsVision = false,
-            local = LocalModelSpec(
-                downloadUrl = "https://huggingface.co/litert-community/Phi-4-mini-instruct/resolve/" +
-                    "8cd368be75fdb94d5a6f6f5b40f1ab22a6c2543e/" +
-                    "Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.litertlm",
-                sizeMb = 3911,
-                sha256 = "7764d4deb53800578307be33039476b38a6c370fff71bedb3c0552563e23ab02",
-            ),
-        ),
-
-        ModelInfo(
             id = "local-qwen2.5-1.5b",
             provider = ProviderId.LOCAL,
             displayName = "Qwen2.5 1.5B",
@@ -130,7 +116,7 @@ object ModelCatalog {
     /** Only current catalog entries can be selected, downloaded or used by saved jobs. */
     val offeredModels: List<ModelInfo> = models
         .sortedWith(compareBy<ModelInfo> { it.provider == ProviderId.LOCAL }
-            .thenBy { if (it.provider == ProviderId.LOCAL) it.supportsVision else false }
+            .thenBy { if (it.provider == ProviderId.LOCAL) !it.supportsVision else false }
             .thenBy { if (it.provider == ProviderId.LOCAL) it.displayName.lowercase() else "" })
 
     fun find(id: String): ModelInfo? = models.find { it.id == id } ?: chatGptModel(id)

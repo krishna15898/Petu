@@ -16,11 +16,14 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
+data class DailyNutrient(val label: String, val consumed: Int, val target: Int?)
+
 data class NutritionSummary(
     val consumedKcal: Int = 0,
     val targetKcal: Int = Nutrients.defaultDailyTargets.getValue("Calories").roundToInt(),
     val hasPositiveIntake: Boolean = consumedKcal > 0,
     val isZeroGoal: Boolean = targetKcal == 0,
+    val nutrients: List<DailyNutrient> = emptyList(),
 ) {
     val percentOfTarget: Int
         get() = if (targetKcal > 0) {
@@ -59,6 +62,14 @@ class NutritionDashboardViewModel @Inject constructor(
                     targetKcal = target.roundToInt(),
                     hasPositiveIntake = consumed > 0.0,
                     isZeroGoal = target == 0.0,
+                    nutrients = listOf("Protein", "Carbohydrates", "Fat", "Fiber", "Sugar").map { name ->
+                        val amount = meals.sumOf { meal ->
+                            meal.nutrients.firstOrNull { it.name.equals(name, ignoreCase = true) }?.amount ?: 0.0
+                        }
+                        val goal = targets.firstOrNull { it.name.equals(name, ignoreCase = true) }?.targetAmount
+                            ?: Nutrients.defaultDailyTargets[name]
+                        DailyNutrient(if (name == "Carbohydrates") "Carbs" else name, amount.roundToInt(), goal?.roundToInt())
+                    },
                 )
             }.collect { summary -> _summary.value = summary }
         }
