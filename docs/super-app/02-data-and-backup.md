@@ -330,7 +330,7 @@ Current coverage:
 
 | Domain | Backed up |
 |---|---|
-| Shell | accent theme, shared AI model, per-mini-app models/shared-mode preference, profile name/photo, nearby-sharing preference, Home widget sizes/order/visibility and mini-app shortcut order |
+| Shell | accent theme, AI model selections and custom prompt instructions, profile name/photo, nearby-sharing preference, Home widget sizes/order/visibility and mini-app shortcut order |
 | Nutrition | logged meals (including pending local-analysis input/status/model/job generation), saved meals, targets, target-setting profile, referenced meal images |
 | Finance / Spends | accounts and transactions (including pending local-enrichment status/model/job generation), original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts, and settlement history |
 | Period | personal cycle/symptom rows and length overrides; partner links/key and stream bindings, received records/delete tombstones, sent-record/error state, ordered outbox/statuses and digest receipts |
@@ -348,6 +348,10 @@ folder permission, the nearby-sharing private identity key, downloaded local-mod
 binaries, temporary download parts, caches, and derived indexes. The selected local
 model id *is* backed up; the model file is re-downloaded after restore.
 
+Shell backup v6 stores custom AI prompts by task ID and built-in base version.
+Restoring an older archive uses the current built-in prompts. Built-in
+instructions and required response formats ship with the app.
+
 Shell backup v5 stores Home customizations. Older archives restore the default
 Home layout. Widget visibility and size are distinct from shortcut order, so
 hiding a widget never removes its app shortcut.
@@ -357,6 +361,11 @@ validates app IDs and nonblank model IDs before any writes; retired model IDs ar
 preserved for explicit replacement. AI preference replacement is atomic. Older
 shell/v1 archives restore shared-model mode and clear per-app choices so device
 preferences cannot leak into a restored backup.
+
+Nutrition database v12 and backup v7 preserve original descriptions, voice
+transcripts and favourite details for later AI edits alongside the current meal.
+Original meal photos use the existing image references and backup files. Older
+records and backups default to the source information they already contain.
 
 Nutrition database v11 adds nullable `googleHealthLogName`,
 `googleHealthWriteState` and `googleHealthOperationName`, plus the device-local

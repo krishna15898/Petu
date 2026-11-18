@@ -26,7 +26,6 @@ class LlmFinanceTitleExtractor @Inject constructor(
         }.orEmpty()
         val result = llmService.execute(
             task = FinanceTasks.extractTitle,
-            system = FinancePrompts.extractTitleSystem(),
             parts = listOf(LlmPart.Text("Transaction message: \"$messageBody\"$hintLine")),
         )
         return when (result) {

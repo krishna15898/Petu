@@ -1,6 +1,7 @@
 package com.mrperfectlyfine.petu.backup
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.mrperfectlyfine.petu.core.ai.prompt.AiPromptStore
 import com.mrperfectlyfine.petu.core.ai.settings.*
 import com.mrperfectlyfine.petu.core.datastore.DataStoreFactory
 import com.mrperfectlyfine.petu.core.datastore.profile.LocalProfile
@@ -26,6 +27,7 @@ class MiniAppModelsBackupTest {
     @get:Rule val files = TemporaryFolder()
     private val theme = mock<ThemeSettings> { on { accentColor } doReturn flowOf(AccentColor.entries.first()) }
     private val profile = mock<ProfileStore>()
+    private val prompts = mock<AiPromptStore> { on { observe() } doReturn flowOf(emptyList()) }
     private val separate = AiModelSelection("gpt-6-sol", false,
         mapOf(AiMiniApp.NUTRITION to "gpt-6-sol", AiMiniApp.SPENDS to "local-gemma4-e2b", AiMiniApp.PERIOD to "future-period-model"))
     private val customHome = HomeLayout(
@@ -53,7 +55,7 @@ class MiniAppModelsBackupTest {
         lateinit var payload: JsonElement
         useSettings { settings, home ->
             settings.restoreModelSelection(separate)
-            val backup = ShellBackupContributor(theme, settings, profile, home)
+            val backup = ShellBackupContributor(theme, settings, profile, home, prompts)
             home.restore(customHome)
             payload = Json.parseToJsonElement(backup.export(mock()).toString())
             settings.restoreModelSelection(AiModelSelection("gemini-3.8-flash"))
@@ -70,16 +72,17 @@ class MiniAppModelsBackupTest {
 
     @Test fun olderArchivesClearNewerMappingsAndMalformedMappingsWriteNothing() = runBlocking {
         useSettings { settings, home ->
-            val backup = ShellBackupContributor(theme, settings, profile, home)
-            for (version in 1..4) {
+            val backup = ShellBackupContributor(theme, settings, profile, home, prompts)
+            for (version in 1..5) {
                 home.restore(customHome)
                 settings.restoreModelSelection(separate)
                 backup.import(Json.parseToJsonElement("""{"defaultModelId":"old-unavailable-model","accentColor":"${AccentColor.entries.first().name}"}"""), version, mock())
                 assertEquals(AiModelSelection("old-unavailable-model"), settings.modelSelection.first())
                 assertEquals(HomeLayout(), home.layout.first())
             }
+            verify(prompts, times(5)).restore(emptyList())
             settings.restoreModelSelection(separate)
-            clearInvocations(theme, profile)
+            clearInvocations(theme, profile, prompts)
             for (mapping in listOf("\"unknown-app\":\"gpt-6-sol\"", "\"finance\":\" \"")) {
                 val error = runCatching {
                     backup.import(Json.parseToJsonElement("""{"defaultModelId":"gpt-6-sol","accentColor":"${AccentColor.entries.first().name}","useSameModelForAll":false,"miniAppModelIds":{$mapping}}"""), 4, mock())
@@ -87,7 +90,7 @@ class MiniAppModelsBackupTest {
                 assertTrue(error is IllegalArgumentException)
                 assertEquals(separate, settings.modelSelection.first())
             }
-            verifyNoInteractions(theme, profile)
+            verifyNoInteractions(theme, profile, prompts)
         }
     }
 }

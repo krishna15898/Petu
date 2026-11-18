@@ -1,6 +1,7 @@
 package com.mrperfectlyfine.petu.feature.nutrition.ui.analysis
 
 import com.mrperfectlyfine.petu.feature.nutrition.data.dto.ParsedNutritionResponse
+import com.mrperfectlyfine.petu.feature.nutrition.data.model.MealInputContext
 import android.net.Uri
 
 data class AnalysisUiState(
@@ -16,5 +17,6 @@ data class AnalysisUiState(
     val imageFileName: String? = null,
     val timestamp: Long? = null,
     val googleHealthLogName: String? = null,
-    val selectedDate: Long? = null
+    val selectedDate: Long? = null,
+    val originalContext: MealInputContext? = null,
 )

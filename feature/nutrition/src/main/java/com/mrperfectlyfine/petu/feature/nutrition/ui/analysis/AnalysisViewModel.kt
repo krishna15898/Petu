@@ -16,8 +16,8 @@ import com.mrperfectlyfine.petu.core.common.toUserMessage
 import com.mrperfectlyfine.petu.feature.nutrition.util.toJpegBytes
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.SavedMeal
+import com.mrperfectlyfine.petu.feature.nutrition.data.model.inputContext
 import com.mrperfectlyfine.petu.feature.nutrition.data.dto.ParsedNutritionResponse
-import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.mrperfectlyfine.petu.feature.nutrition.domain.service.GoogleHealthLogService
@@ -157,6 +157,7 @@ class AnalysisViewModel @Inject constructor(
                     imageFileName = meal.imageFileName,
                     timestamp = meal.timestamp,
                     googleHealthLogName = meal.googleHealthLogName,
+                    originalContext = meal.originalContext,
                 )
             }
         }
@@ -182,7 +183,8 @@ class AnalysisViewModel @Inject constructor(
                         ),
                         isEditingLoggedMeal = false, // This is a preset, not an existing log
                         imageUri = imageFile?.toUri(),
-                        imageFileName = savedMeal.imageUrl
+                        imageFileName = savedMeal.imageUrl,
+                        originalContext = savedMeal.inputContext(),
                     )
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -203,7 +205,6 @@ class AnalysisViewModel @Inject constructor(
             PetuDiagnostics.event("nutrition.analysis", "image_request_started")
             val result = llmService.execute(
                 task = NutritionTasks.analyzeImage,
-                system = NutritionPrompts.analyzeImageSystem(),
                 parts = listOf(LlmPart.Image(imageBitmap.toJpegBytes())),
             )
             PetuDiagnostics.event("nutrition.analysis", "image_request_finished")
@@ -237,7 +238,8 @@ class AnalysisViewModel @Inject constructor(
                     val meal = if (snapshot.mealId != null) mealLogger.getMealById(snapshot.mealId)
                         ?: return@withStableState false
                     else LoggedMeal(foodName = currentData.foodName, imageFileName = imageName,
-                        timestamp = snapshot.selectedDate ?: System.currentTimeMillis(), nutrients = currentData.nutrients)
+                        timestamp = snapshot.selectedDate ?: System.currentTimeMillis(), nutrients = currentData.nutrients,
+                        originalContext = snapshot.originalContext)
                     if (meal.analysisStatus != null) return@withStableState false
                     queuedTimestamp = meal.timestamp
                     val jobId = analysisScheduler.newJobId()
@@ -322,7 +324,8 @@ class AnalysisViewModel @Inject constructor(
                     imageFileName = currentState.imageFileName,
                     // Use the newly selected date if available, otherwise keep the original timestamp
                     timestamp = currentState.selectedDate ?: currentState.timestamp,
-                    googleHealthLogName = currentState.googleHealthLogName
+                    googleHealthLogName = currentState.googleHealthLogName,
+                    originalContext = currentState.originalContext,
                 )
                 processMealUpdate(mealToUpdate)
             }
@@ -340,7 +343,8 @@ class AnalysisViewModel @Inject constructor(
                 foodName = response.foodName,
                 nutrients = response.nutrients,
                 imageFileName = imageFileName,
-                timestamp = _uiState.value.selectedDate ?: System.currentTimeMillis()
+                timestamp = _uiState.value.selectedDate ?: System.currentTimeMillis(),
+                originalContext = _uiState.value.originalContext,
             )
             processMealSave(loggedMeal)
         }
@@ -353,7 +357,8 @@ class AnalysisViewModel @Inject constructor(
                 foodName = response.foodName,
                 nutrients = response.nutrients,
                 imageFileName = _uiState.value.imageFileName, // Preserve image if it came from a saved meal
-                timestamp = _uiState.value.selectedDate ?: System.currentTimeMillis()
+                timestamp = _uiState.value.selectedDate ?: System.currentTimeMillis(),
+                originalContext = _uiState.value.originalContext,
             )
             processMealSave(loggedMeal)
         }
@@ -383,7 +388,8 @@ class AnalysisViewModel @Inject constructor(
                 calories = response.nutrients.find { it.name.equals("calories", true) }?.amount ?: 0.0,
                 protein = response.nutrients.find { it.name.equals("protein", true) }?.amount ?: 0.0,
                 carbs = response.nutrients.find { it.name.equals("carbohydrates", true) }?.amount ?: 0.0,
-                fat = response.nutrients.find { it.name.equals("fat", true) }?.amount ?: 0.0
+                fat = response.nutrients.find { it.name.equals("fat", true) }?.amount ?: 0.0,
+                originalDescription = _uiState.value.originalContext?.description,
             )
             mealLogger.insertSavedMeal(savedMeal)
             _feedbackEvent.send("Favourite meal saved")

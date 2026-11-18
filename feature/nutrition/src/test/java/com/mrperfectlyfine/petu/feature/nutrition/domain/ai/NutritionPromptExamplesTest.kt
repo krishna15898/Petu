@@ -56,8 +56,8 @@ class NutritionPromptExamplesTest {
         assertEquals(NutritionOutput.namesByKey.keys, schema.getValue("properties").jsonObject.keys)
         assertEquals(NutritionOutput.namesByKey.keys, schema.getValue("required").jsonArray.map { it.jsonPrimitive.content }.toSet())
         assertEquals(JsonPrimitive(false), schema["additionalProperties"])
-        listOf(NutritionPrompts.analyzeTextSystem(), NutritionPrompts.analyzeImageSystem(),
-            NutritionPrompts.editWithAiSystem(), NutritionPrompts.computeTargetsSystem()).forEach { prompt ->
+        NutritionTasks.all.forEach { task ->
+            val prompt = requireNotNull(task.prompt).outputRules
             assertTrue(NutritionOutput.namesByKey.keys.all { it in prompt })
             assertFalse(prompt.contains("JSON array"))
             assertFalse(prompt.contains("Roti and Dal"))

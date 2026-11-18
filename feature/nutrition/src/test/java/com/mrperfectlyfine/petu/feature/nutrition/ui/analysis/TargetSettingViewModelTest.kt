@@ -71,7 +71,7 @@ class TargetSettingViewModelTest {
         return NutritionTargetWorker(context, params, llm, jobs, gate)
     }
     private suspend fun response(value: AppResult<NutritionTargetsResponse>) {
-        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.computeTargets), any(), any())).thenReturn(value)
+        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.computeTargets), isNull(), any())).thenReturn(value)
     }
     private suspend fun rows() = targets.getAllTargets().first().associate { it.name to it.targetAmount }
 
@@ -98,10 +98,10 @@ class TargetSettingViewModelTest {
         assertEquals(failure.toUserMessage(), jobs.snapshot()!!.error)
         assertEquals("FAILED", jobs.snapshot()!!.status); assertFalse(vm.uiState.value.isLoading)
         assertEquals(Result.success(), worker(job.jobId).doWork())
-        verify(llm, times(1)).executeWithModelId(eq(modelId), eq(NutritionTasks.computeTargets), any(), any())
+        verify(llm, times(1)).executeWithModelId(eq(modelId), eq(NutritionTasks.computeTargets), isNull(), any())
         val retry = queue(vm); assertNotEquals(job.jobId, retry.jobId)
         worker(retry.jobId).doWork()
-        verify(llm, times(2)).executeWithModelId(eq(modelId), eq(NutritionTasks.computeTargets), any(), any())
+        verify(llm, times(2)).executeWithModelId(eq(modelId), eq(NutritionTasks.computeTargets), isNull(), any())
         assertTrue(rows().isEmpty())
     }
 
@@ -188,7 +188,7 @@ class TargetSettingViewModelTest {
     @Test fun cancelledWorkerLeavesDurableWorkForOsRecoveryWithoutChangingTargets() = runBlocking {
         targets.saveTargets(listOf(NutritionTarget("Calories", 2400.0)))
         val vm = model(); valid(vm); val job = queue(vm)
-        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.computeTargets), any(), any()))
+        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.computeTargets), isNull(), any()))
             .thenThrow(CancellationException("OS stopped work"))
         try { worker(job.jobId).doWork(); fail("Cancellation was swallowed") } catch (_: CancellationException) { }
         assertEquals("RUNNING", jobs.snapshot()!!.status)
@@ -217,8 +217,8 @@ class TargetSettingViewModelTest {
         verify(scheduler).enqueue(fresh.jobId)
         response(AppResult.Success(NutritionTargetsResponse(listOf(NutrientDetail("Calories", 2100.0, "kcal")))))
         worker(fresh.jobId).doWork()
-        verify(llm).executeWithModelId(eq(modelId), eq(NutritionTasks.computeTargets), any(), any())
-        verify(llm, never()).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.computeTargets), any(), any())
+        verify(llm).executeWithModelId(eq(modelId), eq(NutritionTasks.computeTargets), isNull(), any())
+        verify(llm, never()).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.computeTargets), isNull(), any())
         assertEquals(mapOf("Calories" to 2100.0), rows())
     }
 
