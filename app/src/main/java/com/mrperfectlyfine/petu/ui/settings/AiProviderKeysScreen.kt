@@ -118,6 +118,15 @@ fun AiProviderKeysScreen(
                     PetuActionButton(onClick = viewModel::clearAnthropicOverride) { Text("Remove Anthropic key") }
                 }
 
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "See where to create an API key and how to add it to Petu.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PetuInkMuted,
+                    )
+                    PetuActionButton(onClick = { showHelp = true }) { Text("Need help?") }
+                }
+
                 Spacer(Modifier.height(8.dp))
             }
 

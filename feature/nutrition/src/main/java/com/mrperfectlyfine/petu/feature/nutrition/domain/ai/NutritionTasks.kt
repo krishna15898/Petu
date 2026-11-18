@@ -32,6 +32,7 @@ private fun nutritionTargetsResponseSchema(): JsonObject = buildJsonObject {
 
 object NutritionTasks {
     val analyzeImage = LlmTask(
+        prompt = NutritionPrompts.analyzeImage,
         miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.analyze_image",
         serializer = NutritionOutput.serializer(ParsedNutritionResponse.serializer(), "nutrients"),
@@ -40,6 +41,7 @@ object NutritionTasks {
         maxOutputTokens = 1024,
     )
     val analyzeText = LlmTask(
+        prompt = NutritionPrompts.analyzeText,
         miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.analyze_text",
         serializer = NutritionOutput.serializer(ParsedNutritionResponse.serializer(), "nutrients"),
@@ -47,6 +49,7 @@ object NutritionTasks {
         maxOutputTokens = 1024,
     )
     val editWithAi = LlmTask(
+        prompt = NutritionPrompts.editWithAi,
         miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.edit_with_ai",
         serializer = NutritionOutput.serializer(ParsedNutritionResponse.serializer(), "nutrients"),
@@ -54,10 +57,12 @@ object NutritionTasks {
         maxOutputTokens = 1024,
     )
     val computeTargets = LlmTask(
+        prompt = NutritionPrompts.computeTargets,
         miniApp = AiMiniApp.NUTRITION,
         id = "nutrition.compute_targets",
         serializer = NutritionOutput.serializer(NutritionTargetsResponse.serializer(), "targets"),
         jsonSchema = nutritionTargetsResponseSchema(),
         maxOutputTokens = 1024,
     )
+    val all = listOf(analyzeImage, analyzeText, editWithAi, computeTargets)
 }

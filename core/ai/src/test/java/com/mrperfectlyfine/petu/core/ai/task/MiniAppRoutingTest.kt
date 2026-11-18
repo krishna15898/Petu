@@ -42,7 +42,7 @@ class MiniAppRoutingTest {
                 }
             } }
         }
-        val service = LlmService(router, providers, mock())
+        val service = LlmService(router, providers, mock(), mock())
         assertTrue(service.execute(task(AiMiniApp.NUTRITION), parts = listOf(LlmPart.Text("meal"))) is AppResult.Success)
         assertTrue(service.execute(task(AiMiniApp.SPENDS), parts = listOf(LlmPart.Text("transaction"))) is AppResult.Success)
         assertEquals(listOf("gpt-6-sol", "local-gemma4-e2b"), called)
@@ -61,7 +61,7 @@ class MiniAppRoutingTest {
         assertNull(LocalAiExecutionPolicy(router, models).readyModelId(task(AiMiniApp.SPENDS)))
         settings.selectModel(AiMiniApp.SPENDS, "retired-model")
         val provider = mock<Provider<LlmProvider>>()
-        val service = LlmService(router, mapOf(ProviderId.OPENAI to provider), mock())
+        val service = LlmService(router, mapOf(ProviderId.OPENAI to provider), mock(), mock())
         val failed = service.execute(task(AiMiniApp.SPENDS), parts = listOf(LlmPart.Text("private input"))) as AppResult.Failure
         assertEquals(AppError.Llm.InvalidModelSelection, failed.error)
         verifyNoInteractions(provider)

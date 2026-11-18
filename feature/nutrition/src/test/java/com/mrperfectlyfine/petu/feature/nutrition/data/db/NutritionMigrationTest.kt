@@ -52,6 +52,13 @@ class NutritionMigrationTest {
                 db.execSQL("ALTER TABLE logged_meals ADD COLUMN fitbitSyncAttemptId TEXT")
             }
             if (version >= 10) db.execSQL("CREATE TABLE nutrition_target_jobs (id INTEGER NOT NULL, jobId TEXT NOT NULL, modelId TEXT NOT NULL, profileJson TEXT NOT NULL, baselineTargetsJson TEXT NOT NULL, status TEXT NOT NULL, error TEXT, PRIMARY KEY(id))")
+            if (version >= 11) {
+                listOf("googleHealthLogName", "googleHealthWriteState", "googleHealthOperationName")
+                    .forEach { db.execSQL("ALTER TABLE logged_meals ADD COLUMN $it TEXT DEFAULT NULL") }
+                db.execSQL("CREATE TABLE google_health_uploads (attemptId TEXT NOT NULL, foodName TEXT NOT NULL, timestamp INTEGER NOT NULL, accountId TEXT, operationName TEXT, PRIMARY KEY(attemptId))")
+                db.execSQL("CREATE TABLE google_health_meal_deletions (logId TEXT NOT NULL, attempts INTEGER NOT NULL, PRIMARY KEY(logId))")
+                db.execSQL("INSERT INTO saved_meals (id, name, nutrients, calories, protein, carbs, fat) VALUES (1, 'Favourite breakfast', '[]', 140, 8, 16, 5)")
+            }
             db.version = version
         }
     }
@@ -60,7 +67,8 @@ class NutritionMigrationTest {
         val name = "nutrition-migration-$origin-${UUID.randomUUID()}"
         createHistoricalDatabase(name, origin)
         val room = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
+                MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
             .allowMainThreadQueries()
             .build()
         try {
@@ -103,7 +111,18 @@ class NutritionMigrationTest {
             db.query("SELECT count(*) FROM nutrition_target_jobs").use { cursor ->
                 assertTrue(cursor.moveToFirst()); assertEquals(0, cursor.getInt(0))
             }
-            assertEquals(11, db.version)
+            assertEquals(12, db.version)
+            db.query("SELECT originalContext FROM logged_meals WHERE id=1").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.isNull(0))
+            }
+            if (origin >= 11) {
+                db.query("SELECT name, originalDescription FROM saved_meals WHERE id=1").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("Favourite breakfast", cursor.getString(0))
+                    assertTrue(cursor.isNull(1))
+                }
+            }
             db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='saved_meals'").use { cursor ->
                 assertFalse("saved_meals missing", !cursor.moveToFirst())
             }
@@ -114,12 +133,13 @@ class NutritionMigrationTest {
     }
 
     @Test fun `v10 preserves legacy links while adding Google Health state`() = assertUpgradeFrom(10)
-    @Test fun `v1 upgrades to v11 without losing meals`() = assertUpgradeFrom(1)
-    @Test fun `v2 upgrades to v11 without losing targets`() = assertUpgradeFrom(2)
-    @Test fun `v3 upgrades to v11 after nullable image transition`() = assertUpgradeFrom(3)
-    @Test fun `v5 upgrades to v11 preserving legacy Fitbit ids`() = assertUpgradeFrom(5)
-    @Test fun `v6 upgrades to v11 preserving meals and empty cleanup outbox`() = assertUpgradeFrom(6)
-    @Test fun `v4 upgrades to v11 preserving legacy Fitbit ids`() = assertUpgradeFrom(4)
+    @Test fun `v11 preserves meals and favourites when adding original context`() = assertUpgradeFrom(11)
+    @Test fun `v1 upgrades without losing meals`() = assertUpgradeFrom(1)
+    @Test fun `v2 upgrades without losing targets`() = assertUpgradeFrom(2)
+    @Test fun `v3 upgrades after nullable image transition`() = assertUpgradeFrom(3)
+    @Test fun `v5 upgrades preserving legacy Fitbit ids`() = assertUpgradeFrom(5)
+    @Test fun `v6 upgrades preserving meals and empty cleanup outbox`() = assertUpgradeFrom(6)
+    @Test fun `v4 upgrades preserving legacy Fitbit ids`() = assertUpgradeFrom(4)
     @Test fun `v7 adds pending edit input without changing existing meals`() = assertUpgradeFrom(7)
     @Test fun `v8 adds durable GoogleHealth retry without changing existing meals`() = assertUpgradeFrom(8)
     @Test fun `v9 adds durable target jobs without changing existing meals or targets`() = assertUpgradeFrom(9)
