@@ -48,6 +48,13 @@ class PlayDraftTest(unittest.TestCase):
                     self.save()
                 self.assertEqual(self.play.request.call_count, 2)
 
+    def test_internal_selection_uses_plays_qa_track_alias(self):
+        responses = self.responses()
+        responses[2]["track"] = responses[5]["track"] = "qa"
+        self.play.request.side_effect = responses
+        self.save("internal")
+        self.assertEqual(self.play.request.call_args_list[5].args[:2], ("PUT", "/edits/1234/tracks/qa"))
+
     def test_existing_draft_in_edit_is_preserved(self):
         responses = self.responses()
         responses[2]["releases"].append(self.new)

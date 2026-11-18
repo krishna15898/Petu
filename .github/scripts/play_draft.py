@@ -29,7 +29,7 @@ BUNDLE = "petu-release-unsigned.aab"
 SIGNED_BUNDLE = "petu-release-upload-signed.aab"
 APK = "petu-play-signed.apk"
 MAX_BUNDLE = 512 * 1024**2  # Matches the retained bundle contract.
-TEST_TRACKS = {"internal", "alpha"}
+TEST_TRACKS = {"internal": "qa", "alpha": "alpha"}
 PLAY_HOST = "https://androidpublisher.googleapis.com"
 APP = f"/androidpublisher/v3/applications/{delivery.PACKAGE}"
 
@@ -177,16 +177,16 @@ def save_draft(play, track, tag, code, signed_bundle):
         raise ValueError("Choose the Alpha or Internal testing track")
     # The release reader includes unpublished console drafts. An edit snapshot
     # also protects against concurrent Play Console writes while this job runs.
-    checked_track = quote(track, safe="")
+    track_id = TEST_TRACKS[track]
     edit_id = play.request("POST", "/edits", "open edit", payload={})["id"]
-    releases_path = f"/tracks/{checked_track}/releases"
+    releases_path = f"/tracks/{track_id}/releases"
     existing = play.request("GET", releases_path, "read release history")
     if any(item["releaseLifecycleState"] != "RELEASE_LIFECYCLE_STATE_PUBLISHED" for item in existing.get("releases", [])):
         raise ValueError("This track already has an unpublished release. Review it in Play Console or choose the other testing track.")
     edit = f"/edits/{quote(edit_id, safe='')}"
-    track_path = f"{edit}/tracks/{checked_track}"
+    track_path = f"{edit}/tracks/{track_id}"
     current = play.request("GET", track_path, "read testing track")
-    if current["track"] != track:
+    if current["track"] != track_id:
         raise ValueError("Play returned an unexpected testing track")
     releases = current.get("releases", [])
     if any(release["status"] == "draft" for release in releases):
@@ -199,8 +199,8 @@ def save_draft(play, track, tag, code, signed_bundle):
         raise ValueError("Play received a bundle whose version or SHA-256 differs from the upload")
     draft = {"name": f"Petu {tag}", "versionCodes": [str(code)], "status": "draft"}
     saved = play.request("PUT", track_path, "prepare testing draft",
-                         payload={"track": track, "releases": [*releases, draft]})
-    if saved.get("track") != track or any(item not in saved.get("releases", []) for item in [*releases, draft]):
+                         payload={"track": track_id, "releases": [*releases, draft]})
+    if saved.get("track") != track_id or any(item not in saved.get("releases", []) for item in [*releases, draft]):
         raise ValueError("Play did not confirm the new draft and existing releases. The edit was left uncommitted.")
     play.request("POST", f"{edit}:commit?changesNotSentForReview=true&changesInReviewBehavior=ERROR_IF_IN_REVIEW",
                  "commit testing draft", payload={})
