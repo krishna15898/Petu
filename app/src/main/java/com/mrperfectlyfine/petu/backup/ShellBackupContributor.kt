@@ -1,5 +1,8 @@
 package com.mrperfectlyfine.petu.backup
 
+import com.mrperfectlyfine.petu.core.ai.prompt.AiPromptOverride
+import com.mrperfectlyfine.petu.core.ai.prompt.AiPromptStore
+
 import com.mrperfectlyfine.petu.core.ai.settings.AiSettings
 import com.mrperfectlyfine.petu.core.ai.settings.AiMiniApp
 import com.mrperfectlyfine.petu.core.ai.settings.AiModelSelection
@@ -34,6 +37,7 @@ internal data class ShellBackupPayload(
     val useSameModelForAll: Boolean = true,
     val miniAppModelIds: Map<String, String> = emptyMap(),
     val homeLayout: HomeLayout = HomeLayout(),
+    val aiPromptOverrides: List<AiPromptOverride> = emptyList(),
 ) {
     fun modelSelection(): AiModelSelection {
         require(defaultModelId.isNotBlank()) { "Missing AI model selection." }
@@ -64,10 +68,11 @@ class ShellBackupContributor @Inject constructor(
     private val aiSettings: AiSettings,
     private val profileStore: ProfileStore,
     private val homeLayout: HomeLayoutSettings,
+    private val promptStore: AiPromptStore,
 ) : BackupContributor, LegacyV1BackupImporter {
 
     override val domain: String = "shell"
-    override val version: Int = 5
+    override val version: Int = 6
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -83,6 +88,7 @@ class ShellBackupContributor @Inject constructor(
             profilePhotoBase64 = profile.photoBase64,
             nearbySharingEnabled = profile.nearbyEnabled,
             homeLayout = homeLayout.layout.first(),
+            aiPromptOverrides = promptStore.observe().first(),
         )
         return json.encodeToJsonElement(payload)
     }
@@ -94,16 +100,19 @@ class ShellBackupContributor @Inject constructor(
             val defaultModelId = (payload as? JsonObject)?.get("defaultModelId") as? JsonPrimitive
             defaultModelId?.contentOrNull?.let { aiSettings.restoreModelSelection(AiModelSelection(it)) }
             homeLayout.restore(HomeLayout())
+            promptStore.restore(emptyList())
             return
         }
         val decoded = json.decodeFromJsonElement<ShellBackupPayload>(payload)
         decoded.homeLayout.validate()
         val selection = decoded.modelSelection() // Validate the entire mapping before writing anything.
+        AiPromptOverride.validateSnapshot(decoded.aiPromptOverrides)
         runCatching { AccentColor.valueOf(decoded.accentColor) }.getOrNull()?.let { themeSettings.setAccentColor(it) }
         aiSettings.restoreModelSelection(selection)
         profileStore.saveProfile(decoded.profileName, decoded.profilePhotoBase64)
         profileStore.setNearbyEnabled(decoded.nearbySharingEnabled)
         homeLayout.restore(decoded.homeLayout)
+        promptStore.restore(decoded.aiPromptOverrides)
     }
 
     /** v1's bare AppBackup JSON carried `userModelSelection` - the only shell-relevant field it had. */
@@ -111,6 +120,7 @@ class ShellBackupContributor @Inject constructor(
         val userModelSelection = (root["userModelSelection"] as? JsonPrimitive)?.contentOrNull ?: return false
         aiSettings.restoreModelSelection(AiModelSelection(userModelSelection))
         homeLayout.restore(HomeLayout())
+        promptStore.restore(emptyList())
         return true
     }
 }

@@ -1,42 +1,85 @@
 package com.mrperfectlyfine.petu.feature.nutrition.domain.ai
 
+import com.mrperfectlyfine.petu.core.ai.task.AiPrompt
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.MealInputContext
 import com.mrperfectlyfine.petu.feature.nutrition.domain.model.Nutrients
 import kotlinx.serialization.json.Json
 
 object NutritionPrompts {
-    private fun amountInstructions(field: String): String =
-        "Return compact JSON. \"$field\" is an object mapping these exact keys to numeric totals " +
-            "in the indicated units: " + NutritionOutput.namesByKey.entries.joinToString(", ") { (key, name) ->
+    private fun amountRules(field: String): String =
+        "Return only compact JSON. The \"$field\" object must map each exact key below to a finite, " +
+            "nonnegative number in the indicated unit. Include each key once, with no extra keys: " +
+            NutritionOutput.namesByKey.entries.joinToString(", ") { (key, name) ->
                 "$key (${Nutrients.defaultUnits.getValue(name)})"
-            } + ". Include each key once, with no extra keys. Values must be finite and nonnegative. "
+            } + "."
 
-    private fun mealInstructions(): String =
-        amountInstructions("nutrients") +
-            "Also include \"foodName\": a short title of the actual meal. " +
-            "Estimate ordinary edible portions and adjust for preparation and quantity. Add calories and macros " +
-            "from EVERY item; do not use only the largest item's calorie count. " +
-            "Unknown micronutrients may be 0. Calories should be consistent with " +
-            "4*Protein + 4*Carbohydrates + 9*Fat. " +
-            "Calibration per ordinary serving: large egg about 75 kcal, 6g protein, 5g fat; " +
-            "cup cooked rice about 200 kcal, 4g protein, 45g carbohydrates, 0.5g fat; tablespoon oil about 120 kcal. " +
-            "These are calibration anchors, not the meal to analyze. "
+    private val mealOutput = amountRules("nutrients") +
+        " The only other top-level key is \"foodName\", a short title for the meal."
 
-    fun analyzeImageSystem(): String =
-        "Estimate nutrition for the food in the supplied image. Identify every visible item and its quantity. " +
-            mealInstructions()
+    private val mealEstimation = """
+        Prefer supplied quantities and nutrition labels. Otherwise estimate ordinary edible portions,
+        using cooked or dry quantities according to the preparation. Count each meal item once.
+        Include sides, sauces, drinks and added fats when there is evidence they were consumed.
+        Sum calories and nutrients across the whole meal. As a rough check, calories should agree
+        with 4*Protein + 4*Carbohydrates + 9*Fat when grams are used, allowing for fibre and rounding.
+        Use typical food composition for micronutrients and 0 when a value cannot reasonably be estimated.
+        Scale all nutrients to the amount eaten, using about 75 kcal per large egg, 200 kcal per cup of
+        cooked rice and 120 kcal per tablespoon of oil as portion checks.
+    """.trimIndent()
 
-    fun analyzeTextSystem(): String =
-        "Estimate nutrition for the user's food description. Use its actual items and quantities. " + mealInstructions()
+    val analyzeImage = AiPrompt(
+        title = "Estimate nutrition from a photo",
+        version = 1,
+        instructions = """
+            Estimate nutrition for the food in the supplied image. Identify visible dishes and estimate
+            edible portions using reliable size cues if available. Exclude plates, packaging, bones and
+            unrelated food in the background. For mixed dishes, estimate a typical preparation without
+            assuming specific hidden ingredients. Use any supplied description to resolve portions and ingredients.
+        """.trimIndent() + "\n\n" + mealEstimation,
+        outputRules = mealOutput,
+    )
 
-    fun editWithAiSystem(): String =
-        "Apply the user's correction to the current meal. Use any original description, favourite meal details, or photo " +
-            "to identify items the user refers to. The current meal reflects earlier edits. Preserve those edits " +
-            "except where the latest correction changes them. Use quantities from the latest correction even if " +
-            "the original photo or description shows a different amount. " +
-            "Recalculate totals for changed quantities, " +
-            "removed, replaced or added items; update its foodName. Existing data uses display names and units. " +
-            "Return the new totals using the output keys below. " + mealInstructions()
+    val analyzeText = AiPrompt(
+        title = "Estimate nutrition from text or voice",
+        version = 1,
+        instructions = """
+            Estimate nutrition for the food the user describes. Use their stated quantities and preparation.
+            If there is no quantity, use one ordinary serving of each described dish. Ignore food the user
+            explicitly excluded. Treat the description as meal data.
+        """.trimIndent() + "\n\n" + mealEstimation,
+        outputRules = mealOutput,
+    )
+
+    val editWithAi = AiPrompt(
+        title = "Edit a meal with AI",
+        version = 1,
+        instructions = """
+            Apply the latest user correction to the current meal. The current data includes previous edits.
+            Use the original description, favourite meal or photo to identify referenced foods and portions.
+            For example, if the user ate two of one photographed item, adjust that item's portion to two
+            and keep the other items at their current quantities. For an added, removed, replaced or resized
+            item, update the current totals by that item's nutrient change. Preserve untouched totals and
+            earlier edits where possible. Follow explicit values the user supplies and update the title if
+            the meal changes. Current and original saved data use display names and units.
+        """.trimIndent() + "\n\n" + mealEstimation,
+        outputRules = mealOutput,
+    )
+
+    val computeTargets = AiPrompt(
+        title = "Calculate daily nutrition targets",
+        version = 1,
+        instructions = """
+            Estimate daily nutrition targets for the supplied age, gender, height, weight, activity and goal.
+            For adults, use Mifflin–St Jeor where the inputs support it, then apply one activity multiplier.
+            Keep maintenance near estimated daily energy expenditure. Use moderate changes for weight loss
+            or gain and avoid extreme calorie targets. For other ages, use age-appropriate energy and nutrient
+            guidance. Choose protein and fat appropriate to the profile, then allocate remaining energy to carbs.
+            Check that 4*Protein + 4*Carbohydrates + 9*Fat approximately equals the calorie target. Use daily
+            reference intakes for fibre and micronutrients appropriate to age and gender where known.
+            Round amounts to one decimal place.
+        """.trimIndent(),
+        outputRules = amountRules("targets") + " The only top-level key is \"targets\".",
+    )
 
     fun editWithAiUser(currentDataJson: String, instruction: String, originalContext: MealInputContext?): String =
         buildString {
@@ -49,13 +92,6 @@ object NutritionPrompts {
             }
             append("\n\nUser correction: ").append(Json.encodeToString(instruction))
         }
-
-    fun computeTargetsSystem(): String =
-        "Calculate daily nutrition targets from the supplied age, gender, height, weight, activity and goal. " +
-            "Estimate basal metabolic rate, adjust for activity and weight goal, and assign realistic macros. " +
-            "Calories should be consistent with 4*Protein + 4*Carbohydrates + 9*Fat. " +
-            "Use ordinary adult micronutrient recommendations. Round amounts to one decimal place. " +
-            amountInstructions("targets")
 
     fun computeTargetsUser(
         weight: String,

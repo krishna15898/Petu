@@ -74,6 +74,14 @@ explicitly truncated replies fail as incomplete output, even when partial text i
 valid JSON. Cancellation propagates; no adapter repeats a failed call. OpenAI's
 existing create/retrieve flow checks both HTTP boundaries independently.
 
+**Settings → AI Prompts** lists the Nutrition and Spends task instructions.
+Each task defines versioned built-in instructions and a fixed response format.
+The shared AI service reads the task's optional Room override at the start of
+both interactive and queued calls. Restoring the built-in prompt removes the
+override and follows future built-in revisions. Matched Spends rules still
+append their own instructions. Provider wrappers, response schemas and the
+selected model are independent of prompt customization.
+
 ### Layer 2 — Local inference (`LocalLlmProvider` + `ModelManager`)
 
 Runtime: **LiteRT-LM Android 0.19.1** (`com.google.ai.edge.litertlm:litertlm-android`) —

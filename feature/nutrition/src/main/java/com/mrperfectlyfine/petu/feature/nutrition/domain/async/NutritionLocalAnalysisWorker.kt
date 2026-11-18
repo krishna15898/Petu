@@ -142,7 +142,6 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         if (!admitted) return Result.success()
         val edit = input.meal.analysisEditInstruction
         val task = when { edit != null -> NutritionTasks.editWithAi; input.text != null -> NutritionTasks.analyzeText; else -> NutritionTasks.analyzeImage }
-        val system = when { edit != null -> NutritionPrompts.editWithAiSystem(); input.text != null -> NutritionPrompts.analyzeTextSystem(); else -> NutritionPrompts.analyzeImageSystem() }
         val parts = when {
             edit != null -> buildList {
                 val draft = input.text ?: Json.encodeToString(ParsedNutritionResponse(input.meal.foodName, input.meal.nutrients))
@@ -153,7 +152,7 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             else -> listOf(LlmPart.Image(checkNotNull(input.image)))
         }
         return when (val result = llmService.executeWithModelId(
-            modelId = checkNotNull(input.meal.analysisModelId), task = task, system = system, parts = parts,
+            modelId = checkNotNull(input.meal.analysisModelId), task = task, parts = parts,
         )) {
             is AppResult.Success -> {
                 val normalized = NutritionResultNormalizer.normalize(result.value)
