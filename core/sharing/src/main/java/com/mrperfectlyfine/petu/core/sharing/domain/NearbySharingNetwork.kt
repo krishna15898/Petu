@@ -1,6 +1,7 @@
 package com.mrperfectlyfine.petu.core.sharing.domain
 
 import android.content.Context
+import com.mrperfectlyfine.petu.core.common.petuInstallation
 import android.content.pm.ApplicationInfo
 import android.net.ConnectivityManager
 import android.net.LinkAddress
@@ -385,11 +386,11 @@ class NearbySharingNetwork @Inject constructor(
             multicast.acquire()
             nsd.registerService(NsdServiceInfo().apply {
                 serviceName = "Petu-${local.deviceId}"
-                serviceType = SERVICE_TYPE
+                serviceType = context.petuInstallation.nearbyServiceType
                 port = server.localPort
                 advertisedNearbyEndpoint(link.addresses)?.let { setAttribute(WIFI_ENDPOINT_TXT, it) }
             }, NsdManager.PROTOCOL_DNS_SD, registration)
-            nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discovery)
+            nsd.discoverServices(context.petuInstallation.nearbyServiceType, NsdManager.PROTOCOL_DNS_SD, discovery)
             launch {
                 while (isActive) {
                     if (verboseDiagnostics) PetuDiagnostics.event("nearby", "incoming_accept_wait")
@@ -658,7 +659,6 @@ class NearbySharingNetwork @Inject constructor(
         DataOutputStream(socket.getOutputStream()).apply { writeInt(bytes.size); write(bytes); flush() }
     }
     private companion object {
-        const val SERVICE_TYPE = "_petu-split3._tcp."
         const val MAX_FRAME_BYTES = 512 * 1024
     }
 }

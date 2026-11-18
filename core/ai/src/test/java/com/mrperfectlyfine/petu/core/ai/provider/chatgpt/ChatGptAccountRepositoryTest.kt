@@ -1,5 +1,6 @@
 package com.mrperfectlyfine.petu.core.ai.provider.chatgpt
 
+import android.content.Context
 import android.content.SharedPreferences
 import com.mrperfectlyfine.petu.core.ai.catalog.ModelCatalog
 import com.mrperfectlyfine.petu.core.ai.provider.LlmPart
@@ -23,6 +24,7 @@ import org.junit.Test
 import org.mockito.kotlin.*
 
 class ChatGptAccountRepositoryTest {
+    private val context = mock<Context> { on { packageName } doReturn "com.mrperfectlyfine.petu.preview" }
     private val fixture = SignedIdentityFixture()
     private val scopes = SCOPES.split(' ')
     private val discovery = """{"issuer":"$ISSUER","authorization_endpoint":"$ISSUER/authorize","token_endpoint":"$ISSUER/token","jwks_uri":"$ISSUER/keys","revocation_endpoint":"$ISSUER/revoke"}"""
@@ -69,13 +71,13 @@ class ChatGptAccountRepositoryTest {
             }
         })
         try {
-            val first = ChatGptAccountRepository(storage.vault, client)
+            val first = ChatGptAccountRepository(storage.vault, client, context)
             assertTrue(first.refreshModels() is AppResult.Failure)
             assertEquals("synthetic-rotated-refresh", storage.read().session?.pending?.credentials?.refreshToken)
             assertEquals("synthetic-refresh", storage.read().session?.credentials?.refreshToken)
             assertEquals(1, refreshes)
             keysAvailable = true
-            val restarted = ChatGptAccountRepository(storage.vault, client)
+            val restarted = ChatGptAccountRepository(storage.vault, client, context)
             assertTrue(restarted.refreshModels() is AppResult.Success)
             assertEquals(1, refreshes)
             assertNull(storage.read().session?.pending)
@@ -93,7 +95,7 @@ class ChatGptAccountRepositoryTest {
             else -> error("Unverified access token used")
         } })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             val result = repo.refreshModels()
             assertTrue(result is AppResult.Failure)
             assertEquals("test-subject", storage.read().session?.subject)
@@ -122,7 +124,7 @@ class ChatGptAccountRepositoryTest {
             else -> error("Unexpected route")
         } })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             assertTrue(repo.refreshModels() is AppResult.Success)
             assertEquals(1, refreshes)
             assertNull(storage.read().session?.pending)
@@ -148,7 +150,7 @@ class ChatGptAccountRepositoryTest {
             else -> error("Unexpected route")
         } })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             val result = repo.signIn(true) { url ->
                 val params = parseQueryString(URI(url).rawQuery)
                 assertEquals("dynamic_agent_client", params["client_id"])
@@ -175,7 +177,7 @@ class ChatGptAccountRepositoryTest {
         var requests = 0
         val client = HttpClient(MockEngine { requests++; error("Account without plan scope must not send AI data") })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             assertTrue(repo.state.value.connected)
             assertFalse(repo.state.value.planAllowed)
             assertTrue(repo.refreshModels() is AppResult.Failure)
@@ -193,7 +195,7 @@ class ChatGptAccountRepositoryTest {
             else -> error("Expired credentials used")
         } })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             val result = repo.refreshModels() as AppResult.Failure
             assertTrue(result.error.toUserMessage().contains("Reconnect"))
             assertFalse(result.error.toUserMessage().contains("synthetic private detail"))
@@ -216,7 +218,7 @@ class ChatGptAccountRepositoryTest {
             else -> error("Rejected registration used")
         } })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             assertTrue(repo.refreshModels() is AppResult.Failure)
             assertNull(storage.read().clientId)
             assertNull(storage.read().session?.credentials)
@@ -235,7 +237,7 @@ class ChatGptAccountRepositoryTest {
             respond("""{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}""", HttpStatusCode.TooManyRequests)
         })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             val provider = ChatGptProvider(repo, client)
             val request = LlmRequest(requireNotNull(ModelCatalog.find("chatgpt/gpt-6-sol")), null, listOf(LlmPart.Text("apple")))
             val result = provider.generate(request) as AppResult.Failure
@@ -262,7 +264,7 @@ class ChatGptAccountRepositoryTest {
             respond(channel, headers = headersOf(HttpHeaders.ContentType, "text/event-stream"))
         })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             val provider = ChatGptProvider(repo, client)
             val request = LlmRequest(requireNotNull(ModelCatalog.find("chatgpt/gpt-6-sol")), null, listOf(LlmPart.Text("apple")))
             for (format in listOf("\n", "\r\n", "\r")) {
@@ -287,7 +289,7 @@ class ChatGptAccountRepositoryTest {
             }
         })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             val lease = repo.access()
             assertTrue(repo.disconnect() is AppResult.Failure)
             assertNull(storage.read().session)
@@ -311,7 +313,7 @@ class ChatGptAccountRepositoryTest {
             else -> error("Unexpected route")
         } })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             val result = repo.signIn(true) { url ->
                 val params = parseQueryString(URI(url).rawQuery)
                 assertNull(params["prompt"])
@@ -341,7 +343,7 @@ class ChatGptAccountRepositoryTest {
             respond(catalog)
         })
         try {
-            assertTrue(ChatGptAccountRepository(storage.vault, client).refreshModels() is AppResult.Success)
+            assertTrue(ChatGptAccountRepository(storage.vault, client, context).refreshModels() is AppResult.Success)
             assertEquals(1, requests)
         } finally { client.close() }
     }
@@ -357,7 +359,7 @@ class ChatGptAccountRepositoryTest {
             else -> error("Cancelled caller started another request")
         } })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             val caller = launch { repo.refreshModels() }
             requested.await()
             caller.cancel()
@@ -372,7 +374,7 @@ class ChatGptAccountRepositoryTest {
         var requests = 0
         val client = HttpClient(MockEngine { requests++; respond("""{"error":{"code":"rate_limit_exceeded"}}""", HttpStatusCode.TooManyRequests) })
         try {
-            val provider = ChatGptProvider(ChatGptAccountRepository(storage().vault, client), client)
+            val provider = ChatGptProvider(ChatGptAccountRepository(storage().vault, client, context), client)
             val result = provider.generate(LlmRequest(requireNotNull(ModelCatalog.find("chatgpt/gpt-6-sol")), null,
                 listOf(LlmPart.Text("apple")))) as AppResult.Failure
             assertTrue(result.error.toUserMessage().contains("too many requests"))
@@ -394,7 +396,7 @@ class ChatGptAccountRepositoryTest {
             else -> error("Failed reconnect continued")
         } })
         try {
-            val repo = ChatGptAccountRepository(storage.vault, client)
+            val repo = ChatGptAccountRepository(storage.vault, client, context)
             val result = repo.signIn(true) { url ->
                 val params = parseQueryString(URI(url).rawQuery)
                 val target = URI(requireNotNull(params["redirect_uri"]))

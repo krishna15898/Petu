@@ -108,6 +108,26 @@ limitation; do not silently choose another image host. No generated mockups.
 Flag unsupported live/device checks accurately. Do not merge without user authority;
 a request for autonomous merge-on-green is a scoped override for that run only.
 
+## Test a pull request on your phone
+
+1. In GitHub, open **Actions → Petu Preview APK → Run workflow**. Choose the PR's
+   source branch under **Use workflow from** (or choose `main`), then run it.
+   The branch must include the Preview workflow and build type.
+2. On your phone, sign in to GitHub, open that run and tap **Download Petu Preview**
+   in its summary. Open the APK and allow installation from that source if Android
+   prompts. The download is available for three days.
+3. For each new revision you want to try, start a new run and install its APK over
+   Preview. Each run has a higher Preview version code, including when switching
+   branches. Choose a branch with a compatible data schema to keep its test records.
+
+**Petu Preview** (`com.mrperfectlyfine.petu.preview`) installs alongside Petu.
+Each has its own records, permissions and automatic backup filename. Nearby sharing
+tests use Preview on both phones. Use test data and APKs from trusted branches of
+this repository because Preview uses the repository's shared debug signing key.
+
+The manual workflow builds one APK. When a change is ready to ship, use the
+regular release procedure and test the release candidate through Play.
+
 ## Release procedure
 
 The normal delivery path is local verification → ready PR hosted checks/review →

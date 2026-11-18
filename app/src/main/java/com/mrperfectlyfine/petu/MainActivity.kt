@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.mrperfectlyfine.petu.core.common.LocalDateSource
+import com.mrperfectlyfine.petu.core.common.petuInstallation
 import com.mrperfectlyfine.petu.core.designsystem.theme.PetuTheme
 import com.mrperfectlyfine.petu.core.miniapp.MiniAppRegistry
 import com.mrperfectlyfine.petu.core.miniapp.PetuDeepLinks
@@ -78,8 +79,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun acceptDeepLink(intent: Intent?, consume: Boolean = true) {
-        if (intent?.action != Intent.ACTION_VIEW || intent.data?.scheme != PetuDeepLinks.SCHEME) return
-        if (consume) pendingDeepLinkIntent = Intent(intent)
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        if (uri.scheme != petuInstallation.linkScheme) return
+        // Both editions use the same paths in the in-app navigation graph.
+        if (consume) pendingDeepLinkIntent = Intent(intent).setData(uri.buildUpon().scheme(PetuDeepLinks.SCHEME).build())
         // Prevent Navigation from also auto-consuming Activity.intent; AppNavHost owns
         // both cold-start and singleTop notification navigation in one place.
         setIntent(Intent(this, MainActivity::class.java))

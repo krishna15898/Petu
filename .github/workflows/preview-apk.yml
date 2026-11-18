@@ -1,0 +1,57 @@
+name: Petu Preview APK
+run-name: Petu Preview ${{ github.run_number }} · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PETU_VERSION_CODE: ${{ github.run_number }}
+      PETU_VERSION_NAME: preview.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-android
+
+      - name: Build Preview
+        run: ./gradlew :app:assemblePreview --max-workers=2 --console=plain
+
+      - name: Check the installable APK
+        id: apk
+        shell: bash
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk="app/build/outputs/apk/preview/app-preview.apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/preview-badging.txt"
+          grep -Fq "package: name='com.mrperfectlyfine.petu.preview' versionCode='$PETU_VERSION_CODE' versionName='$PETU_VERSION_NAME'" "$RUNNER_TEMP/preview-badging.txt"
+          grep -Fxq "application-label:'Petu Preview'" "$RUNNER_TEMP/preview-badging.txt"
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/preview-signer.txt"
+          grep -Fxq 'Signer #1 certificate SHA-256 digest: ec33962697c27891cd86bee8aa17f623d852659207efbbb9b4e3d978266293f2' "$RUNNER_TEMP/preview-signer.txt"
+          path="$RUNNER_TEMP/petu-preview-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT.apk"
+          mv "$apk" "$path"
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the APK for direct download
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.apk.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Link the phone download
+        env:
+          APK_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          echo "[Download Petu Preview $GITHUB_RUN_NUMBER]($APK_URL) for Android." >> "$GITHUB_STEP_SUMMARY"
+          echo "Built from commit \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"

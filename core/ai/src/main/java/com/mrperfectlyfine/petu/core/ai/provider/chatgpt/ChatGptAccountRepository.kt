@@ -1,5 +1,9 @@
 package com.mrperfectlyfine.petu.core.ai.provider.chatgpt
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.mrperfectlyfine.petu.core.common.petuInstallation
+
 import com.mrperfectlyfine.petu.core.ai.catalog.ModelCatalog
 import com.mrperfectlyfine.petu.core.ai.catalog.ModelInfo
 import com.mrperfectlyfine.petu.core.common.AppError
@@ -41,6 +45,7 @@ internal data class AccountLease(val token: String, val generation: Long)
 class ChatGptAccountRepository @Inject constructor(
     private val keyVault: KeyVault,
     @param:ChatGptHttpClient private val client: HttpClient,
+    @param:ApplicationContext private val context: Context,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
@@ -94,7 +99,7 @@ class ChatGptAccountRepository @Inject constructor(
                     val state = randomSecret()
                     val nonce = randomSecret()
                     val verifier = randomSecret()
-                    ChatGptCallback(state, previous.clientId).use { callback ->
+                    ChatGptCallback(state, previous.clientId, context.petuInstallation).use { callback ->
                         val url = URLBuilder(config.authorization).apply {
                             parameters.append("client_id", previous.clientId ?: "dynamic_agent_client")
                             parameters.append("response_type", "code")
