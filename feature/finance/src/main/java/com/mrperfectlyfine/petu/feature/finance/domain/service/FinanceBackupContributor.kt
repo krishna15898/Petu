@@ -17,6 +17,7 @@ import com.mrperfectlyfine.petu.feature.finance.domain.rules.AnalysisRules
 import com.mrperfectlyfine.petu.feature.finance.domain.split.SplitTransfer
 import com.mrperfectlyfine.petu.feature.finance.domain.split.splitInfoOrNull
 import com.mrperfectlyfine.petu.feature.finance.domain.split.splitJson
+import com.mrperfectlyfine.petu.feature.finance.domain.split.validateSettlements
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -47,6 +48,7 @@ internal data class FinanceBackupPayload(
     val monthlyBudgetMinor: Long? = null,
     val trackingPatterns: List<com.mrperfectlyfine.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern> = emptyList(),
     val showCorrectionPrompt: Boolean = true,
+    val settlements: List<SplitSettlement> = emptyList(),
 )
 
 @Singleton
@@ -61,7 +63,7 @@ class FinanceBackupContributor @Inject constructor(
     private val rulePreferences: com.mrperfectlyfine.petu.feature.finance.domain.rules.AnalysisRulePreferences,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 16
+    override val version = 17
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
@@ -77,7 +79,7 @@ class FinanceBackupContributor @Inject constructor(
                 repository.getAllRawMessagesSnapshot().filter { !it.postedAt.isBefore(captureCutoff) }, repository.getAllCategoryRulesSnapshot(), consent,
                 people.backupSnapshot(), db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
                 db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot(), tracked,
-                if (consent) FinanceConsentState.ALL_APPS_CONSENT_VERSION else 0, monthlyBudget, patterns, showCorrectionPrompt)
+                if (consent) FinanceConsentState.ALL_APPS_CONSENT_VERSION else 0, monthlyBudget, patterns, showCorrectionPrompt, db.settlementDao().snapshot())
         }
         return json.encodeToJsonElement(payload)
     }
@@ -87,6 +89,7 @@ class FinanceBackupContributor @Inject constructor(
         val decoded = json.decodeFromJsonElement<FinanceBackupPayload>(payload)
         val captureCutoff = NotificationRetention.cutoff()
         require(decoded.monthlyBudgetMinor == null || decoded.monthlyBudgetMinor > 0) { "Invalid monthly budget." }
+        validateSettlements(decoded.settlements)
         NotificationAppTracking.validate(decoded.trackedApps)
         com.mrperfectlyfine.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPatterns.validate(decoded.trackingPatterns)
         decoded.analysisRules.forEach { rule ->
@@ -216,6 +219,8 @@ class FinanceBackupContributor @Inject constructor(
                 db.sharingDao().outboxSnapshot().filter { it.status == "DELIVERED" }.associateBy { it.transferId }
             repository.replaceAllAccounts(decoded.accounts)
             repository.replaceAllTxns(restoredTxns)
+            db.settlementDao().clear()
+            db.settlementDao().insertAll(decoded.settlements)
             repository.replaceAllRawMessages(decoded.rawMessages.filter { !it.postedAt.isBefore(captureCutoff) })
             repository.replaceAllCategoryRules(decoded.categoryRules)
             db.analysisRuleDao().replaceAll(decoded.analysisRules, decoded.analysisRuleVersions)

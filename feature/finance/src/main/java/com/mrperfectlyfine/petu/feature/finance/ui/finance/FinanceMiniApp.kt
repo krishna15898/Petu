@@ -4,6 +4,8 @@ import android.app.NotificationManager
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.mrperfectlyfine.petu.core.miniapp.DashboardWidgetSize
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -31,6 +33,8 @@ import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceCapturedMes
 import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceHomeRoute
 import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinancePeopleRoute
 import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceSourcesRoute
+import com.mrperfectlyfine.petu.feature.finance.ui.settlements.FinanceSettlementsScreen
+import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceSettlementsRoute
 import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceTransactionsRoute
 import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
 import com.mrperfectlyfine.petu.feature.finance.ui.settings.FinanceAccountsScreen
@@ -51,10 +55,11 @@ class FinanceMiniApp @Inject constructor(
         accentColor = AppTints.Finance.accent,
         entryRoute = FinanceHomeRoute,
         order = 4,
+        defaultWidgetSize = DashboardWidgetSize.WIDE,
     )
 
-    override val dashboardCard: (@Composable (onOpenApp: () -> Unit) -> Unit) = {
-        FinanceDashboardCard(onOpenApp = it)
+    override val dashboardCard: @Composable (DashboardWidgetSize, Modifier) -> Unit = { size, modifier ->
+        FinanceDashboardCard(size, modifier)
     }
 
     override val settingsEntries = listOf(
@@ -105,6 +110,13 @@ class FinanceMiniApp @Inject constructor(
                 onNavigateToEditor = { navController.navigate(FinanceTxnEditorRoute()) },
                 onNavigateToEditTxn = { navController.navigate(FinanceTxnEditorRoute(it)) },
                 onNavigateToSources = { navController.navigate(FinanceSourcesRoute) },
+                onNavigateToSettlements = { navController.navigate(FinanceSettlementsRoute) },
+            )
+        }
+        composable<FinanceSettlementsRoute> {
+            FinanceSettlementsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenTransaction = { navController.navigate(FinanceTxnEditorRoute(it)) },
             )
         }
         composable<FinanceTransactionsRoute> {

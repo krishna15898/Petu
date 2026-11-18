@@ -97,9 +97,11 @@ Current interaction rules from device feedback:
 
 Period settings links to Partner sharing. There is one active partner connection
 or invitation at a time. A saved, approved person must explicitly accept a Period
-invitation; common People approval alone never accepts a partnership. Each person
-opts in to sharing their own history separately. Opt-in sends all saved period
-dates, symptoms and notes, then later edits and deletions, over nearby Wi-Fi only.
+invitation. People approval establishes device trust. The pending invitation shows
+an app-wide prompt and, when notifications are allowed, a notification that opens
+the prompt. Accepting allows the recipient to view the inviter's history. Only
+the inviter can opt in to sharing saved dates, symptoms and notes, including later
+edits and deletions, over nearby Wi-Fi. The recipient's history stays private.
 Received partner history remains separate from personal logging and estimates.
 The main calendar shows **My calendar** and **Partner's calendar** only when an
 accepted partner is sharing and at least one received period/symptom record exists.
@@ -133,7 +135,7 @@ deliveries marked as waiting for approval. Plain advertisements, changed keys,
 replayed proofs and rejected domain payloads cannot resume work. Existing persisted
 approval markers remain compatible with backups. **Send now** remains an explicit
 fallback for a companion still using the older hello exchange. Partnership acceptance
-and each person's history-sharing consent remain separate requirements.
+and the inviter's history-sharing consent remain separate requirements.
 Delivery eligibility reads links, queued controls and statuses in one Room
 transaction, so concurrent opt-in or opt-out cannot discard a newly queued consent
 message against an older link generation. Network transmission runs afterward.
@@ -147,7 +149,12 @@ Same-device import preserves the current own-sharing choice, receipts and ended-
 state. Peer consent uses its newest generation, with only that generation's received
 records, so neither older nor newer archives can retain revoked copies. Fresh-device
 restore retains historical received rows but disconnects old links and blocks
-foreign deliveries, requiring a new approved invitation and acceptance. Global
+foreign deliveries. Old-device deliveries do not appear as retries on this device.
+A new approved invitation and acceptance is required. The original outgoing
+Invite in the retained outbox establishes the inviter's role without a schema or
+backup change. Existing reverse sharing is turned off and its revocation queued;
+the inviter clears reverse history and acknowledges legacy reverse messages without
+applying their contents. Global
 import/rollback blocks publication; rollback restores the exact staged pre-import
 partner state. User commands queued before an import retain their drafts and report
 the changed data instead of applying to restored rows.

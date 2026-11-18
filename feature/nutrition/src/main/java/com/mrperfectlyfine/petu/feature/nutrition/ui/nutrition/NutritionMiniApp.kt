@@ -4,6 +4,8 @@ import android.app.NotificationManager
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.mrperfectlyfine.petu.core.miniapp.DashboardWidgetSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,8 +65,8 @@ class NutritionMiniApp @Inject constructor(
         order = 0,
     )
 
-    override val dashboardCard: (@Composable (onOpenApp: () -> Unit) -> Unit) = { onOpenApp ->
-        NutritionDashboardCard(onOpenApp = onOpenApp)
+    override val dashboardCard: @Composable (DashboardWidgetSize, Modifier) -> Unit = { size, modifier ->
+        NutritionDashboardCard(size, modifier)
     }
 
     override val settingsEntries = listOf(

@@ -32,7 +32,7 @@ Meal photos are selected through Android's system picker or taken with camera pe
 
 Optional sharing
 
-Nearby sharing uses Wi-Fi/local-network discovery and exchanges the profile information needed to identify participating devices. Expense splits and period information are shared only through the sharing features you choose and approve. Each direction of period sharing is controlled separately. Recipients keep independent copies, and removing a local record or disconnecting does not guarantee a recipient has deleted their copy.
+Nearby sharing uses Wi-Fi/local-network discovery and exchanges the profile information needed to identify participating devices. Expense splits and period information are shared only through the sharing features you choose and approve. Period sharing requires an accepted invitation and consent from the person sharing their history. Recipients keep independent copies, and removing a local record or disconnecting does not guarantee a recipient has deleted their copy.
 
 Backups and deletion
 
