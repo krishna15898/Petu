@@ -39,6 +39,7 @@ private fun extractTitleSchema(): JsonObject = buildJsonObject {
 
 object FinanceTasks {
     val analyzeRule = LlmTask(
+        prompt = FinancePrompts.analyzeRule,
         miniApp = AiMiniApp.SPENDS,
         id = "finance.analyze_rule",
         routing = RoutingPolicy.DEFAULT,
@@ -65,6 +66,7 @@ object FinanceTasks {
      * switches providers or silently treats the failed analysis as complete.
      */
     val categorize = LlmTask(
+        prompt = FinancePrompts.categorize,
         miniApp = AiMiniApp.SPENDS,
         id = "finance.categorize",
         routing = RoutingPolicy.DEFAULT,
@@ -81,6 +83,7 @@ object FinanceTasks {
      * retains the parsed title and exposes explicit Retry.
      */
     val extractTitle = LlmTask(
+        prompt = FinancePrompts.extractTitle,
         miniApp = AiMiniApp.SPENDS,
         id = "finance.extract_title",
         routing = RoutingPolicy.DEFAULT,
@@ -88,4 +91,5 @@ object FinanceTasks {
         jsonSchema = extractTitleSchema(),
         maxOutputTokens = 128,
     )
+    val all = listOf(analyzeRule, categorize, extractTitle)
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mrperfectlyfine.petu.core.ui.mvi.PetuViewModel
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.SavedMeal
+import com.mrperfectlyfine.petu.feature.nutrition.data.model.inputContext
 import com.mrperfectlyfine.petu.feature.nutrition.domain.repository.MealLogger
 import com.mrperfectlyfine.petu.feature.nutrition.domain.service.GoogleHealthLogService
 import com.mrperfectlyfine.petu.feature.nutrition.domain.service.prepareMealForGoogleHealthSync
@@ -44,7 +45,8 @@ class SavedMealsViewModel @Inject constructor(
                 foodName = savedMeal.name,
                 nutrients = savedMeal.nutrients,
                 timestamp = System.currentTimeMillis(),
-                imageFileName = savedMeal.imageUrl
+                imageFileName = savedMeal.imageUrl,
+                originalContext = savedMeal.inputContext(),
             )
             val pending = prepareMealForGoogleHealthSync(loggedMeal, mealLogger, fitbitLogService)
             val insertedId = mealLogger.logMeal(pending)

@@ -1,6 +1,8 @@
 package com.mrperfectlyfine.petu.backup
 
 import com.mrperfectlyfine.petu.core.ai.catalog.ModelCatalog
+import com.mrperfectlyfine.petu.core.ai.prompt.AiPromptOverride
+import com.mrperfectlyfine.petu.core.ai.prompt.AiPromptStore
 import com.mrperfectlyfine.petu.core.ai.provider.ProviderId
 import com.mrperfectlyfine.petu.core.ai.settings.AiSettings
 import com.mrperfectlyfine.petu.core.ai.settings.AiModelSelection
@@ -28,16 +30,22 @@ class ChatGptSelectionBackupTest {
         whenever(profile.snapshot()).thenReturn(LocalProfile(name = "Test user"))
         val home = mock<HomeLayoutSettings>()
         whenever(home.layout).thenReturn(flowOf(HomeLayout()))
-        val source = ShellBackupContributor(theme, sourceAi, profile, home)
+        val customPrompt = AiPromptOverride("nutrition.analyze_text", "Use my serving sizes.", 1)
+        val sourcePrompts = mock<AiPromptStore>()
+        whenever(sourcePrompts.observe()).thenReturn(flowOf(listOf(customPrompt)))
+        val source = ShellBackupContributor(theme, sourceAi, profile, home, sourcePrompts)
         val exported = source.export(mock())
         val archived = Json.parseToJsonElement(exported.toString())
         val restoredAi = mock<AiSettings>()
-        val restored = ShellBackupContributor(theme, restoredAi, profile, home)
+        val restoredPrompts = mock<AiPromptStore>()
+        val restored = ShellBackupContributor(theme, restoredAi, profile, home, restoredPrompts)
         restored.import(archived, source.version, mock())
         verify(restoredAi).restoreModelSelection(AiModelSelection(modelId))
         assertEquals(ProviderId.CHATGPT, ModelCatalog.find(modelId)?.provider)
         val payload = Json.decodeFromString<ShellBackupPayload>(exported.toString())
         assertEquals(modelId, payload.defaultModelId)
+        assertEquals(listOf(customPrompt), payload.aiPromptOverrides)
+        verify(restoredPrompts).restore(listOf(customPrompt))
         assertFalse(exported.toString().contains("accessToken"))
         assertFalse(exported.toString().contains("refreshToken"))
         assertFalse(exported.toString().contains("backgroundConsent"))
