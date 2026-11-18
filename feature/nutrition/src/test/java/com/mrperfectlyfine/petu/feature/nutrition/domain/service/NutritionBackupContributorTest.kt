@@ -3,6 +3,8 @@ package com.mrperfectlyfine.petu.feature.nutrition.domain.service
 import com.mrperfectlyfine.petu.core.miniapp.BackupReadContext
 import com.mrperfectlyfine.petu.core.miniapp.BackupWriteContext
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
+import com.mrperfectlyfine.petu.feature.nutrition.data.model.SavedMeal
+import com.mrperfectlyfine.petu.feature.nutrition.data.model.inputContext
 import com.mrperfectlyfine.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import com.mrperfectlyfine.petu.feature.nutrition.domain.repository.MealLogger
 import com.mrperfectlyfine.petu.feature.nutrition.domain.repository.NutritionTargetRepository
@@ -44,12 +46,14 @@ class NutritionBackupContributorTest {
             analysisModelId = "local-qwen3-0.6b-direct",
             analysisJobId = "job-7",
         )
-        val edit = pending.copy(id = 8, analysisEditInstruction = "Make this one egg",
+        val favourite = SavedMeal(name = "Breakfast", imageUrl = null, nutrients = emptyList(),
+            calories = 155.0, protein = 13.0, carbs = 1.0, fat = 11.0, originalDescription = "Two eggs poached in water")
+        val edit = pending.copy(id = 8, analysisEditInstruction = "Make this one egg", originalContext = favourite.inputContext(),
             analysisInputText = "{\"foodName\":\"two eggs\",\"nutrients\":[]}")
         val mealLogger = mock<MealLogger>()
         whenever(mealLogger.getAllMeals()).thenReturn(flowOf(listOf(pending, edit, pending.copy(id = 9, analysisStatus = null, analysisJobId = null,
             fitbitSyncError = "GoogleHealth sync failed", fitbitSyncAttemptId = "old-sync"))))
-        whenever(mealLogger.getAllSavedMeals()).thenReturn(flowOf(emptyList()))
+        whenever(mealLogger.getAllSavedMeals()).thenReturn(flowOf(listOf(favourite)))
 
         val targets = mock<NutritionTargetRepository>()
         whenever(targets.getAllTargets()).thenReturn(flowOf(emptyList()))
@@ -73,6 +77,7 @@ class NutritionBackupContributorTest {
 
         val restored = org.mockito.kotlin.argumentCaptor<List<LoggedMeal>>()
         verify(mealLogger).replaceAll(restored.capture())
+        verify(mealLogger).replaceAllSavedMeals(listOf(favourite))
         org.junit.Assert.assertEquals(3, restored.firstValue.size)
         listOf(pending, edit).zip(restored.firstValue).forEach { (original, saved) ->
             org.junit.Assert.assertNotEquals(original.analysisJobId, saved.analysisJobId)

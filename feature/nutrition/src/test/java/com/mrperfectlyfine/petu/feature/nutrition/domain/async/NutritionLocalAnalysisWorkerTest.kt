@@ -18,11 +18,16 @@ import androidx.work.ListenableWorker.Result
 import androidx.work.WorkerParameters
 import androidx.work.impl.utils.futures.SettableFuture
 import com.mrperfectlyfine.petu.core.ai.task.LlmService
+import com.mrperfectlyfine.petu.core.ai.provider.LlmPart
 import com.mrperfectlyfine.petu.core.common.AppError
 import com.mrperfectlyfine.petu.core.common.AppResult
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
+import com.mrperfectlyfine.petu.feature.nutrition.data.model.SavedMeal
+import com.mrperfectlyfine.petu.feature.nutrition.data.model.inputContext
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.mrperfectlyfine.petu.feature.nutrition.domain.repository.MealLogger
+import com.mrperfectlyfine.petu.feature.nutrition.domain.repository.ImagePersistor
+import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async
@@ -67,34 +72,90 @@ class NutritionLocalAnalysisWorkerTest {
         verify(llm, times(1)).executeWithModelId(eq("gemini-2.5-flash"), eq(NutritionTasks.analyzeText), any(), any())
         Unit
     }
-    @Test fun editUsesPinnedTaskAndSavedDraftThenPreservesMealIdentity() = runBlocking {
+    @Test fun visionEditSendsTheOriginalFavouriteAndPhoto() = runBlocking {
+        assertEditUsesSavedDraft("local-gemma4-e2b", attachPhoto = true)
+    }
+
+    @Test fun textOnlyEditSendsTheOriginalFavouriteWithoutReadingItsPhoto() = runBlocking {
+        assertEditUsesSavedDraft("local-qwen3-0.6b-direct", attachPhoto = false)
+    }
+
+    private suspend fun assertEditUsesSavedDraft(modelId: String, attachPhoto: Boolean) {
+        val favourite = SavedMeal(name = "Weekend breakfast", imageUrl = "photo.jpg", nutrients = emptyList(),
+            calories = 230.0, protein = 14.0, carbs = 18.0, fat = 11.0, originalDescription = "Two fried eggs, toast and jam")
         val meals = mock<MealLogger>()
         val original = LoggedMeal(id = 7, foodName = "Two eggs", imageFileName = "photo.jpg", timestamp = 1234,
             nutrients = listOf(NutrientDetail("Calories", 150.0, "kcal")), googleHealthLogName = "users/test-user/dataTypes/nutrition-log/dataPoints/88",
-            analysisModelId = "local-gemma4-e2b", analysisJobId = "job", analysisStatus = "PENDING",
+            analysisModelId = modelId, analysisJobId = "job", analysisStatus = "PENDING",
             analysisInputText = "{\"foodName\":\"Two eggs with toast\",\"nutrients\":[]}",
-            analysisEditInstruction = "Only one egg")
+            analysisEditInstruction = "Only one egg", originalContext = favourite.inputContext())
         var stored = original
         whenever(meals.getMealById(7)).thenAnswer { stored }
         whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
         val llm = mock<LlmService>()
         val edited = ParsedNutritionResponse("One egg", listOf(NutrientDetail("Calories", 75.0, "kcal")))
-        whenever(llm.executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), any()))
+        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), any(), any()))
             .thenReturn(AppResult.Success(edited))
         val fitbit = mock<com.mrperfectlyfine.petu.feature.nutrition.domain.service.GoogleHealthLogService>()
-        val images = mock<com.mrperfectlyfine.petu.feature.nutrition.domain.repository.ImagePersistor>()
+        val images = mock<ImagePersistor>()
+        val photoBytes = byteArrayOf(1, 2, 3)
+        val photo = File(RuntimeEnvironment.getApplication().cacheDir, "edit-meal.jpg").apply { writeBytes(photoBytes) }
+        whenever(images.getImageFile("photo.jpg")).thenReturn(photo)
         val worker = NutritionLocalAnalysisWorker(RuntimeEnvironment.getApplication(), params(), llm, meals,
             images, fitbit, BackupStateGate(RuntimeEnvironment.getApplication()))
         assertEquals(Result.success(), worker.doWork())
         assertEquals(original.id, stored.id); assertEquals(original.timestamp, stored.timestamp)
         assertEquals(original.imageFileName, stored.imageFileName); assertEquals(original.googleHealthLogName, stored.googleHealthLogName)
+        assertEquals(original.originalContext, stored.originalContext)
         assertEquals("One egg", stored.foodName); assertEquals(75.0, stored.nutrients.first().amount, 0.0)
         assertNull(stored.analysisStatus); assertNull(stored.analysisEditInstruction); assertNull(stored.analysisInputText)
-        val parts = argumentCaptor<List<com.mrperfectlyfine.petu.core.ai.provider.LlmPart>>()
-        verify(llm).executeWithModelId(eq("local-gemma4-e2b"), eq(NutritionTasks.editWithAi), any(), parts.capture())
-        assertTrue((parts.firstValue.single() as com.mrperfectlyfine.petu.core.ai.provider.LlmPart.Text).text.contains("Two eggs with toast"))
-        verifyNoInteractions(images)
+        val parts = argumentCaptor<List<LlmPart>>()
+        verify(llm).executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), any(), parts.capture())
+        val prompt = (parts.firstValue.first() as LlmPart.Text).text
+        listOf("Two eggs with toast", "Weekend breakfast", "230.0", "Two fried eggs, toast and jam", "Only one egg")
+            .forEach { assertTrue("Expected '$it' in meal edit prompt", prompt.contains(it)) }
+        if (attachPhoto) {
+            assertArrayEquals(photoBytes, (parts.firstValue[1] as LlmPart.Image).jpegBytes)
+            verify(images).getImageFile("photo.jpg")
+        } else {
+            assertEquals(1, parts.firstValue.size)
+            verifyNoInteractions(images)
+        }
         verify(fitbit).logMealToGoogleHealthIfConnected(stored, false)
+    }
+
+    @Test fun textAnalysisKeepsTheFullDescriptionForTheNextEdit() = runBlocking {
+        val description = "Two eggs cooked in a little butter, with seeded toast and strawberry jam"
+        val modelId = "local-qwen3-0.6b-direct"
+        var stored = LoggedMeal(7, "Breakfast", null, 1234, emptyList(), analysisInputText = description,
+            analysisModelId = modelId, analysisJobId = "job", analysisStatus = "PENDING")
+        val meals = mock<MealLogger>()
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val llm = mock<LlmService>()
+        val analysis = ParsedNutritionResponse("Eggs with toast", listOf(NutrientDetail("Calories", 240.0, "kcal")))
+        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.analyzeText), any(), any()))
+            .thenReturn(AppResult.Success(analysis))
+        val context: Context = RuntimeEnvironment.getApplication()
+        val health = mock<com.mrperfectlyfine.petu.feature.nutrition.domain.service.GoogleHealthLogService>()
+        whenever(health.isSyncDisabled).thenReturn(true)
+        val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, mock(), health, BackupStateGate(context))
+        val result = worker.doWork()
+        assertEquals(stored.analysisError.orEmpty(), Result.success(), result)
+        assertNull(stored.analysisInputText)
+        assertEquals(description, stored.originalContext?.description)
+
+        stored = stored.copy(analysisModelId = modelId, analysisJobId = "job", analysisStatus = "PENDING",
+            analysisEditInstruction = "I had two of those", analysisInputText = kotlinx.serialization.json.Json.encodeToString(analysis))
+        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), any(), any()))
+            .thenReturn(AppResult.Success(analysis))
+        assertEquals(Result.success(), worker.doWork())
+        val parts = argumentCaptor<List<LlmPart>>()
+        verify(llm).executeWithModelId(eq(modelId), eq(NutritionTasks.editWithAi), any(), parts.capture())
+        val prompt = (parts.firstValue.single() as LlmPart.Text).text
+        assertTrue(prompt.contains(description))
+        assertTrue(prompt.contains("I had two of those"))
+        assertEquals(description, stored.originalContext?.description)
     }
 
     @Test fun successfulEditWithRejectedGoogleHealthSyncKeepsRetryWithoutRunningAiAgain() = runBlocking {

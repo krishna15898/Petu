@@ -358,6 +358,11 @@ preserved for explicit replacement. AI preference replacement is atomic. Older
 shell/v1 archives restore shared-model mode and clear per-app choices so device
 preferences cannot leak into a restored backup.
 
+Nutrition database v12 and backup v7 preserve original descriptions, voice
+transcripts and favourite details for later AI edits alongside the current meal.
+Original meal photos use the existing image references and backup files. Older
+records and backups default to the source information they already contain.
+
 Nutrition database v11 adds nullable `googleHealthLogName`,
 `googleHealthWriteState` and `googleHealthOperationName`, plus the device-local
 `google_health_meal_deletions` string-resource outbox. The device-only
