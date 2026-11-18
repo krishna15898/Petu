@@ -1,0 +1,137 @@
+name: Prepare Play draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published Petu release tag (for example v2.21.0)
+        required: true
+        type: string
+      testing_track:
+        description: Testing track in which to save the draft
+        required: true
+        type: choice
+        default: internal
+        options:
+          - internal
+          - alpha
+      attach_apk:
+        description: Add the Play-signed APK to the selected GitHub release
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-draft
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'krishna15898/Petu' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: play-draft-signing
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      id-token: write
+    env:
+      PLAY_RELEASE_TAG: ${{ inputs.release_tag }}
+      PLAY_TEST_TRACK: ${{ inputs.testing_track }}
+    steps:
+      - name: Check out the manual workflow revision
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify and download the matching release bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/play_draft.py prepare
+
+      - name: Set up signing JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Sign the AAB with the registered Play upload key
+        env:
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_KEY_ALIAS: ${{ vars.PLAY_UPLOAD_KEY_ALIAS }}
+          PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          PLAY_UPLOAD_CERT_SHA256: ${{ vars.PLAY_UPLOAD_CERT_SHA256 }}
+        run: python3 .github/scripts/play_draft.py sign
+
+      - name: Set up APK verification tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+
+      - name: Authenticate to the Google Play Developer API
+        id: play
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Save the testing draft
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.play.outputs.access_token }}
+          PLAY_APP_SIGNING_CERT_SHA256: ${{ vars.PLAY_APP_SIGNING_CERT_SHA256 }}
+        run: python3 .github/scripts/play_draft.py upload
+
+      - name: Retrieve and verify the Play-signed universal APK
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.play.outputs.access_token }}
+          PLAY_APP_SIGNING_CERT_SHA256: ${{ vars.PLAY_APP_SIGNING_CERT_SHA256 }}
+        run: python3 .github/scripts/play_draft.py download
+
+      - name: Retain the verified Play-signed APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: play-signed-${{ inputs.release_tag }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/petu-play-draft/petu-play-signed.apk
+            ${{ runner.temp }}/petu-play-draft/SHA256SUMS
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+
+  attach:
+    needs: prepare
+    if: inputs.attach_apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Download the verified APK from this run
+        uses: actions/download-artifact@v8
+        with:
+          name: play-signed-${{ inputs.release_tag }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: play-signed
+
+      - name: Add the Play-compatible asset to the selected release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAY_RELEASE_TAG: ${{ inputs.release_tag }}
+        working-directory: play-signed
+        run: |
+          sha256sum --check SHA256SUMS
+          gh release upload "$PLAY_RELEASE_TAG" petu-play-signed.apk --repo "$GITHUB_REPOSITORY"

@@ -63,6 +63,76 @@ An upload-ready AAB requires the approved upload identity and JAR signing; APK
 `apksigner` commands do not sign bundles. Keep unsigned preparation artifacts out of
 published releases. Do not upload or roll out from these preparation commands.
 
+## Prepare a Play draft from GitHub
+
+**Actions → Prepare Play draft → Run workflow** accepts a published stable GitHub
+release tag and its destination testing track. The Internal track is selected by
+default. Alpha is the existing closed-testing track. The owner runs this workflow
+on `main`. It reuses the signed GitHub release's original CI bundle and checks
+the release version, source, build and hashes before signing. The exact bundle is
+available for three days after the PR build. Keep the original bundle privately
+if you need to upload that version later.
+
+The workflow upload-signs the bundle and saves it as a draft. It carries forward
+active releases and stops if the selected track already has an unpublished
+release or the version code is already present. The edit stays out of review and
+its commit refuses to interrupt any review already in progress. Rollout remains
+a separate action in Play Console. The workflow downloads the Play-signed
+universal APK and verifies its package, version and app-signing fingerprint. If
+Play takes longer to generate the APK, the draft is still saved. Download
+**Signed, universal APK** from the bundle's Downloads tab in that case. The
+optional **Add the Play-signed APK** input adds `petu-play-signed.apk` to the
+selected GitHub release as a separate asset.
+
+### One-time setup
+
+1. In GitHub **Settings → Environments**, create `play-draft-signing` and select
+   only the `main` deployment branch. Add these environment secrets. The alias
+   and certificate fingerprints are public and go in environment variables.
+
+   | Secret | Value |
+   | --- | --- |
+   | `PLAY_UPLOAD_KEYSTORE_BASE64` | Base64 of the existing encrypted `petu-upload.jks` |
+   | `PLAY_UPLOAD_STORE_PASSWORD` | Existing keystore password |
+   | `PLAY_UPLOAD_KEY_PASSWORD` | Existing private-key password, if different |
+
+   From the owner's computer, stream the keystore directly into the secret:
+
+   ```bash
+   base64 < "$HOME/Petu-signing/petu-upload.jks" | tr -d '\n' | \
+     gh secret set PLAY_UPLOAD_KEYSTORE_BASE64 --repo krishna15898/Petu --env play-draft-signing
+   ```
+
+2. Enable the Google Play Android Developer API in a Google Cloud project and
+   create a service account. Invite it through **Play Console → Users and
+   permissions**. Give it Petu's read access and **Release apps to testing tracks**.
+   Set up GitHub OIDC Workload Identity Federation for that service account so the
+   workflow can get a short-lived access token. Map `attribute.repository_id` to
+   `assertion.repository_id` and restrict the provider to the repository and
+   workflow with this condition:
+
+   ```text
+   assertion.repository_id == '997015420' &&
+   assertion.ref == 'refs/heads/main' &&
+   assertion.workflow_ref == 'krishna15898/Petu/.github/workflows/play-draft.yml@refs/heads/main'
+   ```
+
+   Grant the pool principal for `attribute.repository_id/997015420` the
+   **Workload Identity User** role on the service account. See the
+   [Play API setup](https://developers.google.com/android-publisher/getting_started)
+   and [GitHub-to-Google federation setup](https://github.com/google-github-actions/auth#setup)
+   for the provider and IAM steps.
+
+3. Add the following variables to the `play-draft-signing` environment.
+
+   | Variable | Value |
+   | --- | --- |
+   | `PLAY_WIF_PROVIDER` | Full Google Cloud workload identity provider resource name |
+   | `PLAY_SERVICE_ACCOUNT` | Play-authorized service account email |
+   | `PLAY_UPLOAD_KEY_ALIAS` | Alias in the upload keystore, currently `petu-upload` |
+   | `PLAY_UPLOAD_CERT_SHA256` | SHA-256 under **Upload key certificate** in Play Console |
+   | `PLAY_APP_SIGNING_CERT_SHA256` | SHA-256 under **App signing key** for the intended Play-signed APK |
+
 ## Artifact checks
 
 Use an official, verified local bundletool installation for these checks:
