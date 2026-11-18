@@ -35,8 +35,11 @@ pushing a completed batch and marking the PR ready. Never use hosted CI to disco
 routine failures that can be caught locally. For later review fixes, verify locally
 before each batched push. Return to draft before further planned development.
 
-Ready PRs run `Android CI` APK builds automatically on open, synchronization,
-reopen and readiness. Draft PRs skip Android jobs; returning to draft cancels
+Ready PRs targeting `main` run `Android CI` APK builds automatically on open,
+synchronization, reopen and readiness. When a stacked PR merges into another PR's
+branch, the updated PR targeting `main` builds the combined changes. The signed
+GitHub release is published after that PR merges into `main`.
+Draft PRs skip Android jobs; returning to draft cancels
 obsolete verification. Labels do not start or cancel CI. Explicit manual dispatch
 can verify APKs too. Main merges skip `verify-pr` entirely and promote the retained PR APK without
 running Gradle or compiling any APK. Superseded PR runs cancel; main runs

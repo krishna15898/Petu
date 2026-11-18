@@ -1,6 +1,7 @@
 plugins {
     id("petu.android.library")
     id("petu.hilt")
+    id("petu.room")
     alias(libs.plugins.kotlinx.serialization)
 }
 
@@ -15,6 +16,7 @@ dependencies {
     api(project(":core:common"))
     implementation(project(":core:network"))
     implementation(project(":core:datastore"))
+    implementation(project(":core:database"))
     implementation(project(":core:security"))
 
     api(libs.kotlinx.serialization.json)

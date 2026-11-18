@@ -15,6 +15,7 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import com.mrperfectlyfine.petu.core.ai.catalog.ModelCatalog
 import com.mrperfectlyfine.petu.core.ai.provider.LlmPart
 import com.mrperfectlyfine.petu.core.ai.task.LlmService
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
@@ -23,6 +24,7 @@ import com.mrperfectlyfine.petu.core.common.AppResult
 import com.mrperfectlyfine.petu.core.common.toUserMessage
 import com.mrperfectlyfine.petu.core.miniapp.PetuDeepLinks
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
+import com.mrperfectlyfine.petu.feature.nutrition.data.model.MealInputContext
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionTasks
@@ -98,11 +100,15 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
             val current = mealLogger.getMealById(mealId) ?: return@withStableState null
             if (current.analysisJobId != jobId || current.analysisStatus !in setOf(
                     NutritionLocalAnalysisScheduler.STATUS_PENDING, NutritionLocalAnalysisScheduler.STATUS_RUNNING)) return@withStableState null
-            if (current.analysisModelId.isNullOrBlank()) return@withStableState null
+            val modelId = current.analysisModelId?.takeIf { it.isNotBlank() } ?: return@withStableState null
             val text = current.analysisInputText?.takeIf { it.isNotBlank() }
-            val image = if (text == null && current.analysisEditInstruction == null) current.imageFileName?.let(imagePersistor::getImageFile)?.let { file ->
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { file.readBytes() }
-            } else null
+            val usesPhoto = if (current.analysisEditInstruction != null) {
+                ModelCatalog.find(modelId)?.supportsVision == true
+            } else text == null
+            val image = current.imageFileName?.takeIf { usesPhoto }
+                ?.let(imagePersistor::getImageFile)?.let { file ->
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { file.readBytes() }
+                }
             if (text == null && image == null && current.analysisEditInstruction.isNullOrBlank()) {
                 mealLogger.updateMeal(current.copy(
                     analysisStatus = NutritionLocalAnalysisScheduler.STATUS_FAILED,
@@ -136,15 +142,17 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         if (!admitted) return Result.success()
         val edit = input.meal.analysisEditInstruction
         val task = when { edit != null -> NutritionTasks.editWithAi; input.text != null -> NutritionTasks.analyzeText; else -> NutritionTasks.analyzeImage }
-        val system = when { edit != null -> NutritionPrompts.editWithAiSystem(); input.text != null -> NutritionPrompts.analyzeTextSystem(); else -> NutritionPrompts.analyzeImageSystem() }
         val parts = when {
-            edit != null -> listOf(LlmPart.Text(NutritionPrompts.editWithAiUser(
-                input.text ?: Json.encodeToString(ParsedNutritionResponse(input.meal.foodName, input.meal.nutrients)), edit)))
+            edit != null -> buildList {
+                val draft = input.text ?: Json.encodeToString(ParsedNutritionResponse(input.meal.foodName, input.meal.nutrients))
+                add(LlmPart.Text(NutritionPrompts.editWithAiUser(draft, edit, input.meal.originalContext)))
+                input.image?.let { add(LlmPart.Image(it)) }
+            }
             input.text != null -> listOf(LlmPart.Text(input.text))
             else -> listOf(LlmPart.Image(checkNotNull(input.image)))
         }
         return when (val result = llmService.executeWithModelId(
-            modelId = checkNotNull(input.meal.analysisModelId), task = task, system = system, parts = parts,
+            modelId = checkNotNull(input.meal.analysisModelId), task = task, parts = parts,
         )) {
             is AppResult.Success -> {
                 val normalized = NutritionResultNormalizer.normalize(result.value)
@@ -158,6 +166,8 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                         nutrients = normalized.nutrients,
                         analysisStatus = null, analysisInputText = null, analysisModelId = null,
                         analysisJobId = null, analysisError = null, analysisEditInstruction = null,
+                        originalContext = latest.originalContext ?: input.text
+                            ?.takeIf { edit == null }?.let { MealInputContext(description = it) },
                         fitbitSyncError = if (fitbitLogService.isSyncDisabled) latest.fitbitSyncError else if (needsGoogleHealth) com.mrperfectlyfine.petu.feature.nutrition.domain.service.GoogleHealthLogService.PENDING_MESSAGE else null,
                         fitbitSyncAttemptId = if (fitbitLogService.isSyncDisabled) latest.fitbitSyncAttemptId else if (needsGoogleHealth) java.util.UUID.randomUUID().toString() else null,
                     ).also { mealLogger.updateMeal(it) }

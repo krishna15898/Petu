@@ -26,7 +26,6 @@ import com.mrperfectlyfine.petu.core.miniapp.PetuDeepLinks
 import com.mrperfectlyfine.petu.feature.finance.data.model.Category
 import com.mrperfectlyfine.petu.feature.finance.data.model.CategoryRule
 import com.mrperfectlyfine.petu.feature.finance.data.model.CategorySource
-import com.mrperfectlyfine.petu.feature.finance.domain.ai.FinancePrompts
 import com.mrperfectlyfine.petu.feature.finance.domain.ai.FinanceTasks
 import com.mrperfectlyfine.petu.feature.finance.domain.repository.FinanceRepository
 import com.mrperfectlyfine.petu.feature.finance.data.model.Txn
@@ -112,7 +111,6 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                     // Fields outside remembered rules keep the ordinary enrichment path.
                     val defaultTitle = if (value.title == null) llmService.executeWithModelId(
                         modelId = modelId, task = FinanceTasks.extractTitle,
-                        system = FinancePrompts.extractTitleSystem(),
                         parts = listOf(LlmPart.Text("Original transaction message:\n$message\nParsed merchant: ${claimed.merchant}")),
                     ) else null
                     if (defaultTitle is AppResult.Failure) return recordFailure(txnId, jobId, defaultTitle.error)
@@ -120,7 +118,6 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                         claimed.category == Category.OTHER && !hasCategoryRule(claimed)
                     ) llmService.executeWithModelId(
                         modelId = modelId, task = FinanceTasks.categorize,
-                        system = FinancePrompts.categorizeSystem(),
                         parts = listOf(LlmPart.Text("Original transaction message:\n$message\nParsed merchant: ${claimed.merchant}")),
                     ) else null
                     if (defaultCategory is AppResult.Failure) return recordFailure(txnId, jobId, defaultCategory.error)
@@ -158,7 +155,6 @@ class FinanceLocalAiWorker @AssistedInject constructor(
         val titleResult = llmService.executeWithModelId(
             modelId = modelId,
             task = FinanceTasks.extractTitle,
-            system = FinancePrompts.extractTitleSystem(),
             parts = listOf(
                 LlmPart.Text(
                     "Transaction message: \"$message\"\n" +
@@ -179,7 +175,6 @@ class FinanceLocalAiWorker @AssistedInject constructor(
                 llmService.executeWithModelId(
                     modelId = modelId,
                     task = FinanceTasks.categorize,
-                    system = FinancePrompts.categorizeSystem(),
                     parts = listOf(
                         LlmPart.Text(
                             "Merchant/transaction description (regex-guessed, may be uninformative): \"${original.merchant}\"\n" +
