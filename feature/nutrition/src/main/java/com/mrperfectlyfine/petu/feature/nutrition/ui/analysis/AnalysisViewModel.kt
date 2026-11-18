@@ -18,7 +18,6 @@ import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.SavedMeal
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.inputContext
 import com.mrperfectlyfine.petu.feature.nutrition.data.dto.ParsedNutritionResponse
-import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionPrompts
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.mrperfectlyfine.petu.feature.nutrition.domain.service.GoogleHealthLogService
@@ -206,7 +205,6 @@ class AnalysisViewModel @Inject constructor(
             PetuDiagnostics.event("nutrition.analysis", "image_request_started")
             val result = llmService.execute(
                 task = NutritionTasks.analyzeImage,
-                system = NutritionPrompts.analyzeImageSystem(),
                 parts = listOf(LlmPart.Image(imageBitmap.toJpegBytes())),
             )
             PetuDiagnostics.event("nutrition.analysis", "image_request_finished")

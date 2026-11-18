@@ -32,7 +32,6 @@ class LlmFinanceCategorizer @Inject constructor(
     override suspend fun categorize(merchantRaw: String, messageBody: String): Category? {
         val result = llmService.execute(
             task = FinanceTasks.categorize,
-            system = FinancePrompts.categorizeSystem(),
             parts = listOf(
                 LlmPart.Text(
                     "Merchant/transaction description (regex-guessed, may be uninformative): \"$merchantRaw\"\n" +

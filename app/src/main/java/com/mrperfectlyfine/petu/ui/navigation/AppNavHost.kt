@@ -36,6 +36,7 @@ import com.mrperfectlyfine.petu.core.sharing.ui.PeopleScreen
 import com.mrperfectlyfine.petu.ui.dashboard.DashboardScreen
 import com.mrperfectlyfine.petu.ui.profile.ProfileScreen
 import com.mrperfectlyfine.petu.ui.settings.AiProviderKeysScreen
+import com.mrperfectlyfine.petu.ui.settings.AiPromptsScreen
 import com.mrperfectlyfine.petu.ui.settings.BackupRestoreScreen
 import com.mrperfectlyfine.petu.ui.settings.ModelSelectionScreen
 import com.mrperfectlyfine.petu.ui.settings.AboutUsScreen
@@ -222,6 +223,7 @@ fun AppNavHost(
                 deepLinks = listOf(navDeepLink<ModelSelectionRoute>(basePath = "petu://settings/ai-models")),
             ) { ModelSelectionScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<AiProviderKeysRoute> { AiProviderKeysScreen(onNavigateBack = { navController.popBackStack() }) }
+            composable<AiPromptsRoute> { AiPromptsScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<WalkthroughRoute> {
                 com.mrperfectlyfine.petu.ui.walkthrough.WalkthroughScreen(
                     onFinish = { navController.popBackStack() }, onClose = { navController.popBackStack() },
@@ -240,6 +242,7 @@ fun AppNavHost(
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToModelSelection = { navController.navigate(ModelSelectionRoute) },
                     onNavigateToAiProviderKeys = { navController.navigate(AiProviderKeysRoute) },
+                    onNavigateToAiPrompts = { navController.navigate(AiPromptsRoute) },
                     onNavigateToBackupRestore = { navController.navigate(BackupRestoreRoute) },
                     onNavigateToPeople = { navController.navigate(PeopleRoute) },
                     miniAppSettingsEntries = visibleApps.flatMap { it.settingsEntries },
