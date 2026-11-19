@@ -65,31 +65,44 @@ published releases. Do not upload or roll out from these preparation commands.
 
 ## Prepare a Play draft from GitHub
 
-**Actions → Prepare Play draft → Run workflow** accepts a published stable GitHub
-release tag and its destination testing track. The Internal track is selected by
-default. Alpha is the existing closed-testing track. The owner runs this workflow
-on `main`. It reuses the signed GitHub release's original CI bundle and checks
-the release version, source, build and hashes before signing. The exact bundle is
-available for three days after the PR build. Keep the original bundle privately
-if you need to upload that version later.
+Open **Actions → Prepare Play draft → Run workflow** on `main`. Leave the
+release as `latest` to use GitHub's latest published stable release, or copy an
+exact tag from [Petu releases](https://github.com/krishna15898/Petu/releases).
+The workflow resolves the tag once and uses it for the draft and both downloads.
+GitHub's native form supports fixed dropdown options. The Releases page lets
+you browse older tags newest first.
 
-The workflow upload-signs the bundle and saves it as a draft. It carries forward
-active releases and stops if the selected track already has an unpublished
-release or the version code is already present. The workflow requests a draft
-commit and asks Play to hold changes for review. If Play explicitly requires
+| Destination | Who can receive the update after rollout |
+| --- | --- |
+| `internal` (default) | The internal testing group |
+| `alpha` | Petu's existing invited closed testers, including the production-access test |
+| `beta` | People who join the open test. For new personal accounts, Play unlocks open testing after granting production access. |
+
+For a first upload, the workflow verifies the selected release's original CI
+bundle and signs it with the upload key. This bundle is retained for three days
+after the PR build. To move an existing Play version to another track, select the
+same tag and the new destination. The workflow verifies the Play-signed APK's
+package, version code, version name and certificate before reusing that bundle.
+This works after the original CI bundle expires. Only the destination track
+is edited. A destination with an unpublished release or the same active version
+stops the run before the track update.
+
+The workflow carries forward active releases, commits a draft and asks Play
+to hold changes for review. If Play explicitly requires
 omitting that optional parameter, it commits the same draft with the active-review
 protection still enabled. Other commit errors stop the run and report Play's
-reason when available. Rollout remains
-a separate action in Play Console. A 404 during the release-history check stops
+reason when available. You control rollout in Play Console. A 404 during the release-history check stops
 the workflow before upload. Check the named track under **Testing** in Play Console.
 After merging a workflow fix, start a fresh run on `main` to use the updated code.
 
-The workflow downloads the Play-signed
-universal APK and verifies its package, version and app-signing fingerprint. If
-Play takes longer to generate the APK, the draft is still saved. Download
-**Signed, universal APK** from the bundle's Downloads tab in that case. The
-optional **Add the Play-signed APK** input adds `petu-play-signed.apk` to the
-selected GitHub release as a separate asset.
+For a first upload, the workflow downloads and verifies the universal APK after
+Play saves the draft. If APK generation takes longer, you can later download
+**Signed, universal APK** from the bundle's Downloads tab. The
+run artifact contains the verified APK for three days. Select **Also attach the
+verified Play-signed APK** to make `petu-play-signed.apk` downloadable from the
+selected GitHub Release as well. An identical existing attachment is accepted.
+This checkbox only controls where the file is available. Play signs the APK
+in either case.
 
 ### One-time setup
 
