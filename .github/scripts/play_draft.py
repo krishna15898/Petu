@@ -29,7 +29,7 @@ BUNDLE = "petu-release-unsigned.aab"
 SIGNED_BUNDLE = "petu-release-upload-signed.aab"
 APK = "petu-play-signed.apk"
 MAX_BUNDLE = 512 * 1024**2  # Matches the retained bundle contract.
-TEST_TRACKS = {"internal", "alpha"}
+TEST_TRACKS = {"internal": "Internal testing", "alpha": "Closed testing (Alpha)", "beta": "Open testing (Beta)"}
 PLAY_HOST = "https://androidpublisher.googleapis.com"
 APP = f"/androidpublisher/v3/applications/{delivery.PACKAGE}"
 
@@ -41,12 +41,17 @@ def fingerprint(value):
     return value
 
 
-def release_bundle(tag, directory):
-    if not ci.SEMVER.fullmatch(tag):
-        raise ValueError("Select a published stable GitHub release, for example v2.21.0")
+def select_release(tag, directory):
     repo = f"repos/{delivery.REPO}"
-    release = ci.api(f"{repo}/releases/tags/{tag}")
-    if release.get("draft") is not False or release.get("prerelease") is not False or release.get("tag_name") != tag:
+    if tag == "latest":
+        release = ci.api(f"{repo}/releases/latest")
+        tag = release["tag_name"]
+    elif ci.SEMVER.fullmatch(tag):
+        release = ci.api(f"{repo}/releases/tags/{tag}")
+    else:
+        raise ValueError("Enter latest or a published stable release tag, for example v2.21.4")
+    if (not ci.SEMVER.fullmatch(tag) or release.get("draft") is not False
+            or release.get("prerelease") is not False or release.get("tag_name") != tag):
         raise ValueError("Select a published stable GitHub release")
     assets = [asset for asset in release["assets"] if asset["name"] == "signed-build.json"]
     if len(assets) != 1 or not 0 < assets[0]["size"] <= 64 * 1024:
@@ -75,7 +80,14 @@ def release_bundle(tag, directory):
         or run["id"] != run_id or run["run_attempt"] != attempt
     ):
         raise ValueError("The release's original candidate run could not be verified")
-    name = f"play-bundle-pr-{pr['number']}-{run_id}-{attempt}"
+    ci.summary(f"Selected {tag}, version code {code}, from successful Android CI run {run_id}.")
+    return tag, pr["number"]
+
+
+def release_bundle(record, pr_number, directory):
+    repo = f"repos/{delivery.REPO}"
+    run_id, attempt = record["candidate_run_id"], record["candidate_run_attempt"]
+    name = f"play-bundle-pr-{pr_number}-{run_id}-{attempt}"
     artifacts = ci.api(f"{repo}/actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
     matches = [artifact for artifact in artifacts if artifact["name"] == name]
     if len(matches) != 1 or matches[0]["expired"]:
@@ -99,9 +111,9 @@ def release_bundle(tag, directory):
         manifest = json.loads(zipped.read(ci.MANIFEST_NAME))
         expected = {
             "schema": 1, "repository": delivery.REPO, "workflow": ci.WORKFLOW,
-            "artifact_kind": "unsigned_play_bundle", "pr_number": pr["number"],
+            "artifact_kind": "unsigned_play_bundle", "pr_number": pr_number,
             "pr_head_sha": record["candidate_head_sha"], "tested_merge_sha": record["candidate_merge_sha"],
-            "run_id": run_id, "run_attempt": attempt, "version": tag[1:], "version_code": code,
+            "run_id": run_id, "run_attempt": attempt, "version": record["version_name"], "version_code": record["version_code"],
             "source_fingerprint": record["source_fingerprint"], "inputs_sha256": record["candidate_inputs_sha256"],
             "apk_sha256": record["candidate_unsigned_sha256"],
         }
@@ -111,7 +123,6 @@ def release_bundle(tag, directory):
             shutil.copyfileobj(source, dest)
     if ci.file_hash(directory / BUNDLE) != manifest["aab_sha256"]:
         raise ValueError("Bundle SHA-256 mismatch")
-    ci.summary(f"Selected {tag}, version code {code}, from successful Android CI run {run_id}.")
 
 
 def sign_bundle(directory):
@@ -189,9 +200,9 @@ class Play:
                 raise RuntimeError(f"Google Play {operation} timed out or failed to connect. Check Play Console before retrying.") from None
 
 
-def save_draft(play, track, tag, code, signed_bundle):
+def prepare_edit(play, track, code):
     if track not in TEST_TRACKS:
-        raise ValueError("Choose the Alpha or Internal testing track")
+        raise ValueError("Choose internal, alpha (closed testing), or beta (open testing)")
     # The release reader includes unpublished console drafts. An edit snapshot
     # also protects against concurrent Play Console writes while this job runs.
     edit_id = play.request("POST", "/edits", "open edit", payload={})["id"]
@@ -203,10 +214,10 @@ def save_draft(play, track, tag, code, signed_bundle):
             raise
         raise ValueError(
             f"Play returned HTTP 404 for {releases_path} on {delivery.PACKAGE}. "
-            "Check the selected testing track in Play Console. The bundle upload has not started."
+            f"Check that {TEST_TRACKS[track]} is available in Play Console. The bundle upload has not started."
         ) from None
     if any(item["releaseLifecycleState"] != "RELEASE_LIFECYCLE_STATE_PUBLISHED" for item in existing.get("releases", [])):
-        raise ValueError("This track already has an unpublished release. Review it in Play Console or choose the other testing track.")
+        raise ValueError("This track already has an unpublished release. Review it in Play Console or choose another testing track.")
     edit = f"/edits/{quote(edit_id, safe='')}"
     current = play.request("GET", f"{edit}/tracks/{track}", f"read {track} testing track")
     track_id = current["track"]
@@ -216,12 +227,28 @@ def save_draft(play, track, tag, code, signed_bundle):
     releases = current.get("releases", [])
     if any(release["status"] == "draft" for release in releases):
         raise ValueError("This track already has a draft. Review it in Play Console.")
+    if any(str(code) in release.get("versionCodes", []) for release in releases):
+        raise ValueError(f"Version code {code} is already on {TEST_TRACKS[track]}.")
     bundles = play.request("GET", f"{edit}/bundles", "read uploaded bundles").get("bundles", [])
-    if any(int(bundle["versionCode"]) == code for bundle in bundles):
-        raise ValueError(f"Play already has version code {code}. Select that bundle in Play Console.")
-    uploaded = play.request("POST", f"{edit}/bundles?uploadType=media", "upload bundle", upload=signed_bundle)
-    if int(uploaded["versionCode"]) != code or uploaded["sha256"].lower() != ci.file_hash(signed_bundle):
-        raise ValueError("Play received a bundle whose version or SHA-256 differs from the upload")
+    return {"path": edit, "track": track, "target": current,
+            "reuse_bundle": any(int(bundle["versionCode"]) == code for bundle in bundles)}
+
+
+def save_draft(play, plan, record, directory):
+    tag, code = record["tag"], record["version_code"]
+    edit = plan["path"]
+    track_id = plan["target"]["track"]
+    releases = plan["target"].get("releases", [])
+    if plan["reuse_bundle"]:
+        # Play binds a version code to one immutable bundle within a package.
+        # Verify its actual APK against the selected release before changing tracks.
+        download_apk(play, directory, record)
+        ci.summary(f"Reusing verified Play version {code} for {tag}.")
+    else:
+        signed_bundle = directory / SIGNED_BUNDLE
+        uploaded = play.request("POST", f"{edit}/bundles?uploadType=media", "upload bundle", upload=signed_bundle)
+        if int(uploaded["versionCode"]) != code or uploaded["sha256"].lower() != ci.file_hash(signed_bundle):
+            raise ValueError("Play received a bundle whose version or SHA-256 differs from the upload")
     draft = {"name": f"Petu {tag}", "versionCodes": [str(code)], "status": "draft"}
     saved = play.request("PUT", f"{edit}/tracks/{track_id}", "prepare testing draft",
                          payload={"track": track_id, "releases": [*releases, draft]})
@@ -237,7 +264,7 @@ def save_draft(play, track, tag, code, signed_bundle):
             raise
         ci.summary("Play explicitly required omitting changesNotSentForReview for this draft.")
         play.request("POST", commit, "commit testing draft")
-    ci.summary(f"Play Console saved {tag} ({code}) as a draft on the `{track}` testing track.")
+    ci.summary(f"Play Console saved {tag} ({code}) as a draft on {TEST_TRACKS[plan['track']]}.")
 
 
 def download_apk(play, directory, record):
@@ -260,7 +287,7 @@ def download_apk(play, directory, record):
         if attempt < 6:
             time.sleep(10)
     else:
-        raise ValueError("The draft is saved. Its universal APK is still unavailable for the configured certificate. Check the Downloads tab in Play Console.")
+        raise ValueError("The universal APK is unavailable for the configured certificate. Check the bundle's Downloads tab in Play Console.")
     output = directory / APK
     play.request("GET", f"{path}/downloads/{quote(matching[0], safe='')}:download?alt=media",
                  "download universal APK", download=output)
@@ -277,21 +304,30 @@ def download_apk(play, directory, record):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("step", choices=("prepare", "sign", "upload", "download"))
+    parser.add_argument("step", choices=("select", "plan", "bundle", "sign", "upload", "download"))
     args = parser.parse_args()
     directory = ci.temp_file("petu-play-draft")
-    tag = os.environ["PLAY_RELEASE_TAG"]
-    if args.step == "prepare":
+    if args.step == "select":
         directory.mkdir()
-        release_bundle(tag, directory)
+        tag, pr_number = select_release(os.environ["PLAY_RELEASE_TAG"], directory)
+        ci.output("release_tag", tag)
+        ci.output("pr_number", pr_number)
+        return
+    record = json.loads((directory / "signed-build.json").read_text())
+    if args.step == "bundle":
+        release_bundle(record, int(os.environ["PLAY_PR_NUMBER"]), directory)
     elif args.step == "sign":
         sign_bundle(directory)
     else:
-        record = json.loads((directory / "signed-build.json").read_text())
         fingerprint(os.environ.get("PLAY_APP_SIGNING_CERT_SHA256", ""))
         play = Play(os.environ.get("PLAY_ACCESS_TOKEN"))
-        if args.step == "upload":
-            save_draft(play, os.environ["PLAY_TEST_TRACK"], tag, record["version_code"], directory / SIGNED_BUNDLE)
+        plan_path = directory / "play-edit.json"
+        if args.step == "plan":
+            plan = prepare_edit(play, os.environ["PLAY_TEST_TRACK"], record["version_code"])
+            plan_path.write_text(json.dumps(plan))
+            ci.output("reuse_bundle", plan["reuse_bundle"])
+        elif args.step == "upload":
+            save_draft(play, json.loads(plan_path.read_text()), record, directory)
         else:
             download_apk(play, directory, record)
 
