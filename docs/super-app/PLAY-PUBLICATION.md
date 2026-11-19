@@ -75,8 +75,11 @@ if you need to upload that version later.
 
 The workflow upload-signs the bundle and saves it as a draft. It carries forward
 active releases and stops if the selected track already has an unpublished
-release or the version code is already present. The edit stays out of review and
-its commit refuses to interrupt any review already in progress. Rollout remains
+release or the version code is already present. The workflow requests a draft
+commit and asks Play to hold changes for review. If Play explicitly requires
+omitting that optional parameter, it commits the same draft with the active-review
+protection still enabled. Other commit errors stop the run and report Play's
+reason when available. Rollout remains
 a separate action in Play Console. A 404 during the release-history check stops
 the workflow before upload. Check the named track under **Testing** in Play Console.
 After merging a workflow fix, start a fresh run on `main` to use the updated code.
