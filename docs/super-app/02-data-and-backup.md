@@ -330,10 +330,17 @@ Current coverage:
 
 | Domain | Backed up |
 |---|---|
-| Shell | accent theme, shared AI model, per-mini-app models/shared-mode preference, profile name/photo, nearby-sharing preference |
+| Shell | accent theme, AI model selections and custom prompt instructions, profile name/photo, nearby-sharing preference, Home widget sizes/order/visibility and mini-app shortcut order |
 | Nutrition | logged meals (including pending local-analysis input/status/model/job generation), saved meals, targets, target-setting profile, referenced meal images |
-| Finance / Spends | accounts and transactions (including pending local-enrichment status/model/job generation), original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts |
+| Finance / Spends | accounts and transactions (including pending local-enrichment status/model/job generation), original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts, and settlement history |
 | Period | personal cycle/symptom rows and length overrides; partner links/key and stream bindings, received records/delete tombstones, sent-record/error state, ordered outbox/statuses and digest receipts |
+
+Finance backup v17 adds settlement history from the Finance Room v16 table.
+Each batch retains its friend and original share breakdown. Group IDs keep the
+settlement attached when restored ledger row IDs differ. Older backups default
+to empty settlement history. Import validates the per-share amounts against
+preceding settlement batches and applies history in the same transaction as
+the ledger. Recovery restores the staged history.
 
 Deliberate exclusions are device-bound or re-creatable rather than user content:
 provider/API secrets and Google Health account bindings (plus legacy Fitbit OAuth tokens), the backup password and persisted SAF
@@ -341,11 +348,24 @@ folder permission, the nearby-sharing private identity key, downloaded local-mod
 binaries, temporary download parts, caches, and derived indexes. The selected local
 model id *is* backed up; the model file is re-downloaded after restore.
 
+Shell backup v6 stores custom AI prompts by task ID and built-in base version.
+Restoring an older archive uses the current built-in prompts. Built-in
+instructions and required response formats ship with the app.
+
+Shell backup v5 stores Home customizations. Older archives restore the default
+Home layout. Widget visibility and size are distinct from shortcut order, so
+hiding a widget never removes its app shortcut.
+
 Shell backup v4 adds optional `useSameModelForAll` and `miniAppModelIds`. Import
 validates app IDs and nonblank model IDs before any writes; retired model IDs are
 preserved for explicit replacement. AI preference replacement is atomic. Older
 shell/v1 archives restore shared-model mode and clear per-app choices so device
 preferences cannot leak into a restored backup.
+
+Nutrition database v12 and backup v7 preserve original descriptions, voice
+transcripts and favourite details for later AI edits alongside the current meal.
+Original meal photos use the existing image references and backup files. Older
+records and backups default to the source information they already contain.
 
 Nutrition database v11 adds nullable `googleHealthLogName`,
 `googleHealthWriteState` and `googleHealthOperationName`, plus the device-local
@@ -472,7 +492,7 @@ retry so a successful retry can be followed by a current backup. This
 folder/delivery-specific error is excluded from the typed backup contributors,
 alongside backup folder/password permissions.
 
-Automatic backup settings expose only Enable automatic backups and the selected folder. Every successful automatic backup replaces `petu_auto_backup.petu`, including installations that previously disabled overwrite. Write the complete encrypted replacement first; preserve the previous backup if export fails. If the document provider cannot delete or rename, retain the complete replacement rather than losing it. Manual export and restore retain their existing behavior.
+Automatic backup settings expose only Enable automatic backups and the selected folder. Every successful automatic backup replaces `petu_auto_backup.petu`, including installations that previously disabled overwrite. Petu Preview uses `petu_preview_auto_backup.petu` so the two installations can safely use the same folder. Write the complete encrypted replacement first; preserve the previous backup if export fails. If the document provider cannot delete or rename, retain the complete replacement rather than losing it. Manual export and restore retain their existing behavior.
 
 
 Removed mini-app domains are not registered or included in new exports. A regression

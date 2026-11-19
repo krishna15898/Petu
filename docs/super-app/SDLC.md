@@ -35,8 +35,11 @@ pushing a completed batch and marking the PR ready. Never use hosted CI to disco
 routine failures that can be caught locally. For later review fixes, verify locally
 before each batched push. Return to draft before further planned development.
 
-Ready PRs run `Android CI` APK builds automatically on open, synchronization,
-reopen and readiness. Draft PRs skip Android jobs; returning to draft cancels
+Ready PRs targeting `main` run `Android CI` APK builds automatically on open,
+synchronization, reopen and readiness. When a stacked PR merges into another PR's
+branch, the updated PR targeting `main` builds the combined changes. The signed
+GitHub release is published after that PR merges into `main`.
+Draft PRs skip Android jobs; returning to draft cancels
 obsolete verification. Labels do not start or cancel CI. Explicit manual dispatch
 can verify APKs too. Main merges skip `verify-pr` entirely and promote the retained PR APK without
 running Gradle or compiling any APK. Superseded PR runs cancel; main runs
@@ -104,6 +107,26 @@ plans or progress records. If direct upload is unavailable to the agent, report 
 limitation; do not silently choose another image host. No generated mockups.
 Flag unsupported live/device checks accurately. Do not merge without user authority;
 a request for autonomous merge-on-green is a scoped override for that run only.
+
+## Test a pull request on your phone
+
+1. In GitHub, open **Actions → Petu Preview APK → Run workflow**. Choose the PR's
+   source branch under **Use workflow from** (or choose `main`), then run it.
+   The branch must include the Preview workflow and build type.
+2. On your phone, sign in to GitHub, open that run and tap **Download Petu Preview**
+   in its summary. Open the APK and allow installation from that source if Android
+   prompts. The download is available for three days.
+3. For each new revision you want to try, start a new run and install its APK over
+   Preview. Each run has a higher Preview version code, including when switching
+   branches. Choose a branch with a compatible data schema to keep its test records.
+
+**Petu Preview** (`com.mrperfectlyfine.petu.preview`) installs alongside Petu.
+Each has its own records, permissions and automatic backup filename. Nearby sharing
+tests use Preview on both phones. Use test data and APKs from trusted branches of
+this repository because Preview uses the repository's shared debug signing key.
+
+The manual workflow builds one APK. When a change is ready to ship, use the
+regular release procedure and test the release candidate through Play.
 
 ## Release procedure
 

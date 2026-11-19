@@ -1,7 +1,6 @@
 package com.mrperfectlyfine.petu.feature.nutrition.ui.nutrition
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.mrperfectlyfine.petu.core.miniapp.DashboardWidgetSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -32,13 +32,13 @@ import com.mrperfectlyfine.petu.core.designsystem.theme.PetuInkMuted
 /** Nutrition's shell-dashboard card slot - see MiniApp.dashboardCard. Owns its own ViewModel. */
 @Composable
 fun NutritionDashboardCard(
-    onOpenApp: () -> Unit,
+    size: DashboardWidgetSize,
     modifier: Modifier = Modifier,
     viewModel: NutritionDashboardViewModel = hiltViewModel(),
 ) {
     val summary by viewModel.summary.collectAsStateWithLifecycle()
 
-    PetuOutlineCard(modifier = modifier.fillMaxWidth().fillMaxHeight().clickable(onClick = onOpenApp)) {
+    PetuOutlineCard(modifier = modifier.fillMaxWidth().fillMaxHeight()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             CategoryDot(color = AppTints.Nutrition.accent)
             SectionLabel(text = "Nutrition")
@@ -61,6 +61,26 @@ fun NutritionDashboardCard(
                 progressColor = AppTints.Nutrition.accent,
                 modifier = Modifier.padding(top = 10.dp),
             )
+        }
+        if (size != DashboardWidgetSize.COMPACT) {
+            val expanded = size == DashboardWidgetSize.EXPANDED
+            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                summary.nutrients.take(if (expanded) 5 else 3).forEach { nutrient ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(nutrient.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        val target = nutrient.target
+                        Text(if (expanded && target != null) "${nutrient.consumed} / $target g" else "${nutrient.consumed} g",
+                            style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+                    }
+                    if (expanded && (nutrient.target ?: 0) > 0) {
+                        NutritionBar(
+                            percent = (100.0 * nutrient.consumed / checkNotNull(nutrient.target)).toInt(),
+                            trackColor = AppTints.Nutrition.container,
+                            progressColor = AppTints.Nutrition.accent,
+                        )
+                    }
+                }
+            }
         }
     }
 }

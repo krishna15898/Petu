@@ -1,3 +1,11 @@
+// Included builds resolve their plugin classpaths independently of the root build.
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
 dependencyResolutionManagement {
     repositories {
         google()

@@ -29,7 +29,7 @@ class RuleAnalysisServiceTest {
         val rule = AnalysisRule(id = "rule", name = "Swiggy", matchText = "example",
             fields = "category", prompt = "Choose a category for each new message.", exampleMessage = "Paid INR 680 to SWIGGY.")
         val llm = mock<LlmService>()
-        whenever(llm.executeWithModelId(eq("model"), eq(FinanceTasks.analyzeRule), eq(FinancePrompts.analyzeRuleSystem(rule.prompt)), any()))
+        whenever(llm.executeWithModelId(eq("model"), eq(FinanceTasks.analyzeRule), eq(FinancePrompts.savedRuleInstructions(rule.prompt)), any()))
             .thenReturn(AppResult.Success(response))
         val raw = rule.exampleRawMessage()
         val result = RuleAnalysisService(llm).analyze(rule, raw, TemplateParser.parse(raw), "model")
@@ -53,7 +53,7 @@ class RuleAnalysisServiceTest {
         val system = argumentCaptor<String>()
         val parts = argumentCaptor<List<LlmPart>>()
         verify(llm).executeWithModelId(eq("chosen-model"), eq(FinanceTasks.analyzeRule), system.capture(), parts.capture())
-        assertTrue(system.firstValue.contains("150.50")) // Base amount-unit instruction accompanies the editable prompt.
+        assertTrue(FinanceTasks.analyzeRule.prompt!!.outputRules.contains("150.50")) // Base amount-unit instruction accompanies the editable prompt.
         assertTrue(system.firstValue.endsWith(rule.prompt))
         val request = (parts.firstValue.single() as LlmPart.Text).text
         assertTrue(request.contains("Matching message format:\n${rule.matchText}"))
@@ -65,7 +65,7 @@ class RuleAnalysisServiceTest {
         val rule = AnalysisRule(id = "rule", name = "Swiggy", matchText = "example",
             fields = "title,category", prompt = "Extract a title and category.", exampleMessage = "Paid INR 680 to SWIGGY.")
         val llm = mock<LlmService>()
-        whenever(llm.executeWithModelId(eq("model"), eq(FinanceTasks.analyzeRule), eq(FinancePrompts.analyzeRuleSystem(rule.prompt)), any()))
+        whenever(llm.executeWithModelId(eq("model"), eq(FinanceTasks.analyzeRule), eq(FinancePrompts.savedRuleInstructions(rule.prompt)), any()))
             .thenReturn(AppResult.Success(RuleAnalysisResult(title = "Swiggy")))
         val raw = rule.exampleRawMessage()
         assertTrue(RuleAnalysisService(llm).analyze(rule, raw, TemplateParser.parse(raw), "model") is AppResult.Failure)

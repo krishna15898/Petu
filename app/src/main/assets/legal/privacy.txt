@@ -14,6 +14,8 @@ Downloaded local models process supported requests on your device. Downloading a
 
 If you select an online AI model, the relevant text, photos, meal-edit instructions or target-setting details are sent directly to the selected provider. Automatic transaction analysis can send transaction notification text from apps you choose to track. Model choices can differ between mini apps. Online providers handle requests under their own privacy, retention and billing terms; local storage in Petu does not prevent those providers retaining information.
 
+Petu saves original meal descriptions, including voice transcripts, and favourite meal details with the meal. When you edit with AI, the selected model receives the correction, current meal details and available original context. This includes the saved meal photo when the model supports images.
+
 Petu does not opt you in to provider training or data-sharing programs. If you separately enable an OpenAI sharing incentive, eligible requests and responses may be used by OpenAI to improve models. Review the provider's controls before sending sensitive information. API billing is separate from chat subscriptions.
 
 Foreign-currency conversion
@@ -32,7 +34,7 @@ Meal photos are selected through Android's system picker or taken with camera pe
 
 Optional sharing
 
-Nearby sharing uses Wi-Fi/local-network discovery and exchanges the profile information needed to identify participating devices. Expense splits and period information are shared only through the sharing features you choose and approve. Each direction of period sharing is controlled separately. Recipients keep independent copies, and removing a local record or disconnecting does not guarantee a recipient has deleted their copy.
+Nearby sharing uses Wi-Fi/local-network discovery and exchanges the profile information needed to identify participating devices. Expense splits and period information are shared only through the sharing features you choose and approve. Period sharing requires an accepted invitation and consent from the person sharing their history. Recipients keep independent copies, and removing a local record or disconnecting does not guarantee a recipient has deleted their copy.
 
 Backups and deletion
 

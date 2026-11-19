@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,6 +36,7 @@ import com.mrperfectlyfine.petu.core.sharing.ui.PeopleScreen
 import com.mrperfectlyfine.petu.ui.dashboard.DashboardScreen
 import com.mrperfectlyfine.petu.ui.profile.ProfileScreen
 import com.mrperfectlyfine.petu.ui.settings.AiProviderKeysScreen
+import com.mrperfectlyfine.petu.ui.settings.AiPromptsScreen
 import com.mrperfectlyfine.petu.ui.settings.BackupRestoreScreen
 import com.mrperfectlyfine.petu.ui.settings.ModelSelectionScreen
 import com.mrperfectlyfine.petu.ui.settings.AboutUsScreen
@@ -104,8 +106,21 @@ fun AppNavHost(
         }
     }
 
+    val promptApp = deepLinkIntent?.data?.takeIf { it.scheme == "petu" }?.let { uri ->
+        visibleApps.firstOrNull { app ->
+            app.manifest.id == uri.host && app.appPrompt?.notificationPath == uri.path
+        }
+    }
+    visibleApps.forEach { app ->
+        key(app.manifest.id) { app.appPrompt?.content?.invoke(promptApp == app) }
+    }
+
     LaunchedEffect(deepLinkIntent) {
         val incoming = deepLinkIntent ?: return@LaunchedEffect
+        if (promptApp != null) {
+            onDeepLinkHandled()
+            return@LaunchedEffect
+        }
         when (incoming.data?.host) {
             "settings" -> {
                 activeMiniAppId = null
@@ -208,6 +223,7 @@ fun AppNavHost(
                 deepLinks = listOf(navDeepLink<ModelSelectionRoute>(basePath = "petu://settings/ai-models")),
             ) { ModelSelectionScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<AiProviderKeysRoute> { AiProviderKeysScreen(onNavigateBack = { navController.popBackStack() }) }
+            composable<AiPromptsRoute> { AiPromptsScreen(onNavigateBack = { navController.popBackStack() }) }
             composable<WalkthroughRoute> {
                 com.mrperfectlyfine.petu.ui.walkthrough.WalkthroughScreen(
                     onFinish = { navController.popBackStack() }, onClose = { navController.popBackStack() },
@@ -226,6 +242,7 @@ fun AppNavHost(
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToModelSelection = { navController.navigate(ModelSelectionRoute) },
                     onNavigateToAiProviderKeys = { navController.navigate(AiProviderKeysRoute) },
+                    onNavigateToAiPrompts = { navController.navigate(AiPromptsRoute) },
                     onNavigateToBackupRestore = { navController.navigate(BackupRestoreRoute) },
                     onNavigateToPeople = { navController.navigate(PeopleRoute) },
                     miniAppSettingsEntries = visibleApps.flatMap { it.settingsEntries },

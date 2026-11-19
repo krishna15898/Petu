@@ -1,6 +1,7 @@
 package com.mrperfectlyfine.petu.core.ai.provider.chatgpt
 
 import java.net.InetAddress
+import com.mrperfectlyfine.petu.core.common.PetuInstallation
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.net.URI
@@ -13,7 +14,11 @@ internal data class AuthorizationCode(val code: String, val clientId: String)
 
 /** The authorization code stays on a device-only loopback socket, never an
  * exported Android deep link. Unrelated requests cannot consume the attempt. */
-internal class ChatGptCallback(private val state: String, private val savedClientId: String?) : AutoCloseable {
+internal class ChatGptCallback(
+    private val state: String,
+    private val savedClientId: String?,
+    private val installation: PetuInstallation,
+) : AutoCloseable {
     private val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 1000 }
     val redirectUri = "http://127.0.0.1:${server.localPort}/auth/callback"
 
@@ -64,7 +69,7 @@ internal class ChatGptCallback(private val state: String, private val savedClien
                 }
                 val page = if (accepted) "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Return to Petu</title>" +
                     "<h1>Return to Petu</h1><p>Petu will finish checking your ChatGPT connection.</p>" +
-                    "<a href=\"petu://settings/ai-models\">Open Petu</a><script>history.replaceState(null, '', '/auth/complete')</script></html>"
+                    "<a href=\"${installation.linkScheme}://settings/ai-models\">Open Petu</a><script>history.replaceState(null, '', '/auth/complete')</script></html>"
                 else "Invalid sign-in request. Return to the browser tab that started sign-in."
                 val bytes = page.toByteArray(Charsets.UTF_8)
                 try {
