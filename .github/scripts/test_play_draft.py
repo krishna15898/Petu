@@ -48,12 +48,33 @@ class PlayDraftTest(unittest.TestCase):
                     self.save()
                 self.assertEqual(self.play.request.call_count, 2)
 
-    def test_internal_selection_uses_plays_qa_track_alias(self):
+    def test_internal_history_uses_internal_and_writes_to_the_track_returned_by_the_edit(self):
+        for edit_track in ("internal", "qa"):
+            with self.subTest(edit_track=edit_track):
+                self.play.reset_mock()
+                responses = self.responses()
+                responses[2]["track"] = responses[5]["track"] = edit_track
+                self.play.request.side_effect = responses
+                self.save("internal")
+                calls = self.play.request.call_args_list
+                self.assertEqual(calls[1].args[:2], ("GET", "/tracks/internal/releases"))
+                self.assertEqual(calls[2].args[:2], ("GET", "/edits/1234/tracks/internal"))
+                self.assertEqual(calls[5].args[:2], ("PUT", f"/edits/1234/tracks/{edit_track}"))
+                self.assertEqual(calls[5].kwargs["payload"]["track"], edit_track)
+
+    def test_missing_history_stops_before_upload(self):
+        self.play.request.side_effect = [{"id": "1234"}, draft.PlayError("read internal release history", 404)]
+        with self.assertRaisesRegex(ValueError, "HTTP 404 for /tracks/internal/releases"):
+            self.save("internal")
+        self.assertEqual(self.play.request.call_count, 2)
+
+    def test_unexpected_track_cannot_redirect_upload(self):
         responses = self.responses()
-        responses[2]["track"] = responses[5]["track"] = "qa"
+        responses[2]["track"] = "production"
         self.play.request.side_effect = responses
-        self.save("internal")
-        self.assertEqual(self.play.request.call_args_list[5].args[:2], ("PUT", "/edits/1234/tracks/qa"))
+        with self.assertRaisesRegex(ValueError, "unexpected testing track"):
+            self.save("internal")
+        self.assertEqual(self.play.request.call_count, 3)
 
     def test_existing_draft_in_edit_is_preserved(self):
         responses = self.responses()
