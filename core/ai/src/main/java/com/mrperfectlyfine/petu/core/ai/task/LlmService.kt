@@ -2,6 +2,7 @@ package com.mrperfectlyfine.petu.core.ai.task
 
 import com.mrperfectlyfine.petu.core.ai.catalog.ModelCatalog
 import com.mrperfectlyfine.petu.core.ai.catalog.ModelInfo
+import com.mrperfectlyfine.petu.core.ai.prompt.AiPromptStore
 import com.mrperfectlyfine.petu.core.ai.provider.LlmPart
 import com.mrperfectlyfine.petu.core.ai.provider.LlmProvider
 import com.mrperfectlyfine.petu.core.ai.provider.LlmRequest
@@ -21,6 +22,7 @@ class LlmService @Inject constructor(
     private val router: LlmRouter,
     private val providers: Map<ProviderId, @JvmSuppressWildcards Provider<LlmProvider>>,
     private val timings: com.mrperfectlyfine.petu.core.ai.timing.ModelRunTimings,
+    private val promptStore: AiPromptStore,
 ) {
     private val json by lazy { Json { ignoreUnknownKeys = true } }
 
@@ -124,7 +126,17 @@ class LlmService @Inject constructor(
                 AppError.Unexpected(IllegalStateException("No LlmProvider registered for ${model.provider}")),
             )
 
-        val request = LlmRequest(model = model, system = system, parts = parts, jsonSchema = task.jsonSchema,
+        val instructions = try {
+            task.prompt?.let { prompt ->
+                val editable = promptStore.get(task.id)?.instructions ?: prompt.instructions
+                listOfNotNull(editable, system, prompt.outputRules).joinToString("\n\n")
+            } ?: system
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return AppResult.Failure(AppError.Unexpected(error))
+        }
+        val request = LlmRequest(model = model, system = instructions, parts = parts, jsonSchema = task.jsonSchema,
             maxOutputTokens = task.maxOutputTokens)
         // Resolving a task must not initialize unrelated providers or their secure stores.
         val provider = try {

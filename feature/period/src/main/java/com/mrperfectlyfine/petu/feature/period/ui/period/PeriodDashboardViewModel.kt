@@ -20,6 +20,11 @@ data class PeriodDashboardSummary(
     val currentDayOfCycle: Int? = null,
     val nextPeriodInDays: Long? = null,
     val futureLoggedPeriodStart: LocalDate? = null,
+    val isOnPeriod: Boolean = false,
+    val averageCycleDays: Int? = null,
+    val averagePeriodDays: Int? = null,
+    val fertileWindowStart: LocalDate? = null,
+    val fertileWindowEnd: LocalDate? = null,
 )
 
 @HiltViewModel
@@ -42,6 +47,11 @@ class PeriodDashboardViewModel @Inject constructor(
                     currentDayOfCycle = stats.currentDayOfCycle,
                     nextPeriodInDays = stats.nextPeriodEstimate?.let { ChronoUnit.DAYS.between(today, it) },
                     futureLoggedPeriodStart = stats.futureLoggedPeriodStart,
+                    isOnPeriod = stats.isOnPeriod,
+                    averageCycleDays = stats.averageCycleLengthDays,
+                    averagePeriodDays = stats.averagePeriodLengthDays,
+                    fertileWindowStart = stats.fertileWindowStart,
+                    fertileWindowEnd = stats.fertileWindowEnd,
                 )
             }
         }

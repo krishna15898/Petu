@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.mrperfectlyfine.petu.core.backup.AutoBackupScheduler
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
+import com.mrperfectlyfine.petu.core.datastore.profile.LocalProfile
 import com.mrperfectlyfine.petu.core.datastore.profile.ProfileStore
 import com.mrperfectlyfine.petu.core.miniapp.BackupReadContext
 import com.mrperfectlyfine.petu.core.miniapp.BackupWriteContext
@@ -75,6 +76,7 @@ class PeriodPartnerRepositoryTest {
         whenever(people.person(any())).thenAnswer { call -> directory.value.firstOrNull { it.deviceId == call.getArgument<String>(0) } }
         whenever(people.savedPerson(any())).thenAnswer { call -> directory.value.firstOrNull { it.deviceId == call.getArgument<String>(0) && it.isSaved } }
         val profiles = mock<ProfileStore>()
+        whenever(profiles.profile).thenReturn(MutableStateFlow(LocalProfile(deviceId = profile.deviceId)))
         whenever(profiles.ensureDeviceId()).thenReturn(profile.deviceId)
         val scheduler = mock<AutoBackupScheduler>()
         val preferences = mock<PeriodPreferences>()
@@ -120,7 +122,7 @@ class PeriodPartnerRepositoryTest {
         stores.forEach { it.db.close() }
     }
 
-    @Test fun `approval is separate from acceptance and each direction shares all history only on own opt in`() = runBlocking {
+    @Test fun `acceptance is separate and only the inviter can opt in to share history`() = runBlocking {
         val (from, to) = pair()
         val ownReceiver = to.own.getAllCycleEntriesSnapshot()
         assertTrue(to.db.partnerDao().records().isEmpty())
@@ -138,18 +140,18 @@ class PeriodPartnerRepositoryTest {
         assertEquals("Saved note", symptom.note)
     }
 
-    @Test fun `opt in before acceptance reaches inviter retains ordered acceptance and consent`() = runBlocking {
+    @Test fun `recipient cannot opt in before its acceptance reaches the inviter`() = runBlocking {
         val from = store(a); val to = store(b)
         from.approve(b); to.approve(a)
         to.own.upsertCycleEntry(CycleEntry(startDate = date))
         from.partners.invite(b.deviceId); deliver(from, to)
         val id = to.db.partnerDao().links().single().linkId
         to.partners.accept(id)
-        to.partners.setSharing(id, true)
+        rejected { to.partners.setSharing(id, true) }
         val sent = deliver(to, from)
         assertEquals(PeriodPartnerBody.Accept, sent.first().body)
         assertEquals(PeriodPartnerLink.ACCEPTED, from.db.partnerDao().links().single().status)
-        assertEquals(1, from.db.partnerDao().records().count { it.contentJson != null })
+        assertTrue(from.db.partnerDao().records().isEmpty())
     }
 
     @Test fun `edits deletes out of order events and exact replays preserve independent streams`() = runBlocking {
@@ -252,20 +254,19 @@ class PeriodPartnerRepositoryTest {
         val (from, to) = pair()
         val id = from.db.partnerDao().links().single().linkId
         from.partners.setSharing(id, true); deliver(from, to)
-        to.partners.setSharing(id, true); val old = deliver(to, from).first { it.body is PeriodPartnerBody.Upsert }
-        val archive = from.partners.backup()
-        from.partners.end(id)
-        assertTrue(from.db.partnerDao().records().isEmpty())
-        assertTrue(to.db.partnerDao().records().isNotEmpty())
-        assertEquals(PeriodPartnerBody.Unlink, PeriodPartnerTransfer.decode(from.db.partnerDao().outbox().single { it.status == PeriodPartnerDelivery.PENDING }.payloadJson).body)
-        from.gate.withStableState { from.partners.restore(archive) }
-        assertEquals(PeriodPartnerLink.ENDED, from.db.partnerDao().link(id)!!.status)
-        assertTrue(from.db.partnerDao().records().isEmpty())
-        from.partners.receive(b, old.transferId, old.encode())
-        assertTrue(from.db.partnerDao().records().isEmpty())
-        deliver(from, to)
-        assertEquals(PeriodPartnerLink.ENDED, to.db.partnerDao().link(id)!!.status)
+        val old = from.db.partnerDao().outbox().map { PeriodPartnerTransfer.decode(it.payloadJson) }
+            .first { it.body is PeriodPartnerBody.Upsert }.copy(transferId = UUID.randomUUID().toString())
+        val archive = to.partners.backup()
+        to.partners.end(id)
         assertTrue(to.db.partnerDao().records().isEmpty())
+        assertEquals(PeriodPartnerBody.Unlink, PeriodPartnerTransfer.decode(to.db.partnerDao().outbox().single { it.status == PeriodPartnerDelivery.PENDING }.payloadJson).body)
+        to.gate.withStableState { to.partners.restore(archive) }
+        assertEquals(PeriodPartnerLink.ENDED, to.db.partnerDao().link(id)!!.status)
+        to.partners.receive(a, old.transferId, old.encode())
+        assertTrue(to.db.partnerDao().records().isEmpty())
+        deliver(to, from)
+        assertEquals(PeriodPartnerLink.ENDED, from.db.partnerDao().link(id)!!.status)
+        assertFalse(from.db.partnerDao().link(id)!!.localSharing)
     }
 
     @Test fun `newer archived peer consent replaces old generation records without changing own sharing choice`() = runBlocking {
@@ -277,11 +278,15 @@ class PeriodPartnerRepositoryTest {
         val newerOff = to.partners.backup()
         val restored = store(b); restored.approve(a)
         restored.partners.restore(older)
-        restored.partners.setSharing(id, true)
+        val legacy = older.links.single().copy(localSharing = true, localConsentRevision = 1)
+        restored.partners.restore(older.copy(links = listOf(legacy)))
+        assertFalse(restored.db.partnerDao().link(id)!!.localSharing)
+        val revoked = restored.partners.dueFor(a.deviceId).single()
+        assertEquals(PeriodPartnerBody.Consent(2, false), PeriodPartnerTransfer.decode(revoked.payloadJson).body)
         restored.partners.restore(newerOff)
         val off = restored.db.partnerDao().link(id)!!
-        assertTrue(off.localSharing)
-        assertEquals(1L, off.localConsentRevision)
+        assertFalse(off.localSharing)
+        assertEquals(2L, off.localConsentRevision)
         assertFalse(off.remoteSharing)
         assertEquals(2L, off.remoteConsentRevision)
         assertTrue(restored.db.partnerDao().records().isEmpty())
@@ -466,18 +471,18 @@ class PeriodPartnerRepositoryTest {
         val (from, to) = pair()
         val id = from.db.partnerDao().links().single().linkId
         from.partners.setSharing(id, true); deliver(from, to)
-        to.partners.setSharing(id, true); deliver(to, from)
-        val contributor = PeriodBackupContributor(from.own, from.partners)
+        val contributor = PeriodBackupContributor(to.own, to.partners)
         val payload = contributor.export(object : BackupWriteContext { override suspend fun putFile(relativePath: String, source: File) = Unit })
-        val restored = store(c); restored.approve(b)
+        val restored = store(c); restored.approve(a)
         PeriodBackupContributor(restored.own, restored.partners).import(payload, contributor.version, object : BackupReadContext { override suspend fun getFile(relativePath: String): File? = null })
         assertEquals(2, contributor.version)
-        assertEquals(from.own.getAllCycleEntriesSnapshot(), restored.own.getAllCycleEntriesSnapshot())
-        assertEquals(from.own.getAllSymptomLogsSnapshot(), restored.own.getAllSymptomLogsSnapshot())
-        assertEquals(from.db.partnerDao().records(), restored.db.partnerDao().records())
+        assertEquals(to.own.getAllCycleEntriesSnapshot(), restored.own.getAllCycleEntriesSnapshot())
+        assertEquals(to.own.getAllSymptomLogsSnapshot(), restored.own.getAllSymptomLogsSnapshot())
+        assertEquals(to.db.partnerDao().records(), restored.db.partnerDao().records())
+        assertTrue(restored.db.partnerDao().outbox().pendingOnThisDevice(c.deviceId, restored.db.partnerDao().links()).isEmpty())
         assertEquals(PeriodPartnerLink.DISCONNECTED, restored.db.partnerDao().link(id)!!.status)
         assertFalse(restored.db.partnerDao().link(id)!!.localSharing)
-        assertTrue(restored.partners.dueFor(b.deviceId).isEmpty())
+        assertTrue(restored.partners.dueFor(a.deviceId).isEmpty())
         rejected { restored.partners.setSharing(id, true) }
     }
 

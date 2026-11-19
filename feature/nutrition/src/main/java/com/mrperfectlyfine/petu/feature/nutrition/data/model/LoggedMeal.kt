@@ -34,4 +34,6 @@ data class LoggedMeal(
     val fitbitSyncError: String? = null,
     /** Fences an older sync response after another edit/retry. */
     val fitbitSyncAttemptId: String? = null,
+    /** Original text/voice input or favourite snapshot, independent of later edit drafts. */
+    val originalContext: MealInputContext? = null,
 )

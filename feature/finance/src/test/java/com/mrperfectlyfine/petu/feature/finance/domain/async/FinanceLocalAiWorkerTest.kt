@@ -35,6 +35,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
+import org.mockito.kotlin.isNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
@@ -61,9 +62,9 @@ class FinanceLocalAiWorkerTest {
 
     @Test fun ordinaryEnrichmentStopsOnAccountLimitEvenWhenTitleSucceeds() = runBlocking {
         val txn = capture()
-        whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.extractTitle), any(), any()))
+        whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.extractTitle), isNull(), any()))
             .thenReturn(AppResult.Success(ExtractTitleResponse("New title")))
-        whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.categorize), any(), any()))
+        whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.categorize), isNull(), any()))
             .thenReturn(AppResult.Failure(quota))
         assertEquals(Result.failure(), worker(txn.id).doWork())
         assertFailedUnchanged(txn)
@@ -81,7 +82,7 @@ class FinanceLocalAiWorkerTest {
         val txn = capture(withRule = true)
         whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.analyzeRule), any(), any()))
             .thenReturn(AppResult.Success(RuleAnalysisResult(title = "Office meal")))
-        whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.categorize), any(), any()))
+        whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.categorize), isNull(), any()))
             .thenReturn(AppResult.Failure(quota))
         assertEquals(Result.failure(), worker(txn.id).doWork())
         assertFailedUnchanged(txn)
@@ -182,12 +183,12 @@ class FinanceLocalAiWorkerTest {
         val outage = AppError.Network(null)
         whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.analyzeRule), any(), any()))
             .thenReturn(AppResult.Success(RuleAnalysisResult(amountMinor = 68_000)))
-        whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.extractTitle), any(), any()))
+        whenever(llm.executeWithModelId(eq(modelId), eq(FinanceTasks.extractTitle), isNull(), any()))
             .thenReturn(AppResult.Failure(outage))
         assertEquals(Result.failure(), worker(txn.id).doWork())
         assertEquals(FinanceLocalAiScheduler.STATUS_FAILED, repository.getTxnById(txn.id)?.aiAnalysisStatus)
         assertEquals(Result.success(), worker(txn.id).doWork())
-        org.mockito.kotlin.verify(llm, org.mockito.kotlin.times(1)).executeWithModelId(eq(modelId), eq(FinanceTasks.extractTitle), any(), any())
+        org.mockito.kotlin.verify(llm, org.mockito.kotlin.times(1)).executeWithModelId(eq(modelId), eq(FinanceTasks.extractTitle), isNull(), any())
         Unit
     }
 

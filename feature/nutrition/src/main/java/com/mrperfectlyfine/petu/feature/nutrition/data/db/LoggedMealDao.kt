@@ -71,7 +71,8 @@ interface LoggedMealDao {
     suspend fun updateLoggedMealKeepingGoogleHealthId(meal: LoggedMeal) {
         val current = getLoggedMealByIdOnce(meal.id) ?: return
         updateLoggedMeal(meal.copy(googleHealthLogName = current.googleHealthLogName, fitbitLogId = current.fitbitLogId,
-            googleHealthWriteState = current.googleHealthWriteState, googleHealthOperationName = current.googleHealthOperationName))
+            googleHealthWriteState = current.googleHealthWriteState, googleHealthOperationName = current.googleHealthOperationName,
+            originalContext = current.originalContext ?: meal.originalContext))
     }
 
     /** Persist a confirmed remote removal without changing newer edits or another link. */

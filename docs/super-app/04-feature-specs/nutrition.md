@@ -6,13 +6,13 @@ Shared AI and Google Health adapters live in core; feature prompts and data stay
 ## Mini-app integration
 
 - `manifest`: id `nutrition`, entry route `DailyAnalysisRoute` (daily totals and meals).
-- `dashboardCard`: daily calories vs. target + "Log a meal" action (data from
-  `LoggedMealDao.getMealsForDay` + targets).
+- `dashboardCard`: daily calories vs. target. Wide adds protein, carbs and fat.
+  Expanded adds macro goals and available fiber and sugar totals.
 - `settingsEntries`: contributes the feature-owned Daily Nutrition Targets and
   Favourite meals controls directly to main Settings.
   The same group is reused by `NutritionSettingsScreen`, reached via the gear
   icon on `DailyAnalysisScreen`. Integration controls remain dormant for future work.
-- `backupContributor`: domain `nutrition` v6 — meals, **saved meals**, targets,
+- `backupContributor`: domain `nutrition` v7 — meals, **saved meals**, targets,
   profile prefs, plus meal images via `BackupWriteContext.putFile`.
 - Nav graph: `capture → analysis ⇄ dailyLog`, `savedMeals`, `textInput`, targets
   screens — converted to `@Serializable` routes; the URL-encoded-JSON argument
@@ -48,6 +48,12 @@ diagnostics; raw native messages and user input are never part of that guidance.
 Existing meals/profile input and current targets survive failed attempts. Import
 preserves failed state while assigning fresh generations; only pending/interrupted
 jobs resume automatically. Photo input requires a model with implemented image support.
+An explicit AI edit sends the current meal draft and the user's correction. It also
+includes the original description or voice transcript and the favourite's name and
+nutrient details when those were the meal's source. A pinned model with image support
+also receives the meal photo when available. The current draft reflects earlier edits,
+and the newest correction controls portions. Previously completed meals use the
+source details already available on their record.
 Google Health failures keep local meal changes and a durable per-meal retry handle.
 The connection uses native Google authorization, verified Health account identity
 and account-bound resource names (see [shared integration](../03-shared-infra.md)).

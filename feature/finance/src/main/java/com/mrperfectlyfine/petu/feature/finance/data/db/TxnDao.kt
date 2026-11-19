@@ -70,6 +70,12 @@ interface TxnDao {
     @Query("SELECT * FROM txns")
     suspend fun getAllSnapshot(): List<Txn>
 
+    @Query("SELECT * FROM txns WHERE splitGroupId IS NOT NULL")
+    fun observeSplitTxns(): Flow<List<Txn>>
+
+    @Query("SELECT * FROM txns WHERE splitGroupId IS NOT NULL")
+    suspend fun splitSnapshot(): List<Txn>
+
     @Query("SELECT * FROM txns WHERE aiAnalysisStatus IS NOT NULL")
     suspend fun getPendingAiSnapshot(): List<Txn>
 

@@ -7,6 +7,18 @@ codebase.
 
 ---
 
+## Home widgets and shortcuts
+
+Home packs consecutive compact widgets side by side when space and font scale
+allow. Wide and Expanded always use a full row. The default sizes retain the
+original dashboard layout. A long press or Customize Home opens editing.
+Users can move or remove widgets and add them back. Mini-app shortcuts have
+a separate order and remain visible. Mini apps provide their own size-specific
+content. Nutrition shows calories, macros and goals as space increases. Spends
+adds pending sync and the five highest spending categories. Period adds cycle
+averages and available estimated dates. The shell saves Home layout in backup.
+
+
 ## 1. `:core:ai` — the provider-pluggable LLM module (ADR-003, ADR-004)
 
 ### Provider module
@@ -62,6 +74,14 @@ explicitly truncated replies fail as incomplete output, even when partial text i
 valid JSON. Cancellation propagates; no adapter repeats a failed call. OpenAI's
 existing create/retrieve flow checks both HTTP boundaries independently.
 
+**Settings → AI Prompts** lists the Nutrition and Spends task instructions.
+Each task defines versioned built-in instructions and a fixed response format.
+The shared AI service reads the task's optional Room override at the start of
+both interactive and queued calls. Restoring the built-in prompt removes the
+override and follows future built-in revisions. Matched Spends rules still
+append their own instructions. Provider wrappers, response schemas and the
+selected model are independent of prompt customization.
+
 ### Layer 2 — Local inference (`LocalLlmProvider` + `ModelManager`)
 
 Runtime: **LiteRT-LM Android 0.19.1** (`com.google.ai.edge.litertlm:litertlm-android`) —
@@ -73,7 +93,7 @@ LiteRT-LM as the recommended successor, and the swap happened before any
 Earlier Gemma 2/3 bundles were gated. The current catalog includes the ungated
 **native Gemma 4 E2B** bundle with text/image support; this does not apply to its
 separate text-only web bundle. Other local entries support text only. AI Models
-groups both dropdown choices and download cards into **Text only** and **Text and picture**,
+groups both dropdown choices and download cards into **Text and picture** first, followed by **Text only**,
 and shows capability alongside state/size; a light theme-tinted row fills horizontally
 with download progress and exposes Download/Cancel/Retry/Delete icon actions.
 Local download offers are alphabetical within each capability group. The text list
@@ -99,7 +119,6 @@ the owner has declined an additional in-flight transfer byte ceiling.
 | `local-lfm2.5-1.2b-thinking` | LFM2.5 1.2B Thinking (int4) | ~700 MB | Reasoning-tuned middle ground |
 | `local-smollm3-3b` | SmolLM3 3B (q4) | ~1.9 GB | Larger text option |
 | `local-gemma4-e2b` | Gemma 4 E2B (native) | ~2589 MB | Text and image; CPU vision encoder/adapter |
-| `local-phi4-mini` | Phi-4 Mini | ~3911 MB | Text only; high RAM |
 | `local-smollm2-360m` | SmolLM2 360M | ~374 MB | Compact text option |
 
 Adding another local model: confirm it's ungated (`gated: false` from

@@ -8,6 +8,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkerParameters
 import com.mrperfectlyfine.petu.core.common.AppResult
+import com.mrperfectlyfine.petu.core.common.petuInstallation
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.text.SimpleDateFormat
@@ -66,10 +67,11 @@ class AutoBackupWorker @AssistedInject constructor(
         val passphrase = passphraseStore.getPassphrase() ?: return failure("Set a backup password in Backup & Restore.")
 
         val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.getDefault()).format(Date())
-        val finalName = "petu_auto_backup.petu"
+        val stem = applicationContext.petuInstallation.backupFileStem
+        val finalName = "$stem.petu"
         // Never stream into/delete the last known-good backup file. A complete
         // timestamped replacement is written first; only then is the old file retired.
-        val writeName = "petu_auto_backup_$timestamp.petu"
+        val writeName = "${stem}_$timestamp.petu"
         val appVersionCode = applicationContext.packageManager
             .getPackageInfo(applicationContext.packageName, 0)
             .longVersionCode

@@ -1,7 +1,6 @@
 package com.mrperfectlyfine.petu.feature.period.ui.period
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.mrperfectlyfine.petu.core.miniapp.DashboardWidgetSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -32,13 +32,13 @@ import com.mrperfectlyfine.petu.feature.period.ui.history.formatCycleHistoryDate
 /** Period's shell-dashboard card slot - see MiniApp.dashboardCard. Owns its own ViewModel. */
 @Composable
 fun PeriodDashboardCard(
-    onOpenApp: () -> Unit,
+    size: DashboardWidgetSize,
     modifier: Modifier = Modifier,
     viewModel: PeriodDashboardViewModel = hiltViewModel(),
 ) {
     val summary by viewModel.summary.collectAsStateWithLifecycle()
 
-    PetuOutlineCard(modifier = modifier.fillMaxWidth().fillMaxHeight().clickable(onClick = onOpenApp)) {
+    PetuOutlineCard(modifier = modifier.fillMaxWidth().fillMaxHeight()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             CategoryDot(color = AppTints.Period.accent)
             SectionLabel(text = "Period")
@@ -73,6 +73,24 @@ fun PeriodDashboardCard(
                         color = AppTints.Period.onContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     )
+                }
+            }
+        }
+        if (size != DashboardWidgetSize.COMPACT && dayOfCycle != null) {
+            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (summary.isOnPeriod) Text("Period in progress", style = MaterialTheme.typography.bodySmall)
+                summary.averageCycleDays?.let { Text("Average cycle · $it days", style = MaterialTheme.typography.bodySmall) }
+                if (size == DashboardWidgetSize.EXPANDED) {
+                    summary.averagePeriodDays?.let { Text("Average period · $it days", style = MaterialTheme.typography.bodySmall) }
+                    val start = summary.fertileWindowStart
+                    val end = summary.fertileWindowEnd
+                    if (start != null && end != null && end >= summary.today) {
+                        val year = summary.today.year
+                        Text("Estimated fertile window · ${formatCycleHistoryDate(start, year)} to ${formatCycleHistoryDate(end, year)}",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("Cycle dates are estimates. Do not use them as contraception.",
+                        style = MaterialTheme.typography.labelSmall, color = PetuInkMuted)
                 }
             }
         }
