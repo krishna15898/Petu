@@ -139,9 +139,26 @@ def sign_bundle(directory):
 
 
 class PlayError(RuntimeError):
-    def __init__(self, operation, status):
-        super().__init__(f"Google Play {operation} failed (HTTP {status})")
+    def __init__(self, operation, status, detail=""):
+        super().__init__(f"Google Play {operation} failed (HTTP {status})" + (f": {detail}" if detail else ""))
         self.status = status
+        self.detail = detail
+
+
+def play_error_detail(error, access_token):
+    try:
+        with error:
+            response = json.loads(error.read(16 * 1024))
+    except (ValueError, OSError):
+        return ""
+    detail = response.get("error") if isinstance(response, dict) else None
+    message = detail.get("message") if isinstance(detail, dict) else None
+    if not isinstance(message, str):
+        return ""
+    message = message.replace(access_token, "***")
+    message = re.sub(r"(?i)\bBearer\s+[^\s,;]+", "Bearer ***", message)
+    message = re.sub(r"https?://\S+", "[URL]", message)
+    return " ".join(message.split())[:500]
 
 
 class Play:
@@ -167,7 +184,7 @@ class Play:
                         return None
                     return json.load(response)
             except HTTPError as error:
-                raise PlayError(operation, error.code) from None
+                raise PlayError(operation, error.code, play_error_detail(error, self.access_token)) from None
             except (URLError, TimeoutError):
                 raise RuntimeError(f"Google Play {operation} timed out or failed to connect. Check Play Console before retrying.") from None
 
@@ -210,8 +227,16 @@ def save_draft(play, track, tag, code, signed_bundle):
                          payload={"track": track_id, "releases": [*releases, draft]})
     if saved.get("track") != track_id or any(item not in saved.get("releases", []) for item in [*releases, draft]):
         raise ValueError("Play did not confirm the new draft and existing releases. The edit was left uncommitted.")
-    play.request("POST", f"{edit}:commit?changesNotSentForReview=true&changesInReviewBehavior=ERROR_IF_IN_REVIEW",
-                 "commit testing draft", payload={})
+    commit = f"{edit}:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW"
+    try:
+        play.request("POST", f"{commit}&changesNotSentForReview=true", "commit testing draft")
+    except PlayError as error:
+        # Play explicitly rejects this optional parameter for some apps.
+        # Use the same draft edit and keep the active-review protection.
+        if error.status != 400 or "the query parameter changesnotsentforreview must not be set" not in error.detail.lower():
+            raise
+        ci.summary("Play explicitly required omitting changesNotSentForReview for this draft.")
+        play.request("POST", commit, "commit testing draft")
     ci.summary(f"Play Console saved {tag} ({code}) as a draft on the `{track}` testing track.")
 
 

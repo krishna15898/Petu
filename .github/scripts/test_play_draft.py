@@ -1,8 +1,11 @@
+import io
+import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 
 import play_draft as draft
 
@@ -33,9 +36,40 @@ class PlayDraftTest(unittest.TestCase):
         calls = self.play.request.call_args_list
         self.assertEqual(calls[5].args[:2], ("PUT", "/edits/1234/tracks/alpha"))
         self.assertEqual(calls[5].kwargs["payload"], {"track": "alpha", "releases": [self.active, self.new]})
-        self.assertEqual(calls[-1].args[:2], (
-            "POST", "/edits/1234:commit?changesNotSentForReview=true&changesInReviewBehavior=ERROR_IF_IN_REVIEW",
+        self.assertEqual(calls[-1].args, ("POST", "/edits/1234:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW"
+                                         "&changesNotSentForReview=true", "commit testing draft"))
+        self.assertEqual(calls[-1].kwargs, {})
+
+    def test_play_can_require_omitting_review_parameter_on_the_same_draft(self):
+        rejection = draft.PlayError("commit testing draft", 400,
+                                    "The query parameter changesNotSentForReview must not be set.")
+        self.play.request.side_effect = [*self.responses()[:-1], rejection, {"id": "1234"}]
+        self.save()
+        calls = self.play.request.call_args_list
+        self.assertEqual(len(calls), 8)
+        self.assertEqual(calls[-1].args, (
+            "POST", "/edits/1234:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW", "commit testing draft",
         ))
+        self.assertEqual(calls[-1].kwargs, {})
+
+    def test_unrelated_commit_failures_are_propagated_without_retry(self):
+        for status, message in [(400, "Release rejected"), (409, "Edit conflict"), (503, "Unavailable")]:
+            with self.subTest(status=status):
+                self.play.reset_mock()
+                self.play.request.side_effect = [*self.responses()[:-1], draft.PlayError("commit", status, message)]
+                with self.assertRaisesRegex(draft.PlayError, message):
+                    self.save()
+                self.assertEqual(self.play.request.call_count, 7)
+
+    def test_http_errors_expose_only_a_bounded_redacted_google_message(self):
+        message = "Upload rejected.\ncredential-value Bearer other-secret https://example.org/private?token=x"
+        body = json.dumps({"error": {"message": message, "details": ["hidden"]}}).encode()
+        for data, expected in [(body, ": Upload rejected. *** Bearer *** [URL]"), (b"<html>private</html>", "")]:
+            with self.subTest(expected=expected):
+                error = HTTPError("https://example.org", 400, "Bad Request", {}, io.BytesIO(data))
+                with patch.object(draft, "urlopen", side_effect=error), self.assertRaises(draft.PlayError) as failure:
+                    draft.Play("credential-value").request("POST", "/edits/1234:commit", "commit")
+                self.assertEqual(str(failure.exception), f"Google Play commit failed (HTTP 400){expected}")
 
     def test_existing_draft_in_console_is_preserved(self):
         for state in ("DRAFT", "NOT_SENT_FOR_REVIEW", "IN_REVIEW"):
