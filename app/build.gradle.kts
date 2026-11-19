@@ -10,6 +10,7 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
 
     defaultConfig {
         applicationId = "com.mrperfectlyfine.petu"
+        manifestPlaceholders["petuLinkScheme"] = "petu"
         // One monotonically increasing Android version code for every CI-produced
         // candidate. The promoted APK is byte-for-byte this PR candidate apart from
         // signing, so it retains the code that was actually tested.
@@ -45,6 +46,14 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
     }
 
     buildTypes {
+        create("preview") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "debug"
+            manifestPlaceholders["petuLinkScheme"] = "petu-preview"
+        }
+
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
