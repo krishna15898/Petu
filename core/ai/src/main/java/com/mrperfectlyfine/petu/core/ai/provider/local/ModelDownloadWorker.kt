@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
+import com.mrperfectlyfine.petu.core.common.petuInstallation
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -229,7 +230,7 @@ class ModelDownloadWorker @AssistedInject constructor(
     }
 
     private fun modelSettingsContentIntent(): PendingIntent {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("petu://settings/ai-models")).apply {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("${applicationContext.petuInstallation.linkScheme}://settings/ai-models")).apply {
             setPackage(applicationContext.packageName)
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
