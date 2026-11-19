@@ -77,7 +77,11 @@ The workflow upload-signs the bundle and saves it as a draft. It carries forward
 active releases and stops if the selected track already has an unpublished
 release or the version code is already present. The edit stays out of review and
 its commit refuses to interrupt any review already in progress. Rollout remains
-a separate action in Play Console. The workflow downloads the Play-signed
+a separate action in Play Console. A 404 during the release-history check stops
+the workflow before upload. Check the named track under **Testing** in Play Console.
+After merging a workflow fix, start a fresh run on `main` to use the updated code.
+
+The workflow downloads the Play-signed
 universal APK and verifies its package, version and app-signing fingerprint. If
 Play takes longer to generate the APK, the draft is still saved. Download
 **Signed, universal APK** from the bundle's Downloads tab in that case. The
