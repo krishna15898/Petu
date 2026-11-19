@@ -4,19 +4,21 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Published Petu release tag (for example v2.21.0)
+        description: Release to use (latest or an exact tag such as v2.21.4)
         required: true
         type: string
+        default: latest
       testing_track:
-        description: Testing track in which to save the draft
+        description: Draft destination (internal = Internal testing, alpha = Closed testing, beta = Open testing)
         required: true
         type: choice
         default: internal
         options:
           - internal
           - alpha
+          - beta
       attach_apk:
-        description: Add the Play-signed APK to the selected GitHub release
+        description: Also attach the verified Play-signed APK to the GitHub release for download
         required: false
         type: boolean
         default: false
@@ -38,6 +40,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: play-draft-signing
+    outputs:
+      release_tag: ${{ steps.release.outputs.release_tag }}
     permissions:
       contents: read
       actions: read
@@ -52,25 +56,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify and download the matching release bundle
+      - name: Select and verify the published GitHub release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/play_draft.py prepare
+        run: python3 .github/scripts/play_draft.py select
 
       - name: Set up signing JDK
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Sign the AAB with the registered Play upload key
-        env:
-          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
-          PLAY_UPLOAD_KEY_ALIAS: ${{ vars.PLAY_UPLOAD_KEY_ALIAS }}
-          PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
-          PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
-          PLAY_UPLOAD_CERT_SHA256: ${{ vars.PLAY_UPLOAD_CERT_SHA256 }}
-        run: python3 .github/scripts/play_draft.py sign
 
       - name: Set up APK verification tools
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
@@ -90,13 +86,38 @@ jobs:
           create_credentials_file: false
           export_environment_variables: false
 
+      - name: Check the destination track and look up the bundle in Play
+        id: plan
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.play.outputs.access_token }}
+          PLAY_APP_SIGNING_CERT_SHA256: ${{ vars.PLAY_APP_SIGNING_CERT_SHA256 }}
+        run: python3 .github/scripts/play_draft.py plan
+
+      - name: Download the original release bundle for first upload
+        if: steps.plan.outputs.reuse_bundle == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAY_PR_NUMBER: ${{ steps.release.outputs.pr_number }}
+        run: python3 .github/scripts/play_draft.py bundle
+
+      - name: Sign the AAB with the registered Play upload key
+        if: steps.plan.outputs.reuse_bundle == 'false'
+        env:
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_KEY_ALIAS: ${{ vars.PLAY_UPLOAD_KEY_ALIAS }}
+          PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          PLAY_UPLOAD_CERT_SHA256: ${{ vars.PLAY_UPLOAD_CERT_SHA256 }}
+        run: python3 .github/scripts/play_draft.py sign
+
       - name: Save the testing draft
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.play.outputs.access_token }}
           PLAY_APP_SIGNING_CERT_SHA256: ${{ vars.PLAY_APP_SIGNING_CERT_SHA256 }}
         run: python3 .github/scripts/play_draft.py upload
 
-      - name: Retrieve and verify the Play-signed universal APK
+      - name: Retrieve and verify the Play-signed universal APK after first upload
+        if: steps.plan.outputs.reuse_bundle == 'false'
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.play.outputs.access_token }}
           PLAY_APP_SIGNING_CERT_SHA256: ${{ vars.PLAY_APP_SIGNING_CERT_SHA256 }}
@@ -105,7 +126,7 @@ jobs:
       - name: Retain the verified Play-signed APK
         uses: actions/upload-artifact@v7
         with:
-          name: play-signed-${{ inputs.release_tag }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: play-signed-${{ steps.release.outputs.release_tag }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/petu-play-draft/petu-play-signed.apk
             ${{ runner.temp }}/petu-play-draft/SHA256SUMS
@@ -124,14 +145,21 @@ jobs:
       - name: Download the verified APK from this run
         uses: actions/download-artifact@v8
         with:
-          name: play-signed-${{ inputs.release_tag }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: play-signed-${{ needs.prepare.outputs.release_tag }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: play-signed
 
       - name: Add the Play-compatible asset to the selected release
         env:
           GH_TOKEN: ${{ github.token }}
-          PLAY_RELEASE_TAG: ${{ inputs.release_tag }}
+          PLAY_RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
         working-directory: play-signed
         run: |
           sha256sum --check SHA256SUMS
-          gh release upload "$PLAY_RELEASE_TAG" petu-play-signed.apk --repo "$GITHUB_REPOSITORY"
+          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$PLAY_RELEASE_TAG" \
+            --jq '.assets[] | select(.name == "petu-play-signed.apk") | .digest // "unknown"')
+          if [[ -z "$digest" ]]; then
+            gh release upload "$PLAY_RELEASE_TAG" petu-play-signed.apk --repo "$GITHUB_REPOSITORY"
+          elif [[ "$digest" != "sha256:$(cut -d ' ' -f 1 SHA256SUMS)" ]]; then
+            echo "An APK with this name already exists on the release. Its digest could not be matched." >&2
+            exit 1
+          fi

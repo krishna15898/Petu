@@ -20,6 +20,7 @@ class PlayDraftTest(unittest.TestCase):
         self.play = Mock()
         self.active = {"name": "Currently served", "status": "completed", "versionCodes": ["1800"]}
         self.new = {"name": "Petu v2.21.0", "status": "draft", "versionCodes": ["1804"]}
+        self.record = {"tag": "v2.21.0", "version_code": 1804, "version_name": "2.21.0", "package": draft.delivery.PACKAGE}
 
     def responses(self):
         return [{"id": "1234"}, {"releases": [{"releaseLifecycleState": "RELEASE_LIFECYCLE_STATE_PUBLISHED"}]},
@@ -28,7 +29,16 @@ class PlayDraftTest(unittest.TestCase):
                 {"track": "alpha", "releases": [self.active, self.new]}, {"id": "1234"}]
 
     def save(self, track="alpha"):
-        draft.save_draft(self.play, track, "v2.21.0", 1804, self.bundle)
+        plan = draft.prepare_edit(self.play, track, self.record["version_code"])
+        draft.save_draft(self.play, plan, self.record, self.directory)
+
+    def test_latest_and_pinned_releases_use_separate_endpoints_and_reject_unpublished_tags(self):
+        for requested, endpoint in [("latest", "latest"), ("v2.21.0", "tags/v2.21.0")]:
+            with self.subTest(requested=requested), patch.object(draft.ci, "api", return_value={
+                "tag_name": "v2.21.0", "draft": True, "prerelease": False,
+            }) as api, self.assertRaisesRegex(ValueError, "stable GitHub release"):
+                draft.select_release(requested, self.directory)
+            api.assert_called_once_with(f"repos/{draft.delivery.REPO}/releases/{endpoint}")
 
     def test_preserves_live_release_and_commits_only_as_draft_without_interrupting_review(self):
         self.play.request.side_effect = self.responses()
@@ -118,15 +128,43 @@ class PlayDraftTest(unittest.TestCase):
             self.save()
         self.assertEqual(self.play.request.call_count, 3)
 
-    def test_refuses_production_and_existing_version_code(self):
-        with self.assertRaisesRegex(ValueError, "testing track"):
+    def test_refuses_production_and_a_version_already_on_the_destination(self):
+        with self.assertRaisesRegex(ValueError, "closed testing"):
             self.save("production")
         self.play.request.assert_not_called()
         responses = self.responses()
-        responses[3] = {"bundles": [{"versionCode": 1804}]}
+        responses[2]["releases"] = [{**self.active, "versionCodes": ["1804"]}]
         self.play.request.side_effect = responses
-        with self.assertRaisesRegex(ValueError, "already has version code 1804"):
+        with self.assertRaisesRegex(ValueError, "already on Closed testing"):
             self.save()
+        self.assertEqual(self.play.request.call_count, 3)
+
+    def test_promote_verified_version_to_closed_or_open_without_upload(self):
+        self.bundle.unlink()
+        for track in ("alpha", "beta"):
+            with self.subTest(track=track):
+                self.play.reset_mock()
+                responses = self.responses_for_existing_bundle(track)
+                self.play.request.side_effect = responses
+                with patch.object(draft, "download_apk") as verify:
+                    self.save(track)
+                verify.assert_called_once_with(self.play, self.directory, self.record)
+                calls = self.play.request.call_args_list
+                self.assertEqual(calls[1].args[1], f"/tracks/{track}/releases")
+                self.assertEqual(calls[4].args[:2], ("PUT", f"/edits/1234/tracks/{track}"))
+                self.assertEqual(calls[4].kwargs["payload"]["releases"], [self.active, self.new])
+                self.assertEqual(len(calls), 6)
+
+    def responses_for_existing_bundle(self, track):
+        return [{"id": "1234"}, {"releases": []}, {"track": track, "releases": [self.active]},
+                {"bundles": [{"versionCode": 1804}]},
+                {"track": track, "releases": [self.active, self.new]}, {"id": "1234"}]
+
+    def test_failed_verification_prevents_promotion(self):
+        self.play.request.side_effect = self.responses_for_existing_bundle("beta")
+        with patch.object(draft, "download_apk", side_effect=ValueError("APK identity differs")), \
+                self.assertRaisesRegex(ValueError, "identity differs"):
+            self.save("beta")
         self.assertEqual(self.play.request.call_count, 4)
 
     def test_does_not_commit_if_play_omits_live_release_or_reports_wrong_bundle(self):
