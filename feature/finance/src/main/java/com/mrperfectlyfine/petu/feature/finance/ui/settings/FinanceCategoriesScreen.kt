@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
@@ -17,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,6 +43,8 @@ fun FinanceCategoriesScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var newName by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    var addedName by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun closeDialog() {
         newName = null
@@ -48,7 +52,18 @@ fun FinanceCategoriesScreen(
         viewModel.clearError()
     }
 
-    CollectEffects(viewModel) { closeDialog() }
+    CollectEffects(viewModel) {
+        addedName = newName?.let(::normalizeCustomCategoryLabel)
+        closeDialog()
+    }
+    LaunchedEffect(addedName, state.labels) {
+        val name = addedName ?: return@LaunchedEffect
+        val index = state.labels.orEmpty().indexOfFirst { it.equals(name, ignoreCase = true) }
+        if (index >= 0) {
+            listState.scrollToItem(index)
+            addedName = null
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 4.dp)) {
         PetuTopBar(title = "Spend categories", onNavigateBack = onNavigateBack)
@@ -62,7 +77,7 @@ fun FinanceCategoriesScreen(
         when {
             labels == null -> Text("Loading categories…")
             labels.isEmpty() -> Text("Add a category to use it when entering a spend.")
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+            else -> LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
                 itemsIndexed(labels, key = { _, label -> label }) { index, label ->
                     PetuListRow(title = label, trailing = {
                         IconButton(onClick = { removing = label }) {
