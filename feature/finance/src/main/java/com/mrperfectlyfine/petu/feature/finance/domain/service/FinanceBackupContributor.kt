@@ -1,5 +1,7 @@
 package com.mrperfectlyfine.petu.feature.finance.domain.service
 
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategoryChoices
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategorySettings
 import androidx.room.withTransaction
 import com.mrperfectlyfine.petu.core.datastore.profile.ProfileStore
 import com.mrperfectlyfine.petu.core.sharing.data.model.SavedPerson
@@ -49,6 +51,7 @@ internal data class FinanceBackupPayload(
     val trackingPatterns: List<com.mrperfectlyfine.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern> = emptyList(),
     val showCorrectionPrompt: Boolean = true,
     val settlements: List<SplitSettlement> = emptyList(),
+    val categories: SpendCategoryChoices = SpendCategoryChoices(),
 )
 
 @Singleton
@@ -60,10 +63,11 @@ class FinanceBackupContributor @Inject constructor(
     private val localAiScheduler: FinanceLocalAiScheduler,
     private val people: PeopleRepository,
     private val budgets: com.mrperfectlyfine.petu.feature.finance.domain.budget.FinanceBudgetSettings,
+    private val categories: SpendCategorySettings,
     private val rulePreferences: com.mrperfectlyfine.petu.feature.finance.domain.rules.AnalysisRulePreferences,
 ) : BackupContributor {
     override val domain = "finance"
-    override val version = 17
+    override val version = 18
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun export(ctx: BackupWriteContext): JsonElement {
@@ -73,13 +77,14 @@ class FinanceBackupContributor @Inject constructor(
         val patterns = consentState.trackingPatterns.first()
         val monthlyBudget = budgets.monthlyLimitMinor.first()
         val showCorrectionPrompt = rulePreferences.showCorrectionPrompt.first()
+        val categoryChoices = categories.preferences.first()
         val captureCutoff = NotificationRetention.cutoff()
         val payload = db.withTransaction {
             FinanceBackupPayload(repository.getAllAccountsSnapshot(), repository.getAllTxnsSnapshot(),
                 repository.getAllRawMessagesSnapshot().filter { !it.postedAt.isBefore(captureCutoff) }, repository.getAllCategoryRulesSnapshot(), consent,
                 people.backupSnapshot(), db.sharingDao().outboxSnapshot(), db.sharingDao().receiptSnapshot(), owner,
                 db.analysisRuleDao().snapshot(), db.analysisRuleDao().versionsSnapshot(), tracked,
-                if (consent) FinanceConsentState.ALL_APPS_CONSENT_VERSION else 0, monthlyBudget, patterns, showCorrectionPrompt, db.settlementDao().snapshot())
+                if (consent) FinanceConsentState.ALL_APPS_CONSENT_VERSION else 0, monthlyBudget, patterns, showCorrectionPrompt, db.settlementDao().snapshot(), categoryChoices)
         }
         return json.encodeToJsonElement(payload)
     }
@@ -89,6 +94,7 @@ class FinanceBackupContributor @Inject constructor(
         val decoded = json.decodeFromJsonElement<FinanceBackupPayload>(payload)
         val captureCutoff = NotificationRetention.cutoff()
         require(decoded.monthlyBudgetMinor == null || decoded.monthlyBudgetMinor > 0) { "Invalid monthly budget." }
+        if (payloadVersion >= 18) decoded.categories.validate()
         validateSettlements(decoded.settlements)
         NotificationAppTracking.validate(decoded.trackedApps)
         com.mrperfectlyfine.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPatterns.validate(decoded.trackingPatterns)
@@ -244,6 +250,7 @@ class FinanceBackupContributor @Inject constructor(
         consentState.replaceTrackedApps(decoded.trackedApps)
         consentState.replaceTrackingPatterns(decoded.trackingPatterns)
         budgets.setMonthlyLimit(decoded.monthlyBudgetMinor)
+        categories.restore(if (payloadVersion >= 18) decoded.categories else SpendCategoryChoices())
         rulePreferences.setShowCorrectionPrompt(if (payloadVersion >= 16) decoded.showCorrectionPrompt else true)
         localAiScheduler.resumeRestoredPending()
     }

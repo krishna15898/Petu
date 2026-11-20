@@ -474,6 +474,8 @@ RawMessage
 
 The transaction editor additionally supports user-created labels (for example Gifts),
 stored as `Txn.customCategory` with the built-in enum retained for compatibility.
+Open **Spends settings → Spend categories** to see built-in and previously used labels, add a category before its first transaction, or remove one from the picker. Removal preserves historical transactions, reports and rules. Adding the same name makes it selectable again. Settings and the editor share this list. Adding a label in the editor makes it available immediately. History filters include categories still used by saved transactions.
+
 The picker is a dismissible bottom sheet: four most recently used distinct categories
 first, remaining labels alphabetical, and case-insensitive substring search that
 preserves that order. A final Add new category action focuses the search field;

@@ -335,6 +335,8 @@ Current coverage:
 | Finance / Spends | accounts and transactions (including pending local-enrichment status/model/job generation), original captured messages, category rules, capture consent, saved people, pending split outbox, delivered/received receipts, and settlement history |
 | Period | personal cycle/symptom rows and length overrides; partner links/key and stream bindings, received records/delete tombstones, sent-record/error state, ordered outbox/statuses and digest receipts |
 
+Finance backup v18 includes added and hidden spend categories. Earlier backups restore the default picker plus custom labels from their transactions.
+
 Finance backup v17 adds settlement history from the Finance Room v16 table.
 Each batch retains its friend and original share breakdown. Group IDs keep the
 settlement attached when restored ledger row IDs differ. Older backups default
