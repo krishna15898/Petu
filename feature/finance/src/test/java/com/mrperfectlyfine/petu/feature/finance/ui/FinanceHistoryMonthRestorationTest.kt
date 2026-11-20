@@ -1,6 +1,8 @@
 package com.mrperfectlyfine.petu.feature.finance.ui
 
 import android.os.Looper
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategoryChoices
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategorySettings
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
@@ -191,7 +193,9 @@ class FinanceHistoryMonthRestorationTest {
         val repo = repository()
         val sharing = mock<SharingRepository>()
         whenever(sharing.people).thenReturn(flowOf(emptyList()))
-        return FinanceTransactionsViewModel(repo, mock<ActionFeedback>(), sharing, mock<BackupStateGate>(), saved)
+        val categories = mock<SpendCategorySettings>()
+        whenever(categories.preferences).thenReturn(flowOf(SpendCategoryChoices()))
+        return FinanceTransactionsViewModel(repo, mock<ActionFeedback>(), sharing, mock<BackupStateGate>(), categories, saved)
             .also { store.put("history-${modelCount++}", it); idle() }
     }
 

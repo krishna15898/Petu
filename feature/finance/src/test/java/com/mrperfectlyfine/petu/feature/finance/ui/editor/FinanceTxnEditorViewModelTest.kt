@@ -34,6 +34,8 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import com.mrperfectlyfine.petu.core.ai.task.InvalidModelSelectionException
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategoryChoices
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategorySettings
 import android.content.Context
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
@@ -48,6 +50,7 @@ class FinanceTxnEditorViewModelTest {
         merchant = "SWIGGY", category = Category.OTHER, occurredAt = Instant.EPOCH,
         needsReview = true, aiAnalysisStatus = "RUNNING", aiJobId = "job")
     private val txns = MutableStateFlow(listOf(txn))
+    private val categoryChoices = MutableStateFlow(SpendCategoryChoices())
     private val store = ViewModelStore()
     private lateinit var lastRepository: FinanceRepository
     private lateinit var lastPolicy: LocalAiExecutionPolicy
@@ -72,10 +75,25 @@ class FinanceTxnEditorViewModelTest {
         whenever(network.nearbyPeers).thenReturn(MutableStateFlow(emptyList()))
         val preferences = mock<AnalysisRulePreferences>().also { lastRulePreferences = it }
         whenever(preferences.showCorrectionPrompt).thenReturn(flowOf(showCorrectionPrompts))
+        val categories = mock<SpendCategorySettings>()
+        whenever(categories.preferences).thenReturn(categoryChoices)
         val rules = mock<AnalysisRuleRepository>().also { lastRules = it }
         FinanceTxnEditorViewModel(repository, mock<ActionFeedback>(), network, sharing, profiles,
-            mock<FinanceLocalAiScheduler>(), policy, rules, preferences, gate, SavedStateHandle())
+            mock<FinanceLocalAiScheduler>(), policy, rules, categories, preferences, gate, SavedStateHandle())
             .also { store.put("editor", it); it.load(requestedId); idle() }
+    }
+
+    @Test fun managingCategoriesUpdatesThePickerAndKeepsTheOpenSpendsCategory() {
+        val saved = txn.copy(customCategory = "Cycling")
+        txns.value = listOf(saved)
+        val vm = model(selectedTxn = saved)
+        categoryChoices.value = SpendCategoryChoices().withCategory("Cycling", false).withCategory("Gifts", true)
+        idle()
+        val state = vm.state.value
+        assertEquals("Cycling", state.selectedCategoryLabel)
+        assertEquals(false, "Cycling" in state.availableCategoryLabels.orEmpty())
+        assertEquals(false, "Cycling" in state.recentCategoryLabels)
+        assertEquals(true, "Gifts" in state.availableCategoryLabels.orEmpty())
     }
 
     private fun correction(showPrompts: Boolean = true): FinanceTxnEditorViewModel {

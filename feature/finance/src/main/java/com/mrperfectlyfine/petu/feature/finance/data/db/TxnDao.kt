@@ -32,6 +32,9 @@ interface TxnDao {
     @Query("SELECT * FROM txns ORDER BY occurredAt DESC")
     fun getAll(): Flow<List<Txn>>
 
+    @Query("SELECT DISTINCT customCategory FROM txns WHERE customCategory IS NOT NULL ORDER BY customCategory")
+    fun observeCustomCategories(): Flow<List<String>>
+
     @Query("SELECT * FROM txns WHERE occurredAt BETWEEN :start AND :end ORDER BY occurredAt DESC")
     fun getForRange(start: Instant, end: Instant): Flow<List<Txn>>
 

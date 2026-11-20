@@ -23,6 +23,8 @@ import com.mrperfectlyfine.petu.feature.finance.domain.service.FinanceBackupCont
 import com.mrperfectlyfine.petu.feature.finance.ui.editor.FinanceTxnEditorScreen
 import com.mrperfectlyfine.petu.feature.finance.ui.home.FinanceHomeScreen
 import com.mrperfectlyfine.petu.feature.finance.ui.list.FinanceTransactionsScreen
+import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceCategoriesRoute
+import com.mrperfectlyfine.petu.feature.finance.ui.settings.FinanceCategoriesScreen
 import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceAccountsRoute
 import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceAnalysisRulesRoute
 import com.mrperfectlyfine.petu.feature.finance.ui.rules.FinanceAnalysisRulesScreen
@@ -72,6 +74,7 @@ class FinanceMiniApp @Inject constructor(
                 FinanceSettingsContent(
                     onViewCapturedNotifications = { navigate(FinanceCapturedMessagesRoute) },
                     onViewTrackedApps = { navigate(FinanceTrackedAppsRoute) },
+                    onViewCategories = { navigate(FinanceCategoriesRoute) },
                     onViewAccounts = { navigate(FinanceAccountsRoute) },
                     onViewAnalysisRules = { navigate(FinanceAnalysisRulesRoute()) },
                     showPeopleShortcut = false,
@@ -141,10 +144,14 @@ class FinanceMiniApp @Inject constructor(
                 onNavigateBack = { navController.popBackStack() },
                 onViewCapturedNotifications = { navController.navigate(FinanceCapturedMessagesRoute) },
                 onViewTrackedApps = { navController.navigate(FinanceTrackedAppsRoute) },
+                onViewCategories = { navController.navigate(FinanceCategoriesRoute) },
                 onViewAccounts = { navController.navigate(FinanceAccountsRoute) },
                 onManagePeople = { navController.navigate(FinancePeopleRoute) },
                 onViewAnalysisRules = { navController.navigate(FinanceAnalysisRulesRoute()) },
             )
+        }
+        composable<FinanceCategoriesRoute> {
+            FinanceCategoriesScreen(onNavigateBack = { navController.popBackStack() })
         }
         composable<FinanceAccountsRoute> {
             FinanceAccountsScreen(onNavigateBack = { navController.popBackStack() })

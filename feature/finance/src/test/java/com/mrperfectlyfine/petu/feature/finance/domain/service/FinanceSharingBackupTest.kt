@@ -1,5 +1,7 @@
 package com.mrperfectlyfine.petu.feature.finance.domain.service
 
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategoryChoices
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategorySettings
 import android.content.Context
 import androidx.room.Room
 import com.mrperfectlyfine.petu.core.backup.AutoBackupScheduler
@@ -52,7 +54,7 @@ class FinanceSharingBackupTest {
     private val receiver = "00000000-0000-0000-0000-000000000002"
     private val readContext = object : BackupReadContext { override suspend fun getFile(relativePath: String): File? = null }
     private val writeContext = object : BackupWriteContext { override suspend fun putFile(relativePath: String, source: File) = Unit }
-    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>, val consent: MutableStateFlow<Boolean>, val budget: MutableStateFlow<Long?>, val patterns: MutableStateFlow<List<com.mrperfectlyfine.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern>>, val showCorrectionPrompt: MutableStateFlow<Boolean>)
+    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>, val consent: MutableStateFlow<Boolean>, val budget: MutableStateFlow<Long?>, val patterns: MutableStateFlow<List<com.mrperfectlyfine.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern>>, val showCorrectionPrompt: MutableStateFlow<Boolean>, val categories: MutableStateFlow<SpendCategoryChoices>)
 
     private suspend fun fixture(id: String): Fixture {
         val context: Context = RuntimeEnvironment.getApplication()
@@ -80,6 +82,10 @@ class FinanceSharingBackupTest {
         val showCorrectionPrompt = MutableStateFlow(true)
         whenever(rulePreferences.showCorrectionPrompt).thenReturn(showCorrectionPrompt)
         whenever(rulePreferences.setShowCorrectionPrompt(any())).thenAnswer { showCorrectionPrompt.value = it.getArgument(0); Unit }
+        val categories = mock<SpendCategorySettings>()
+        val choices = MutableStateFlow(SpendCategoryChoices())
+        whenever(categories.preferences).thenReturn(choices)
+        whenever(categories.restore(any())).thenAnswer { choices.value = it.getArgument(0); Unit }
         val scheduler = mock<AutoBackupScheduler>()
         val repo = RoomFinanceRepositoryImpl(
             db.accountDao(),
@@ -93,20 +99,32 @@ class FinanceSharingBackupTest {
         return Fixture(
             db,
             SharingRepository(db, profiles, scheduler, people, gate),
-            FinanceBackupContributor(repo, consent, db, profiles, mock(), people, budgets, rulePreferences),
+            FinanceBackupContributor(repo, consent, db, profiles, mock(), people, budgets, categories, rulePreferences),
             gate,
             tracked,
             expandedConsent,
             limit,
             patterns,
             showCorrectionPrompt,
+            choices,
         )
+    }
+
+    @Test fun categoryChoicesRoundTripAndLegacyRestoresUseTheOriginalList() = runBlocking {
+        val from = fixture(sender)
+        from.categories.value = SpendCategoryChoices().withCategory("Gifts", true).withCategory("Rent", false)
+        val archive = from.backup.export(writeContext)
+        val to = fixture(receiver)
+        to.backup.import(archive, 18, readContext)
+        assertEquals(from.categories.value, to.categories.value)
+        to.backup.import(JsonObject(archive.jsonObject - "categories"), 17, readContext)
+        assertEquals(SpendCategoryChoices(), to.categories.value)
     }
 
     @Test fun versionedAllAppConsentRoundTripsButOlderArchivesNeverGrantExpandedScope() = runBlocking {
         val from = fixture(sender)
         val payload = from.backup.export(writeContext)
-        assertEquals(17, from.backup.version)
+        assertEquals(18, from.backup.version)
         val restored = fixture(receiver)
         restored.backup.import(payload, 11, readContext)
         assertTrue(restored.consent.value)

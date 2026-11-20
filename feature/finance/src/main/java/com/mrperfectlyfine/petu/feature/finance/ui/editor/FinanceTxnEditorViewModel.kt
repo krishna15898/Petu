@@ -5,6 +5,7 @@ import com.mrperfectlyfine.petu.core.ai.task.InvalidModelSelectionException
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
 import com.mrperfectlyfine.petu.core.backup.BackupStateException
 import com.mrperfectlyfine.petu.feature.finance.domain.ai.FinanceTasks
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategorySettings
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.mrperfectlyfine.petu.core.datastore.profile.LocalProfile
@@ -40,7 +41,8 @@ data class FinanceTxnEditorUiState(
     val txnId: Long? = null, val amountText: String = "", val direction: Direction = Direction.DEBIT,
     val merchant: String = "", val category: Category = Category.OTHER, val customCategory: String? = null,
     val accountId: Long? = null, val accounts: List<Account> = emptyList(), val occurredAt: Instant = Instant.now(),
-    val recentCategoryLabels: List<String> = emptyList(), val customCategoryLabels: List<String> = emptyList(),
+    val isAddingCategory: Boolean = false,
+    val recentCategoryLabels: List<String> = emptyList(), val availableCategoryLabels: List<String>? = null,
     val originalOccurredAtEpochMs: Long? = Instant.now().toEpochMilli(), val note: String = "",
     val isCreatingAccount: Boolean = false, val isLoaded: Boolean = false, val isDeleted: Boolean = false, val isSaving: Boolean = false, val needsReview: Boolean = false, val categoryEdited: Boolean = false,
     val source: TxnSource = TxnSource.MANUAL, val sourceApp: String? = null, val categorySource: CategorySource = CategorySource.USER,
@@ -69,7 +71,7 @@ data class FinanceTxnEditorUiState(
     val canSave get() =
         isLoaded &&
             !isDeleted &&
-            !isSaving &&
+            !isSaving && !isAddingCategory &&
             ruleProposal == null &&
             (isIncomingShared || (merchant.isNotBlank() && parsedAmountMinor != null))
     val canSplit get() = canSave && !isShared && direction == Direction.DEBIT && source != TxnSource.NEARBY_SPLIT && currency == "INR"
@@ -127,6 +129,7 @@ class FinanceTxnEditorViewModel @Inject constructor(
     private val profiles: ProfileStore, private val localAiScheduler: FinanceLocalAiScheduler,
     private val aiPolicy: LocalAiExecutionPolicy,
     private val analysisRules: AnalysisRuleRepository,
+    private val categories: SpendCategorySettings,
     private val rulePreferences: AnalysisRulePreferences,
     private val backupGate: BackupStateGate,
     savedStateHandle: SavedStateHandle,
@@ -145,13 +148,12 @@ class FinanceTxnEditorViewModel @Inject constructor(
         }
         viewModelScope.launch { network.nearbyPeers.collect { peers -> setState { copy(onlineIds = peers.map { it.id }.toSet()) } } }
         viewModelScope.launch {
-            repository.getAllTxns().collect { txns ->
-                val recent = recentCategoryLabels(txns)
-                val custom = txns
-                    .mapNotNull { it.customCategory?.trim()?.takeIf(String::isNotEmpty) }
-                    .distinctBy { it.lowercase() }
-                    .sortedBy { it.lowercase() }
-                setState { copy(recentCategoryLabels = recent, customCategoryLabels = custom) }
+            combine(repository.getAllTxns(), categories.preferences) { txns, choices ->
+                val labels = choices.visibleLabels(txns.mapNotNullTo(mutableSetOf()) { it.customCategory })
+                val recent = recentCategoryLabels(txns, labels)
+                labels to recent
+            }.collect { (labels, recent) ->
+                setState { copy(availableCategoryLabels = labels, recentCategoryLabels = recent) }
             }
         }
     }
@@ -221,6 +223,21 @@ class FinanceTxnEditorViewModel @Inject constructor(
     fun onMerchantChanged(value: String) = setState {
         if (isIncomingShared || isSaving) this else copy(merchant = value.take(120), error = null)
     }
+    fun addCategory(label: String) {
+        if (state.value.isIncomingShared || state.value.isSaving || state.value.isAddingCategory) return
+        val generation = captureGeneration() ?: return
+        setState { copy(isAddingCategory = true, error = null) }
+        launchCommand(generation) {
+            try {
+                categories.setVisible(label, true)
+                onCategorySelected(label)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: BackupStateException) { setState { copy(error = error.message) } }
+            catch (_: Exception) { setState { copy(error = "Couldn't add category. Try again.") } }
+            finally { setState { copy(isAddingCategory = false) } }
+        }
+    }
+
     fun onCategorySelected(label: String) = setState {
         if (isIncomingShared || isSaving) this
         else {
