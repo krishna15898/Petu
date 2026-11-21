@@ -1,5 +1,7 @@
 package com.mrperfectlyfine.petu.feature.finance.ui.list
 
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategoryChoices
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategorySettings
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.mrperfectlyfine.petu.core.ui.feedback.ActionFeedback
@@ -56,6 +58,7 @@ data class FinanceTransactionsUiState(
     val allTxns: List<Txn> = emptyList(),
     val searchQuery: String = "",
     val categoryFilter: String? = null,
+    val categoryChoices: SpendCategoryChoices = SpendCategoryChoices(),
     val accountFilter: TransactionAccountFilter = TransactionAccountFilter.All,
     val accounts: List<Account> = emptyList(),
     val selectedIds: Set<Long> = emptySet(),
@@ -81,7 +84,7 @@ data class FinanceTransactionsUiState(
             }
 
     val availableCategoryLabels: List<String>
-        get() = (Category.entries.map { it.label } + allTxns.map { it.categoryLabel })
+        get() = (categoryChoices.visibleLabels(emptyList()) + allTxns.map { it.categoryLabel })
             .distinctBy { it.lowercase() }
             .sortedBy { it.lowercase() }
 
@@ -94,6 +97,7 @@ class FinanceTransactionsViewModel @Inject constructor(
     private val feedback: ActionFeedback,
     private val sharing: SharingRepository,
     private val backupGate: BackupStateGate,
+    categories: SpendCategorySettings,
     private val savedState: SavedStateHandle,
 ) : PetuViewModel<FinanceTransactionsUiState, Nothing>(
     FinanceTransactionsUiState(
@@ -105,6 +109,9 @@ class FinanceTransactionsViewModel @Inject constructor(
 ) {
 
     init {
+        viewModelScope.launch {
+            categories.preferences.collect { setState { copy(categoryChoices = it) } }
+        }
         viewModelScope.launch {
             combine(repository.getAllTxns(), repository.getAllAccounts(), sharing.people) { txns, accounts, people ->
                 Triple(txns, accounts, people)

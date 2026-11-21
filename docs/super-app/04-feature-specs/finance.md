@@ -194,7 +194,7 @@ manual entries and shared ledger edits are one-off; an amount correction is
 learnable only when it uniquely identifies a currency amount in the source message.
 Category edits no longer silently update the merchant cache.
 
-Accounts can be created directly from the transaction Account dropdown, with a name and account type. The rule editor offers an optional Account selector. Mappings use stable account IDs, survive account renames and encrypted backups, and apply deterministically before AI without sending the account ID to the model. Both parsed and unparsed captures receive the valid mapping before analysis is queued. Archived or missing mappings are ignored; only normal parsed-account matching can choose an account.
+Accounts can be created directly from the transaction Account dropdown, with a name and account type. The rule editor offers an optional Account selector and prefills it when the reference transaction has an account. A standalone `Account: Swiggy Money` prompt line also applies to future captures when exactly one active account has that name (case-insensitive). Saving the rule binds that account by ID. Choosing Read from message clears the override. Mappings use stable account IDs, survive account renames and encrypted backups, and apply deterministically before AI without sending the account ID to the model. Both parsed and unparsed captures receive the valid mapping before analysis is queued. Archived or missing mappings are ignored; only normal parsed-account matching can choose an account.
 
 The rule editor keeps validation feedback with its Save action. Fields scroll within the fixed page so an invalid Save explains the error without losing the draft. It shows only the latest rule settings, with no version-history or restore controls. Immutable versions remain stored and included in backups.
 
@@ -474,6 +474,8 @@ RawMessage
 
 The transaction editor additionally supports user-created labels (for example Gifts),
 stored as `Txn.customCategory` with the built-in enum retained for compatibility.
+Open **Spends settings → Spend categories** to see built-in and previously used labels, add a category before its first transaction, or remove one from the picker. Removal preserves historical transactions, reports and rules. Adding the same name makes it selectable again. Settings and the editor share this list. Adding a label in the editor makes it available immediately. History filters include categories still used by saved transactions.
+
 The picker is a dismissible bottom sheet: four most recently used distinct categories
 first, remaining labels alphabetical, and case-insensitive substring search that
 preserves that order. A final Add new category action focuses the search field;

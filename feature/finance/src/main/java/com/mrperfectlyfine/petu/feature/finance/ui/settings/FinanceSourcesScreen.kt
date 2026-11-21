@@ -47,6 +47,7 @@ fun FinanceSourcesScreen(
     onNavigateBack: () -> Unit,
     onViewCapturedNotifications: () -> Unit = {},
     onViewTrackedApps: () -> Unit = {},
+    onViewCategories: () -> Unit = {},
     onViewAccounts: () -> Unit = {},
     onManagePeople: () -> Unit = {},
     onViewAnalysisRules: () -> Unit = {},
@@ -68,6 +69,7 @@ fun FinanceSourcesScreen(
             FinanceSettingsContent(
                 onViewCapturedNotifications = onViewCapturedNotifications,
                 onViewTrackedApps = onViewTrackedApps,
+                onViewCategories = onViewCategories,
                 onViewAccounts = onViewAccounts,
                 onManagePeople = onManagePeople,
                 onViewAnalysisRules = onViewAnalysisRules,
@@ -80,6 +82,7 @@ fun FinanceSourcesScreen(
 fun FinanceSettingsContent(
     onViewCapturedNotifications: () -> Unit = {},
     onViewTrackedApps: () -> Unit = {},
+    onViewCategories: () -> Unit = {},
     onViewAccounts: () -> Unit = {},
     onManagePeople: () -> Unit = {},
     onViewAnalysisRules: () -> Unit = {},
@@ -170,6 +173,12 @@ fun FinanceSettingsContent(
             title = "Analysis Rules",
             subtitle = "Review remembered corrections and edit their AI prompts.",
             onClick = onViewAnalysisRules,
+        )
+        PetuListDivider()
+        PetuListRow(
+            title = "Spend categories",
+            subtitle = "Add or remove categories in the transaction picker.",
+            onClick = onViewCategories,
         )
         PetuListDivider()
         PetuListRow(

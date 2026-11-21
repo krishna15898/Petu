@@ -21,9 +21,17 @@ class AnalysisRuleRepository @Inject constructor(
     suspend fun versions(id: String): List<AnalysisRuleVersion> = backupGate.withStableState { db.analysisRuleDao().versions(id) }
 
     suspend fun save(input: AnalysisRule): AnalysisRule = backupGate.withStableState {
-        AnalysisRules.validate(input)
         val saved = db.withTransaction {
             val dao = db.analysisRuleDao()
+            val name = AnalysisRules.accountName(input)
+            val resolved = if (input.accountId == null && name != null)
+                AnalysisRules.resolveNamedAccount(input, db.accountDao().getAllSnapshot()) else input
+            require(!input.enabled || name == null || resolved.accountId != null) {
+                "Choose an account for ‘$name’ or select Read from message."
+            }
+            val ruleToSave = if (resolved.accountId != null && name != null)
+                AnalysisRules.selectAccount(resolved, resolved.accountId) else resolved
+            AnalysisRules.validate(ruleToSave)
             val previous = dao.get(input.id)
             require(previous?.revision == input.revision || (previous == null && input.revision == 0)) {
                 "This rule changed while you were editing. Reopen it to review the latest version."
@@ -33,7 +41,7 @@ class AnalysisRuleRepository @Inject constructor(
                     other.priority == input.priority && AnalysisRules.sameConditions(other, input)
             }) { "Another enabled rule matches these messages. Edit or disable that rule first." }
             val now = System.currentTimeMillis()
-            input.copy(
+            ruleToSave.copy(
                 revision = (previous?.revision ?: 0) + 1,
                 createdAtEpochMs = previous?.createdAtEpochMs ?: now,
                 updatedAtEpochMs = now,

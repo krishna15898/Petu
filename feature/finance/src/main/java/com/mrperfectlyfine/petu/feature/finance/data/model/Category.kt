@@ -43,15 +43,17 @@ fun normalizeCustomCategoryLabel(label: String): String =
         .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 
 /** Four distinct categories by last use, unaffected by backdating a transaction. */
-fun recentCategoryLabels(txns: List<Txn>): List<String> =
-    txns.sortedWith(
+fun recentCategoryLabels(txns: List<Txn>, available: List<String>? = null): List<String> {
+    val visible = available?.associateBy { it.lowercase(java.util.Locale.ROOT) }
+    return txns.sortedWith(
         compareByDescending<Txn> {
             it.categoryUsedAtEpochMs ?: it.originalOccurredAtEpochMs ?: it.occurredAt.toEpochMilli()
         }.thenByDescending { it.id },
     )
-        .map { it.categoryLabel }
+        .mapNotNull { if (visible == null) it.categoryLabel else visible[it.categoryLabel.lowercase(java.util.Locale.ROOT)] }
         .distinctBy { it.lowercase(java.util.Locale.ROOT) }
         .take(4)
+}
 
 /** Preserve recent order while filtering; all remaining labels are alphabetical. */
 fun orderedCategoryLabels(
