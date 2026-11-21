@@ -4,6 +4,8 @@ import androidx.room.Room
 import com.mrperfectlyfine.petu.core.backup.AutoBackupScheduler
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
 import com.mrperfectlyfine.petu.feature.finance.data.db.FinanceDatabase
+import com.mrperfectlyfine.petu.feature.finance.data.model.Account
+import com.mrperfectlyfine.petu.feature.finance.data.model.AccountType
 import com.mrperfectlyfine.petu.feature.finance.data.model.AnalysisRule
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -39,6 +41,22 @@ class AnalysisRuleRepositoryTest {
         assertEquals(second, repository.get(first.id))
         assertEquals(first.createdAtEpochMs, second.createdAtEpochMs)
         verify(backups, times(2)).requestBackup()
+    }
+
+    @Test fun savingNamedWalletPinsItsIdAndClearingItSurvivesReload() = runBlocking {
+        val wallet = Account(name = "Swiggy Money", type = AccountType.WALLET)
+        val legacy = rule().copy(prompt = "Category: FOOD_DELIVERY\nAccount: swiggy money")
+        assertTrue(runCatching { repository.save(legacy) }.exceptionOrNull() is IllegalArgumentException)
+        val id = db.accountDao().upsert(wallet)
+        val saved = repository.save(legacy)
+        assertEquals(id, saved.accountId)
+        assertEquals("Category: FOOD_DELIVERY", saved.prompt)
+        db.accountDao().upsert(wallet.copy(id = id, name = "Lunch wallet"))
+        db.accountDao().upsert(wallet)
+        assertEquals(id, repository.get(saved.id)?.accountId)
+        val cleared = repository.save(AnalysisRules.selectAccount(saved, null))
+        assertNull(repository.get(cleared.id)?.accountId)
+        assertEquals("Category: FOOD_DELIVERY", cleared.prompt)
     }
 
     @Test fun staleEditsCannotOverwriteNewerPrompt() = runBlocking {
