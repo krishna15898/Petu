@@ -1,5 +1,6 @@
 package com.mrperfectlyfine.petu.feature.finance.domain.rules
 
+import com.mrperfectlyfine.petu.feature.finance.data.model.Account
 import com.mrperfectlyfine.petu.feature.finance.data.model.AnalysisRule
 import com.mrperfectlyfine.petu.feature.finance.data.model.Category
 import com.mrperfectlyfine.petu.feature.finance.data.model.Direction
@@ -54,6 +55,7 @@ object AnalysisRules {
             .lineSequence().joinToString(" ")
         return AnalysisRule(
             id = UUID.randomUUID().toString(), name = name,
+            accountId = transaction?.accountId,
             matchText = format,
             fields = availableFields.joinToString(","),
             prompt = buildString {
@@ -219,6 +221,30 @@ object AnalysisRules {
         .firstOrNull { it.trim().startsWith("$key:", ignoreCase = true) }
         ?.substringAfter(":")?.trim()?.takeIf { it.isNotBlank() }
 
+    fun accountName(rule: AnalysisRule): String? = directive(rule.prompt, "Account")
+
+    fun resolveNamedAccount(rule: AnalysisRule, accounts: List<Account>): AnalysisRule {
+        if (rule.accountId != null) return rule
+        val name = accountName(rule) ?: return rule
+        val account = accounts.singleOrNull { !it.isArchived && it.name.trim().equals(name, ignoreCase = true) }
+        return if (account == null) rule else rule.copy(accountId = account.id)
+    }
+
+    fun withoutAccountDirective(prompt: String): String {
+        if (!prompt.contains("Account:", ignoreCase = true)) return prompt
+        return prompt.lineSequence().filterNot { it.trimStart().startsWith("Account:", ignoreCase = true) }.joinToString("\n")
+    }
+
+    fun selectAccount(rule: AnalysisRule, id: Long?): AnalysisRule = rule.copy(
+        accountId = id,
+        prompt = withoutAccountDirective(rule.prompt).ifBlank { promptIntroduction },
+    )
+
+    fun editPrompt(rule: AnalysisRule, prompt: String): AnalysisRule = rule.copy(
+        prompt = prompt,
+        accountId = rule.accountId.takeIf { directive(prompt, "Account").equals(accountName(rule), ignoreCase = true) },
+    )
+
     private fun titleTemplate(title: String, body: String): String? {
         var template = title
         val references = reference.findAll(body).map { it.groupValues[2] }.toList()
@@ -360,7 +386,14 @@ object AnalysisRules {
             (index + 1).takeIf { value.currency == "INR" && value.amountMinor == corrected.amountMinor }
         }.singleOrNull()
         val title = titleTemplate(corrected.merchant, message.body)
-        val learnable = changed.filter { (it != "account" || corrected.accountId != null || existing?.accountId != null) && (it != "amount" || amountField != null) && (it != "title" || title != null) }
+        val learnable = changed.filter { field ->
+            when (field) {
+                "account" -> corrected.accountId != null || existing?.accountId != null || existing?.let(::accountName) != null
+                "amount" -> amountField != null
+                "title" -> title != null
+                else -> true
+            }
+        }
         if (learnable.isEmpty()) return null
         // A personal correction must not silently widen an existing cross-merchant extractor.
         val reusable = existing?.takeUnless {
@@ -391,7 +424,7 @@ object AnalysisRules {
             exampleMessage = message.body,
         )).copy(
             fields = (reusable?.let(::fields).orEmpty() + learnable.filter { it != "account" }).joinToString(","),
-            prompt = prompt,
+            prompt = if ("account" in learnable) withoutAccountDirective(prompt).ifBlank { promptIntroduction } else prompt,
             accountId = if ("account" in learnable) corrected.accountId else reusable?.accountId,
             exampleMessage = message.body,
         )

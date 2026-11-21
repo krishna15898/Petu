@@ -143,13 +143,18 @@ class IngestPipeline @Inject constructor(
     ): IngestOutcome {
         return try {
             val baseline = TemplateParser.parse(message)
-            val rules = AnalysisRules.findMatches(analysisRules.snapshot(), message, baseline)
+            val savedRules = analysisRules.snapshot().filter { it.enabled }
+            val accounts = if (savedRules.any { it.accountId != null || AnalysisRules.accountName(it) != null })
+                repository.getAllAccountsSnapshot() else emptyList()
+            val rules = AnalysisRules.findMatches(savedRules.map { AnalysisRules.resolveNamedAccount(it, accounts) }, message, baseline)
+            val mappedId = AnalysisRules.effective(rules).firstNotNullOfOrNull { it.accountId }
+            val ruleAccountId = mappedId?.takeIf { id -> accounts.any { it.id == id && !it.isArchived } }
             val parsed = AnalysisRules.effective(rules).fold(baseline) { result, rule ->
                 AnalysisRules.applyParsing(rule, message, result) ?: result
             }
             val modelId = localAiPolicy.readyModelId(if (rules.isNotEmpty()) FinanceTasks.analyzeRule else FinanceTasks.extractTitle)
-            if (parsed == null) ingestUnparsed(recordId, hash, message, modelId, rules)
-            else ingestParsed(recordId, hash, message, parsed, modelId, rules)
+            if (parsed == null) ingestUnparsed(recordId, hash, message, modelId, rules, ruleAccountId)
+            else ingestParsed(recordId, hash, message, parsed, modelId, rules, ruleAccountId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (stateChanged: BackupStateException) {
@@ -166,6 +171,7 @@ class IngestPipeline @Inject constructor(
         message: RawMessage,
         modelId: String?,
         rules: List<AnalysisRule>,
+        ruleAccountId: Long?,
     ): IngestOutcome {
         val jobId = modelId?.let { localAiScheduler.newJobId() }
         val title = if (modelId != null) "Analyzing transaction" else titleExtractor.extractTitle(message.body, null).orEmpty()
@@ -178,7 +184,7 @@ class IngestPipeline @Inject constructor(
                 merchant = fixed.title ?: title,
                 category = category?.first ?: Category.OTHER,
                 customCategory = category?.second,
-                accountId = resolveRuleAccount(rules),
+                accountId = ruleAccountId,
                 categorySource = if (category != null) CategorySource.USER else CategorySource.RULE,
                 occurredAt = message.postedAt,
                 originalOccurredAtEpochMs = message.postedAt.toEpochMilli(),
@@ -208,6 +214,7 @@ class IngestPipeline @Inject constructor(
         parsed: ParsedTxn,
         modelId: String?,
         rules: List<AnalysisRule>,
+        ruleAccountId: Long?,
     ): IngestOutcome {
         val jobId = modelId?.let { localAiScheduler.newJobId() }
         val sourceCurrency = parsed.currency.takeIf { it != "INR" }
@@ -219,7 +226,7 @@ class IngestPipeline @Inject constructor(
             parsed.amountMinor
         }
         val amountMinor = convertedAmountMinor ?: 0L
-        val accountId = resolveRuleAccount(rules) ?: resolveAccount(parsed)
+        val accountId = ruleAccountId ?: resolveAccount(parsed)
         val merchantRaw = parsed.merchantRaw
         val merchantNormalized = merchantRaw?.let { MerchantNormalizer.normalize(it) }.orEmpty()
 
@@ -293,11 +300,6 @@ class IngestPipeline @Inject constructor(
         val zone = ZoneId.systemDefault()
         val postedAtZoned = message.postedAt.atZone(zone)
         return statedDate.atTime(postedAtZoned.toLocalTime()).atZone(zone).toInstant()
-    }
-
-    private suspend fun resolveRuleAccount(rules: List<AnalysisRule>): Long? {
-        val id = AnalysisRules.effective(rules).firstNotNullOfOrNull { it.accountId } ?: return null
-        return id.takeIf { repository.getAllAccountsSnapshot().any { account -> account.id == id && !account.isArchived } }
     }
 
     private suspend fun resolveAccount(parsed: ParsedTxn): Long? {

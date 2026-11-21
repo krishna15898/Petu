@@ -38,7 +38,7 @@ class RuleAnalysisServiceTest {
 
     @Test fun exactSavedPromptAndPinnedModelAreUsedWithFieldPrecedence() = runBlocking {
         val rule = AnalysisRule(id = "rule", name = "Swiggy", matchText = "example",
-            fields = "title,amount", prompt = "Title: Office lunch\nAmount field: 2\nCustom instructions remain visible.",
+            fields = "title,amount", prompt = "Title: Office lunch\nAmount field: 2\nCustom instructions remain visible.\nAccount: Private wallet",
             exampleMessage = "Balance INR 9000. Paid INR 680 to SWIGGY.")
         val llm = mock<LlmService>()
         whenever(llm.executeWithModelId(eq("chosen-model"), eq(FinanceTasks.analyzeRule), any(), any()))
@@ -54,7 +54,8 @@ class RuleAnalysisServiceTest {
         val parts = argumentCaptor<List<LlmPart>>()
         verify(llm).executeWithModelId(eq("chosen-model"), eq(FinanceTasks.analyzeRule), system.capture(), parts.capture())
         assertTrue(FinanceTasks.analyzeRule.prompt!!.outputRules.contains("150.50")) // Base amount-unit instruction accompanies the editable prompt.
-        assertTrue(system.firstValue.endsWith(rule.prompt))
+        assertTrue(system.firstValue.endsWith(rule.prompt.substringBefore("\nAccount:")))
+        assertTrue("Private wallet" !in system.firstValue)
         val request = (parts.firstValue.single() as LlmPart.Text).text
         assertTrue(request.contains("Matching message format:\n${rule.matchText}"))
         assertTrue(request.contains("Original message:\n${raw.body}"))

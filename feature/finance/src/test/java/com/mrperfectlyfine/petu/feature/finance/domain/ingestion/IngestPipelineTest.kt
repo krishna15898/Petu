@@ -26,6 +26,7 @@ import com.mrperfectlyfine.petu.feature.finance.domain.rules.AnalysisRules
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1001,6 +1002,25 @@ class IngestPipelineTest {
         Unit
     }
 
+    @Test fun existingSwiggyPromptAssignsWalletOnTheNextAmountWithoutAnAccountNumber() = runBlocking {
+        val repo = FakeFinanceRepository()
+        val id = repo.upsertAccount(Account(name = "Swiggy Money", type = AccountType.WALLET))
+        val example = "Rs. 244.00 debited from your Swiggy Money. View balance or get support at https://www.swiggy.com/my-account/swiggy-money"
+        val rule = AnalysisRule(id = "swiggy", name = "Swiggy Money messages", matchText = AnalysisRules.fingerprint(example),
+            fields = "title,category,amount,direction", prompt = "Category: FOOD_DELIVERY\nTitle: Swiggy\nDirection: DEBIT\nAccount: swiggy money", exampleMessage = example)
+        val ingest = pipeline(repo, rules = listOf(rule))
+        assertTrue(ingest.process(sms(example.replace("244.00", "1050.00"))) is IngestOutcome.Created)
+        val txn = repo.txns.single()
+        assertEquals(id, txn.accountId)
+        assertEquals(105_000L, txn.amountMinor)
+        assertEquals(id, AnalysisRules.decode(txn.analysisRuleJson)?.accountId)
+
+        repo.upsertAccount(Account(name = "SWIGGY MONEY", type = AccountType.WALLET))
+        assertTrue(ingest.process(sms(example.replace("244.00", "450.00"))) is IngestOutcome.Created)
+        assertNull(repo.txns.last().accountId)
+        assertEquals(id, repo.txns.first().accountId)
+    }
+
     @Test fun unparsedCapturedMessageKeepsItsRuleAccountWhileAiIsQueued() = runBlocking {
         val repo = FakeFinanceRepository()
         val id = repo.upsertAccount(Account(name = "Swiggy money", type = AccountType.WALLET))
@@ -1008,7 +1028,7 @@ class IngestPipelineTest {
         val input = sms(body)
         assertEquals(null, com.mrperfectlyfine.petu.feature.finance.domain.parsing.TemplateParser.parse(input))
         val rule = AnalysisRule(id = "wallet", name = "Swiggy", matchText = AnalysisRules.fingerprint(body),
-            fields = "title", prompt = "Title: Swiggy", exampleMessage = body, accountId = id)
+            fields = "title", prompt = "Title: Swiggy\nAccount: Swiggy money", exampleMessage = body)
         val scheduler = mock<FinanceLocalAiScheduler>()
         val ingest = pipeline(repo, localModelId = "selected-local-model", scheduler = scheduler, rules = listOf(rule))
         assertEquals(IngestOutcome.NotRelevant, ingest.process(input, automaticTracking = false))

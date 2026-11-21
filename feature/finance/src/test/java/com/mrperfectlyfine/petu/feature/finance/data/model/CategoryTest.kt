@@ -1,5 +1,6 @@
 package com.mrperfectlyfine.petu.feature.finance.data.model
 
+import com.mrperfectlyfine.petu.feature.finance.domain.categories.SpendCategoryChoices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -52,6 +53,21 @@ class CategoryTest {
             txn(6, Category.FUEL, 250),
         )
         assertEquals(listOf("Gifts", "Groceries", "Shopping", "Restaurants"), recentCategoryLabels(txns))
+    }
+
+    @Test
+    fun `removed categories stay out of recents and history until added again`() {
+        val used = listOf("Gifts", "gifts", "Garden tools")
+        val choices = SpendCategoryChoices().withCategory(" gifts ", false)
+            .withCategory("RENT", false).withCategory(" New   hobby ", true)
+        val labels = choices.visibleLabels(used)
+        assertEquals(listOf("Garden tools", "New hobby"), labels.filter { builtInCategoryForLabel(it) == null })
+        assertEquals(false, "Rent" in labels)
+        val history = listOf(txn(3, Category.RENT, 9), txn(2, Category.OTHER, 7, custom = "Gifts"), txn(1, Category.FUEL, 1))
+        assertEquals(listOf("Fuel"), recentCategoryLabels(history, labels))
+        assertEquals(listOf("Garden tools", "Gifts", "New hobby"), choices.withCategory("gifts", true)
+            .visibleLabels(used).filter { builtInCategoryForLabel(it) == null })
+        assertEquals(1, choices.withCategory("rent", true).visibleLabels(used).count { it == "Rent" })
     }
 
     @Test

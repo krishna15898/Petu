@@ -70,11 +70,9 @@ import com.mrperfectlyfine.petu.core.designsystem.components.PetuTopBar
 import com.mrperfectlyfine.petu.core.designsystem.components.SectionLabel
 import com.mrperfectlyfine.petu.core.ui.mvi.CollectEffects
 import com.mrperfectlyfine.petu.feature.finance.data.model.Account
-import com.mrperfectlyfine.petu.feature.finance.data.model.Category
 import com.mrperfectlyfine.petu.feature.finance.data.model.Direction
 import com.mrperfectlyfine.petu.core.sharing.data.model.SavedPerson
 import com.mrperfectlyfine.petu.feature.finance.data.model.TxnSource
-import com.mrperfectlyfine.petu.feature.finance.data.model.label
 import com.mrperfectlyfine.petu.feature.finance.data.model.normalizeCustomCategoryLabel
 import com.mrperfectlyfine.petu.feature.finance.data.model.orderedCategoryLabels
 import com.mrperfectlyfine.petu.feature.finance.domain.split.SplitInfo
@@ -403,9 +401,10 @@ fun FinanceTxnEditorScreen(
             CategoryDropdownField(
                 selectedLabel = state.selectedCategoryLabel,
                 recentLabels = state.recentCategoryLabels,
-                customLabels = state.customCategoryLabels,
-                enabled = fieldsEditable,
+                allLabels = state.availableCategoryLabels.orEmpty(),
+                enabled = fieldsEditable && state.availableCategoryLabels != null && !state.isAddingCategory,
                 onSelected = viewModel::onCategorySelected,
+                onAdd = viewModel::addCategory,
             )
             run {
                 PetuListDivider()
@@ -730,9 +729,10 @@ private fun Account.editorLabel(): String = name + if (isArchived) " (archived)"
 private fun CategoryDropdownField(
     selectedLabel: String,
     recentLabels: List<String>,
-    customLabels: List<String>,
+    allLabels: List<String>,
     enabled: Boolean,
     onSelected: (String) -> Unit,
+    onAdd: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -752,9 +752,9 @@ private fun CategoryDropdownField(
     )
     if (open && enabled) {
         CategoryPickerSheet(
-            selectedLabel = selectedLabel,
+            onAdd = { onAdd(it); closePicker() },
             recentLabels = recentLabels,
-            customLabels = customLabels,
+            allLabels = allLabels,
             onDismiss = { closePicker() },
             onSelected = {
                 onSelected(it)
@@ -767,23 +767,17 @@ private fun CategoryDropdownField(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryPickerSheet(
-    selectedLabel: String,
     recentLabels: List<String>,
-    customLabels: List<String>,
+    allLabels: List<String>,
     onDismiss: () -> Unit,
     onSelected: (String) -> Unit,
+    onAdd: (String) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val allLabels = remember(customLabels, selectedLabel) {
-        (Category.entries.map { it.label } + customLabels + selectedLabel)
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinctBy { it.lowercase() }
-    }
     val recent = remember(recentLabels, allLabels) {
         recentLabels
             .filter { recentLabel -> allLabels.any { it.equals(recentLabel, ignoreCase = true) } }
@@ -842,7 +836,7 @@ private fun CategoryPickerSheet(
                     item(key = "add:$addLabel") {
                         DropdownMenuItem(
                             text = { Text("Add “$addLabel”") },
-                            onClick = { onSelected(addLabel) },
+                            onClick = { onAdd(addLabel) },
                         )
                     }
                 } else if (query.isBlank()) {

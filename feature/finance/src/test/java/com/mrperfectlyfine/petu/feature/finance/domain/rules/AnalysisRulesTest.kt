@@ -29,6 +29,25 @@ class AnalysisRulesTest {
         assertNotEquals(rule.id, AnalysisRules.draftFromMessage(message).id)
     }
 
+    @Test fun selectorOverridesPromptAndReferenceDraftCarriesTheTransactionAccount() {
+        val message = RawMessage("notification", "wallet", "Rs. 244 debited from your wallet.", Instant.EPOCH)
+        val txn = Txn(amountMinor = 24400, direction = Direction.DEBIT, merchant = "Swiggy", category = Category.FOOD_DELIVERY,
+            accountId = 9, occurredAt = Instant.EPOCH, sourceMessageBody = message.body)
+        val draft = AnalysisRules.draftFromMessage(message, txn)
+        assertEquals(9L, draft.accountId)
+        val typed = AnalysisRules.editPrompt(draft, draft.prompt + "\n  aCcOuNt: Lunch money")
+        assertNull(typed.accountId)
+        val selected = AnalysisRules.selectAccount(typed, 12)
+        assertEquals(12L, selected.accountId)
+        assertEquals(draft.prompt, selected.prompt)
+        val cleared = AnalysisRules.selectAccount(typed, null)
+        assertNull(cleared.accountId)
+        assertEquals(draft.prompt, cleared.prompt)
+        val correction = AnalysisRules.propose(txn, txn.copy(accountId = null), message, typed)!!
+        assertNull(correction.accountId)
+        assertNull(AnalysisRules.accountName(correction))
+    }
+
     @Test fun unparsedMessageStillHasAUsefulFormatAndNoGuessedDirection() {
         val message = RawMessage("notification", "bank", "Your account activity needs review.", Instant.EPOCH, "Messages")
         val rule = AnalysisRules.draftFromMessage(message)
