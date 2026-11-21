@@ -48,7 +48,6 @@ import com.mrperfectlyfine.petu.core.designsystem.components.PetuTopBar
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuPillButton
 import com.mrperfectlyfine.petu.feature.finance.domain.rules.AnalysisRules
 import androidx.compose.foundation.text.selection.SelectionContainer
-import com.mrperfectlyfine.petu.core.designsystem.components.PetuOutlineCard
 
 @Composable
 fun AnalysisRuleEditorScreen(
@@ -57,6 +56,9 @@ fun AnalysisRuleEditorScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val draft = state.draft ?: return
+    val accountId = AnalysisRules.resolveNamedAccount(draft, state.accounts).accountId
+    val selectedAccount = state.accounts.firstOrNull { it.id == accountId && !it.isArchived }
+    val needsAccount = selectedAccount == null && (accountId != null || AnalysisRules.accountName(draft) != null)
     val currentSaving by rememberUpdatedState(state.isSaving)
     var handleDismissRequest by remember(draft.id) { mutableStateOf<(() -> Unit)?>(null) }
     Dialog(
@@ -161,18 +163,18 @@ fun AnalysisRuleEditorScreen(
                     Text("When a message matches this format, AI uses these instructions with its standard analysis instructions.",
                         style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
-                        value = draft.prompt, onValueChange = { value -> viewModel.change { it.copy(prompt = value.take(16_000)) } },
+                        value = draft.prompt, onValueChange = { value -> viewModel.change { AnalysisRules.editPrompt(it, value.take(16_000)) } },
                         label = { Text("AI prompt") }, minLines = 3, modifier = fieldModifier("prompt"), enabled = !state.isSaving,
                     )
                     com.mrperfectlyfine.petu.core.designsystem.components.PetuSelectField(
-                        label = "Account", value = state.accounts.firstOrNull { it.id == draft.accountId }?.name ?: "Read from message",
+                        label = "Account", value = selectedAccount?.name ?: if (needsAccount) "Choose an account" else "Read from message",
                         enabled = !state.isSaving, modifier = Modifier.fillMaxWidth(),
                     ) { close ->
-                        com.mrperfectlyfine.petu.core.designsystem.components.PetuSelectOption("Read from message", selected = draft.accountId == null,
-                            onClick = { viewModel.change { it.copy(accountId = null) }; close() })
+                        com.mrperfectlyfine.petu.core.designsystem.components.PetuSelectOption("Read from message", selected = accountId == null && !needsAccount,
+                            onClick = { viewModel.change { AnalysisRules.selectAccount(it, null) }; close() })
                         state.accounts.filter { !it.isArchived }.forEach { account ->
-                            com.mrperfectlyfine.petu.core.designsystem.components.PetuSelectOption(account.name, selected = draft.accountId == account.id,
-                                onClick = { viewModel.change { it.copy(accountId = account.id) }; close() })
+                            com.mrperfectlyfine.petu.core.designsystem.components.PetuSelectOption(account.name, selected = accountId == account.id,
+                                onClick = { viewModel.change { AnalysisRules.selectAccount(it, account.id) }; close() })
                         }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
