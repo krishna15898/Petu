@@ -37,6 +37,8 @@ import com.mrperfectlyfine.petu.ui.profile.ProfileScreen
 
 private const val WALKTHROUGH_PAGES = 7
 
+private enum class FirstRunStep { Walkthrough, Profile, SpendTracking }
+
 @Composable
 fun WalkthroughScreen(
     onFinish: () -> Unit,
@@ -187,8 +189,12 @@ private fun WalkthroughCard(title: String, body: String) {
 
 /** The shell stays composed underneath so notification navigation/restoration is retained. */
 @Composable
-fun WalkthroughOverlay(state: WalkthroughState, viewModel: WalkthroughViewModel) {
-    var showProfile by rememberSaveable { mutableStateOf(false) }
+fun WalkthroughOverlay(
+    state: WalkthroughState,
+    viewModel: WalkthroughViewModel,
+    onOpenSpendsSettings: () -> Unit,
+) {
+    var step by rememberSaveable { mutableStateOf(FirstRunStep.Walkthrough) }
     if (state.loaded && !state.showIntroduction) return
     Dialog(onDismissRequest = {}, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
@@ -208,15 +214,51 @@ fun WalkthroughOverlay(state: WalkthroughState, viewModel: WalkthroughViewModel)
             Box(Modifier.safeDrawingPadding()) {
                 when {
                     !state.loaded || state.saving -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    showProfile -> ProfileScreen(onNavigateBack = viewModel::finish, firstRun = true)
-                    else -> WalkthroughScreen(
-                        firstRun = true,
-                        onFinish = { showProfile = true },
-                        onClose = viewModel::finish,
-                        localModelSetup = { WalkthroughLocalModelSetup(state, viewModel) },
-                    )
+                    else -> when (step) {
+                        FirstRunStep.Walkthrough -> WalkthroughScreen(
+                            firstRun = true,
+                            onFinish = { step = FirstRunStep.Profile },
+                            onClose = viewModel::finish,
+                            localModelSetup = { WalkthroughLocalModelSetup(state, viewModel) },
+                        )
+                        FirstRunStep.Profile -> ProfileScreen(
+                            onNavigateBack = { step = FirstRunStep.SpendTracking },
+                            firstRun = true,
+                        )
+                        FirstRunStep.SpendTracking -> SpendTrackingPrompt(
+                            onSkip = viewModel::finish,
+                            onSetUp = {
+                                onOpenSpendsSettings()
+                                viewModel.finish()
+                            },
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun SpendTrackingPrompt(onSkip: () -> Unit, onSetUp: () -> Unit) {
+    BackHandler(onBack = onSkip)
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        PetuTopBar("Spends setup", onNavigateBack = onSkip)
+        Text("Track spends automatically?", style = MaterialTheme.typography.headlineMedium)
+        Text("Spends can create entries from payment notifications, such as bank alerts and transaction texts.")
+        Text("Turn on Notification access in Spends settings, then choose which apps can create spends under Tracked apps.")
+        Text("You can also skip setup and add spends manually.")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PetuPillButton("Open Spends settings", onClick = onSetUp)
+            PetuOutlinedPillButton("Not now", onClick = onSkip)
         }
     }
 }

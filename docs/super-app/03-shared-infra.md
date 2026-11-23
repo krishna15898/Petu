@@ -596,9 +596,12 @@ and input capabilities. Download and use queues background work and selects the
 model for Nutrition, using the existing shared-model setting. Users can continue
 while it downloads. At the end, an optional profile form saves a name and photo
 for nearby sharing without creating a connection. A full-screen first-run overlay
-keeps the existing navigation and deep-link state underneath. Skipping the guide,
-saving the profile or choosing Not now persists an installation-local completion
-flag. Back/Next and page scroll survive recreation.
+keeps the existing navigation and deep-link state underneath. Saving or skipping
+the profile leads to an optional automatic Spends tracking prompt. Open Spends
+settings takes users to Notification access and Tracked apps, where the existing
+disclosure and Android permission flow apply. Skipping the guide, opening Spends
+settings or choosing Not now on the tracking prompt persists the installation-local
+completion flag. Back/Next and page scroll survive recreation.
 Settings replay closes back to Settings without writing that flag. Failed flag
 writes show feedback and let the user continue without saving; the introduction
 may reappear on restart. A failed initial flag read must not block existing data.
