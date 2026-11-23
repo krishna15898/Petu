@@ -33,6 +33,7 @@ import com.mrperfectlyfine.petu.core.miniapp.MiniApp
 import com.mrperfectlyfine.petu.core.miniapp.ProfileRoute
 import com.mrperfectlyfine.petu.core.sharing.ui.PeopleRoute
 import com.mrperfectlyfine.petu.core.sharing.ui.PeopleScreen
+import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceSourcesRoute
 import com.mrperfectlyfine.petu.ui.dashboard.DashboardScreen
 import com.mrperfectlyfine.petu.ui.profile.ProfileScreen
 import com.mrperfectlyfine.petu.ui.settings.AiProviderKeysScreen
@@ -44,9 +45,12 @@ import com.mrperfectlyfine.petu.ui.settings.SettingsScreen
 import com.mrperfectlyfine.petu.ui.settings.RestoreViewModel
 import com.mrperfectlyfine.petu.ui.settings.RestoreEffect
 import com.mrperfectlyfine.petu.ui.settings.RestoreStateDialog
+import com.mrperfectlyfine.petu.ui.walkthrough.WalkthroughOverlay
+import com.mrperfectlyfine.petu.ui.walkthrough.WalkthroughViewModel
 
 @Composable
 fun AppNavHost(
+    walkthroughViewModel: WalkthroughViewModel,
     deepLinkIntent: Intent? = null,
     onDeepLinkHandled: () -> Unit = {},
 ) {
@@ -255,4 +259,9 @@ fun AppNavHost(
         }
     }
     RestoreStateDialog(restoreUiState, onRecover = restoreViewModel::recoverPreviousData)
+    val walkthrough by walkthroughViewModel.state.collectAsStateWithLifecycle()
+    WalkthroughOverlay(walkthrough, walkthroughViewModel, onOpenSpendsSettings = {
+        activeTab = PetuNavTab.Settings
+        navController.navigate(FinanceSourcesRoute) { launchSingleTop = true }
+    })
 }

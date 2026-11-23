@@ -204,8 +204,11 @@ On the first-run privacy page, explicitly choose Download and use. Check that th
 download continues when advancing and that AI Model Settings shows the chosen
 local model. Try a meal after download completion without API keys. Check the
 queued, incomplete and failed-download guidance. After the last page, check
-saving a name with and without a photo and skipping with Not now. Settings replay
-offers the guide without the first-run download and profile prompts.
+saving a name with and without a photo and skipping with Not now. Both paths lead
+to the automatic Spends tracking prompt. Check that Open Spends settings leads to
+Notification access and Tracked apps, and that access requires the explicit
+disclosure and Android permission. Verify Not now leaves consent and permission
+untouched. Settings replay offers the guide without first-run setup prompts.
 
 ## Integrations and failures
 
