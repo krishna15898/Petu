@@ -6,6 +6,7 @@ import com.mrperfectlyfine.petu.core.ai.catalog.ModelCatalog
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.Operation
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -60,16 +61,16 @@ class ModelManager @Inject constructor(
             }
         }
 
-    fun requestDownload(modelId: String) {
-        if (!isRuntimeCompatible) return
-        if (ModelCatalog.find(modelId)?.local == null) return
+    fun requestDownload(modelId: String): Operation? {
+        if (!isRuntimeCompatible) return null
+        if (ModelCatalog.find(modelId)?.local == null) return null
         val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
             .setInputData(workDataOf(ModelDownloadWorker.KEY_MODEL_ID to modelId))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         // A replacement worker reuses the existing .part file rather than restarting
         // from zero, so retry/double-tap remains safe and cheap.
-        WorkManager.getInstance(context)
+        return WorkManager.getInstance(context)
             .enqueueUniqueWork(uniqueWorkName(modelId), ExistingWorkPolicy.REPLACE, request)
     }
 

@@ -41,7 +41,7 @@ fun AppError.toUserMessage(): String = when (this) {
     AppError.Llm.InvalidModelSelection ->
         "The selected AI model is no longer available. Choose a model in Settings → AI Model Settings."
     AppError.Llm.LocalModelUnavailable ->
-        "The selected on-device model isn't available here. Choose another model in Settings."
+        "The selected on-device model isn't ready. Check its download in Settings → AI Model Settings, then try again."
     AppError.Llm.IncompatibleLocalRuntime ->
         "Incompatible with 32-bit devices. Local AI requires a 64-bit app and device. Choose an online model in Settings → AI Model Settings."
     AppError.Llm.UnsupportedReasoningResponse ->
