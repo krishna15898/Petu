@@ -294,9 +294,12 @@ Save favourite without changing the original preset.
   shape avoids the pinned decoder's literal-space bug and makes room for output on
   small-context bundles. All four tasks bound output at 1024 tokens.
 - Camera hardware and permission are optional for meal logging. A device without
-  a camera is never asked for camera access. Capture selects an available rear
-  camera, then an available front camera; initialization/binding failure shows
-  camera-unavailable guidance and disables the shutter without retrying in a loop.
+  a camera is never asked for camera access. Capture uses the device's default
+  rear camera at its default zoom, with the default front camera as a fallback.
+  It requests 4:3 preview and capture and fits the whole preview between the
+  controls. CameraX can use a supported ratio when 4:3 is unavailable.
+  Initialization/binding failure shows camera-unavailable guidance and disables
+  the shutter without retrying in a loop.
   Gallery, favourites, text and voice remain available independently. With a vision-capable model,
   Capture keeps the camera layout when permission is absent: the preview area shows
   an explicit camera-access action and message, the shutter is disabled, and the

@@ -33,6 +33,7 @@ import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 import com.mrperfectlyfine.petu.core.designsystem.components.*
 import com.mrperfectlyfine.petu.R
+import com.mrperfectlyfine.petu.ui.profile.ProfileScreen
 
 private const val WALKTHROUGH_PAGES = 7
 
@@ -41,8 +42,7 @@ fun WalkthroughScreen(
     onFinish: () -> Unit,
     onClose: () -> Unit,
     firstRun: Boolean = false,
-    saving: Boolean = false,
-    error: String? = null,
+    localModelSetup: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var showAbout by rememberSaveable { mutableStateOf(false) }
@@ -72,10 +72,10 @@ fun WalkthroughScreen(
         if (displayedPage != page) { scroll.scrollTo(0); displayedPage = page }
     }
     fun back() { if (page > 0) page-- else onClose() }
-    BackHandler(enabled = !saving) { back() }
+    BackHandler { back() }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        PetuTopBar(if (firstRun) "Welcome to Petu" else "App walkthrough", onNavigateBack = { if (!saving) back() })
+        PetuTopBar(if (firstRun) "Welcome to Petu" else "App walkthrough", onNavigateBack = ::back)
         Text("${page + 1} of $WALKTHROUGH_PAGES", style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
@@ -93,6 +93,7 @@ fun WalkthroughScreen(
                 1 -> {
                     Text("Privacy comes first", style = MaterialTheme.typography.headlineMedium)
                     Text("Your records are stored on your device. Petu has no ads, usage analytics or server collecting your personal records.")
+                    localModelSetup?.invoke()
                     WalkthroughCard("AI can stay on your phone", "Choose Local in AI Model Settings and download a model once. Local AI processes your input on your phone. Model speed and accuracy vary, so review its results.")
                     WalkthroughScreenshot(R.drawable.walkthrough_local_models, IntRect(42, 515, 1038, 1030),
                         "Settings → AI Model Settings", "AI Models screenshot showing the Local provider and model selector")
@@ -145,14 +146,13 @@ fun WalkthroughScreen(
                 }
             }
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         // Wrapping buttons stay usable with large fonts and narrow screens.
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PetuOutlinedPillButton(text = if (page == 0) { if (firstRun) "Skip" else "Close" } else "Back",
-                onClick = ::back, enabled = !saving)
-            PetuPillButton(text = when { saving -> "Saving…"; page < WALKTHROUGH_PAGES - 1 -> "Next"; firstRun -> "Get started"; else -> "Done" },
-                onClick = { if (page < WALKTHROUGH_PAGES - 1) page++ else onFinish() }, enabled = !saving)
+                onClick = ::back)
+            PetuPillButton(text = when { page < WALKTHROUGH_PAGES - 1 -> "Next"; firstRun -> "Finish walkthrough"; else -> "Done" },
+                onClick = { if (page < WALKTHROUGH_PAGES - 1) page++ else onFinish() })
         }
     }
 }
@@ -187,7 +187,8 @@ private fun WalkthroughCard(title: String, body: String) {
 
 /** The shell stays composed underneath so notification navigation/restoration is retained. */
 @Composable
-fun WalkthroughOverlay(state: WalkthroughState, onFinish: () -> Unit) {
+fun WalkthroughOverlay(state: WalkthroughState, viewModel: WalkthroughViewModel) {
+    var showProfile by rememberSaveable { mutableStateOf(false) }
     if (state.loaded && !state.showIntroduction) return
     Dialog(onDismissRequest = {}, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
@@ -205,9 +206,16 @@ fun WalkthroughOverlay(state: WalkthroughState, onFinish: () -> Unit) {
         }
         Surface(modifier = Modifier.fillMaxSize()) {
             Box(Modifier.safeDrawingPadding()) {
-                if (state.loaded) WalkthroughScreen(firstRun = true,
-                    onFinish = onFinish, onClose = onFinish, saving = state.saving, error = state.error)
-                else CircularProgressIndicator(Modifier.align(Alignment.Center))
+                when {
+                    !state.loaded || state.saving -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    showProfile -> ProfileScreen(onNavigateBack = viewModel::finish, firstRun = true)
+                    else -> WalkthroughScreen(
+                        firstRun = true,
+                        onFinish = { showProfile = true },
+                        onClose = viewModel::finish,
+                        localModelSetup = { WalkthroughLocalModelSetup(state, viewModel) },
+                    )
+                }
             }
         }
     }

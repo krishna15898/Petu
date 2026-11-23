@@ -159,6 +159,11 @@ Never send the draft during verification.
 
 ## Photo orientation and first-run walkthrough
 
+On a phone with multiple rear cameras, open Nutrition capture with a
+text-and-image model and frame a nearby plate. Check that the 4:3 preview
+displays the full frame between the controls and that the photo keeps the
+framing. Verify the device uses its regular rear camera at default zoom.
+
 Capture a labelled asymmetric scene in portrait and both landscape directions,
 including with Android display rotation locked. Confirm the saved detail image and
 thumbnail are upright, not cropped or stretched. Import EXIF-rotated/mirrored JPEGs
@@ -180,8 +185,8 @@ Enabling the app must persist in Tracked apps and disappear from
 old cards without converting them; only a new notification follows automatic
 tracking. Exercise preference-write failure and explicit retry without replay.
 
-On an isolated installation with no walkthrough flag, check all four pages,
-Back/Next/Skip/Get started, large fonts and scroll extent. Completion survives
+On an isolated installation with no walkthrough flag, check all seven pages,
+Back/Next/Skip/Finish walkthrough, large fonts and scroll extent. Completion survives
 restart. Reopen App walkthrough from Settings and Close/Done back to Settings.
 Verify the real screenshot excerpts and their navigation captions on each page;
 the last page locates feedback without opening or sending an email. About us must
@@ -195,9 +200,12 @@ For notification upgrades, seed legacy consent with Android access already enabl
 verify posted and active-snapshot bodies are not persisted. Review the expanded
 disclosure in Spends settings; Not now keeps capture paused, Allow saves current
 scope before opening OS settings. Restoring an older archive cannot expand consent.
-The walkthrough never downloads a model, asks for notification/camera permission,
-changes a provider or sends data. Verify that its offline/online copy matches the
-actual chosen-model and integration behavior.
+On the first-run privacy page, explicitly choose Download and use. Check that the
+download continues when advancing and that AI Model Settings shows the chosen
+local model. Try a meal after download completion without API keys. Check the
+queued, incomplete and failed-download guidance. After the last page, check
+saving a name with and without a photo and skipping with Not now. Settings replay
+offers the guide without the first-run download and profile prompts.
 
 ## Integrations and failures
 
