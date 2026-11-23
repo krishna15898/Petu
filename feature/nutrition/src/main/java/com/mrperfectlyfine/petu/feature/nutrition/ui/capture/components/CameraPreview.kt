@@ -17,9 +17,10 @@ fun CameraPreview(
 ) {
     AndroidView(
         factory = { context ->
-            val previewView = PreviewView(context)
-            preview.setSurfaceProvider(previewView.surfaceProvider)
-            previewView
+            PreviewView(context).apply {
+                scaleType = PreviewView.ScaleType.FIT_CENTER
+                preview.setSurfaceProvider(surfaceProvider)
+            }
         },
         modifier = modifier
     )

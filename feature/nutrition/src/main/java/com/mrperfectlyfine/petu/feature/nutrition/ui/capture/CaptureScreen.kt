@@ -17,12 +17,13 @@ import android.view.Surface
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -134,15 +135,16 @@ fun CaptureScreen(
         }
     }
 
-    val imageCapture = remember {
-        ImageCapture.Builder()
-            .setTargetAspectRatio(AspectRatio.RATIO_16_9)
+    val mealPhotoResolution = remember {
+        ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
             .build()
     }
-    val preview = remember {
-        Preview.Builder()
-            .setTargetAspectRatio(AspectRatio.RATIO_16_9)
-            .build()
+    val imageCapture = remember(mealPhotoResolution) {
+        ImageCapture.Builder().setResolutionSelector(mealPhotoResolution).build()
+    }
+    val preview = remember(mealPhotoResolution) {
+        Preview.Builder().setResolutionSelector(mealPhotoResolution).build()
     }
 
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -268,13 +270,6 @@ fun CaptureScreen(
         ) {
             if (photoSupported) {
                 Box(Modifier.fillMaxSize().background(Color.Black))
-                if (camera != null) {
-                    CameraPreview(
-                        preview = preview,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-
                 CameraTopControls(
                     onNavigateBack = onNavigateBack,
                     hasFlash = camera?.cameraInfo?.hasFlashUnit() == true,
@@ -291,19 +286,24 @@ fun CaptureScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .fillMaxHeight()
-                        .padding(horizontal = 24.dp)
                         .padding(top = 72.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
+                        if (camera != null) {
+                            CameraPreview(
+                                preview = preview,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.padding(vertical = 16.dp),
+                            modifier = Modifier.verticalScroll(rememberScrollState())
+                                .padding(horizontal = 24.dp, vertical = 16.dp),
                         ) {
                             if (!hasCameraHardware || cameraError != null) {
                                 Text(
@@ -345,7 +345,7 @@ fun CaptureScreen(
                     Spacer(modifier = Modifier.height(24.dp))
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
