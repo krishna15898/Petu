@@ -3,6 +3,7 @@ package com.mrperfectlyfine.petu.ui.profile
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionButton
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionStyle
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -26,8 +27,13 @@ import com.mrperfectlyfine.petu.core.designsystem.components.*
 import com.mrperfectlyfine.petu.core.ui.mvi.CollectEffects
 
 @Composable
-fun ProfileScreen(onNavigateBack: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
+fun ProfileScreen(
+    onNavigateBack: () -> Unit,
+    viewModel: ProfileViewModel = hiltViewModel(),
+    firstRun: Boolean = false,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    BackHandler(enabled = firstRun) { if (!state.busy) onNavigateBack() }
     CollectEffects(viewModel) { if (it == ProfileEffect.Saved) onNavigateBack() }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(viewModel::choosePhoto) }
 
@@ -36,7 +42,12 @@ fun ProfileScreen(onNavigateBack: () -> Unit, viewModel: ProfileViewModel = hilt
             .padding(horizontal = 18.dp).padding(top = 4.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        PetuTopBar(title = "Your profile", onNavigateBack = onNavigateBack)
+        PetuTopBar(title = "Your profile", onNavigateBack = {
+            if (!firstRun || !state.busy) onNavigateBack()
+        })
+        if (firstRun) {
+            Text("Add a name and an optional photo so people can recognize you when you split a spend or share period information with a partner.")
+        }
         Column(
             Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -63,7 +74,7 @@ fun ProfileScreen(onNavigateBack: () -> Unit, viewModel: ProfileViewModel = hilt
         OutlinedTextField(
             value = state.nameDraft,
             onValueChange = viewModel::onNameChanged,
-            label = { Text("Username") },
+            label = { Text(if (firstRun) "Name" else "Username") },
             supportingText = { Text("${state.nameDraft.length}/40") },
             singleLine = true,
             enabled = state.loaded && !state.busy,
@@ -94,6 +105,14 @@ fun ProfileScreen(onNavigateBack: () -> Unit, viewModel: ProfileViewModel = hilt
                         },
                 )
             }
+        }
+        if (firstRun) {
+            PetuOutlinedPillButton(
+                text = "Not now",
+                onClick = onNavigateBack,
+                enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

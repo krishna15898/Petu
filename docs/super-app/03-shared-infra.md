@@ -591,10 +591,14 @@ Real bundled screenshots sit inside a visible frame labelled as non-interactive
 illustrations, with accessible descriptions and navigation captions. These product
 illustrations are separate from PR evidence. About, feedback and legal-document
 buttons in the guide work in first-run and Settings replay without completing it.
-The walkthrough never
-changes permissions, providers or connections. A full-screen first-run overlay
-keeps the existing navigation/deep-link state underneath; Skip/Get started persist
-an installation-local completion flag. Back/Next and page scroll survive recreation.
+On first run, the privacy page offers a local model picker with download sizes
+and input capabilities. Download and use queues background work and selects the
+model for Nutrition, using the existing shared-model setting. Users can continue
+while it downloads. At the end, an optional profile form saves a name and photo
+for nearby sharing without creating a connection. A full-screen first-run overlay
+keeps the existing navigation and deep-link state underneath. Skipping the guide,
+saving the profile or choosing Not now persists an installation-local completion
+flag. Back/Next and page scroll survive recreation.
 Settings replay closes back to Settings without writing that flag. Failed flag
 writes show feedback and let the user continue without saving; the introduction
 may reappear on restart. A failed initial flag read must not block existing data.

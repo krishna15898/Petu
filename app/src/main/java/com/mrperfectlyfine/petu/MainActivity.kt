@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
                     onDeepLinkHandled = { pendingDeepLinkIntent = null },
                 )
                 val walkthrough by walkthroughViewModel.state.collectAsStateWithLifecycle()
-                WalkthroughOverlay(walkthrough, onFinish = walkthroughViewModel::finish)
+                WalkthroughOverlay(walkthrough, walkthroughViewModel)
             }
         }
     }
