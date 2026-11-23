@@ -21,7 +21,6 @@ import com.mrperfectlyfine.petu.core.miniapp.PetuDeepLinks
 import com.mrperfectlyfine.petu.core.sharing.domain.NearbySharingRuntime
 import com.mrperfectlyfine.petu.core.ui.feedback.ActionFeedback
 import com.mrperfectlyfine.petu.ui.navigation.AppNavHost
-import com.mrperfectlyfine.petu.ui.walkthrough.WalkthroughOverlay
 import com.mrperfectlyfine.petu.ui.walkthrough.WalkthroughViewModel
 import com.mrperfectlyfine.petu.ui.settings.ThemeViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -66,9 +65,8 @@ class MainActivity : ComponentActivity() {
                 AppNavHost(
                     deepLinkIntent = pendingDeepLinkIntent,
                     onDeepLinkHandled = { pendingDeepLinkIntent = null },
+                    walkthroughViewModel = walkthroughViewModel,
                 )
-                val walkthrough by walkthroughViewModel.state.collectAsStateWithLifecycle()
-                WalkthroughOverlay(walkthrough, walkthroughViewModel)
             }
         }
     }
