@@ -54,11 +54,13 @@ round-trip/migration case; a second identical backup test adds no coverage.
 
 ## Local emulator prerequisite
 
-Before pushing app changes, build/install the current debug APK in a local Android
-emulator and exercise the affected flow with synthetic data. Check navigation,
-input/keyboard and the saved result when affected. Documentation/tooling-only
-changes without app impact are exempt. Record an unavailable emulator or external
-integration as blocked rather than claiming the check passed.
+After every app change, use the Android emulator and ADB from the CLI to install
+and launch the current debug APK. Exercise the affected flow with synthetic data,
+capture screenshots and open them to inspect the affected screen and nearby UI
+for unintended changes. Check navigation, keyboard and saved results when affected.
+Complete this check before reporting the app change done or pushing it.
+Documentation/tooling-only changes without app impact are exempt. Record any
+emulator, screenshot or integration check that could not run as blocked.
 
 Scroll the complete page/sheet and inner scroll regions before judging visibility.
 Content below the initial viewport is not inherently missing/clipped. Include the

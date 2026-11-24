@@ -21,11 +21,11 @@ It compiles production, unit and androidTest sources and checks architecture/hyg
 Use `TESTING.md` for the minimal meaningful checks and local lint/link validation.
 Use controllable schedulers for async tests, not retries to conceal flakes.
 
-Install the final debug APK in a local emulator before app pushes and follow
-[functional testing](FUNCTIONAL-TESTING.md). Broad shared/runtime changes require
-the whole-app smoke matrix. Documentation/tooling-only changes without app impact
-are exempt. Optional production-screen fixtures are fast feedback, not OS/native
-acceptance. Record actual passes and blocked integrations separately.
+After each app change, follow the [local emulator check](../../TESTING.md#local-emulator-prerequisite)
+and [functional testing](FUNCTIONAL-TESTING.md) before reporting completion or
+pushing. Broad shared/runtime changes require the whole-app smoke matrix.
+Production-screen fixtures can provide earlier feedback. Record actual passes
+and blocked checks separately.
 
 ## Drafts, CI budget and review
 
