@@ -269,7 +269,48 @@ fun CaptureScreen(
                 .padding(padding),
         ) {
             if (photoSupported) {
-                Box(Modifier.fillMaxSize().background(Color.Black))
+                Box(Modifier.matchParentSize().background(Color.Black))
+                // Fit the uncropped preview in the entire camera area. Reserving height
+                // for controls before fitting would narrow the preview on shorter screens.
+                if (camera != null) {
+                    CameraPreview(preview = preview, modifier = Modifier.matchParentSize())
+                }
+                Column(
+                    modifier = Modifier.align(Alignment.Center)
+                        .padding(horizontal = 24.dp, vertical = 72.dp)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (!hasCameraHardware || cameraError != null) {
+                        Text(
+                            cameraError ?: CAMERA_UNAVAILABLE,
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    } else if (!cameraPermissionState.status.isGranted) {
+                        Text(
+                            "Allow camera access to take a meal photo. You can still use the options below.",
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        PetuPillButton(
+                            text = if (openCameraSettings) "Open camera settings" else "Allow camera access",
+                            enabled = hasCameraHardware && !textUiState.isLoading,
+                            onClick = ::requestCameraAccess,
+                        )
+                    }
+                    (textUiState.error ?: voiceError)?.let { message ->
+                        Text(
+                            message,
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
                 CameraTopControls(
                     onNavigateBack = onNavigateBack,
                     hasFlash = camera?.cameraInfo?.hasFlashUnit() == true,
@@ -281,121 +322,63 @@ fun CaptureScreen(
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight()
-                        .padding(top = 72.dp, bottom = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                Row(
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (camera != null) {
-                            CameraPreview(
-                                preview = preview,
-                                modifier = Modifier.matchParentSize(),
+                    CaptureActionButton(
+                        onClick = { galleryLauncher.launch("image/*") },
+                        enabled = photoSupported && !textUiState.isLoading,
+                        icon = {
+                            Icon(
+                                Icons.Outlined.PhotoLibrary,
+                                contentDescription = "Select from gallery",
+                                modifier = Modifier.size(30.dp),
+                                tint = Color.White,
                             )
-                        }
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.verticalScroll(rememberScrollState())
-                                .padding(horizontal = 24.dp, vertical = 16.dp),
-                        ) {
-                            if (!hasCameraHardware || cameraError != null) {
-                                Text(
-                                    cameraError ?: CAMERA_UNAVAILABLE,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                )
-                            } else if (!cameraPermissionState.status.isGranted) {
-                                Text(
-                                    "Allow camera access to take a meal photo. You can still use the options below.",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                )
-                                PetuPillButton(
-                                    text = if (openCameraSettings) "Open camera settings" else "Allow camera access",
-                                    enabled = hasCameraHardware && !textUiState.isLoading,
-                                    onClick = ::requestCameraAccess,
-                                )
-                            }
-                            (textUiState.error ?: voiceError)?.let { message ->
-                                Text(
-                                    message,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                )
-                            }
-                        }
-                    }
+                        },
+                    )
+                    CaptureActionButton(
+                        onClick = onNavigateToSavedMeals,
+                        icon = {
+                            Icon(
+                                Icons.Outlined.Bookmark,
+                                contentDescription = "Open favourite meals",
+                                modifier = Modifier.size(30.dp),
+                                tint = Color.White,
+                            )
+                        },
+                    )
                     ShutterButton(
-                        enabled = hasCameraHardware && cameraPermissionState.status.isGranted && camera != null && !textUiState.isLoading,
+                        enabled = hasCameraHardware && cameraPermissionState.status.isGranted &&
+                            camera != null && !textUiState.isLoading,
                         onClick = { takePhoto(context, imageCapture, textViewModel::performImageAnalysis) },
                     )
-
-                    // Match the distance above and below the secondary controls so
-                    // gallery/favourites/text read as one balanced group.
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CaptureActionButton(
-                            onClick = { galleryLauncher.launch("image/*") },
-                            enabled = photoSupported && !textUiState.isLoading,
-                            icon = {
-                                Icon(
-                                    Icons.Outlined.PhotoLibrary,
-                                    contentDescription = "Select from gallery",
-                                    modifier = Modifier.size(30.dp),
-                                    tint = Color.White,
-                                )
-                            },
-                        )
-                        CaptureActionButton(
-                            onClick = onNavigateToSavedMeals,
-                            icon = {
-                                Icon(
-                                    Icons.Outlined.Bookmark,
-                                    contentDescription = "Open favourite meals",
-                                    modifier = Modifier.size(30.dp),
-                                    tint = Color.White,
-                                )
-                            },
-                        )
-                        CaptureActionButton(
-                            onClick = onNavigateToTextInput,
-                            icon = {
-                                Icon(
-                                    Icons.Outlined.TextFields,
-                                    contentDescription = "Describe meal with text",
-                                    modifier = Modifier.size(30.dp),
-                                    tint = Color.White,
-                                )
-                            },
-                        )
-                        CaptureActionButton(
-                            onClick = { startVoiceInput() },
-                            enabled = !textUiState.isLoading,
-                            icon = {
-                                Icon(
-                                    Icons.Outlined.Mic,
-                                    contentDescription = "Describe meal with voice",
-                                    modifier = Modifier.size(30.dp),
-                                    tint = Color.White,
-                                )
-                            },
-                        )
-                    }
+                    CaptureActionButton(
+                        onClick = onNavigateToTextInput,
+                        icon = {
+                            Icon(
+                                Icons.Outlined.TextFields,
+                                contentDescription = "Describe meal with text",
+                                modifier = Modifier.size(30.dp),
+                                tint = Color.White,
+                            )
+                        },
+                    )
+                    CaptureActionButton(
+                        onClick = { startVoiceInput() },
+                        enabled = !textUiState.isLoading,
+                        icon = {
+                            Icon(
+                                Icons.Outlined.Mic,
+                                contentDescription = "Describe meal with voice",
+                                modifier = Modifier.size(30.dp),
+                                tint = Color.White,
+                            )
+                        },
+                    )
                 }
             } else {
                 Column(
@@ -491,7 +474,7 @@ private fun CameraTopControls(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(12.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -542,7 +525,7 @@ private fun CaptureActionButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier
-            .size(64.dp)
+            .size(48.dp)
             .background(Color.Black.copy(alpha = 0.5f), CircleShape),
     ) {
         icon()
@@ -570,16 +553,17 @@ private suspend fun Context.getCameraProvider(): ProcessCameraProvider =
 private fun ShutterButton(onClick: () -> Unit, enabled: Boolean = true) {
     Box(
         modifier = Modifier
-            .size(80.dp)
+            .size(56.dp)
             .semantics { contentDescription = "Take meal photo" }
             .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.5f))
             .clickable(enabled = enabled, onClick = onClick)
             .border(4.dp, Color.White, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(64.dp)
+                .size(42.dp)
                 .clip(CircleShape)
                 .background(Color.White),
         )
