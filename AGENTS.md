@@ -38,9 +38,11 @@ needed for the task, plus applicable directory `AGENTS.md` files.
   archives and never print/commit credentials. Respect saved owner exceptions.
 - Reuse shared same-purpose controls; no bare clickable Save/Cancel/Retry/Download
   text. Read Development's scoped UI/AI rules before changing those paths.
-- Before app pushes, run the final APK locally in an Android emulator. Scroll before
-  judging visibility. UI PRs need actual comparable before/after screenshots uploaded
-  directly into the PR description, never Git or routine Notion galleries.
+- After every app change, build and install the updated APK on a local Android
+  emulator from the CLI. Exercise the affected flow, then capture and open actual
+  screenshots to inspect the change and adjacent UI before calling the work done.
+  Scroll before judging visibility. Follow [TESTING](TESTING.md#local-emulator-prerequisite)
+  for screenshot evidence and UI PR requirements.
 - Develop locally/in draft, batch verified changes, resolve conflicts before push.
   Always mark the completed batch ready and address Codex review. Pass the complete
   local gate first; all tests and lint stay local. Ready PRs run hosted APK/R8
