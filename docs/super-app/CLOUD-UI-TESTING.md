@@ -2,10 +2,10 @@
 
 ## Required acceptance
 
-Run the final APK locally before app pushes using [functional testing](FUNCTIONAL-TESTING.md).
-Production-screen fixtures provide earlier visual feedback, but do not replace
-Android keyboard, navigation, persistence or service checks. Keep captures outside
-Git and upload actual matched images directly into the PR description, not Notion.
+Use [the local emulator check](../../TESTING.md#local-emulator-prerequisite)
+after each app change. Production-screen fixtures can provide earlier visual
+feedback. Keep captures outside Git and attach matched emulator images directly
+to the PR description.
 
 ## Environment setup
 
@@ -13,7 +13,9 @@ Read the environment's cloud runtime skill. Check SDK/images, ADB devices, Docke
 and `/dev/kvm`. Prefer accelerated headless emulation. Software CPU/graphics can
 provide UI feedback without KVM, but is slow and has runtime limitations. Verify
 installation, current activity, screenshots and logcat after timeouts rather than
-repeatedly installing. Use the session network policy and CA trust for setup.
+repeatedly installing. On memory-constrained hosts, finish the build and stop idle
+build daemons before booting a software emulator. Use the session network policy
+and CA trust for setup.
 An offline guest verifies local UI/data behavior, not integrations.
 
 In containers, clear stale Docker host/context/TLS selectors before using the
@@ -44,6 +46,22 @@ ADB can install, launch, tap, type, swipe, dump hierarchies and capture PNGs. A
 browser/Appium is optional. Locate controls from the hierarchy, act once, wait for
 visible state, then inspect screenshots and saved values. The functional guide
 owns reusable commands and the smoke matrix. Never use production data in fixtures.
+
+With the emulator booted and the debug APK built, select its serial from
+`adb devices -l`, install the APK, and open Petu.
+
+```bash
+device=emulator-5554
+evidence_dir="$(mktemp -d)"
+adb -s "$device" install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s "$device" shell am start -n com.mrperfectlyfine.petu/.MainActivity
+```
+
+After exercising the affected flow, capture the current screen with
+`adb -s "$device" exec-out screencap -p > "$evidence_dir/affected-screen.png"`.
+If that times out, use `adb -s "$device" emu screenrecord screenshot "$evidence_dir"`.
+Open the PNG and inspect the affected state and relevant adjacent states before
+recording a pass. Keep the evidence directory outside Git.
 
 For SDK emulator gRPC text input, set `KeyboardEvent.eventType` to `keypress`
 explicitly; its default `keydown` can acknowledge text without entering it. A

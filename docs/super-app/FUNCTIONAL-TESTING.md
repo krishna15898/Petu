@@ -160,9 +160,10 @@ Never send the draft during verification.
 ## Photo orientation and first-run walkthrough
 
 On a phone with multiple rear cameras, open Nutrition capture with a
-text-and-image model and frame a nearby plate. Check that the 4:3 preview
-displays the full frame between the controls and that the photo keeps the
-framing. Verify the device uses its regular rear camera at default zoom.
+text-and-image model and frame a nearby plate. Check that the full 4:3 preview
+reaches both screen edges when the frame fits, with equal black space above
+and below. Verify the shutter and other actions remain reachable on a shorter
+screen, the saved photo keeps the framing, and the rear camera uses default zoom.
 
 Capture a labelled asymmetric scene in portrait and both landscape directions,
 including with Android display rotation locked. Confirm the saved detail image and
