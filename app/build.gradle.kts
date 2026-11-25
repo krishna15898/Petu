@@ -46,14 +46,6 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
     }
 
     buildTypes {
-        create("preview") {
-            initWith(getByName("debug"))
-            applicationIdSuffix = ".preview"
-            signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += "debug"
-            manifestPlaceholders["petuLinkScheme"] = "petu-preview"
-        }
-
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -67,6 +59,14 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            manifestPlaceholders["petuLinkScheme"] = "petu-preview"
         }
     }
 
