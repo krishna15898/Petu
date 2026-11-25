@@ -34,8 +34,6 @@ import com.mrperfectlyfine.petu.core.miniapp.ProfileRoute
 import com.mrperfectlyfine.petu.core.sharing.ui.PeopleRoute
 import com.mrperfectlyfine.petu.core.sharing.ui.PeopleScreen
 import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceSourcesRoute
-import com.mrperfectlyfine.petu.feature.nutrition.ui.capture.TextInputViewModel
-import com.mrperfectlyfine.petu.feature.nutrition.ui.navigation.CaptureRoute
 import com.mrperfectlyfine.petu.ui.dashboard.DashboardScreen
 import com.mrperfectlyfine.petu.ui.profile.ProfileScreen
 import com.mrperfectlyfine.petu.ui.settings.AiProviderKeysScreen
@@ -104,14 +102,6 @@ fun AppNavHost(
 
     val currentEntry by navController.currentBackStackEntryFlow
         .collectAsStateWithLifecycle(initialValue = navController.currentBackStackEntry)
-    val captureEntry = currentEntry?.takeIf { it.destination.hasRoute<CaptureRoute>() }
-    val cameraVisible = if (captureEntry != null) {
-        val captureViewModel = hiltViewModel<TextInputViewModel>(captureEntry)
-        val photoSupported by captureViewModel.photoAnalysisSupported.collectAsStateWithLifecycle(initialValue = false)
-        photoSupported
-    } else {
-        false
-    }
     LaunchedEffect(currentEntry?.destination?.route) {
         if (navController.currentBackStackEntry?.destination?.hasRoute<HomeRoute>() == true) {
             activeTab = PetuNavTab.Home
@@ -161,7 +151,7 @@ fun AppNavHost(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (!cameraVisible) PetuBottomNavBar(
+            PetuBottomNavBar(
                 selected = activeTab,
                 appsLabel = dockMiniApp?.manifest?.displayName ?: "App",
                 appsIcon = dockMiniApp?.manifest?.icon,
@@ -198,8 +188,7 @@ fun AppNavHost(
         NavHost(
             navController = navController,
             startDestination = HomeRoute,
-            modifier = Modifier.padding(shellPadding).consumeWindowInsets(shellPadding)
-                .then(if (cameraVisible) Modifier.navigationBarsPadding() else Modifier),
+            modifier = Modifier.padding(shellPadding).consumeWindowInsets(shellPadding),
             popEnterTransition = { EnterTransition.None },
             popExitTransition = { ExitTransition.None },
             predictivePopEnterTransition = { EnterTransition.None },

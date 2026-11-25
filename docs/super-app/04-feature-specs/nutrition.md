@@ -296,11 +296,10 @@ Save favourite without changing the original preset.
 - Camera hardware and permission are optional for meal logging. A device without
   a camera is never asked for camera access. Capture uses the device's default
   rear camera at its default zoom, with the default front camera as a fallback.
-  It requests 4:3 preview and capture and centers the full, uncropped preview
-  in the black camera area. The preview reaches both sides when the frame fits
-  at full width, with equal black space above and below. The controls sit at
-  the top and bottom edges. The shell navigation bar hides while the camera
-  layout is visible and returns on other screens, including text-only capture.
+  It requests 4:3 preview and capture and places the full, uncropped preview
+  below a black header for Back and Flash. The preview reaches both sides when
+  the frame fits at full width. The capture actions sit at the bottom edge.
+  The Home, Nutrition, and Settings bar stays visible below the camera.
   CameraX can use a supported ratio when 4:3 is unavailable.
   Initialization/binding failure shows camera-unavailable guidance and disables
   the shutter without retrying in a loop.
