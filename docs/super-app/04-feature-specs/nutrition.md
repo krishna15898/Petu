@@ -299,7 +299,9 @@ Save favourite without changing the original preset.
   It requests 4:3 preview and capture and centers the full, uncropped preview
   in the black camera area. The preview reaches both sides when the frame fits
   at full width, with equal black space above and below. The controls sit at
-  the top and bottom edges. CameraX can use a supported ratio when 4:3 is unavailable.
+  the top and bottom edges. The shell navigation bar hides while the camera
+  layout is visible and returns on other screens, including text-only capture.
+  CameraX can use a supported ratio when 4:3 is unavailable.
   Initialization/binding failure shows camera-unavailable guidance and disables
   the shutter without retrying in a loop.
   Gallery, favourites, text and voice remain available independently. With a vision-capable model,
