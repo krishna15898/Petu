@@ -121,7 +121,8 @@ a request for autonomous merge-on-green is a scoped override for that run only.
    branches. Choose a branch with a compatible data schema to keep its test records.
 
 **Petu Preview** (`com.mrperfectlyfine.petu.preview`) installs alongside Petu.
-Each has its own records, permissions and automatic backup filename. Nearby sharing
+Preview uses the same code and resource shrinking as Release. Each installation
+has its own records, permissions and automatic backup filename. Nearby sharing
 tests use Preview on both phones. Use test data and APKs from trusted branches of
 this repository because Preview uses the repository's shared debug signing key.
 

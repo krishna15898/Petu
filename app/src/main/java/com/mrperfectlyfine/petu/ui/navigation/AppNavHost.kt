@@ -34,6 +34,8 @@ import com.mrperfectlyfine.petu.core.miniapp.ProfileRoute
 import com.mrperfectlyfine.petu.core.sharing.ui.PeopleRoute
 import com.mrperfectlyfine.petu.core.sharing.ui.PeopleScreen
 import com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceSourcesRoute
+import com.mrperfectlyfine.petu.feature.nutrition.ui.capture.TextInputViewModel
+import com.mrperfectlyfine.petu.feature.nutrition.ui.navigation.CaptureRoute
 import com.mrperfectlyfine.petu.ui.dashboard.DashboardScreen
 import com.mrperfectlyfine.petu.ui.profile.ProfileScreen
 import com.mrperfectlyfine.petu.ui.settings.AiProviderKeysScreen
@@ -100,10 +102,17 @@ fun AppNavHost(
         }
     }
 
-    val currentRoute = navController.currentBackStackEntryFlow
+    val currentEntry by navController.currentBackStackEntryFlow
         .collectAsStateWithLifecycle(initialValue = navController.currentBackStackEntry)
-        .value?.destination?.route
-    LaunchedEffect(currentRoute) {
+    val captureEntry = currentEntry?.takeIf { it.destination.hasRoute<CaptureRoute>() }
+    val cameraVisible = if (captureEntry != null) {
+        val captureViewModel = hiltViewModel<TextInputViewModel>(captureEntry)
+        val photoSupported by captureViewModel.photoAnalysisSupported.collectAsStateWithLifecycle(initialValue = false)
+        photoSupported
+    } else {
+        false
+    }
+    LaunchedEffect(currentEntry?.destination?.route) {
         if (navController.currentBackStackEntry?.destination?.hasRoute<HomeRoute>() == true) {
             activeTab = PetuNavTab.Home
             activeMiniAppId = null
@@ -152,7 +161,7 @@ fun AppNavHost(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            PetuBottomNavBar(
+            if (!cameraVisible) PetuBottomNavBar(
                 selected = activeTab,
                 appsLabel = dockMiniApp?.manifest?.displayName ?: "App",
                 appsIcon = dockMiniApp?.manifest?.icon,
@@ -189,7 +198,8 @@ fun AppNavHost(
         NavHost(
             navController = navController,
             startDestination = HomeRoute,
-            modifier = Modifier.padding(shellPadding).consumeWindowInsets(shellPadding),
+            modifier = Modifier.padding(shellPadding).consumeWindowInsets(shellPadding)
+                .then(if (cameraVisible) Modifier.navigationBarsPadding() else Modifier),
             popEnterTransition = { EnterTransition.None },
             popExitTransition = { ExitTransition.None },
             predictivePopEnterTransition = { EnterTransition.None },
