@@ -270,10 +270,14 @@ fun CaptureScreen(
         ) {
             if (photoSupported) {
                 Box(Modifier.matchParentSize().background(Color.Black))
-                // Fit the uncropped preview in the entire camera area. Reserving height
-                // for controls before fitting would narrow the preview on shorter screens.
                 if (camera != null) {
-                    CameraPreview(preview = preview, modifier = Modifier.matchParentSize())
+                    CameraPreview(
+                        preview = preview,
+                        modifier = Modifier.matchParentSize()
+                            .padding(top = 72.dp)
+                            .wrapContentSize(Alignment.TopCenter)
+                            .aspectRatio(3f / 4f),
+                    )
                 }
                 Column(
                     modifier = Modifier.align(Alignment.Center)
