@@ -297,8 +297,9 @@ Save favourite without changing the original preset.
   a camera is never asked for camera access. Capture uses the device's default
   rear camera at its default zoom, with the default front camera as a fallback.
   It requests 4:3 preview and capture and places the full, uncropped preview
-  below a black header for Back and Flash. The preview reaches both sides when
-  the frame fits at full width. The capture actions sit at the bottom edge.
+  below a black header for Back and Flash. The preview frame follows the screen
+  orientation and reaches both sides when it fits at full width. The capture
+  actions sit together with 8 dp of space above the navigation bar.
   The Home, Nutrition, and Settings bar stays visible below the camera.
   CameraX can use a supported ratio when 4:3 is unavailable.
   Initialization/binding failure shows camera-unavailable guidance and disables

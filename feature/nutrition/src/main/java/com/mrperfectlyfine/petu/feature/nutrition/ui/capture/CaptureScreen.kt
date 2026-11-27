@@ -8,6 +8,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -271,12 +273,17 @@ fun CaptureScreen(
             if (photoSupported) {
                 Box(Modifier.matchParentSize().background(Color.Black))
                 if (camera != null) {
+                    val previewAspectRatio = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                        4f / 3f
+                    } else {
+                        3f / 4f
+                    }
                     CameraPreview(
                         preview = preview,
                         modifier = Modifier.matchParentSize()
                             .padding(top = 72.dp)
                             .wrapContentSize(Alignment.TopCenter)
-                            .aspectRatio(3f / 4f),
+                            .aspectRatio(previewAspectRatio),
                     )
                 }
                 Column(
