@@ -133,10 +133,12 @@ class HostedReleaseTest(unittest.TestCase):
                     patch.object(release.ci, "plan"), \
                     patch.object(release.ci, "load_plan", return_value=current), \
                     patch.object(release.ci, "output") as output, \
-                    patch.object(release.ci, "version") as version:
+                    patch.object(release.candidates, "select") as select, \
+                    patch.object(release, "create_release_tag") as tag:
                 release.plan()
                 output.assert_called_once_with("publish", False)
-                version.assert_not_called()
+                select.assert_not_called()
+                tag.assert_not_called()
 
     def test_plan_uses_task_owned_variable_not_reserved_github_env(self):
         with tempfile.TemporaryDirectory() as directory:

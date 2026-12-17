@@ -135,6 +135,10 @@ The normal delivery path is local verification → ready PR hosted checks/review
 owner-initiated merge → automatic signed Release. Do not merge without authority.
 Only the owner can trigger the main signing job through a push or rerun it.
 Use the owner account for the merge when a GitHub Release is expected.
+For a merge that should create no GitHub Release, apply `release:skip` to
+the PR before merging and leave the label in place. The PR still runs its normal
+verification. The main release planner skips tagging, signing, and publishing for
+that merged PR.
 Local-only unsigned Release staging and manual signing dispatch are retired.
 
 1. Run all retained unit/helper tests, affected integrations/device acceptance,
