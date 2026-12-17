@@ -15,17 +15,19 @@ inspected. Recheck any affected item at the exact revision selected for publicat
   Actions and fork permissions, private security reporting, and access for third-party apps.
 - [ ] Verify release environment and secret scope, owner-only Play rollout,
   Google workload identity trust, and the permissions of the draft service account.
-- [ ] Remediate the OSV advisory for the release runtime's Guava version
-  ([GHSA-xxph-c9ww-hj94](https://osv.dev/vulnerability/GHSA-xxph-c9ww-hj94)) and
-  update the affected Gradle toolchain. Triage the rest of the build and test graph.
+- [ ] Verify the Guava and Gradle updates in the Android build and test gates, then
+  rescan the resolved build and test graph for other advisories. The release
+  runtime now resolves Guava 33.7.2-android, the fix listed for
+  [GHSA-xxph-c9ww-hj94](https://osv.dev/vulnerability/GHSA-xxph-c9ww-hj94).
 - [ ] Run the credential-free Android build and local test/lint gates with SDK
   Platform 37.2 and Build Tools 36.0.0 installed. Run the local-mode device checks.
 
 ## Local-model privacy verification
 
-Use synthetic inputs. Install the model, disconnect from the network, and exercise
-each local inference flow. Repeat with networking available while observing outbound
-traffic. Verify that prompts, media and results stay on the device, including on
+Use synthetic inputs on a supported physical Android device. The local inference
+provider exits early on emulators. Install the model, disconnect from the network,
+and exercise each local inference flow. Repeat with networking available while
+observing outbound traffic. Verify that prompts, media and results stay on the device, including on
 failure and explicit retry. Check that local mode does not fall back to a cloud
 provider. Review model downloads, telemetry, nearby sharing, exports and optional
 cloud features separately. Record the source commit and APK digest used for the check.

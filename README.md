@@ -88,3 +88,4 @@ Android notification access; Petu does not request raw SMS history.
 Petu's project code is licensed under [Apache-2.0](LICENSE). Third-party
 components and assets retain their own terms. See the [third-party notices](app/src/main/assets/legal/third_party_notices.txt)
 for bundled notices and the upstream terms for separately downloaded models.
+The optional LFM2.5 model has [its own license with commercial-use conditions](https://huggingface.co/litert-community/LFM2.5-1.2B-Thinking/blob/1b1e49ad9dccdededc9d03bc0fe3071d83595d75/LICENSE).
