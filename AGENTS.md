@@ -10,13 +10,13 @@ needed for the task, plus applicable directory `AGENTS.md` files.
 | --- | --- |
 | Change loop, branches, reviews, CI budget, releases | [SDLC](docs/super-app/SDLC.md) |
 | Coding conventions, product rules, shared UI, fail-fast behavior | [Development](docs/super-app/DEVELOPMENT.md) |
-| Plans, delivery status, active work and blockers | [Notion project](https://app.notion.com/p/3f3c522b1f6881aeb585d5f404fbe6c9) — verify live Git/PR state |
+| Plans, delivery status, active work and blockers | maintainer's private project workspace — verify live Git/PR state |
 | Reusable pitfalls and measured workflow findings | [Learnings](docs/super-app/LEARNINGS.md) — relevant chapter only |
 | Architecture and module boundaries | [Overview](docs/super-app/00-overview.md), [contract](docs/super-app/01-mini-app-contract.md) |
 | Durable state, import/export, migrations | [Data and backup](docs/super-app/02-data-and-backup.md) |
 | AI, runtime, design system or integrations | [Shared infrastructure](docs/super-app/03-shared-infra.md), relevant [ADR](docs/super-app/adr/) |
 | Mini-app behavior | Relevant [feature spec](docs/super-app/04-feature-specs/) |
-| Future work and acceptance gaps | Relevant chapter in the [Notion project](https://app.notion.com/p/3f3c522b1f6881aeb585d5f404fbe6c9) |
+| Future work and acceptance gaps | Relevant chapter in the maintainer's private project workspace |
 | Automated tests and local checks | [TESTING](TESTING.md) |
 | Local emulator interaction and whole-app sanity | [Functional testing](docs/super-app/FUNCTIONAL-TESTING.md) |
 | Cloud emulator/visual fixture setup | [Cloud UI testing](docs/super-app/CLOUD-UI-TESTING.md) |

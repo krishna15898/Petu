@@ -4,8 +4,8 @@ Petu is a local-first Android app that combines a few personal tools in one nati
 Kotlin/Jetpack Compose application. Its mini-apps are Nutrition, Spends, and Period
 tracking. Todo, Notes, and Net Worth were removed from the application and build to reduce CI work; older backups can still restore retained domains.
 
-This is a private application repository. Publishing the app on Google Play does
-not change access to its source code.
+Petu supports on-device inference with local models. See [data and privacy](#data-and-privacy)
+for how local inference differs from optional network features.
 
 ## Architecture
 
@@ -18,7 +18,6 @@ Start with:
 
 - `AGENTS.md` for repository working rules.
 - `docs/super-app/00-overview.md` for the architecture.
-- [Notion project](https://app.notion.com/p/3f3c522b1f6881aeb585d5f404fbe6c9) for plans and delivery status.
 - `docs/super-app/adr/` for durable architectural decisions.
 
 ## Build and verification
@@ -36,7 +35,7 @@ batch. All test execution and lint stay local. Ready PR CI builds debug/release
 APKs and checks packaged contracts, then retains the verified unsigned release APK
 and its provenance as a required Actions artifact.
 
-After an authorized merge to main, CI validates that saved candidate, signs it with
+After the owner merges to main, CI validates that saved candidate, signs it with
 the existing production identity and publishes a signed GitHub Release. Main never
 rebuilds the APK; missing, expired or stale candidates require an explicit refresh.
 PR builds never receive production signing credentials. See the
@@ -59,15 +58,21 @@ changes or manual dispatch. It generates a fresh graph without compiling or test
 The separate GitHub-managed automatic submission must be disabled after the
 replacement is established; adding YAML alone does not change that setting.
 
-## Data model
+## Data and privacy
 
 Petu is intentionally local-first. Each mini-app owns its own Room database, backup
 participation is explicit through `BackupContributor`, and there is no general
 Petu backend. Nearby shared expenses use the local Wi-Fi network and pinned
 installation identities rather than user accounts.
 
+Local models are downloaded before use. Local inference runs on the device.
+Optional cloud AI, integrations, and nearby sharing can exchange data when used.
 Backups can contain personal finance, nutrition, and cycle information. Treat backup
 files as sensitive personal data.
+
+Read the [app privacy notice](app/src/main/assets/legal/privacy.txt) for details.
+The [open-source publication checklist](docs/OPEN-SOURCE-CHECKLIST.md) includes
+offline and network-observation checks for verifying local inference.
 
 ## Distribution
 
@@ -77,3 +82,9 @@ and Play Store publication are separate steps.
 
 The app targets Android API 36 with a minimum API of 29. Transaction capture uses
 Android notification access; Petu does not request raw SMS history.
+
+## License
+
+Petu's project code is licensed under [Apache-2.0](LICENSE). Third-party
+components and assets retain their own terms. See the [third-party notices](app/src/main/assets/legal/third_party_notices.txt)
+for bundled notices and the upstream terms for separately downloaded models.

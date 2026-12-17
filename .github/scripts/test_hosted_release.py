@@ -77,13 +77,18 @@ class HostedReleaseTest(unittest.TestCase):
             release.create_release_tag("v2.19.0", "a" * 40)
         request.assert_called_once_with("GET", "git/ref/tags/v2.19.0")
 
-    def test_main_publication_rejects_pr_fork_other_ref_and_wrong_checkout(self):
+    def test_main_publication_requires_verified_owner_push_and_owner_rerun(self):
+        owner = release.delivery.REPO.split("/", 1)[0]
         good = dict(GITHUB_REPOSITORY=release.delivery.REPO, GITHUB_EVENT_NAME="push",
-                    GITHUB_REF="refs/heads/main", GITHUB_SHA="a" * 40)
+                    GITHUB_REF="refs/heads/main", GITHUB_SHA="a" * 40,
+                    GITHUB_ACTOR=owner, GITHUB_TRIGGERING_ACTOR=owner)
         for changes in ({}, {"GITHUB_EVENT_NAME": "pull_request"},
                         {"GITHUB_REPOSITORY": "someone/Petu"},
-                        {"GITHUB_REF": "refs/heads/feature"}, {"GITHUB_SHA": "b" * 40}):
-            with self.subTest(changes=changes), patch.dict(os.environ, good | changes), \
+                        {"GITHUB_REF": "refs/heads/feature"}, {"GITHUB_SHA": "b" * 40},
+                        {"GITHUB_ACTOR": "other-user"},
+                        {"GITHUB_TRIGGERING_ACTOR": "other-user"},
+                        {"GITHUB_TRIGGERING_ACTOR": ""}):
+            with self.subTest(changes=changes), patch.dict(os.environ, good | changes, clear=True), \
                     patch.object(release.ci, "run", return_value="a" * 40):
                 if changes:
                     with self.assertRaises(ValueError):

@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout dependency inputs
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up JDK and Android SDK
         uses: ./.github/actions/setup-android
@@ -36,7 +36,7 @@ jobs:
           restore-gradle: 'false'
 
       - name: Restore shared Gradle state without writing it
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
@@ -47,7 +47,7 @@ jobs:
             petu-gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-
 
       - name: Resolve and submit all module dependencies
-        uses: gradle/actions/dependency-submission@v6
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-provider: external
           dependency-graph: generate-and-submit

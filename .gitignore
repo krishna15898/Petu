@@ -22,3 +22,27 @@ __pycache__/
 
 # IDE state is machine-specific; share editor settings explicitly when needed.
 /.idea/
+
+# Local secrets and signing material
+.env
+.env.*
+!.env.example
+secrets.properties
+signing.properties
+keystore.properties
+*.jks
+*.keystore
+!debug.keystore
+*.p12
+*.pfx
+*.key
+service-account*.json
+*-firebase-adminsdk-*.json
+
+# Build and diagnostic artifacts
+/play-bundle/
+*.apk
+*.aab
+*.apks
+*.hprof
+*.log
