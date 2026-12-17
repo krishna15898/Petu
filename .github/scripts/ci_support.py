@@ -136,6 +136,13 @@ def plan() -> None:
     base = pr["base"]["sha"] if kind == "pull_request" else event.get("before", "")
     paths = changed_paths(base) if kind != "workflow_dispatch" else None
     required = paths is None or any(is_build_path(path) for path in paths)
+    # Only the exact merged PR controls the release decision. A draft or ready
+    # PR carrying the same label still runs the normal verification path.
+    skip_release = kind == "push" and pr is not None and any(
+        label.get("name") == "release:skip" for label in pr.get("labels", [])
+    )
+    if skip_release:
+        required = False
     already = False
     if kind == "push" and pr and required:
         # All releases made by this workflow use the exact commit as target.
@@ -150,8 +157,14 @@ def plan() -> None:
     output("pr_number", pr["number"] if pr else 0)
     output("trusted_pr", bool(pr and pr.get("head", {}).get("repo", {}).get("full_name") == repo))
     output("merged_pr", bool(kind == "push" and pr))
-    reason = "full build/verification required" if required else (
-        "this commit already has a semantic release" if already else "documentation-only change")
+    if skip_release:
+        reason = "release skipped by the merged PR's release:skip label"
+    elif required:
+        reason = "full build/verification required"
+    elif already:
+        reason = "this commit already has a semantic release"
+    else:
+        reason = "documentation-only change"
     summary(f"### CI plan\n{reason}. Runner: standard GitHub-hosted Ubuntu x64.")
 
 

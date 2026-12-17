@@ -137,6 +137,33 @@ class PlanningTest(unittest.TestCase):
                     self.assertTrue(json.loads((Path(root) / "petu-ci-plan.json").read_text())["required"])
 
 
+    def test_release_skip_suppresses_publication_only_for_the_merged_pr(self):
+        pr = dict(pr_data(), labels=[{"name": "release:skip"}])
+        with tempfile.TemporaryDirectory() as root:
+            event = Path(root) / "event.json"
+            event.write_text(json.dumps({"before": HEAD, "pull_request": pr}))
+            env = {"GITHUB_EVENT_PATH": str(event), "GITHUB_EVENT_NAME": "push",
+                   "GITHUB_REPOSITORY": REPO, "GITHUB_SHA": MERGE, "RUNNER_TEMP": root,
+                   "GITHUB_OUTPUT": str(Path(root) / "output")}
+            with patch.dict(os.environ, env), \
+                    patch.object(CI, "changed_paths", return_value=[CI.WORKFLOW]), \
+                    patch.object(CI, "source_fingerprint", return_value="f"), \
+                    patch.object(CI, "summary") as summary, patch.object(CI, "api", return_value=[pr]) as api:
+                CI.plan()
+                self.assertFalse(CI.load_plan()["required"])
+                self.assertIn("release:skip", summary.call_args.args[0])
+                api.assert_called_once_with(f"repos/{REPO}/commits/{MERGE}/pulls?per_page=100")
+
+                with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request"}):
+                    CI.plan()
+                    self.assertTrue(CI.load_plan()["required"])
+
+                api.side_effect = [[dict(pr, labels=[])], []]
+                CI.plan()
+                self.assertTrue(CI.load_plan()["required"])
+                self.assertEqual(api.call_args.args[0], f"repos/{REPO}/releases?per_page=30")
+
+
 class ConfigurationCacheTest(unittest.TestCase):
     def test_missing_key_disables_persistent_configuration_cache(self):
         with patch.dict(os.environ, {"GRADLE_ENCRYPTION_KEY": ""}), patch.object(CI, "output") as out:
