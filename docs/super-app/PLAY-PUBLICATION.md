@@ -1,8 +1,8 @@
 # Google Play distribution
 
-Technical preparation for the private Petu repository. Launch decisions, acceptance
+Technical preparation for the Petu Android app. Launch decisions, acceptance
 results and the remaining publication work belong in the
-[Notion project](https://example.invalid/private-workspace).
+maintainer's private project workspace.
 This procedure does not publish or change repository visibility.
 
 ## Identity and signing

@@ -7,7 +7,7 @@ Follow [DOCUMENTATION.md](DOCUMENTATION.md) when maintaining docs.
 
 This tree contains current app contracts, engineering guidance and decision rationale.
 Plans, delivery status, active work and acceptance evidence belong in the
-[Notion project](https://example.invalid/private-workspace).
+maintainer's private project workspace.
 No dated diaries, project plans or screenshots belong in Git.
 
 Update contracts with code. Preserve owner decisions and upgrade/backup compatibility.

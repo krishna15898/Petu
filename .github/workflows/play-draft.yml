@@ -52,7 +52,7 @@ jobs:
       PLAY_TEST_TRACK: ${{ inputs.testing_track }}
     steps:
       - name: Check out the manual workflow revision
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -63,7 +63,7 @@ jobs:
         run: python3 .github/scripts/play_draft.py select
 
       - name: Set up signing JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '17'
@@ -124,7 +124,7 @@ jobs:
         run: python3 .github/scripts/play_draft.py download
 
       - name: Retain the verified Play-signed APK
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: play-signed-${{ steps.release.outputs.release_tag }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -136,14 +136,19 @@ jobs:
 
   attach:
     needs: prepare
-    if: inputs.attach_apk
+    if: >-
+      inputs.attach_apk &&
+      github.repository == 'krishna15898/Petu' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
       - name: Download the verified APK from this run
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: play-signed-${{ needs.prepare.outputs.release_tag }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: play-signed

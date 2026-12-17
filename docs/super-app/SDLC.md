@@ -132,7 +132,9 @@ regular release procedure and test the release candidate through Play.
 ## Release procedure
 
 The normal delivery path is local verification → ready PR hosted checks/review →
-owner-authorized merge → automatic signed Release. Do not merge without authority.
+owner-initiated merge → automatic signed Release. Do not merge without authority.
+Only the owner can trigger the main signing job through a push or rerun it.
+Use the owner account for the merge when a GitHub Release is expected.
 Local-only unsigned Release staging and manual signing dispatch are retired.
 
 1. Run all retained unit/helper tests, affected integrations/device acceptance,

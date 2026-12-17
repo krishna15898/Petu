@@ -6,7 +6,8 @@ same compiled candidate after merge. Main must never compile a fallback APK.
 
 - `verify-pr` builds debug/release R8 APKs only on ready PRs and explicit manual
   requests. Drafts skip Android work; stale draft events cannot cancel ready builds.
-  Main pushes run only `publish-main`; main runs serialize without cancellation.
+  Owner pushes to main run only `publish-main`. The owner must also initiate any
+  rerun. Main runs serialize without cancellation.
 - All unit/helper/integration/device tests, lint and androidTest compilation remain
   local. Retain every test. Hosted builds check source/module guards and packaged
   JNI/navigation/version contracts; do not add hosted test/lint jobs.

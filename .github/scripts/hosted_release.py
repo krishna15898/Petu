@@ -99,11 +99,14 @@ def create_signed_draft(tag, sha, notes):
 
 
 def main_source_guard():
+    owner = delivery.REPO.split("/", 1)[0]
     if (os.environ.get("GITHUB_REPOSITORY") != delivery.REPO
             or os.environ.get("GITHUB_EVENT_NAME") != "push"
             or os.environ.get("GITHUB_REF") != "refs/heads/main"
+            or os.environ.get("GITHUB_ACTOR") != owner
+            or os.environ.get("GITHUB_TRIGGERING_ACTOR") != owner
             or ci.run("git", "rev-parse", "HEAD") != os.environ.get("GITHUB_SHA")):
-        raise ValueError("Automatic publication requires the exact verified main push")
+        raise ValueError("Automatic publication requires the exact verified main push and owner authorization")
 
 
 def published_releases():
