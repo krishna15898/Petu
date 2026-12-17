@@ -1,0 +1,39 @@
+name: One-off Petu readiness verification
+
+on:
+  push:
+    branches: [verify/open-source-readiness-d952a029]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'krishna15898/Petu'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out the exact pull request source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: d952a029f64f5ee9305a06865b636a6e67c80808
+          persist-credentials: false
+
+      - name: Confirm source revision and prepare credential-free build
+        run: |
+          test "$(git rev-parse HEAD)" = d952a029f64f5ee9305a06865b636a6e67c80808
+          python3 .github/scripts/ci_support.py prepare-inputs
+
+      - name: Set up Android SDK and JDK
+        uses: ./.github/actions/setup-android
+        with:
+          restore-gradle: 'false'
+
+      - name: Run Android unit tests
+        run: ./gradlew ciUnitTest -Ppetu.unitTestForks=2 --no-daemon --no-parallel --max-workers=2 --console=plain
+
+      - name: Compile debug app and instrumentation test sources
+        run: ./gradlew ciBuild --no-daemon --no-parallel --max-workers=2 --console=plain
+
+      - name: Run Android lint
+        run: ./gradlew lintLocal --no-daemon --no-parallel --max-workers=2 --console=plain
