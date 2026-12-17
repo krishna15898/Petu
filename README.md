@@ -71,8 +71,6 @@ Backups can contain personal finance, nutrition, and cycle information. Treat ba
 files as sensitive personal data.
 
 Read the [app privacy notice](app/src/main/assets/legal/privacy.txt) for details.
-The [open-source publication checklist](docs/OPEN-SOURCE-CHECKLIST.md) includes
-offline and network-observation checks for verifying local inference.
 
 ## Distribution
 
