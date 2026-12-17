@@ -23,6 +23,12 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
 
+    constraints {
+        implementation(libs.guava.android) {
+            because("CameraX and Media3 resolve Guava; use a version fixed for GHSA-xxph-c9ww-hj94")
+        }
+    }
+
     implementation(libs.coil.compose)
     implementation(libs.accompanist.permissions)
     implementation(libs.androidx.work.runtime.ktx)

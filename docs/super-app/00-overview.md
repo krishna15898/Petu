@@ -16,7 +16,7 @@ for task-specific reading; read this document for module/contract changes.
 | `02-data-and-backup.md` | Per-app databases, DataStore strategy, backup v2 |
 | `03-shared-infra.md` | The AI module (`:core:ai`), integrations, design system, MVI, result type, cross-cutting infra |
 | `04-feature-specs/` | Per-mini-app functional specs (finance is the deepest) |
-| [Notion project](https://example.invalid/private-workspace) | Plans, delivery status and next work |
+| maintainer's private project workspace | Plans, delivery status and next work |
 | `adr/` | One ADR per major decision |
 
 ## Locked owner decisions

@@ -22,7 +22,7 @@ short and avoid duplicating rules across skills or guides.
 | Cloud emulator/fixture setup | `CLOUD-UI-TESTING.md` |
 | Actions implementation | `.github/AGENTS.md` |
 | Security boundaries | `docs/threat-model.md` |
-| Original plans, completed steps, active work, next work and acceptance evidence | [Notion project](https://example.invalid/private-workspace) |
+| Original plans, completed steps, active work, next work and acceptance evidence | maintainer's private project workspace |
 | Change-specific screenshots | GitHub image uploads embedded directly in PR descriptions; never Git or routine Notion galleries |
 
 Paths are relative to this directory unless qualified. Project management belongs

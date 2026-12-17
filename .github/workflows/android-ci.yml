@@ -69,7 +69,7 @@ jobs:
           PY_SOURCE
 
       - name: Checkout tested merge result
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ steps.source.outputs.ref || github.sha }}
           fetch-depth: 0
@@ -106,7 +106,7 @@ jobs:
 
       - name: Retain the exact PR release candidate
         if: env.TRUSTED_CANDIDATE == 'true' && steps.inputs.outputs.candidate_ready == 'true' && steps.plan.outputs.pr_number != '0'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-candidate-pr-${{ steps.plan.outputs.pr_number }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: release-candidate/
@@ -120,7 +120,7 @@ jobs:
 
       - name: Retain unsigned Play bundle for approved upload signing
         if: env.TRUSTED_CANDIDATE == 'true' && steps.inputs.outputs.candidate_ready == 'true' && steps.plan.outputs.pr_number != '0'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: play-bundle-pr-${{ steps.plan.outputs.pr_number }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: play-bundle/
@@ -137,7 +137,7 @@ jobs:
       - name: Save refreshed Gradle state
         continue-on-error: true
         if: success() && steps.android.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
@@ -146,7 +146,12 @@ jobs:
           key: ${{ steps.android.outputs.cache-primary-key }}
 
   publish-main:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'krishna15898/Petu'
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'krishna15898/Petu' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -155,7 +160,7 @@ jobs:
       actions: read
     steps:
       - name: Checkout verified main source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -169,7 +174,7 @@ jobs:
 
       - name: Set up signing JDK
         if: steps.release.outputs.publish == 'true'
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '17'
