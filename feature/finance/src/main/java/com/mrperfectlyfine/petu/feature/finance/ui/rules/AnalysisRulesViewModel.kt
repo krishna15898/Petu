@@ -29,6 +29,7 @@ data class AnalysisRulesState(
     val versions: List<AnalysisRuleVersion> = emptyList(),
     val preview: AnalysisRulePreview? = null,
     val isSaving: Boolean = false,
+    val isPreparingTransactionDraft: Boolean = false,
     val isTesting: Boolean = false,
     val error: String? = null,
     val messagePicker: RuleMessagePickerState = RuleMessagePickerState(),
@@ -100,6 +101,32 @@ class AnalysisRulesViewModel @Inject constructor(
         prompt = "${AnalysisRules.promptIntroduction}\nCategory: Other\nDirection: DEBIT",
         exampleMessage = "",
     ))
+
+    fun createFromTransaction(txnId: Long) {
+        val current = state.value
+        if (current.isPreparingTransactionDraft || current.isSaving || current.draft != null) return
+        val generation = captureGeneration() ?: return
+        setState { copy(isPreparingTransactionDraft = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val draft = backupGate.withStableState(generation) {
+                    val txn = requireNotNull(db.txnDao().getById(txnId)) { "This transaction is no longer available." }
+                    AnalysisRules.draftFromTransaction(txn)
+                }
+                open(draft)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: BackupStateException) {
+                setState { copy(error = error.message) }
+            } catch (error: IllegalArgumentException) {
+                setState { copy(error = error.message) }
+            } catch (_: Exception) {
+                setState { copy(error = "Couldn't create a rule from this transaction. Try again.") }
+            } finally {
+                setState { copy(isPreparingTransactionDraft = false) }
+            }
+        }
+    }
 
     fun chooseMessage() {
         if (state.value.isSaving || state.value.draft != null) return

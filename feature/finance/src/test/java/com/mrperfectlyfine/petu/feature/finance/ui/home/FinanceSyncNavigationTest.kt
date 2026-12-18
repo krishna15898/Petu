@@ -1,6 +1,7 @@
 package com.mrperfectlyfine.petu.feature.finance.ui.home
 
 import androidx.lifecycle.ViewModelStore
+import com.mrperfectlyfine.petu.core.backup.BackupStateGate
 import com.mrperfectlyfine.petu.core.common.LocalDateSource
 import com.mrperfectlyfine.petu.core.common.LocalDay
 import com.mrperfectlyfine.petu.core.sharing.domain.NearbySharingNetwork
@@ -47,7 +48,7 @@ class FinanceSyncNavigationTest {
             val dates = mock<LocalDateSource>().also {
                 whenever(it.current).thenReturn(MutableStateFlow(LocalDay(LocalDate.of(2026, 11, 2), ZoneOffset.UTC)))
             }
-            val vm = FinanceHomeViewModel(repository, ActionFeedback(), sharing, mock<NearbySharingNetwork>(), dates)
+            val vm = FinanceHomeViewModel(repository, ActionFeedback(), sharing, mock<NearbySharingNetwork>(), dates, mock<BackupStateGate>())
             store.put("home", vm)
             assertTrue(vm.state.value.recentTxns.isEmpty())
             assertEquals(91L, vm.state.value.pendingExpenses.single().txn.id)

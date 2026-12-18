@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ fun FinanceAnalysisRulesScreen(
     viewModel: AnalysisRulesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<AnalysisRule?>(null) }
     var openedInitial by rememberSaveable(initialRuleId) { mutableStateOf(false) }
     LaunchedEffect(previewId) { previewId?.let(viewModel::openPreview) }
@@ -102,8 +104,24 @@ fun FinanceAnalysisRulesScreen(
             style = MaterialTheme.typography.bodyMedium)
         state.error?.takeIf { state.draft == null }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         PetuPillButton(text = "Add rule", onClick = viewModel::chooseMessage)
-        if (state.rules.isEmpty()) Text("No rules yet. Edit a captured spend and choose to remember a correction, or add a rule here.")
-        state.rules.forEach { rule ->
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            label = { Text("Search rules") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val query = searchQuery.trim()
+        val visibleRules = state.rules.filter { rule ->
+            rule.name.contains(query, ignoreCase = true) ||
+                AnalysisRules.forEditor(rule).matchText.contains(query, ignoreCase = true)
+        }
+        if (state.rules.isEmpty()) {
+            Text("No rules yet. Create one from a transaction or add a rule here.")
+        } else if (visibleRules.isEmpty()) {
+            Text("No rules match your search.")
+        }
+        visibleRules.forEach { rule ->
             PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     Row(

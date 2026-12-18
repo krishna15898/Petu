@@ -16,6 +16,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.math.BigDecimal
+import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 
@@ -35,6 +36,30 @@ object AnalysisRules {
     val availableFields = listOf("title", "category", "amount", "direction")
     const val promptIntroduction = "When the message matches this format:"
     const val MAX_EXAMPLE_LENGTH = 8_000
+
+    /** A missing source message leaves the matching format for the user to supply. */
+    fun draftFromTransaction(txn: Txn): AnalysisRule {
+        val body = txn.sourceMessageBody
+        if (!body.isNullOrBlank() && body != "Notification text is unavailable.") {
+            return draftFromMessage(
+                RawMessage(txn.sourceId ?: "notification", txn.sourceSender.orEmpty(), body,
+                    Instant.ofEpochMilli(txn.originalOccurredAtEpochMs ?: txn.occurredAt.toEpochMilli()),
+                    "Saved transaction"),
+                txn,
+            )
+        }
+        val merchant = txn.merchant.trim().lineSequence().joinToString(" ")
+        val category = (txn.customCategory ?: txn.category.label).lineSequence().joinToString(" ")
+        return AnalysisRule(
+            id = UUID.randomUUID().toString(),
+            name = merchant.take(80).takeIf { it.isNotBlank() }?.let { "$it messages" }.orEmpty(),
+            accountId = txn.accountId,
+            matchText = "",
+            fields = availableFields.joinToString(","),
+            prompt = "$promptIntroduction\nCategory: $category\nDirection: ${txn.direction.name}",
+            exampleMessage = "",
+        )
+    }
 
     /** A new, reviewable draft; never copies a fixed sample amount or edits a saved rule. */
     fun draftFromMessage(message: RawMessage, transaction: Txn? = null): AnalysisRule {
