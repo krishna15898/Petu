@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -51,7 +52,9 @@ import com.mrperfectlyfine.petu.core.designsystem.theme.PetuInkMuted
 import com.mrperfectlyfine.petu.feature.finance.data.db.displayLabel
 import com.mrperfectlyfine.petu.feature.finance.domain.split.SplitTransfer
 import com.mrperfectlyfine.petu.feature.finance.domain.split.splitJson
+import com.mrperfectlyfine.petu.feature.finance.ui.components.DeleteTransactionDialog
 import com.mrperfectlyfine.petu.feature.finance.ui.components.FinanceTransactionRow
+import com.mrperfectlyfine.petu.feature.finance.ui.components.SwipeToDeleteTransaction
 import java.time.YearMonth
 
 @Composable
@@ -67,6 +70,13 @@ fun FinanceHomeScreen(
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     var showingPending by rememberSaveable { mutableStateOf(false) }
     var showingCategories by rememberSaveable { mutableStateOf(false) }
+    var deleteTxnId by rememberSaveable { mutableStateOf<Long?>(null) }
+    uiState.recentTxns.firstOrNull { it.id == deleteTxnId }?.let { txn ->
+        DeleteTransactionDialog(txn, onDismiss = { deleteTxnId = null }, onConfirm = {
+            deleteTxnId = null
+            viewModel.onDeleteTransaction(txn.id)
+        })
+    }
     if (showingPending || showingCategories) {
         BackHandler { showingPending = false; showingCategories = false }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -217,11 +227,16 @@ fun FinanceHomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     ) {
                         uiState.recentTxns.forEachIndexed { index, txn ->
-                            FinanceTransactionRow(
-                                txn = txn,
-                                people = uiState.people,
-                                onClick = { onNavigateToEditTxn(txn.id) },
-                            )
+                            key(txn.id) {
+                                SwipeToDeleteTransaction(onRequestDelete = { deleteTxnId = txn.id }) { rowModifier ->
+                                    FinanceTransactionRow(
+                                        txn = txn,
+                                        people = uiState.people,
+                                        onClick = { onNavigateToEditTxn(txn.id) },
+                                        modifier = rowModifier,
+                                    )
+                                }
+                            }
                             if (index != uiState.recentTxns.lastIndex) PetuListDivider()
                         }
                     }

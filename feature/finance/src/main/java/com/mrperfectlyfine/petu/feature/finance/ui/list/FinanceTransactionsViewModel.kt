@@ -162,8 +162,10 @@ class FinanceTransactionsViewModel @Inject constructor(
     }
     fun onSelectionCleared() = setState { copy(selectedIds = emptySet()) }
 
-    fun onDeleteSelectedClicked() {
-        val ids = state.value.selectedIds
+    fun onDeleteSelectedClicked() = deleteTransactions(state.value.selectedIds)
+    fun onDeleteTransaction(id: Long) = deleteTransactions(setOf(id))
+
+    private fun deleteTransactions(ids: Set<Long>) {
         if (ids.isEmpty()) return
         val generation = try { backupGate.captureCommandGeneration() }
         catch (error: BackupStateException) { feedback.show(error.message.orEmpty()); return }
@@ -171,9 +173,10 @@ class FinanceTransactionsViewModel @Inject constructor(
             try {
                 backupGate.withStableState(generation) { ids.forEach { repository.deleteTxn(it) } }
                 feedback.show("${ids.size} transaction${if (ids.size == 1) "" else "s"} deleted")
-                setState { copy(selectedIds = emptySet()) }
+                setState { copy(selectedIds = selectedIds - ids) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: BackupStateException) { feedback.show(error.message.orEmpty()) }
+            catch (_: Exception) { feedback.show("Couldn't finish deleting transactions. Try again.") }
         }
     }
 }

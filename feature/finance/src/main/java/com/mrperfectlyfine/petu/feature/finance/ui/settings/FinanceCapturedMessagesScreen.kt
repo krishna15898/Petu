@@ -416,7 +416,7 @@ private fun CapturedNotificationCard(
     val timestamp = CAPTURE_TIME_FORMAT.format(record.postedAt.atZone(ZoneId.systemDefault()))
     val source = record.sourceLabel?.takeIf { it.isNotBlank() } ?: record.sender
     val statusText = when {
-        record.status == RawMessageStatus.DELETED -> "Deleted"
+        record.status == RawMessageStatus.DELETED -> "Not tracked"
         record.resultingTxnId != null -> "Tracked"
         processing || record.status == RawMessageStatus.PROCESSING -> "Processing"
         record.status == RawMessageStatus.FAILED_RETRYABLE -> "Processing failed"

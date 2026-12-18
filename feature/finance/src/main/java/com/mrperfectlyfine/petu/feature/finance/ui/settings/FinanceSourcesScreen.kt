@@ -165,7 +165,7 @@ fun FinanceSettingsContent(
         PetuListDivider()
         PetuListRow(
             title = "Captured notifications",
-            subtitle = "Keeps the last 30 days. Saved transactions and their source messages are kept until you delete them.",
+            subtitle = "Keeps the last 30 days, including messages from deleted transactions. Saved transactions keep a separate copy of their source message.",
             onClick = onViewCapturedNotifications,
         )
         PetuListDivider()

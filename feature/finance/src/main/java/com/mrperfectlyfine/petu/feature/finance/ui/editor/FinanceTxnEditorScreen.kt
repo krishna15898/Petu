@@ -99,6 +99,7 @@ fun FinanceTxnEditorScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val rulesViewModel: AnalysisRulesViewModel = hiltViewModel()
+    val rulesState by rulesViewModel.state.collectAsStateWithLifecycle()
     var reviewingRule by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.ruleProposal) {
         state.ruleProposal?.let {
@@ -109,7 +110,10 @@ fun FinanceTxnEditorScreen(
         }
     }
     CollectEffects(rulesViewModel) { effect ->
-        if (effect == AnalysisRulesEffect.Saved) viewModel.finishRuleReview()
+        if (effect == AnalysisRulesEffect.Saved && state.ruleProposal != null) viewModel.finishRuleReview()
+    }
+    if (state.ruleProposal == null && rulesState.draft != null) {
+        AnalysisRuleEditorScreen(rulesViewModel, onDismiss = rulesViewModel::close)
     }
     state.ruleProposal?.let { proposal ->
         var dontShowAgain by rememberSaveable(proposal.id) { mutableStateOf(false) }
@@ -477,6 +481,17 @@ fun FinanceTxnEditorScreen(
 
 
 
+        state.txnId?.takeIf { state.isLoaded && !state.isIncomingShared }?.let { transactionId ->
+            PetuActionButton(
+                onClick = { rulesViewModel.createFromTransaction(transactionId) },
+                enabled = !state.isSaving && !rulesState.isPreparingTransactionDraft,
+            ) {
+                Text(if (rulesState.isPreparingTransactionDraft) "Preparing rule..." else "Create analysis rule")
+            }
+            rulesState.error?.takeIf { rulesState.draft == null }?.let { error ->
+                Text(error, color = MaterialTheme.colorScheme.error)
+            }
+        }
         AnalysisRules.decodeAll(state.analysisRuleJson).forEach { rule ->
             PetuActionButton(onClick = { onNavigateToAnalysisRule(rule.id) }) {
                 Text("Analysis rule: ${rule.name}")

@@ -1,5 +1,6 @@
 package com.mrperfectlyfine.petu.ui.dashboard
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -33,11 +34,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mrperfectlyfine.petu.R
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuAvatar
 import com.mrperfectlyfine.petu.core.designsystem.components.SectionLabel
 import com.mrperfectlyfine.petu.core.miniapp.MiniApp
@@ -85,7 +88,14 @@ fun DashboardScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("petu", style = MaterialTheme.typography.headlineMedium)
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(painterResource(R.drawable.petu_logo), contentDescription = null, modifier = Modifier.size(28.dp))
+                Text("petu", style = MaterialTheme.typography.headlineMedium)
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionLabel(text = uiState.today.format(DASHBOARD_DATE_FORMAT))
                 IconButton(onClick = { editorOpen = true }) {
