@@ -100,10 +100,9 @@ fun AppNavHost(
         }
     }
 
-    val currentRoute = navController.currentBackStackEntryFlow
+    val currentEntry by navController.currentBackStackEntryFlow
         .collectAsStateWithLifecycle(initialValue = navController.currentBackStackEntry)
-        .value?.destination?.route
-    LaunchedEffect(currentRoute) {
+    LaunchedEffect(currentEntry?.destination?.route) {
         if (navController.currentBackStackEntry?.destination?.hasRoute<HomeRoute>() == true) {
             activeTab = PetuNavTab.Home
             activeMiniAppId = null

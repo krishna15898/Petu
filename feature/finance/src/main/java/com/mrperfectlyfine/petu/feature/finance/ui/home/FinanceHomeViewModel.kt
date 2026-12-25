@@ -1,6 +1,8 @@
 package com.mrperfectlyfine.petu.feature.finance.ui.home
 
 import androidx.lifecycle.viewModelScope
+import com.mrperfectlyfine.petu.core.backup.BackupStateException
+import com.mrperfectlyfine.petu.core.backup.BackupStateGate
 import com.mrperfectlyfine.petu.core.common.LocalDateSource
 import com.mrperfectlyfine.petu.core.common.LocalDay
 import com.mrperfectlyfine.petu.core.ui.feedback.ActionFeedback
@@ -13,6 +15,7 @@ import com.mrperfectlyfine.petu.feature.finance.domain.repository.FinanceReposit
 import com.mrperfectlyfine.petu.core.sharing.domain.NearbySharingNetwork
 import com.mrperfectlyfine.petu.feature.finance.domain.split.SharingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -59,6 +62,7 @@ class FinanceHomeViewModel @Inject constructor(
     private val sharing: SharingRepository,
     private val splitNetwork: NearbySharingNetwork,
     private val localDateSource: LocalDateSource,
+    private val backupGate: BackupStateGate,
 ) : PetuViewModel<FinanceHomeUiState, Nothing>(FinanceHomeUiState()) {
 
     private val periodSelectionFlow = MutableStateFlow(PeriodSelection())
@@ -110,6 +114,27 @@ class FinanceHomeViewModel @Inject constructor(
     fun onNextPeriod() {
         val current = periodSelectionFlow.value
         if (!current.isCurrent) periodSelectionFlow.value = current.copy(offset = current.offset + 1)
+    }
+
+    fun onDeleteTransaction(id: Long) {
+        val generation = try {
+            backupGate.captureCommandGeneration()
+        } catch (error: BackupStateException) {
+            feedback.show(error.message.orEmpty())
+            return
+        }
+        viewModelScope.launch {
+            try {
+                backupGate.withStableState(generation) { repository.deleteTxn(id) }
+                feedback.show("Transaction deleted")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: BackupStateException) {
+                feedback.show(error.message.orEmpty())
+            } catch (_: Exception) {
+                feedback.show("Couldn't delete this transaction. Try again.")
+            }
+        }
     }
 
     fun retrySharedExpenses() {

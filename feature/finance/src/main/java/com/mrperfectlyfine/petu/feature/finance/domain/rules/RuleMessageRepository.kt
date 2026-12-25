@@ -5,7 +5,6 @@ import com.mrperfectlyfine.petu.feature.finance.data.db.FinanceDatabase
 import com.mrperfectlyfine.petu.feature.finance.data.db.RuleMessageSource
 import com.mrperfectlyfine.petu.feature.finance.data.model.AnalysisRule
 import com.mrperfectlyfine.petu.feature.finance.domain.ingestion.RawMessage
-import java.time.Instant
 import javax.inject.Inject
 
 class RuleMessageRepository @Inject constructor(
@@ -33,11 +32,11 @@ class RuleMessageRepository @Inject constructor(
             require(source.sourceKind == 1) { "Choose a saved message." }
             requireNotNull(db.txnDao().getById(source.rowId)) { "This message is no longer available. Choose another message." }
         }
-        val body = requireNotNull(transaction.sourceMessageBody) { "This message is no longer available. Choose another message." }
-        AnalysisRules.draftFromMessage(RawMessage(transaction.sourceId ?: "notification",
-            transaction.sourceSender.orEmpty(), body,
-            Instant.ofEpochMilli(transaction.originalOccurredAtEpochMs ?: transaction.occurredAt.toEpochMilli()),
-            "Saved transaction"), transaction)
+        val body = transaction.sourceMessageBody
+        require(!body.isNullOrBlank() && body != "Notification text is unavailable.") {
+            "This message is no longer available. Choose another message."
+        }
+        AnalysisRules.draftFromTransaction(transaction)
     }
 
     companion object { const val PAGE_SIZE = 30 }

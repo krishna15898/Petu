@@ -48,6 +48,38 @@ class AnalysisRulesTest {
         assertNull(AnalysisRules.accountName(correction))
     }
 
+    @Test fun transactionDraftUsesTheOriginalMessageAndTheSavedTransactionValues() {
+        val body = "Sent Rs.55.00 to CORNER SHOP. Ref 12345678"
+        val txn = Txn(amountMinor = 5500, direction = Direction.DEBIT, merchant = "Water bottle",
+            category = Category.GROCERIES, occurredAt = Instant.EPOCH, accountId = 9,
+            sourceId = "notification", sourceSender = "bank", sourceMessageBody = body)
+
+        val draft = AnalysisRules.draftFromTransaction(txn)
+
+        AnalysisRules.validate(draft)
+        assertEquals("Water bottle messages", draft.name)
+        assertEquals(body, draft.exampleMessage)
+        assertEquals(AnalysisRules.fingerprint(body), draft.matchText)
+        assertEquals("Groceries", AnalysisRules.directive(draft.prompt, "Category"))
+        assertEquals("DEBIT", AnalysisRules.directive(draft.prompt, "Direction"))
+        assertEquals(9L, draft.accountId)
+        assertNull(AnalysisRules.directive(draft.prompt, "Amount field"))
+        assertEquals(0, draft.revision)
+    }
+
+    @Test fun transactionWithoutAnOriginalMessageRequiresAnExplicitMatchingFormat() {
+        val txn = Txn(amountMinor = 5500, direction = Direction.CREDIT, merchant = "Shop refund",
+            category = Category.GROCERIES, occurredAt = Instant.EPOCH)
+
+        val draft = AnalysisRules.draftFromTransaction(txn)
+
+        assertEquals("Shop refund messages", draft.name)
+        assertEquals("CREDIT", AnalysisRules.directive(draft.prompt, "Direction"))
+        assertTrue(draft.matchText.isEmpty())
+        assertTrue(draft.exampleMessage.isEmpty())
+        assertThrows(IllegalArgumentException::class.java) { AnalysisRules.validate(draft) }
+    }
+
     @Test fun unparsedMessageStillHasAUsefulFormatAndNoGuessedDirection() {
         val message = RawMessage("notification", "bank", "Your account activity needs review.", Instant.EPOCH, "Messages")
         val rule = AnalysisRules.draftFromMessage(message)

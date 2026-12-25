@@ -29,8 +29,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -46,7 +48,9 @@ import com.mrperfectlyfine.petu.core.designsystem.components.PetuMonthHeader
 import com.mrperfectlyfine.petu.core.designsystem.components.petuMonthSwipe
 import com.mrperfectlyfine.petu.core.designsystem.theme.PetuInkMuted
 import com.mrperfectlyfine.petu.feature.finance.data.model.Account
+import com.mrperfectlyfine.petu.feature.finance.ui.components.DeleteTransactionDialog
 import com.mrperfectlyfine.petu.feature.finance.ui.components.FinanceTransactionRow
+import com.mrperfectlyfine.petu.feature.finance.ui.components.SwipeToDeleteTransaction
 import com.mrperfectlyfine.petu.feature.finance.ui.formatFinanceHistoryMonth
 
 @Composable
@@ -56,6 +60,7 @@ fun FinanceTransactionsScreen(
     viewModel: FinanceTransactionsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
+    var deleteTxnId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     var displayedMonth by remember { mutableStateOf(uiState.selectedMonth) }
@@ -66,10 +71,17 @@ fun FinanceTransactionsScreen(
         if (displayedMonth != uiState.selectedMonth) {
             displayedMonth = uiState.selectedMonth
             showDeleteConfirm = false
+            deleteTxnId = null
             scrollState.scrollTo(0)
         }
     }
 
+    uiState.visibleTxns.firstOrNull { it.id == deleteTxnId }?.let { txn ->
+        DeleteTransactionDialog(txn, onDismiss = { deleteTxnId = null }, onConfirm = {
+            deleteTxnId = null
+            viewModel.onDeleteTransaction(txn.id)
+        })
+    }
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
@@ -169,16 +181,26 @@ fun FinanceTransactionsScreen(
             } else {
                 PetuOutlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                     visible.forEachIndexed { index, txn ->
-                        FinanceTransactionRow(
-                            txn = txn,
-                            people = uiState.people,
-                            isSelectionMode = uiState.isSelectionMode,
-                            selected = txn.id in uiState.selectedIds,
-                            onClick = {
-                                if (uiState.isSelectionMode) viewModel.onSelectionToggled(txn.id) else onNavigateToEditor(txn.id)
-                            },
-                            onLongClick = { viewModel.onSelectionStarted(txn.id) },
-                        )
+                        key(txn.id) {
+                            val row: @Composable (Modifier) -> Unit = { rowModifier ->
+                                FinanceTransactionRow(
+                                    txn = txn,
+                                    people = uiState.people,
+                                    isSelectionMode = uiState.isSelectionMode,
+                                    selected = txn.id in uiState.selectedIds,
+                                    onClick = {
+                                        if (uiState.isSelectionMode) viewModel.onSelectionToggled(txn.id) else onNavigateToEditor(txn.id)
+                                    },
+                                    onLongClick = { viewModel.onSelectionStarted(txn.id) },
+                                    modifier = rowModifier,
+                                )
+                            }
+                            if (uiState.isSelectionMode) {
+                                row(Modifier)
+                            } else {
+                                SwipeToDeleteTransaction(onRequestDelete = { deleteTxnId = txn.id }, content = row)
+                            }
+                        }
                         if (index != visible.lastIndex) PetuListDivider()
                     }
                 }
