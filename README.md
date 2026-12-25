@@ -2,14 +2,18 @@
 
 Petu is a local-first Android app that combines a few personal tools in one native
 Kotlin/Jetpack Compose application. Its mini-apps are Nutrition, Spends, and Period
-tracking. Petu brings these records together so you can keep them on your device,
-choose when to use an online provider, and move your data with an encrypted backup.
+tracking. Petu began as a way to estimate calories from meal photos. It grew to
+include spending and period records so you can keep these personal records on your
+device, choose when to use an online provider, and move your data with an encrypted
+backup.
 
 ## Install on Android
 
-Petu requires Android 10 (API 29) or later. Open the [latest stable GitHub release](https://github.com/krishna15898/Petu/releases/latest)
-and download `petu-release.apk`, `SHA256SUMS`, and `signed-build.json` from the same
-tagged release page. GitHub currently requires repository access to download them.
+Petu requires Android 10 (API 29) or later. Install [Petu by Mr Perfectly Fine on Google Play](https://play.google.com/store/apps/details?id=com.mrperfectlyfine.petu)
+or use the [latest stable GitHub release](https://github.com/krishna15898/Petu/releases/latest).
+For GitHub, download `petu-release.apk`, `SHA256SUMS`, and `signed-build.json` from
+the same tagged release page. GitHub currently requires repository access to
+download them.
 
 Before installing, put all three files in the same directory and run
 `sha256sum -c SHA256SUMS` on Linux. On macOS, use `shasum -a 256 -c SHA256SUMS`. On Windows, use
