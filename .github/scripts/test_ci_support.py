@@ -405,6 +405,13 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("branches: [main]", text)
         self.assertNotIn("pull_request:", text)
         self.assertIn("workflow_dispatch:", text)
+        workflow_settings, submission_job = text.split("  submit-dependencies:\n", 1)
+        self.assertIn("contents: read", workflow_settings)
+        self.assertNotIn("contents: write", workflow_settings)
+        self.assertIn("group: petu-dependency-submission-${{ github.ref }}", workflow_settings)
+        self.assertIn("if: github.ref == 'refs/heads/main'", submission_job)
+        self.assertIn("contents: write", submission_job)
+        self.assertIn("persist-credentials: false", submission_job)
         for pattern in ["**/*.gradle.kts", "gradle/**", "build-logic/**", "**/gradle.lockfile"]:
             self.assertIn(pattern, text)
         self.assertIn("--no-configuration-cache", text)
