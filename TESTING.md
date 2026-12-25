@@ -25,6 +25,7 @@ historical evidence, not tests executed by the current verification.
 | Complete unit gate | `./gradlew ciUnitTest -Ppetu.unitTestForks=2 --max-workers=2` |
 | APK / Android test-source / release gate | `./gradlew ciBuild :app:assembleRelease` |
 | CI helper changes only | `python3 -m unittest discover -s .github/scripts -p 'test_*.py'` and `actionlint` |
+| Git hook installer changes | `python3 scripts/test_install_git_hooks.py` and `bash -n scripts/install-git-hooks.sh` |
 | All-module lint | `bash scripts/lint.sh` (or the changed module's `lintDebug`) |
 | Minified local-runtime JNI contracts | `python3 .github/scripts/ci_support.py check-jni` after `:app:assembleRelease` |
 | Native 16 KB ELF alignment | `python3 .github/scripts/verify_native_alignment.py <artifact.apk-or.aab>`; ZIP alignment and 16 KB device loading are separate checks |
