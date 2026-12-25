@@ -1,6 +1,9 @@
 package com.mrperfectlyfine.petu.feature.nutrition.ui.analysis
 
+import com.mrperfectlyfine.petu.core.ai.task.InvalidModelSelectionException
+import com.mrperfectlyfine.petu.core.backup.BackupStateException
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
+import com.mrperfectlyfine.petu.core.common.PetuDiagnostics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionTasks
@@ -122,15 +125,23 @@ class TargetSettingViewModel @Inject constructor(
         }) {
             try {
                 val modelId = policy.readyModelId(NutritionTasks.computeTargets)
-                    ?: error("Download the selected local model before calculating targets.")
+                if (modelId == null) {
+                    _uiState.update { it.copy(isLoading = false, error = "Download the selected local model before calculating targets.") }
+                    return@launchNutritionAction
+                }
                 val job = jobs.queue(com.mrperfectlyfine.petu.feature.nutrition.data.model.TargetCalculationProfile(
                     profile.weight, profile.height, profile.age, profile.gender, profile.activityLevel, profile.goal), modelId)
                 scheduler.enqueue(job.jobId)
                 _uiState.update { it.copy(isLoading = false) }
                 _navigationEvent.send(GeneratedTargetGoals("Calculating targets in the background"))
             } catch (cancelled: CancellationException) { throw cancelled }
+            catch (blocked: BackupStateException) { throw blocked }
+            catch (invalid: InvalidModelSelectionException) {
+                _uiState.update { it.copy(isLoading = false, error = invalid.message) }
+            }
             catch (error: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = error.message ?: "Couldn't start target calculation. Please try again.") }
+                PetuDiagnostics.failure("nutrition.targets", "queue_failed", error)
+                _uiState.update { it.copy(isLoading = false, error = "Couldn't start target calculation. Please try again.") }
             }
         }
     }

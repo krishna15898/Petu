@@ -22,6 +22,7 @@ import com.mrperfectlyfine.petu.core.ai.provider.LlmPart
 import com.mrperfectlyfine.petu.core.common.AppError
 import com.mrperfectlyfine.petu.core.common.AppResult
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
+import com.mrperfectlyfine.petu.feature.nutrition.data.model.MealInputContext
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.SavedMeal
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.inputContext
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionTasks
@@ -122,6 +123,40 @@ class NutritionLocalAnalysisWorkerTest {
             verifyNoInteractions(images)
         }
         verify(fitbit).logMealToGoogleHealthIfConnected(stored, false)
+    }
+
+    @Test fun photoAnalysisSendsTheDescriptionAndPhotoTogether() = runBlocking {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val description = "Apple juice, no added sugar"
+        val modelId = "gemini-2.5-flash"
+        val photoBytes = byteArrayOf(1, 2, 3)
+        val photo = File(context.cacheDir, "described-meal.jpg").apply { writeBytes(photoBytes) }
+        val images = mock<ImagePersistor>()
+        whenever(images.getImageFile("photo.jpg")).thenReturn(photo)
+        var stored = LoggedMeal(7, "Analyzing meal", "photo.jpg", 1234, emptyList(),
+            originalContext = MealInputContext(description = description),
+            analysisModelId = modelId, analysisJobId = "job", analysisStatus = "PENDING")
+        val meals = mock<MealLogger>()
+        whenever(meals.getMealById(7)).thenAnswer { stored }
+        whenever(meals.updateMeal(any())).thenAnswer { stored = it.getArgument(0); Unit }
+        val llm = mock<LlmService>()
+        val analysis = ParsedNutritionResponse("Apple juice", listOf(NutrientDetail("Calories", 110.0, "kcal")))
+        whenever(llm.executeWithModelId(eq(modelId), eq(NutritionTasks.analyzeImage), isNull(), any()))
+            .thenReturn(AppResult.Success(analysis))
+        val health = mock<com.mrperfectlyfine.petu.feature.nutrition.domain.service.GoogleHealthLogService>()
+        whenever(health.isSyncDisabled).thenReturn(true)
+        val worker = NutritionLocalAnalysisWorker(context, params(), llm, meals, images, health, BackupStateGate(context))
+
+        assertEquals(Result.success(), worker.doWork())
+
+        val parts = argumentCaptor<List<LlmPart>>()
+        verify(llm).executeWithModelId(eq(modelId), eq(NutritionTasks.analyzeImage), isNull(), parts.capture())
+        assertEquals(2, parts.firstValue.size)
+        assertTrue((parts.firstValue[0] as LlmPart.Text).text.contains(description))
+        assertArrayEquals(photoBytes, (parts.firstValue[1] as LlmPart.Image).jpegBytes)
+        assertEquals(description, stored.originalContext?.description)
+        assertEquals(1234L, stored.timestamp)
+        assertNull(stored.analysisStatus)
     }
 
     @Test fun textAnalysisKeepsTheFullDescriptionForTheNextEdit() = runBlocking {

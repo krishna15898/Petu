@@ -225,8 +225,10 @@ system-speech transcripts, camera photos, and gallery photos all persist a pendi
 `LoggedMeal` first and return to Daily Nutrition immediately:
 
 - the exact selected model id and an opaque job-generation id are pinned on the meal;
-- text/voice retains the original description while pending; photos are copied to
-  app-private storage before the job is queued;
+- Text and voice capture retain the original description while pending. Photo capture
+  copies the image to app-private storage before queuing. The optional description applies
+  to both the shutter and gallery. Photo analysis sends both inputs when a description is
+  present. Retry and backup preserve it.
 - Daily Nutrition renders Waiting/Analyzing state immediately and excludes empty
   nutrients from totals until the same row is updated;
 - foreground WorkManager executes the pinned model, whether it is local or online,
@@ -240,7 +242,9 @@ system-speech transcripts, camera photos, and gallery photos all persist a pendi
   the background; late results/errors are discarded. Pinned SDK cancellation and
   upstream teardown concerns are owned by [ADR-004](../adr/ADR-004-local-inference-litertlm.md);
 - failed jobs remain visible with an aligned, themed Retry button and refresh icon,
-  which creates a new generation;
+  which creates a new generation. Analysis failures show actionable messages. Unexpected
+  capture, meal-loading and target errors reach diagnostics without exposing exception
+  messages in the UI.
 - notification taps read the current database state: pending/running/failed meals
   open today's Daily Nutrition, even if another date was previously selected.
   Completed meals open Nutrients with the saved values; missing/empty meals return

@@ -149,7 +149,12 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
                 input.image?.let { add(LlmPart.Image(it)) }
             }
             input.text != null -> listOf(LlmPart.Text(input.text))
-            else -> listOf(LlmPart.Image(checkNotNull(input.image)))
+            else -> buildList {
+                input.meal.originalContext?.description?.let {
+                    add(LlmPart.Text("Meal description: " + Json.encodeToString(it)))
+                }
+                add(LlmPart.Image(checkNotNull(input.image)))
+            }
         }
         return when (val result = llmService.executeWithModelId(
             modelId = checkNotNull(input.meal.analysisModelId), task = task, parts = parts,
