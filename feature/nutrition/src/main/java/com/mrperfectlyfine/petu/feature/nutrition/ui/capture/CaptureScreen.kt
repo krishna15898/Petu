@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Bookmark
-import androidx.compose.material.icons.outlined.Comment
 import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.Mic
@@ -111,36 +110,6 @@ fun CaptureScreen(
     val textUiState by textViewModel.uiState.collectAsStateWithLifecycle()
     val photoSupported by textViewModel.photoAnalysisSupported.collectAsStateWithLifecycle(initialValue = false)
     var description by rememberSaveable { mutableStateOf("") }
-    var photoDescription by rememberSaveable { mutableStateOf("") }
-    var photoDescriptionDraft by rememberSaveable { mutableStateOf<String?>(null) }
-    fun analyzePhoto(uri: Uri) = textViewModel.performImageAnalysis(uri, description = photoDescription)
-
-    photoDescriptionDraft?.let { draft ->
-        AlertDialog(
-            onDismissRequest = { photoDescriptionDraft = null },
-            title = { Text("Describe the meal photo") },
-            text = {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { photoDescriptionDraft = it.take(1_000) },
-                    label = { Text("Meal details (optional)") },
-                    placeholder = { Text("e.g. apple juice, no added sugar") },
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                PetuPillButton("Save", onClick = {
-                    photoDescription = draft.trim()
-                    photoDescriptionDraft = null
-                })
-            },
-            dismissButton = {
-                PetuOutlinedPillButton("Cancel", onClick = { photoDescriptionDraft = null })
-            },
-        )
-    }
-
     var voiceError by rememberSaveable { mutableStateOf<String?>(null) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -259,7 +228,7 @@ fun CaptureScreen(
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
-        uri?.let(::analyzePhoto)
+        uri?.let { textViewModel.performImageAnalysis(it) }
     }
 
     val voiceLauncher = rememberLauncherForActivityResult(
@@ -355,9 +324,6 @@ fun CaptureScreen(
                 }
                 CameraTopControls(
                     onNavigateBack = onNavigateBack,
-                    onDescribePhoto = { photoDescriptionDraft = photoDescription },
-                    hasPhotoDescription = photoDescription.isNotEmpty(),
-                    canDescribePhoto = !textUiState.isLoading,
                     hasFlash = camera?.cameraInfo?.hasFlashUnit() == true,
                     torchEnabled = torchEnabled,
                     onTorchToggle = {
@@ -400,12 +366,7 @@ fun CaptureScreen(
                     ShutterButton(
                         enabled = hasCameraHardware && cameraPermissionState.status.isGranted &&
                             camera != null && !textUiState.isLoading,
-                        onClick = {
-                            val notes = photoDescription
-                            takePhoto(context, imageCapture) { uri ->
-                                textViewModel.performImageAnalysis(uri, description = notes)
-                            }
-                        },
+                        onClick = { takePhoto(context, imageCapture) { textViewModel.performImageAnalysis(it) } },
                     )
                     CaptureActionButton(
                         onClick = onNavigateToTextInput,
@@ -517,9 +478,6 @@ fun CaptureScreen(
 @Composable
 private fun CameraTopControls(
     onNavigateBack: () -> Unit,
-    onDescribePhoto: () -> Unit,
-    hasPhotoDescription: Boolean,
-    canDescribePhoto: Boolean,
     hasFlash: Boolean,
     torchEnabled: Boolean,
     onTorchToggle: () -> Unit,
@@ -540,14 +498,6 @@ private fun CameraTopControls(
             )
         }
 
-        CameraOverlayButton(onClick = onDescribePhoto, enabled = canDescribePhoto) {
-            Icon(
-                Icons.Outlined.Comment,
-                contentDescription = if (hasPhotoDescription) "Edit meal photo description" else "Add meal photo description",
-                tint = if (hasPhotoDescription) MaterialTheme.colorScheme.primaryContainer else Color.White,
-            )
-        }
-
         if (hasFlash) {
             CameraOverlayButton(onClick = onTorchToggle) {
                 Icon(
@@ -565,12 +515,10 @@ private fun CameraTopControls(
 @Composable
 private fun CameraOverlayButton(
     onClick: () -> Unit,
-    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     IconButton(
         onClick = onClick,
-        enabled = enabled,
         modifier = Modifier
             .size(48.dp)
             .background(Color.Black.copy(alpha = 0.45f), CircleShape),

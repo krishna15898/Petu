@@ -273,7 +273,7 @@ class AnalysisRulesViewModel @Inject constructor(
         setState { copy(isSaving = true, error = null) }
         viewModelScope.launch {
             try {
-                backupGate.withStableState(generation) { repository.save(draft) }
+                backupGate.withStableState(generation) { repository.save(draft.copy(enabled = true)) }
                 close()
                 sendEffect(AnalysisRulesEffect.Saved)
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -281,16 +281,6 @@ class AnalysisRulesViewModel @Inject constructor(
             catch (e: IllegalArgumentException) { setState { copy(error = e.message) } }
             catch (_: Exception) { setState { copy(error = "Couldn't save this rule. Please try again.") } }
             finally { setState { copy(isSaving = false) } }
-        }
-    }
-
-    fun toggle(rule: AnalysisRule) {
-        val generation = captureGeneration() ?: return
-        viewModelScope.launch {
-            try { backupGate.withStableState(generation) { repository.save(rule.copy(enabled = !rule.enabled)) } }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: BackupStateException) { setState { copy(error = error.message) } }
-            catch (e: Exception) { setState { copy(error = e.message ?: "Couldn't update this rule.") } }
         }
     }
 

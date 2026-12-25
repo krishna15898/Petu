@@ -198,9 +198,10 @@ Accounts can be created directly from the transaction Account dropdown, with a n
 
 The rule editor keeps validation feedback with its Save action. Fields scroll within the fixed page so an invalid Save explains the error without losing the draft. It shows only the latest rule settings, with no version-history or restore controls. Immutable versions remain stored and included in backups.
 
-**Spends settings → Analysis Rules** supports creating, reviewing, editing,
-enabling/disabling and deleting rules. Search filters the list by rule name or
-message format, ignoring case. The prompt explains how future matching
+**Spends settings → Analysis Rules** supports creating, editing and deleting
+rules. Search filters the list by rule name or message format, ignoring case.
+Previously disabled rules remain inactive until the user explicitly saves an
+edit. Saving a rule applies it to future matching messages. The prompt explains how future matching
 messages are classified. New rules and explicitly edited rules use format matching
 across senders/source apps and may change title, category, amount and type. The
 editor has no scope, sender/source, field-selection, editable-example, preview-test or priority
@@ -230,9 +231,9 @@ a fresh draft based on the saved transaction and its original message. Without
 an original message, the user provides the message format. Saving applies the
 new rule to future matching messages and leaves the existing transaction intact.
 
-Rule cards separate the name/toggle, full message format and actions with explicit
-vertical spacing. Review and Delete wrap onto separate lines when a narrow screen
-or larger text cannot fit both buttons.
+Compact rule rows show the name and up to two lines of message format, with
+Edit and Delete icon buttons on the trailing side. The editor shows the full
+format, and deletion asks for confirmation.
 
 Rules match a source app/sender plus either a stable message format or a merchant
 and debit/credit type. Format matching normalizes changing numbers, explicit
@@ -586,7 +587,7 @@ notification access provides no historical SMS inbox backfill.
 | Transactions | One selected month of reverse-chronological history; searchable list with Category on the left and Account on the right, usable independently or together; day/month shown at the left of every row |
 | Captured notifications | One selected month, app and tracked/untracked filters, newest first; manual Track transaction and open tracked transaction; no Clear history action |
 | Accounts | Detected bank/card accounts; rename from Spends settings |
-| Analysis Rules | Full-screen current-rule editor with Back, read-only format and Edit format, editable AI prompt, all-field defaults, enable/disable/delete; no version controls |
+| Analysis Rules | Full-screen current-rule editor with Back, read-only format and Edit format, editable AI prompt and all-field defaults; edit and delete actions in the list |
 | People & sharing | Profile, saved people and nearby pairing |
 | Spends settings (via `settingsEntries`) | One group containing Notification access, Captured notifications, Analysis Rules and Accounts directly on main Settings; the standalone page retains a common People & sharing shortcut. App-wide AI selection stays in general Settings |
 

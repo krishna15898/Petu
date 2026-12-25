@@ -15,7 +15,6 @@ import com.mrperfectlyfine.petu.core.common.toUserMessage
 import com.mrperfectlyfine.petu.core.ai.settings.AiSettings
 import com.mrperfectlyfine.petu.core.ai.catalog.ModelCatalog
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
-import com.mrperfectlyfine.petu.feature.nutrition.data.model.MealInputContext
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.mrperfectlyfine.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
 import com.mrperfectlyfine.petu.feature.nutrition.domain.repository.ImagePersistor
@@ -106,7 +105,7 @@ class TextInputViewModel @Inject constructor(
         }
     }
 
-    fun performImageAnalysis(uri: Uri, timestamp: Long = defaultMealTimestamp(), description: String = "") {
+    fun performImageAnalysis(uri: Uri, timestamp: Long = defaultMealTimestamp()) {
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
             _uiState.update { it.copy(isLoading = false, error = message) }
         }) {
@@ -134,8 +133,6 @@ class TextInputViewModel @Inject constructor(
                         imageFileName = imageFileName,
                         timestamp = timestamp,
                         nutrients = emptyList(),
-                        originalContext = description.trim().takeIf { it.isNotEmpty() }
-                            ?.let { MealInputContext(description = it) },
                         analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
                         analysisModelId = model.id,
                         analysisJobId = jobId,

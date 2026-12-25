@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -179,13 +180,15 @@ internal fun SwipeToDeleteTransaction(
             Unit
         }
     }
+    val shape = MaterialTheme.shapes.medium
     SwipeToDismissBox(
         state = swipeState,
+        modifier = Modifier.clip(shape),
         enableDismissFromStartToEnd = isRtl,
         enableDismissFromEndToStart = !isRtl,
         onDismiss = onSwipe,
         backgroundContent = {
-            Box(
+            if (swipeState.dismissDirection != SwipeToDismissBoxValue.Settled) Box(
                 modifier = Modifier.fillMaxSize()
                     .background(MaterialTheme.colorScheme.errorContainer)
                     .padding(horizontal = 16.dp),
@@ -196,7 +199,7 @@ internal fun SwipeToDeleteTransaction(
         },
     ) {
         content(
-            Modifier.background(PetuCardOnCream).semantics {
+            Modifier.clip(shape).background(PetuCardOnCream).semantics {
                 customActions = listOf(CustomAccessibilityAction("Delete transaction") {
                     requestDelete.value()
                     true

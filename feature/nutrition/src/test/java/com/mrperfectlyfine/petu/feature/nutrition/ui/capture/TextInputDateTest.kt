@@ -118,7 +118,7 @@ class TextInputDateTest {
             val queued = async(start = CoroutineStart.UNDISPATCHED) { model.navigationEvent.first() }
             val failed = async(start = CoroutineStart.UNDISPATCHED) { model.uiState.first { it.error != null } }
             try {
-                model.performImageAnalysis(Uri.fromFile(file), description = "  Apple juice  ")
+                model.performImageAnalysis(Uri.fromFile(file))
                 val event = select {
                     queued.onAwait { it }
                     failed.onAwait { error(it.error.orEmpty()) }
@@ -128,7 +128,7 @@ class TextInputDateTest {
                 verify(meals, times(1)).logMeal(meal.capture())
                 assertEquals(selected, Instant.ofEpochMilli(meal.firstValue.timestamp).atZone(ZoneId.systemDefault()).toLocalDate())
                 assertEquals("captured-photo.png", meal.firstValue.imageFileName)
-                assertEquals("Apple juice", meal.firstValue.originalContext?.description)
+                assertNull(meal.firstValue.originalContext)
                 assertEquals(null, meal.firstValue.analysisInputText)
                 verify(scheduler, times(1)).enqueue(91, "capture-job")
             } finally {

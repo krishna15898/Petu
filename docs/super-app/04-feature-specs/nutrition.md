@@ -225,10 +225,9 @@ system-speech transcripts, camera photos, and gallery photos all persist a pendi
 `LoggedMeal` first and return to Daily Nutrition immediately:
 
 - the exact selected model id and an opaque job-generation id are pinned on the meal;
-- Text and voice capture retain the original description while pending. Photo capture
-  copies the image to app-private storage before queuing. The optional description applies
-  to both the shutter and gallery. Photo analysis sends both inputs when a description is
-  present. Retry and backup preserve it.
+- Text and voice capture retain the original description while pending. Camera and
+  gallery capture save the photo for background analysis. Previously saved photo
+  descriptions remain available to their existing analysis and edit flows.
 - Daily Nutrition renders Waiting/Analyzing state immediately and excludes empty
   nutrients from totals until the same row is updated;
 - foreground WorkManager executes the pinned model, whether it is local or online,

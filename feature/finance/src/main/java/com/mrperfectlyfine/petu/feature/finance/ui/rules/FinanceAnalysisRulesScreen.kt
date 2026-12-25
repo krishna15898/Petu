@@ -5,8 +5,6 @@ import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionStyle
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,10 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,19 +30,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuOutlineCard
-import com.mrperfectlyfine.petu.core.designsystem.components.PetuListDivider
-import com.mrperfectlyfine.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuPillButton
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuTopBar
 import com.mrperfectlyfine.petu.core.ui.mvi.CollectEffects
 import com.mrperfectlyfine.petu.feature.finance.data.model.AnalysisRule
 import com.mrperfectlyfine.petu.feature.finance.domain.rules.AnalysisRules
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FinanceAnalysisRulesScreen(
     onNavigateBack: () -> Unit,
@@ -122,29 +122,39 @@ fun FinanceAnalysisRulesScreen(
             Text("No rules match your search.")
         }
         visibleRules.forEach { rule ->
-            PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            PetuOutlineCard(
+                Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(rule.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = rule.enabled, onCheckedChange = { viewModel.toggle(rule) })
+                        Text(rule.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            AnalysisRules.forEditor(rule).matchText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!rule.enabled) {
+                            Text("Inactive", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
-                    PetuListDivider()
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Message format", style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(AnalysisRules.forEditor(rule).matchText, style = MaterialTheme.typography.bodyMedium)
+                    IconButton(onClick = { viewModel.open(rule) }) {
+                        Icon(Icons.Outlined.Edit, contentDescription = "Edit ${rule.name}")
                     }
-                    PetuListDivider()
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        PetuOutlinedPillButton(text = "Review & edit", onClick = { viewModel.open(rule) })
-                        PetuActionButton(onClick = { deleting = rule }, style = PetuActionStyle.Destructive) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    IconButton(onClick = { deleting = rule }) {
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = "Delete ${rule.name}",
+                            tint = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
             }
