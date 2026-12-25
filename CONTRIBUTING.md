@@ -1,7 +1,9 @@
 # Contributing to Petu
 
-Petu is a personal project, so keep process light. Read `AGENTS.md` before changing
-code; it contains the actual module, CI, documentation, and PR rules.
+Set up a [credential-free debug build](README.md#build-and-verification), then read
+[AGENTS.md](AGENTS.md) for the module, CI, documentation and PR rules. Use [GitHub
+Issues](https://github.com/krishna15898/Petu/issues) for ordinary bugs and feature
+requests. Follow [SECURITY.md](SECURITY.md) for vulnerabilities.
 
 For code changes:
 
@@ -23,3 +25,18 @@ For code changes:
 
 Do not include API keys, release keystores, personal notification contents, exported
 backups, or other private user data in commits, fixtures, issues, or logs.
+
+## Local configuration
+
+Use `JAVA_HOME` and `ANDROID_HOME` for the JDK and SDK paths, or use `sdk.dir` in
+[local.properties](local.properties.example) for the SDK. In Petu Codespaces,
+use the setup script to initialize the SDK environment before running `scripts/codespaces-verify.sh`.
+The Gradle version defaults are usable locally. `PETU_VERSION_NAME` and
+`PETU_VERSION_CODE` override them in a controlled build. `GRADLE_ENCRYPTION_KEY`
+is only for optional cross-run Gradle project-state caching. Production signing
+and publishing have their own [release procedure](docs/super-app/SDLC.md#release-procedure).
+
+Enter optional online AI keys through Settings in the app. If an older setup
+wrote `FITBIT_CLIENT_ID`, `OPENAI_API_KEY` or `GEMINI_API_KEY` in the ignored
+`local.properties`, remove those lines locally and keep `sdk.dir` and your other
+settings. Never copy the values into a ticket or commit.

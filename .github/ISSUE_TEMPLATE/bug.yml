@@ -1,0 +1,21 @@
+name: Bug report
+description: Report an app or documentation bug using synthetic data.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are visible to everyone with repository access. Follow [SECURITY.md](https://github.com/krishna15898/Petu/blob/main/SECURITY.md) for vulnerabilities. Use invented records and remove private information from attachments.
+  - type: input
+    id: version
+    attributes:
+      label: Petu version or commit
+      description: Include your distribution channel and Android version for app bugs.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened?
+      description: Include the steps to reproduce the issue and what you expected to happen.
+    validations:
+      required: true
