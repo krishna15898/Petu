@@ -315,7 +315,7 @@ job generation atomically while retaining the pinned model and prompt snapshots.
 Captured spends link back
 to each applied rule snapshot without displaying its stored version.
 
-### Shared expenses with saved people (same Wi-Fi)
+### Shared expenses with saved people
 
 Spends home shows a Pending sync button with the number of transactions, rather than individual delivery rows. The destination groups positive, current recipient shares by transaction and opens the original ledger entry across all months. Zero-share and superseded positive deliveries are omitted from the visible list/count, while clearing payloads remain stored for delivery and explicit Retry. The destination retains Retry even when only invisible clearing work remains. Clicking the monthly total opens all categories with nonzero totals for that selected month; category rows open their transactions.
 
@@ -323,7 +323,7 @@ Spends can split a **debit** with Petu users without accounts, phone contacts, o
 cloud service. Each installation owns a random app-generated device ID (never a
 phone model or MAC address) plus an optional local username/profile thumbnail. A
 nearby encounter is remembered in `saved_people`; the user can assign a private
-nickname such as “Rahul's iPhone”. Changing Wi-Fi/IP, username, or profile photo
+nickname such as “Rahul's iPhone”. Changing between Wi-Fi and Bluetooth, switching networks or editing a profile
 does not change the saved installation ID.
 
 A split is a durable ledger operation, not a best-effort network copy. Choose
@@ -394,7 +394,8 @@ Spends registers its `split` adapter with the common
 [nearby transport](../03-shared-infra.md#shared-people-and-nearby-transport).
 Finance retains its atomic ledger/outbox/receipt operations and unchanged v3 wire
 compatibility. Failed split deliveries retain their exact payload and error until
-explicit Retry; new shares and saved-person edits do not clear that failure.
+explicit Retry, which can use another eligible route. New shares, a radio change
+and saved-person edits do not clear that failure.
 Android may defer background discovery, so delivery is eventual when both apps
 are closed. People & sharing is common to all mini-apps.
 

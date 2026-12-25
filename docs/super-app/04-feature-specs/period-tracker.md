@@ -101,7 +101,7 @@ invitation. People approval establishes device trust. The pending invitation sho
 an app-wide prompt and, when notifications are allowed, a notification that opens
 the prompt. Accepting allows the recipient to view the inviter's history. Only
 the inviter can opt in to sharing saved dates, symptoms and notes, including later
-edits and deletions, over nearby Wi-Fi. The recipient's history stays private.
+edits and deletions, over nearby Wi-Fi or Bluetooth. The recipient's history stays private.
 Received partner history remains separate from personal logging and estimates.
 The main calendar shows **My calendar** and **Partner's calendar** only when an
 accepted partner is sharing and at least one received period/symptom record exists.
@@ -128,7 +128,7 @@ keys. Consent generations, record revisions, durable unlink/delete tombstones an
 transfer-digest receipts reject conflicting or stale messages without reviving
 history. Acceptance and consent must be acknowledged before dependent health
 records can be delivered. A genuine failed delivery stays paused through restart until explicit Retry;
-Period Retry does not restart another mini-app's failed deliveries. A missing
+Period Retry can use another available route and affects only Period deliveries. A missing
 mutual People approval is a setup wait, not a required Retry step: discovery uses a
 fresh challenge and a pinned-key authenticated approval proof to resume only Period
 deliveries marked as waiting for approval. Plain advertisements, changed keys,

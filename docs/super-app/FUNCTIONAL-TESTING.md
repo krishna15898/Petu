@@ -63,7 +63,7 @@ navigation back to the intended page. Test each distinct behavior once, at its o
 | Home / shell | Launch; check the purple Petu mark beside the Home title; open each shipped mini-app; Home/feature/Settings navigation and Back; retained records survive an APK update and app restart. |
 | Spend categories | Add a category in Spends settings and select it for a spend. Remove it, reopen the spend and verify its saved label and history. Confirm the picker omits it until added again. |
 | Spends | Add a synthetic spend; amount/title focus, selection and keyboard; save/reopen; recent date; all-transactions search and category/account filters independently and together; clear filters; check rounded card edges while swiping left on Recent transactions and History, then release to open deletion. Cancel on one surface and confirm on the other. For a synthetic notification spend, verify the original remains in Captured notifications marked Not tracked and can be tracked again. |
-| Shared expenses | Edit a saved split: add a saved person outside the original group, uncheck/reselect either person, save/reopen and restart; allow explicit 0% and zero amounts for sender or peer; auto-fill the last selected share, including zero; reject no participants and totals above/below the original. Check keyboard, Cancel and 130% text; show current positive shares without history, and hide a collapsed split. Open Pending sync from its transaction-count button; verify grouped/clickable entries and exclusion of zero shares while clearing work stays durable. Verify removal revisions clear a previously received share, survive backup and cannot be undone by an old replay. Real delivery requires two updated devices on Wi-Fi. |
+| Shared expenses | Edit a saved split: add a saved person outside the original group, uncheck/reselect either person, save/reopen and restart; allow explicit 0% and zero amounts for sender or peer; auto-fill the last selected share, including zero; reject no participants and totals above/below the original. Check keyboard, Cancel and 130% text; show current positive shares without history, and hide a collapsed split. Open Pending sync from its transaction-count button; verify grouped/clickable entries and exclusion of zero shares while clearing work stays durable. Verify removal revisions clear a previously received share, survive backup and cannot be undone by an old replay. Verify real delivery on two updated devices using the sharing checks below. |
 | Analysis Rules | Search the list by rule name and message format. Create a rule from both a captured spend and a manual spend. Cancel one draft, save the other, and verify the existing spends stay intact. Use the pencil to view or edit the format and prompt, and use the bin to confirm deletion. Verify saving a previously inactive rule applies it to future matches. Back while typing stays in the editor and then returns to rules; no swipe dismissal or version controls; reopen saved changes. Create an account inline in the transaction editor, review the account correction, save the rule and reopen the mapping; verify the database upgrade and backup roundtrip. Matching AI behavior needs an available provider. |
 | Nutrition | Today/Yesterday/past-date selection; meal entry and cancellation; saved meal/nutrient editing and totals when fixtures exist; incomplete/failed analysis shows explicit icon Retry and deletion confirmation. |
 | Period | Log/reopen/edit a period; month paging and day actions; symptom draft Cancel/Save/history; shared date selectors; scroll calendar/legend. |
@@ -75,6 +75,33 @@ For UI changes inspect normal and 130% font scale on a narrow viewport. Check fu
 scroll extent and affected dialogs/menus/keyboard, including shared date selection.
 Use `adb shell settings put system font_scale 1.3`, then restore `1.0`. Do not add
 redundant checks of the same shared control on every screen unless its wrapper differs.
+
+## Two-device sharing acceptance
+
+Use two phones running the same Petu edition and synthetic records. On both,
+enable Nearby sharing and allow Bluetooth access. On Android 10 or 11 enable
+Location and keep Petu visible.
+
+1. Turn Wi-Fi off on both phones and leave mobile data off. Find each phone in
+   People & sharing, save each once and confirm Bluetooth appears as their route.
+   Send and update a split. Send a Period invitation and verify that the receiving
+   partner still needs to accept it and that history only arrives after consent.
+2. Join the same Wi-Fi while leaving Bluetooth enabled. Verify that each person
+   has one row with both connections. For a successful send check the selected
+   route in an instrumented run, or verify selection with the local transport
+   test while verifying continued data delivery on the phones.
+3. Interrupt a transfer already in progress by disabling its active radio or
+   leaving range. Verify a genuine failure stays visible after the second route
+   appears and after discovery refresh. If disconnection happened before the
+   attempt, check that the share remains queued.
+4. Leave only the other route available and tap Retry in the failed mini app.
+   Verify delivery once, including a lost-acknowledgement case when possible.
+   Check that a split revision or partner record was applied once and that other
+   failed work did not resume.
+5. Pause via the notification. Verify both radios stop publishing Petu’s profile
+   and queued data survives. Resume sharing and confirm that the saved people and
+   domain consent still apply. For older-version compatibility, pair an updated
+   phone with a Wi-Fi-only Petu installation and exchange a supported split.
 
 ## Model timings, notification sources and About
 

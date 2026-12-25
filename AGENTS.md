@@ -41,8 +41,10 @@ needed for the task, plus applicable directory `AGENTS.md` files.
 - After every app change, build and install the updated APK on a local Android
   emulator from the CLI. Exercise the affected flow, then capture and open actual
   screenshots to inspect the change and adjacent UI before calling the work done.
-  Scroll before judging visibility. Follow [TESTING](TESTING.md#local-emulator-prerequisite)
-  for screenshot evidence and UI PR requirements.
+  Scroll before judging visibility. Embed relevant emulator screenshots directly
+  in the GitHub PR description when uploads are available. Record any blocked
+  install, inspection, or upload in the PR. Follow the
+  [ADB and screenshot procedure](TESTING.md#local-emulator-prerequisite).
 - Develop locally/in draft, batch verified changes, resolve conflicts before push.
   Always mark the completed batch ready and address Codex review. Pass the complete
   local gate first; all tests and lint stay local. Ready PRs run hosted APK/R8

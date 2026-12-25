@@ -124,7 +124,7 @@ fun NearbySplitDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    "Choose saved people to split with. Offline shares send when you reconnect to the same Wi-Fi.",
+                    "Choose saved people to split with. Pending shares send when both devices are nearby and connected.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 SplitModeSelector(mode = mode, onSelect = { selected ->

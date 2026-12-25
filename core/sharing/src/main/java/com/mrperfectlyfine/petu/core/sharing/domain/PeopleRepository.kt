@@ -24,6 +24,15 @@ class PeopleRepository @Inject constructor(
         if (dao.remember(profile, System.currentTimeMillis())) autoBackupScheduler.requestBackup()
     }
 
+    internal suspend fun rememberAuthenticated(profile: NearbyProfile): Boolean = stateGate.withStableState {
+        profile.validate()
+        if (profile.deviceId == profiles.ensureDeviceId()) return@withStableState false
+        val previouslySaved = savedPerson(profile.deviceId) != null
+        dao.rememberAuthenticated(profile, System.currentTimeMillis()).also { admitted ->
+            if (admitted && previouslySaved) autoBackupScheduler.requestBackup()
+        }
+    }
+
     suspend fun person(deviceId: String): SavedPerson? = dao.person(deviceId)
     suspend fun savedPerson(deviceId: String): SavedPerson? = person(deviceId)?.takeIf { it.isSaved }
 

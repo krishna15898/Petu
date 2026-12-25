@@ -646,8 +646,8 @@ access) get a guided settings-redirect flow.
 ## Shared People and nearby transport
 
 `:core:sharing` owns the common People & sharing screen, saved/pinned peer
-repository, Wi-Fi DNS-SD/TCP transport, notification service and bounded periodic
-discovery. The shell starts `NearbySharingRuntime` once and supplies Activity
+repository, Wi-Fi DNS-SD/TCP and Bluetooth LE transports, notification service
+and bounded periodic Wi-Fi discovery. The shell starts `NearbySharingRuntime` once and supplies Activity
 foreground state. Finance and Period register `NearbyDomainAdapter` implementations
 through Hilt set bindings; the common module has no feature dependencies.
 
@@ -659,9 +659,9 @@ still dismisses the draft, and the pending result cannot close a reopened editor
 
 When nearby sharing is enabled, a labelled refresh icon above the people list
 explicitly searches again, clearing only session/probe failures. Failed expense
-and Period deliveries remain paused until their own explicit Retry. It has a 48dp
-hit area and an accessibility description; there is no text Retry button in the
-sharing card. Opening the screen does not trigger another failed attempt.
+and Period deliveries remain paused until their own explicit Retry. The search control has a 48 dp hit area and an accessibility
+description. The Connections card shows each radio’s availability and offers
+permission, power, settings or search actions when applicable. Opening the screen does not trigger another failed attempt.
 
 The runtime holds a `Provider<NearbySharingNetwork>` and materializes that singleton
 once on the supplied IO dispatcher during process initialization. Domain trust
@@ -690,7 +690,16 @@ can receive acknowledgements without waiting on each other's connection. An
 exclusive import waits for all admitted leases and completes rollback before new
 messages can enter. Successful acknowledgements require the digest and proof;
 an approval refusal before decryption can omit those fields and pauses the
-owning delivery with its explicit approval state.
+owning delivery with its explicit approval state. Bluetooth approval refusals
+also carry a pinned-key proof bound to that attempt’s encryption nonce.
+
+Discovery combines live routes by Petu device ID and compatible public key.
+A saved person keeps the same approval as they move between radios. The runtime
+selects one eligible route before a delivery, preferring Wi-Fi for that peer
+and using Bluetooth if the peer has no eligible Wi-Fi route. Without an eligible
+route the item remains queued. After a transfer error it records the failure
+without attempting the other radio. Explicit delivery Retry reuses the transfer
+ID and can select a different route. Discovery refresh clears discovery failures.
 
 The existing Finance v3 envelope/defaults and v2 split payload/digest are unchanged.
 DNS-SD remains `_petu-split3._tcp.` for installed peers. Split encryption and ACK
@@ -709,9 +718,35 @@ Wi-Fi interface scope, excluding that interface's own address. TXT metadata does
 not approve an identity or key; normal peer validation and pinned-key consent still
 apply. Endpoint errors use the existing failed-probe gate and explicit Retry.
 
+Bluetooth opens a native Android LE L2CAP connection-oriented channel on API 29
+and later. A filtered, connectable advertisement publishes an edition-specific
+service UUID, protocol marker and the system-assigned port. It contains no
+profile, Petu identity, key or domain data. The app asks for Nearby devices
+permissions on Android 12 and later. Android 10 and 11 require foreground location
+permission and Location on for BLE scan, so Petu searches and listens on those
+versions while visible. Newer Android versions can keep sharing through the
+user-visible connected-device service. Bluetooth advertising is scoped to the
+global sharing switch and granted permissions. On those terms a separate
+classic Bluetooth discoverability prompt or bonding is unnecessary.
+
+The unpaired Bluetooth channel carries the existing bounded v3 frames. A hello
+uses a fresh challenge and proof of key possession covering the responder profile
+and its approval state. Petu checks the existing pin before adding a Bluetooth
+route. The requester’s unauthenticated hello cannot update the directory.
+An authenticated hello can continue Period work waiting on mutual People approval.
+Payload encryption and authenticated receipts use the shared application protocol
+on both radios. A temporary address and port exist only in memory. Bounded
+discovery, connection and frame handling release scanner, advertiser, listener and
+sockets on loss of ownership, radio change, Pause or restore. WorkManager remains
+the bounded Wi-Fi fallback when the foreground service is absent.
+[Android Bluetooth reference](https://developer.android.com/reference/android/bluetooth/BluetoothAdapter#listenUsingInsecureL2capChannel()) ·
+[Android Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)
+
 Identity keys remain in `nearby_device_identity`; session/probe failure gates keep
-their legacy `finance_nearby_failures` preference namespace. Starting, foregrounding,
-Wi-Fi changes and periodic work do not clear failures. Explicit discovery refresh
+their legacy `finance_nearby_failures` preference namespace for Wi-Fi. Bluetooth
+session/probe failures stay in process memory, without recording radio endpoints
+on disk. Starting, foregrounding, radio changes and periodic work do not clear
+durable domain failures. Explicit discovery refresh
 clears only session/probe gates. A feature's Retry also asks its own domain adapter
 to retry failed queue items; the common People refresh leaves failed deliveries paused.
 Probe diagnostics record stable failure stages and exception class names, numeric

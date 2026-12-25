@@ -10,6 +10,8 @@ import com.mrperfectlyfine.petu.core.ui.feedback.ActionFeedback
 import com.mrperfectlyfine.petu.core.ui.mvi.PetuViewModel
 import com.mrperfectlyfine.petu.core.sharing.data.model.SavedPerson
 import com.mrperfectlyfine.petu.core.sharing.domain.NearbySharingNetwork
+import com.mrperfectlyfine.petu.core.sharing.domain.NearbyPeer
+import com.mrperfectlyfine.petu.core.sharing.domain.BluetoothAvailability
 import com.mrperfectlyfine.petu.core.sharing.domain.PeopleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -20,7 +22,9 @@ import javax.inject.Inject
 data class PeopleUiState(
     val profile: LocalProfile = LocalProfile(),
     val people: List<SavedPerson> = emptyList(),
-    val onlineIds: Set<String> = emptySet(),
+    val nearbyPeople: Map<String, NearbyPeer> = emptyMap(),
+    val wifi: String = "Wi-Fi paused",
+    val bluetooth: BluetoothAvailability = BluetoothAvailability.PAUSED,
     val status: String = "Nearby sharing is off",
     val busy: Boolean = false,
     val error: String? = null,
@@ -47,11 +51,14 @@ class PeopleViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            combine(network.nearbyPeers, network.status) { peers, status -> peers to status }.collect { (peers, status) ->
-                setState { copy(onlineIds = peers.map { it.id }.toSet(), status = status) }
+            combine(network.nearbyPeers, network.status, network.wifiStatus, network.bluetoothStatus) { peers, status, wifi, bluetooth ->
+                PeopleConnections(peers.associateBy { it.id }, status, wifi, bluetooth)
+            }.collect { connection ->
+                setState {
+                    copy(nearbyPeople = connection.people, status = connection.status, wifi = connection.wifi, bluetooth = connection.bluetooth)
+                }
             }
         }
-        network.start()
     }
 
     fun toggleNearby(enabled: Boolean) = action {
@@ -62,6 +69,8 @@ class PeopleViewModel @Inject constructor(
     }
 
     fun refreshNearby() { network.refreshDiscovery() }
+
+    fun recheckBluetooth() { network.recheckBluetooth() }
 
     fun onPersonEditorOpened() = setState { copy(error = null) }
 
@@ -97,3 +106,10 @@ class PeopleViewModel @Inject constructor(
         }
     }
 }
+
+private data class PeopleConnections(
+    val people: Map<String, NearbyPeer>,
+    val status: String,
+    val wifi: String,
+    val bluetooth: BluetoothAvailability,
+)
