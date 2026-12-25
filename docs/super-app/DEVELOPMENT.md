@@ -29,6 +29,39 @@ Workflow belongs in [SDLC](SDLC.md); verification in [TESTING](../../TESTING.md)
 - Routes are type-safe `@Serializable` classes/objects (`ui/navigation/NavRoutes.kt`),
   not string constants.
 
+### Naming and persistence compatibility
+
+- Use lowercase Gradle module segments and Kotlin packages under
+  `com.mrperfectlyfine.petu`, with the feature/core segment matching the owning
+  module. Use UpperCamelCase for classes and composable names, lowerCamelCase for
+  ordinary functions/properties, and lowercase snake_case for Android resource IDs.
+- Use feature-specific names for new database classes, such as `FinanceDatabase`
+  and `PeriodDatabase`. Nutrition intentionally retains
+  `com.mrperfectlyfine.petu.feature.nutrition.data.db.AppDatabase`, its existing
+  Room schema export path and `petu_database` file. Do not rename these merely
+  for consistency. Keep historical schemas, migration and backup compatibility;
+  any proposed rename requires migration and restore evidence. See
+  [Data and backup](02-data-and-backup.md#databases-one-room-db-per-mini-app-decision-2-adr-002).
+- Existing persisted identifiers, protocol fields, exported schema paths and
+  compatibility aliases are not cosmetic naming cleanup targets.
+
+### Third-party source provenance
+
+Before introducing nontrivial external code or adapted snippets, verify the right
+to submit and redistribute them. In the PR identify the affected paths, upstream
+URL and exact revision/version, applicable license, local changes, and required
+copyright/NOTICE text. Keep the required notices in the source and applicable
+distribution notices. For generated code, record relevant source/tool provenance
+and verify the redistribution terms; tool output alone is not proof of rights.
+If origin or terms cannot be established, do not add the material until resolved
+or replace it with an independently implemented equivalent. This is a prospective
+review rule, not a claim that historical source is already cleared.
+
+The generated `gradlew` and `gradlew.bat` scripts retain their upstream Gradle
+Apache-2.0 headers. On wrapper upgrades, compare the scripts to the corresponding
+upstream release, preserve the headers and review local modifications rather than
+treating generated files as exempt from attribution.
+
 
 ## Owner decisions and AI routing
 
