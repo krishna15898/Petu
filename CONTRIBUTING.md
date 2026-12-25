@@ -11,7 +11,9 @@ For code changes:
 2. Keep feature logic inside its owning `:feature:*` module.
 3. Before committing/pushing code, run `bash scripts/preflight.sh` (fast compile-only gate).
    To make this automatic for source/build changes, run `bash scripts/install-git-hooks.sh`
-   once; it installs a local pre-commit hook that invokes the same preflight.
+   once (requires Python 3); it installs a local pre-commit hook that invokes the
+   same preflight. If a different hook already exists, the installer leaves it
+   untouched; integrate `bash scripts/preflight.sh` into that hook yourself.
 4. Pass the full local unit/helper, debug/androidTest compilation, release/R8,
    package and lint gates in [TESTING.md](TESTING.md) before a batched push.
    Preflight is early feedback, not a replacement for these checks. Ready PR CI
