@@ -4,7 +4,6 @@
 # No provider credentials are compiled into Petu. Add AI API keys on the device
 # in Settings > AI Provider Keys. Local models need no online keys.
 #
-# Google Health uses native Google authorization. Enable Google Health API in the
-# Cloud project, register Petu's Android package and signing certificate SHA-1,
-# and configure consent scopes/test users. There is no client secret or OAuth
-# value to place in this file. See docs/super-app/03-shared-infra.md.
+# Google Health is disabled in the current build. There is no Google OAuth
+# configuration for this file. See docs/super-app/03-shared-infra.md for the
+# retained integration.

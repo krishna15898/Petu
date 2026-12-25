@@ -384,7 +384,7 @@ A restored resource can only be deleted after connecting its original Health acc
 Ordinary edits preserve remote links and in-flight write markers; dedicated guarded
 commits alone clear confirmed deletion/create state. Legacy IDs require explicit
 remote-copy review rather than guessed ID conversion. Current sync behavior is owned
-by [Nutrition](04-feature-specs/nutrition.md#ai-and-google-health-behavior).
+by [Nutrition](04-feature-specs/nutrition.md#ai-and-retained-google-health-implementation).
 
 Nutrition database v9 and backup v4 introduced nullable sync errors and attempt
 identities; those physical column/JSON names stay compatible. Older archives default

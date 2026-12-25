@@ -2,10 +2,25 @@
 
 Petu is a local-first Android app that combines a few personal tools in one native
 Kotlin/Jetpack Compose application. Its mini-apps are Nutrition, Spends, and Period
-tracking. Todo, Notes, and Net Worth were removed from the application and build to reduce CI work; older backups can still restore retained domains.
+tracking. Petu brings these records together so you can keep them on your device,
+choose when to use an online provider, and move your data with an encrypted backup.
 
-Petu supports on-device inference with local models. See [data and privacy](#data-and-privacy)
-for how local inference differs from optional network features.
+## Install on Android
+
+Petu requires Android 10 (API 29) or later. Open the [latest stable GitHub release](https://github.com/krishna15898/Petu/releases/latest)
+and download `petu-release.apk`, `SHA256SUMS`, and `signed-build.json` from the same
+tagged release page. GitHub currently requires repository access to download them.
+
+Before installing, put all three files in the same directory and run
+`sha256sum -c SHA256SUMS` on Linux. On macOS, use `shasum -a 256 -c SHA256SUMS`. On Windows, use
+`Get-FileHash -Algorithm SHA256 .\petu-release.apk` in PowerShell and compare the
+result with the APK entry in `SHA256SUMS`. These checks confirm the download matches
+the release's checksum. `signed-build.json` records its source and signing provenance.
+
+Open the APK on your phone. If prompted, allow installation from the app you used
+to open the file. Use the same distribution channel for updates. If Android rejects
+an update because the signing identity differs, follow the [data transfer instructions](docs/super-app/02-data-and-backup.md#publication-identity-and-transfer)
+before removing an existing installation.
 
 ## Architecture
 
@@ -16,18 +31,38 @@ mini-app contract live under `:core:*`.
 
 Start with:
 
-- `AGENTS.md` for repository working rules.
-- `docs/super-app/00-overview.md` for the architecture.
-- `docs/super-app/adr/` for durable architectural decisions.
+- [AGENTS.md](AGENTS.md) for repository working rules.
+- [Architecture overview](docs/super-app/00-overview.md).
+- [Architecture decisions](docs/super-app/adr/).
 
 ## Build and verification
 
-The repository uses Gradle convention plugins under `build-logic/` and a version
-catalog under `gradle/libs.versions.toml`.
+Install JDK 17 and the Android SDK with [command-line tools](https://developer.android.com/studio#command-line-tools-only),
+Platform-Tools, `platforms;android-37.2` and `build-tools;36.0.0`. Accept the SDK
+licenses through `sdkmanager --licenses`. Use the Gradle 9.9.4 wrapper included in
+this repository. If you use Android Studio, select Rabbit 2 Patch 3 (2026.2.2) or
+a newer stable release that supports Android Gradle Plugin 9.5, and set its Gradle
+JDK to JDK 17. See the [Android Studio and AGP compatibility table](https://developer.android.com/build/releases/about-agp).
 
-Commands and the minimal regression/phone-check matrix live in [TESTING.md](TESTING.md).
-Security-review context lives in [docs/threat-model.md](docs/threat-model.md); set
-that repository-relative path in Codex's security-review settings.
+From a checkout you can access, set `JAVA_HOME` to JDK 17 and put its `bin` directory
+on `PATH`. Set `ANDROID_HOME` to your SDK or let Android Studio create
+`local.properties` with `sdk.dir`. A plain build needs no provider credentials,
+release signing material or Gradle cache encryption key. See the [local settings example](local.properties.example).
+
+```sh
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+On Windows, run `gradlew.bat :app:assembleDebug` in place of `./gradlew`. For ADB,
+start an emulator or connect an Android device with USB debugging enabled and make
+sure Platform-Tools is on `PATH`. Debug builds use the base application ID and the
+repository's shared development certificate. Use an emulator or a test device
+without an official Petu installation.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the change and configuration workflow,
+[TESTING.md](TESTING.md) for the full verification gate, and the [threat model](docs/threat-model.md)
+for security-review context. Report security issues using [SECURITY.md](SECURITY.md).
 
 Run the complete retained unit gate, debug/androidTest compilation, minified release
 assembly, JNI/navigation/version checks and lint locally before pushing a completed
@@ -72,14 +107,27 @@ files as sensitive personal data.
 
 Read the [app privacy notice](app/src/main/assets/legal/privacy.txt) for details.
 
-## Distribution
+## Known limitations
 
-Play submission preparation and artifact/signing checks are documented in
-[Google Play distribution](docs/super-app/PLAY-PUBLICATION.md). GitHub APK delivery
-and Play Store publication are separate steps.
+- On-device AI needs a compatible model download, sufficient memory and available
+  storage. Online AI requires a key for the selected provider and is subject to
+  that provider's terms and charges.
+- Spends can capture transactions from notifications with Android notification
+  access. It has no SMS inbox access and cannot recover old notifications.
+- Nearby sharing needs both devices on a reachable local network. Keep an encrypted
+  export before changing installation identity or moving to a new device.
 
-The app targets Android API 36 with a minimum API of 29. Transaction capture uses
-Android notification access; Petu does not request raw SMS history.
+## Roadmap
+
+Current priorities are making builds easier to reproduce, documenting backup and
+data transfer more clearly, and broadening device compatibility testing. Track
+planned work and share requests in [GitHub Issues](https://github.com/krishna15898/Petu/issues).
+
+## Google Play
+
+See [Google Play distribution](docs/super-app/PLAY-PUBLICATION.md) for Play bundle,
+signing and track checks. The GitHub APK installation instructions above apply to
+the GitHub release channel.
 
 ## License
 
