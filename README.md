@@ -66,7 +66,8 @@ without an official Petu installation.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the change and configuration workflow,
 [TESTING.md](TESTING.md) for the full verification gate, and the [threat model](docs/threat-model.md)
-for security-review context. Report security issues using [SECURITY.md](SECURITY.md).
+for security-review context. See [SUPPORT.md](SUPPORT.md) for ordinary support and
+[SECURITY.md](SECURITY.md) for vulnerability reporting.
 
 Run the complete retained unit gate, debug/androidTest compilation, minified release
 assembly, JNI/navigation/version checks and lint locally before pushing a completed
