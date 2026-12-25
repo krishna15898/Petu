@@ -9,6 +9,8 @@ Write 3–8 brief, concrete user-facing bullets. Mention features added, bugs fi
 and meaningful version/runtime upgrades. This section is published into the v*
 GitHub Release. Avoid vague bullets like "misc fixes" or repeating only the PR title.
 If useful, group bullets under ### Added / ### Fixed / ### Changed.
+Keep the entire PR title and body safe for release publication: do not include
+private user data, credentials, confidential security details or private links.
 -->
 
 ## Release impact
@@ -35,6 +37,7 @@ override line below.
 - [ ] Room schema/migration changes include regression coverage.
 - [ ] Relevant contracts/instructions and Notion project chapters are updated.
 - [ ] No secrets, private notification text, backups, or personal test data were committed.
+- [ ] Imported or adapted source has documented upstream revision, license and required attribution (or N/A); see `docs/super-app/DEVELOPMENT.md`.
 - [ ] `docs/threat-model.md` is updated if security boundaries changed.
 
 ## Device checks
