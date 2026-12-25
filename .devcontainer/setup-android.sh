@@ -118,21 +118,6 @@ grep -v '^sdk\.dir=' local.properties > "$tmp_props" || true
 printf 'sdk.dir=%s\n' "$ANDROID_SDK_ROOT" >> "$tmp_props"
 mv "$tmp_props" local.properties
 
-set_local_property() {
-  local key="$1"
-  local value="$2"
-  [[ -n "$value" ]] || return 0
-  local tmp
-  tmp="$(mktemp)"
-  grep -v "^$key=" local.properties > "$tmp" || true
-  printf '%s=%s\n' "$key" "$value" >> "$tmp"
-  mv "$tmp" local.properties
-}
-
-set_local_property "FITBIT_CLIENT_ID" "${FITBIT_CLIENT_ID:-}"
-set_local_property "GEMINI_API_KEY" "${GEMINI_API_KEY:-}"
-set_local_property "OPENAI_API_KEY" "${OPENAI_API_KEY:-}"
-
 chmod +x gradlew
 
 echo "Warming the persistent Gradle wrapper cache..."
