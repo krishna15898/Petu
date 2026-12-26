@@ -233,6 +233,8 @@ class LargeBackupTest {
         saved.parentFile!!.mkdirs()
         saved.writeBytes(snapshot)
         gate.retainRecoveryArchive(saved)
+        val abandonedImport = File(context.cacheDir, "backup_import_123").apply { mkdirs() }
+        File(abandonedImport, "synthetic.txt").writeText("interrupted staging")
         val restartedGate = BackupStateGate(context)
         assertTrue(restartedGate.state.value.recoveryRequired)
         val restored = Store("finance", JsonPrimitive("partially imported"))
@@ -241,6 +243,25 @@ class LargeBackupTest {
         assertEquals(listOf(true), restored.rollbackFlags)
         assertFalse(restartedGate.state.value.recoveryRequired)
         assertFalse(saved.exists())
+        assertFalse(abandonedImport.exists())
         assertNoStagingFiles()
+    }
+
+    @Test fun nextBackupClearsAbandonedStagingWhilePreservingUnrelatedFiles() = runBlocking {
+        val abandonedExport = File(context.cacheDir, "backup_export_00000000-0000-0000-0000-000000000001")
+            .apply { mkdirs() }
+        File(abandonedExport, "synthetic.json").writeText("interrupted staging")
+        val orphanRollback = File(gate.recoveryDirectory, "backup_rollback_00000000-0000-0000-0000-000000000002.zip")
+            .apply {
+                parentFile!!.mkdirs()
+                writeText("uncommitted rollback")
+            }
+        val unrelated = File(context.cacheDir, "retained_cache").apply { writeText("unrelated") }
+
+        export(listOf(Store("finance", JsonPrimitive("synthetic finance"))))
+
+        assertFalse(abandonedExport.exists())
+        assertFalse(orphanRollback.exists())
+        assertEquals("unrelated", unrelated.readText())
     }
 }

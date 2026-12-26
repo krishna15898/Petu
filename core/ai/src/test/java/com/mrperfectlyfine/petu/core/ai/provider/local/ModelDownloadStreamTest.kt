@@ -1,7 +1,9 @@
 package com.mrperfectlyfine.petu.core.ai.provider.local
 
 import io.ktor.utils.io.ByteReadChannel
+import java.io.IOException
 import java.nio.file.Files
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -48,5 +50,21 @@ class ModelDownloadStreamTest {
         assertEquals(null, contentRangeStart("bytes */1000"))
         assertEquals(null, contentRangeStart("garbage"))
         assertEquals(null, contentRangeStart(null))
+    }
+
+    @Test
+    fun `download failure guidance does not contain transport exception messages`() {
+        val privateDetail = "synthetic private download location"
+        val transportError = IOException(privateDetail)
+        val secureConnectionError = IOException(privateDetail, SSLException(privateDetail))
+
+        assertEquals(
+            "Download failed. Check your connection and available storage, then Retry.",
+            modelDownloadFailureMessage(transportError),
+        )
+        assertEquals(
+            "Couldn’t establish a secure connection to the model host. Check your connection, then Retry. Any partial download was kept.",
+            modelDownloadFailureMessage(secureConnectionError),
+        )
     }
 }

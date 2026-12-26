@@ -10,10 +10,10 @@ import androidx.lifecycle.viewModelScope
 import com.mrperfectlyfine.petu.core.ai.task.InvalidModelSelectionException
 import com.mrperfectlyfine.petu.core.ai.task.LlmRouter
 import com.mrperfectlyfine.petu.core.common.AppError
-import com.mrperfectlyfine.petu.core.common.PetuDiagnostics
 import com.mrperfectlyfine.petu.core.common.toUserMessage
 import com.mrperfectlyfine.petu.core.ai.settings.AiSettings
 import com.mrperfectlyfine.petu.core.ai.catalog.ModelCatalog
+import com.mrperfectlyfine.petu.core.common.PetuDiagnostics
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionTasks
 import com.mrperfectlyfine.petu.feature.nutrition.domain.async.NutritionLocalAnalysisScheduler
@@ -22,8 +22,10 @@ import com.mrperfectlyfine.petu.feature.nutrition.domain.repository.MealLogger
 import com.mrperfectlyfine.petu.feature.nutrition.util.decodeMealBitmap
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -106,6 +108,16 @@ class TextInputViewModel @Inject constructor(
     }
 
     fun performImageAnalysis(uri: Uri, timestamp: Long = defaultMealTimestamp()) {
+        queueImageAnalysis(uri, timestamp)
+    }
+
+    internal fun performCapturedPhotoAnalysis(photo: File): Job =
+        queueImageAnalysis(Uri.fromFile(photo), defaultMealTimestamp(), capturedPhoto = photo).also { job ->
+            // Completion also runs when admission rejects the command or the view closes.
+            job.invokeOnCompletion { deleteTemporaryCapture(photo) }
+        }
+
+    private fun queueImageAnalysis(uri: Uri, timestamp: Long, capturedPhoto: File? = null): Job =
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { message ->
             _uiState.update { it.copy(isLoading = false, error = message) }
         }) {
@@ -119,7 +131,11 @@ class TextInputViewModel @Inject constructor(
                     return@launchNutritionAction
                 }
                 val bitmap = withContext(Dispatchers.IO) {
-                    decodeMealBitmap(context, uri)
+                    try {
+                        decodeMealBitmap(context, uri)
+                    } finally {
+                        capturedPhoto?.let(::deleteTemporaryCapture)
+                    }
                 }
                 val imageFileName = imagePersistor.saveImage(bitmap)
                 if (imageFileName == null) {
@@ -152,6 +168,11 @@ class TextInputViewModel @Inject constructor(
             } finally {
                 _uiState.update { it.copy(isLoading = false) }
             }
+        }
+
+    private fun deleteTemporaryCapture(photo: File) {
+        if (!photo.delete() && photo.exists()) {
+            PetuDiagnostics.event("nutrition.capture", "staging_cleanup_failed")
         }
     }
 

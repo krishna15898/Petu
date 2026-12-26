@@ -77,13 +77,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun acceptDeepLink(intent: Intent?, consume: Boolean = true) {
-        if (intent?.action != Intent.ACTION_VIEW) return
-        val uri = intent.data ?: return
-        if (uri.scheme != petuInstallation.linkScheme) return
-        // Both editions use the same paths in the in-app navigation graph.
-        if (consume) pendingDeepLinkIntent = Intent(intent).setData(uri.buildUpon().scheme(PetuDeepLinks.SCHEME).build())
-        // Prevent Navigation from also auto-consuming Activity.intent; AppNavHost owns
-        // both cold-start and singleTop notification navigation in one place.
+        if (consume) {
+            intent.asPetuDeepLink(petuInstallation.linkScheme)?.let { pendingDeepLinkIntent = it }
+        }
+        // AppNavHost owns deep-link dispatch. Keep the original Activity intent out of
+        // Navigation's implicit handling, even when the incoming URL is rejected.
         setIntent(Intent(this, MainActivity::class.java))
     }
+}
+
+internal fun Intent?.asPetuDeepLink(linkScheme: String): Intent? {
+    if (this?.action != Intent.ACTION_VIEW) return null
+    val uri = data ?: return null
+    val host = uri.host ?: return null
+    if (uri.scheme != linkScheme || host.isEmpty() || uri.encodedAuthority != host) return null
+    // Both editions share the in-app routes. Forward only the normalized URL.
+    return Intent(Intent.ACTION_VIEW, uri.buildUpon().scheme(PetuDeepLinks.SCHEME).build())
 }

@@ -23,10 +23,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import javax.inject.Inject
 
-/**
- * Chat-Completions shape against a user-configured base URL + key - satisfies "any API"
- * (DeepSeek, Groq, Together, a local Ollama/llama.cpp server, etc.) without app changes.
- */
+/** Chat Completions adapter for a validated HTTPS base URL and optional provider key. */
 class OpenAiCompatProvider @Inject constructor(
     @AiHttpClient private val httpClient: HttpClient,
     private val apiKeyStore: ApiKeyStore,

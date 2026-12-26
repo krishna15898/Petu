@@ -47,10 +47,16 @@ class AiProviderKeysViewModel @Inject constructor(
     /** Only edited nonblank keys replace the user's saved credentials. */
     fun save() {
         val state = _uiState.value
+        val compatibleBaseUrl = state.openAiCompatBaseUrl.trim()
+        if (compatibleBaseUrl.isNotEmpty() && compatibleBaseUrl != savedState.openAiCompatBaseUrl &&
+            !apiKeyStore.setOpenAiCompatBaseUrl(compatibleBaseUrl)
+        ) {
+            message("Enter an HTTPS base URL without a username, password, query or fragment.")
+            return
+        }
         state.geminiKey.trim().takeIf { it.isNotEmpty() && it != savedState.geminiKey.trim() }?.let { apiKeyStore.setKey(ProviderId.GEMINI, it) }
         state.openAiKey.trim().takeIf { it.isNotEmpty() && it != savedState.openAiKey.trim() }?.let { apiKeyStore.setKey(ProviderId.OPENAI, it) }
         state.anthropicKey.trim().takeIf { it.isNotEmpty() && it != savedState.anthropicKey.trim() }?.let { apiKeyStore.setKey(ProviderId.ANTHROPIC, it) }
-        state.openAiCompatBaseUrl.trim().takeIf(String::isNotEmpty)?.let(apiKeyStore::setOpenAiCompatBaseUrl)
         state.openAiCompatKey.trim().takeIf { it.isNotEmpty() && it != savedState.openAiCompatKey.trim() }?.let { apiKeyStore.setKey(ProviderId.OPENAI_COMPAT, it) }
         refresh()
         message("Saved")

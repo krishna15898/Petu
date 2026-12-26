@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -30,6 +31,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -115,15 +117,19 @@ class TextInputDateTest {
         val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         try {
             file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            val analysis = model.performCapturedPhotoAnalysis(file)
+            // Rotation can leave navigation temporarily uncollected. Staging cleanup
+            // must finish without waiting for a screen to receive the queued event.
+            file.awaitCleanup()
             val queued = async(start = CoroutineStart.UNDISPATCHED) { model.navigationEvent.first() }
             val failed = async(start = CoroutineStart.UNDISPATCHED) { model.uiState.first { it.error != null } }
             try {
-                model.performImageAnalysis(Uri.fromFile(file))
                 val event = select {
                     queued.onAwait { it }
                     failed.onAwait { error(it.error.orEmpty()) }
                 }
                 assertEquals(TextInputNavigationEvent.Queued(91), event)
+                analysis.join()
                 val meal = argumentCaptor<LoggedMeal>()
                 verify(meals, times(1)).logMeal(meal.capture())
                 assertEquals(selected, Instant.ofEpochMilli(meal.firstValue.timestamp).atZone(ZoneId.systemDefault()).toLocalDate())
@@ -141,6 +147,7 @@ class TextInputDateTest {
         }
         Unit
     }
+
     @Test fun unexpectedQueueFailureShowsAnActionableMessage() = runBlocking {
         val model = model(SavedStateHandle())
         whenever(meals.logMeal(any())).thenThrow(IllegalStateException("synthetic diagnostic detail"))
@@ -150,6 +157,51 @@ class TextInputDateTest {
         assertEquals("Couldn't start meal analysis. Please try again.", model.uiState.value.error)
         assertFalse(model.uiState.value.isLoading)
         verify(scheduler, never()).enqueue(any(), any())
+    }
+
+    @Test(timeout = 10_000)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `failed capture deletes its own file and failed gallery decoding preserves the original`() = runBlocking {
+        val model = model(restoredTextState())
+        val cache = RuntimeEnvironment.getApplication().cacheDir
+        val captured = File.createTempFile("nutrition-capture-", ".jpg", cache).apply { writeText("invalid fixture") }
+        val selected = File.createTempFile("nutrition-gallery-", ".jpg", cache).apply { writeText("invalid fixture") }
+        try {
+            val galleryFailure = async(start = CoroutineStart.UNDISPATCHED) { model.uiState.first { it.error != null } }
+            model.performImageAnalysis(Uri.fromFile(selected))
+            galleryFailure.await()
+            assertTrue(selected.exists())
+
+            model.performCapturedPhotoAnalysis(captured).join()
+            assertNotNull(model.uiState.value.error)
+            captured.awaitCleanup()
+            assertTrue(selected.exists())
+        } finally {
+            captured.delete()
+            selected.delete()
+        }
+    }
+
+    @Test fun captureReturningAfterViewModelClearedDisposesOnlyItsOwnFile() = runBlocking {
+        val model = model(restoredTextState())
+        val cache = RuntimeEnvironment.getApplication().cacheDir
+        val pending = File.createTempFile("petu_capture_", ".jpg", cache)
+        val other = File.createTempFile("petu_capture_", ".jpg", cache)
+        try {
+            store.clear()
+            model.performCapturedPhotoAnalysis(pending).join()
+            assertFalse(pending.exists())
+            assertTrue(other.exists())
+            verifyNoInteractions(meals, images, scheduler)
+        } finally {
+            pending.delete()
+            other.delete()
+        }
+        Unit
+    }
+
+    private suspend fun File.awaitCleanup() = withTimeout(5_000) {
+        while (exists()) delay(10)
     }
 
     @Test fun photoAvailabilityUsesNutritionChoiceInsteadOfTheSharedDefault() = runBlocking {
