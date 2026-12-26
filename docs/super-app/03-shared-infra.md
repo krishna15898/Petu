@@ -489,6 +489,7 @@ and Period. Extend an existing primitive before adding a feature-local variation
 | Month browsing | `PetuMonthHeader` with a centered month label and balanced 48dp previous/next arrows; a null callback disables that arrow. Use `petuMonthSwipe` on the chosen month surface: physical left opens the next month and right opens the previous, including RTL; vertical scroll, taps and cancelled gestures do not change months |
 | Enabled state | Theme-default `Switch` in a center-aligned row, label weighted to fill remaining width |
 | Compact independent actions | `IconButton` with an explicit content description and 48dp target; use Download, Cancel, Retry and Delete icons for local models |
+| Paired edit and deletion actions | [`PetuEditDeleteActions`](DEVELOPMENT.md#editing-and-deleting-list-items) in the row's trailing slot |
 
 Save/Cancel/Retry/View all are actions with visible button styling, including in
 confirmation dialogs. Do not make a `Text` clickable to mimic a button. Normal

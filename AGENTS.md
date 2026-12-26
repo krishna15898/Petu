@@ -38,6 +38,9 @@ needed for the task, plus applicable directory `AGENTS.md` files.
   archives and never print/commit credentials. Respect saved owner exceptions.
 - Reuse shared same-purpose controls; no bare clickable Save/Cancel/Retry/Download
   text. Read Development's scoped UI/AI rules before changing those paths.
+  For lists with edit and delete actions, follow the shared
+  [item action pattern](docs/super-app/DEVELOPMENT.md#editing-and-deleting-list-items)
+  used by Spend categories and Analysis Rules.
 - After every app change, build and install the updated APK on a local Android
   emulator from the CLI. Exercise the affected flow, then capture and open actual
   screenshots to inspect the change and adjacent UI before calling the work done.

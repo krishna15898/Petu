@@ -10,6 +10,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class FinanceCategoriesState(
@@ -22,7 +23,7 @@ data class FinanceCategoriesState(
 class FinanceCategoriesViewModel @Inject constructor(
     private val settings: SpendCategorySettings,
     private val gate: BackupStateGate,
-    txns: TxnDao,
+    private val txns: TxnDao,
 ) : PetuViewModel<FinanceCategoriesState, Unit>(FinanceCategoriesState()) {
     init {
         viewModelScope.launch {
@@ -32,7 +33,13 @@ class FinanceCategoriesViewModel @Inject constructor(
         }
     }
 
-    fun setVisible(label: String, visible: Boolean) {
+    fun setVisible(label: String, visible: Boolean) = save { settings.setVisible(label, visible) }
+
+    fun rename(original: String, replacement: String) = save {
+        settings.rename(original, replacement, txns.observeCustomCategories().first())
+    }
+
+    private fun save(change: suspend () -> Unit) {
         if (state.value.saving) return
         val generation = try {
             gate.captureCommandGeneration()
@@ -43,7 +50,7 @@ class FinanceCategoriesViewModel @Inject constructor(
         setState { copy(saving = true, error = null) }
         viewModelScope.launch {
             try {
-                gate.withCommandGeneration(generation) { settings.setVisible(label, visible) }
+                gate.withCommandGeneration(generation) { change() }
                 sendEffect(Unit)
             } catch (cancelled: CancellationException) {
                 throw cancelled

@@ -403,8 +403,10 @@ are closed. People & sharing is common to all mini-apps.
 
 Below Pending sync, **Pending settlements** opens lifetime unpaid balances per
 friend. Outgoing shares contribute what the friend owes and incoming shares
-contribute what the user owes the payer. Each balance shows its direction, net
-INR amount and transaction breakdown. Pending deliveries count when their share
+contribute what the user owes the payer. Each row shows the net INR amount,
+payment direction and split count below the friend's name. Tap the row or its
+chevron to show or hide the transactions and amounts beneath the summary in
+the same card. Only one pending balance expands at a time. Pending deliveries count when their share
 is present in this device's ledger. A zero net can still clear offsetting shares.
 
 Confirming **Mark as settled** records the reviewed shares atomically after
@@ -482,7 +484,14 @@ RawMessage
 
 The transaction editor additionally supports user-created labels (for example Gifts),
 stored as `Txn.customCategory` with the built-in enum retained for compatibility.
-Open **Spends settings → Spend categories** to see built-in and previously used labels, add a category before its first transaction, or remove one from the picker. Removal preserves historical transactions, reports and rules. Adding the same name makes it selectable again. Settings and the editor share this list. Adding a label in the editor makes it available immediately. History filters include categories still used by saved transactions.
+Open **Spends settings → Spend categories** to add, rename or remove picker
+labels, including built-in and previously used categories. The pencil opens
+the current name for editing. Saving replaces the picker label in one update.
+The trash icon asks for confirmation before hiding a label. Both actions preserve
+historical transactions, reports and rules. Adding a hidden name makes it
+selectable again. Settings and the editor share this list. Adding a label in
+the editor makes it available immediately. History filters include categories
+still used by saved transactions.
 
 The picker is a dismissible bottom sheet: four most recently used distinct categories
 first, remaining labels alphabetical, and case-insensitive substring search that

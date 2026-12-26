@@ -49,6 +49,15 @@ data class SpendCategoryChoices(
             copy(added = others, hidden = hidden + key)
         }
     }
+
+    fun renamed(original: String, replacement: String, previouslyUsed: Iterable<String>): SpendCategoryChoices {
+        val name = normalizeCustomCategoryLabel(replacement)
+        val visible = visibleLabels(previouslyUsed)
+        require(original in visible && name.isNotBlank())
+        require(visible.none { it != original && it.equals(name, ignoreCase = true) })
+        // Old transactions can supply the original name again, so hide it in the same write.
+        return withCategory(original, false).withCategory(name, true)
+    }
 }
 
 @Singleton
@@ -65,6 +74,9 @@ class SpendCategorySettings @Inject constructor(
     val preferences = store.data.map(::choices)
 
     suspend fun setVisible(label: String, visible: Boolean) = update { it.withCategory(label, visible) }
+
+    suspend fun rename(original: String, replacement: String, previouslyUsed: List<String>) =
+        update { it.renamed(original, replacement, previouslyUsed) }
 
     suspend fun restore(snapshot: SpendCategoryChoices) = update { snapshot }
 

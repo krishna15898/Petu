@@ -153,6 +153,19 @@ Spends home is intentionally **monthly-only in the visible UI for now**. Weekly
 aggregation may remain dormant in the range logic, but do not re-add a Week/Month
 control until the deferred roadmap follow-up is picked up.
 
+## Editing and deleting list items
+
+When a list supports both editing and removal, use `PetuEditDeleteActions`
+at the trailing edge of each row. Spend categories and Analysis Rules are
+examples. Keep the pencil first and the error-colored trash icon second.
+Give each a separate 48dp touch target and an accessible label naming the item.
+Keep these actions visible even when the row also opens details.
+
+Open the editor with the current values. Preserve the draft on validation or
+save errors and provide explicit save and cancel actions. Before removal,
+identify the item, explain what will change and offer a destructive confirmation
+and Cancel. Use “Remove” when hiding a choice and “Delete” when deleting a record.
+
 ## Shared controls and layout
 
 Keep floating actions above scrollable content rather than placing them in an
