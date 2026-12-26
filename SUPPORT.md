@@ -12,10 +12,8 @@ Use invented records and remove personal information from any attachments.
 Do not upload real transaction notifications, meal photos, period records,
 backup archives, API credentials or unreviewed logs.
 
-For suspected vulnerabilities, follow [SECURITY.md](SECURITY.md); do not post
-security details in ordinary issues. This guide does not establish a new
-private reporting endpoint.
-
 For development questions, see [CONTRIBUTING.md](CONTRIBUTING.md) and
-[TESTING.md](TESTING.md). These instructions do not promise support for a
-particular release, fork or response time.
+[TESTING.md](TESTING.md). Support covers official builds. For an unofficial
+build, reproduce the issue on an official build before reporting it here.
+
+Report suspected vulnerabilities privately using [SECURITY.md](SECURITY.md).
