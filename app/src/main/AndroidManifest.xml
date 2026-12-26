@@ -7,20 +7,20 @@
          use cellular connectivity or work offline. -->
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
-    <!-- allowBackup=false: this app has its own explicit, user-controlled backup/restore
-    (Settings > Backup, core:backup module) - Android's system-level Auto Backup silently
-    restoring old SharedPreferences/DataStore files on reinstall has twice caused real bugs
-    here (an undecryptable Keystore-encrypted prefs file crashing app startup, and a stale
-    "selected AI model" preference silently overriding the fresh-install default) despite
-    the underlying data being current. -->
+    <!-- Petu's encrypted export is the supported backup path. Android 12+ devices
+    can perform device-to-device transfer despite allowBackup=false, so exclude
+    app data explicitly in the extraction rules as well. -->
     <application
         android:name=".App"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/petu_data_extraction_rules"
+        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Petu">
+        android:theme="@style/Theme.Petu"
+        android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"

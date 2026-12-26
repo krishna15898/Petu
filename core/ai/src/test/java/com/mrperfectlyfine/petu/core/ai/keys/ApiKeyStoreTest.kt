@@ -52,4 +52,30 @@ class ApiKeyStoreTest {
         assertNull(store.getKey(ProviderId.OPENAI))
         assertFalse(store.hasUserOverride(ProviderId.OPENAI))
     }
+
+    @Test fun compatibleEndpointRequiresAnHttpsBaseUrlOnSaveAndRead() {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("synthetic-compatible-url", 0)
+        val vault = mock<KeyVault>()
+        whenever(vault.forNamespace("ai_provider_keys")).thenReturn(prefs)
+        val store = ApiKeyStore(vault)
+        val validUrl = "https://model.example.test:8443/v1/café/a%2Fb/"
+        assertTrue(store.setOpenAiCompatBaseUrl(" HTTPS://model.example.test:8443/v1/café/a%2Fb/ "))
+
+        val invalid = listOf(
+            "http://model.example.test/v1",
+            "/v1",
+            "https:/v1",
+            "https://user@model.example.test/v1",
+            "https://model.example.test/v1?option=value",
+            "https://model.example.test/v1#fragment",
+            "https://model.example.test:65536/v1",
+        )
+        invalid.forEach { url -> assertFalse(store.setOpenAiCompatBaseUrl(url)) }
+        assertEquals(validUrl, store.getOpenAiCompatBaseUrl())
+
+        for (url in invalid) {
+            prefs.edit().putString("openai_compat_base_url", url).apply()
+            assertNull(store.getOpenAiCompatBaseUrl())
+        }
+    }
 }

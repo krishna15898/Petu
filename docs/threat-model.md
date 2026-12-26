@@ -24,6 +24,9 @@ these explicit assumptions instead of generating a fresh model each review.
 - Room data is app-private, not independently database-encrypted. Local-first
   storage does not mean all analysis stays offline: the selected online provider
   receives task text/photos, including Spends text. No silent provider/billing fallback.
+- Petu disallows cleartext in Android components that honor the manifest policy.
+  Its HTTP clients use HTTPS service and download URLs. Nearby sharing uses a
+  separate authenticated local-network protocol.
 - Device run-time measurements contain model/task IDs, durations and outcomes only;
   they stay local and are excluded from portable backups and feedback drafts.
 

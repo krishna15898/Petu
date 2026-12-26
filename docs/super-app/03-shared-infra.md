@@ -343,7 +343,10 @@ key-free: no AI secret BuildConfig fields, local.properties inputs or CI injecti
 Upgrade erases old build seeds and unmarked legacy credentials while preserving
 explicit user entries. Reads reject seed slots even if physical cleanup fails.
 Keys remain device-bound and excluded from backups; clearing one leaves the
-provider unconfigured. The OpenAI-compatible adapter also supports a base URL.
+provider unconfigured. The catalog and Provider Keys screen offer Gemini, OpenAI
+and Anthropic for online use. The retained OpenAI-compatible adapter accepts an
+HTTPS base URL with a host and no user info, query or fragment. It is not
+selectable in the stock app.
 OpenAI uses Responses creation and retrieval; restricted keys need both permissions.
 Missing-scope replies retain access-denied guidance even for HTTP 401. Old keys in
 already distributed APKs require provider-side revocation, not just a new build.
@@ -755,7 +758,8 @@ Saved peer storage and archive ownership are described in
   boundary. Resume appends only when the server's `Content-Range` begins exactly at
   the local file length and requests use identity encoding. If a resumed file still
   fails SHA-256, or a server returns an invalid resume range, Petu deletes the invalid
-  partial and reports failure. Only a user Retry starts a fresh transfer.
+  partial and reports failure. Failure text uses fixed guidance and can include a
+  numeric HTTP status. Only a user Retry starts a fresh transfer.
 - Finance follows the same selected-model contract as every other `DEFAULT` task.
   Online selection sends relevant request text to that provider; local selection
   stays on-device. No cross-provider retry/fallback exists. ADR-003 records the

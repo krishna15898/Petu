@@ -124,6 +124,14 @@ fun AppNavHost(
             onDeepLinkHandled()
             return@LaunchedEffect
         }
+        // Keep the current model-settings instance when a browser return opens it again.
+        val returnsToOpenAiSettings = incoming.data?.host == "settings" &&
+            incoming.data?.path == "/ai-models" &&
+            navController.currentBackStackEntry?.destination?.hasRoute<ModelSelectionRoute>() == true
+        if (!returnsToOpenAiSettings && !navController.handleDeepLink(incoming)) {
+            onDeepLinkHandled()
+            return@LaunchedEffect
+        }
         when (incoming.data?.host) {
             "settings" -> {
                 activeMiniAppId = null
@@ -138,12 +146,6 @@ fun AppNavHost(
                     activeTab = PetuNavTab.Apps
                 }
         }
-        // Returning from the ChatGPT browser callback must retain the running
-        // model-settings ViewModel rather than cancel its OAuth verification.
-        val returnsToOpenAiSettings = incoming.data?.host == "settings" &&
-            incoming.data?.path == "/ai-models" &&
-            navController.currentBackStackEntry?.destination?.hasRoute<ModelSelectionRoute>() == true
-        if (!returnsToOpenAiSettings) navController.handleDeepLink(incoming)
         onDeepLinkHandled()
     }
 

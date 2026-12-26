@@ -3,6 +3,7 @@ package com.mrperfectlyfine.petu.core.backup
 import android.content.Context
 import com.mrperfectlyfine.petu.core.common.AppError
 import com.mrperfectlyfine.petu.core.common.AppResult
+import com.mrperfectlyfine.petu.core.common.PetuDiagnostics
 import com.mrperfectlyfine.petu.core.miniapp.BackupContributor
 import com.mrperfectlyfine.petu.core.miniapp.BackupReadContext
 import com.mrperfectlyfine.petu.core.miniapp.BackupWriteContext
@@ -23,6 +24,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.PushbackInputStream
+import java.nio.file.Files
 import java.time.Instant
 import java.security.DigestOutputStream
 import java.security.MessageDigest
@@ -64,6 +66,7 @@ class BackupEngine @Inject constructor(
         expectedGeneration: Long? = null,
     ): AppResult<Unit> = try {
         stateGate.withSnapshot(expectedGeneration) {
+            deleteAbandonedStaging()
             destination().use { writeSnapshot(it, contributors, appVersionCode) }
         }
         AppResult.Success(Unit)
@@ -157,6 +160,7 @@ class BackupEngine @Inject constructor(
         expectedGeneration: Long? = null,
     ): AppResult<Unit> =
         stateGate.withRestore(expectedGeneration) {
+            deleteAbandonedStaging()
             if (stateGate.state.value.recoveryRequired) return@withRestore AppResult.Failure(
                 AppError.Unexpected(BackupRecoveryRequiredException(stateGate.state.value.message.orEmpty())),
             )
@@ -193,6 +197,7 @@ class BackupEngine @Inject constructor(
     /** Replays the retained pre-import archive; shell policy chooses when to invoke recovery. */
     suspend fun recoverInterruptedRestore(contributors: List<BackupContributor>): AppResult<Unit> =
         stateGate.withRestore {
+            deleteAbandonedStaging()
             if (!stateGate.state.value.recoveryRequired) return@withRestore AppResult.Success(Unit)
             val archive = stateGate.recoveryArchive()
             if (archive == null || !archive.isFile) return@withRestore AppResult.Failure(AppError.Unexpected(
@@ -204,6 +209,33 @@ class BackupEngine @Inject constructor(
                 AppResult.Success(Unit)
             }
         }
+
+    /** Call under the snapshot/restore lock, before this operation creates any staging. */
+    private fun deleteAbandonedStaging() {
+        for (file in context.cacheDir.listFiles().orEmpty()) {
+            if (CACHE_STAGING_NAME.matches(file.name)) deleteTransientPath(file)
+        }
+
+        // A journaled archive may still be needed even when recovery cannot start.
+        if (stateGate.state.value.recoveryRequired) return
+        val journaledArchive = stateGate.recoveryArchive()
+        for (file in stateGate.recoveryDirectory.listFiles().orEmpty()) {
+            if (file != journaledArchive && file.isFile && BACKUP_RECOVERY_ARCHIVE_NAME.matches(file.name)) {
+                deleteTransientPath(file)
+            }
+        }
+    }
+
+    private fun deleteTransientPath(file: File) {
+        try {
+            // Files.walk does not follow symlinks by default.
+            Files.walk(file.toPath()).use { paths ->
+                paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+            }
+        } catch (failure: Exception) {
+            PetuDiagnostics.failure("backup.staging", "cleanup_failed", failure)
+        }
+    }
 
     private suspend fun rollback(file: File, contributors: List<BackupContributor>): Throwable? =
         stateGate.withNonCancellableRestore {
@@ -521,6 +553,7 @@ class BackupEngine @Inject constructor(
         const val MAX_INLINE_DOMAIN_BYTES = 256L * 1024
         const val MAX_INLINE_TOTAL_BYTES = 1024L * 1024
         const val PAYLOAD_DIRECTORY = "payloads"
+        val CACHE_STAGING_NAME = Regex("backup_(export_[0-9a-f-]{36}|import_-?[0-9]{1,19})")
         val PAYLOAD_PATH = Regex("payloads/[a-z0-9][a-z0-9_-]{0,39}\\.json")
         val SHA256 = Regex("[a-f0-9]{64}")
         val ZIP_MAGIC = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4)
