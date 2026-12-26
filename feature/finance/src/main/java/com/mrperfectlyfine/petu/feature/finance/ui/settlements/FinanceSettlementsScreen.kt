@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,6 +30,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mrperfectlyfine.petu.core.backup.BackupStateException
+import com.mrperfectlyfine.petu.core.designsystem.components.PetuListDivider
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuListRow
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuOutlineCard
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuOutlinedPillButton
@@ -148,7 +150,10 @@ internal fun FinanceSettlementsScreen(
             val expanded = expandedPeer == balance.peerId
             val name = nameFor(balance.peerId, balance.peerName)
             item(key = "peer-${balance.peerId}") {
-                PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
+                PetuOutlineCard(
+                    Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (expanded) 16.dp else 4.dp),
+                ) {
                     PetuListRow(
                         title = name,
                         modifier = Modifier.semantics {
@@ -165,14 +170,19 @@ internal fun FinanceSettlementsScreen(
                             )
                         },
                     )
-                }
-            }
-            if (expanded) {
-                items(balance.entries, key = { "open-${balance.peerId}-${it.share.groupId}" }) { entry ->
-                    ShareRow(entry.share, onClick = { onOpenTransaction(entry.transactionId) })
-                }
-                item(key = "review-${balance.peerId}") {
-                    PetuPillButton(text = "Mark as settled", onClick = { viewModel.review(balance) })
+                    if (expanded) {
+                        balance.entries.forEach { entry ->
+                            key(entry.share.groupId) {
+                                PetuListDivider()
+                                ShareRow(entry.share, onClick = { onOpenTransaction(entry.transactionId) })
+                            }
+                        }
+                        PetuPillButton(
+                            text = "Mark as settled",
+                            onClick = { viewModel.review(balance) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }

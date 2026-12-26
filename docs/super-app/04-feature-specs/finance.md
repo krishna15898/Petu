@@ -405,8 +405,8 @@ Below Pending sync, **Pending settlements** opens lifetime unpaid balances per
 friend. Outgoing shares contribute what the friend owes and incoming shares
 contribute what the user owes the payer. Each row shows the net INR amount,
 payment direction and split count below the friend's name. Tap the row or its
-chevron to show or hide individual transactions and amounts. Only one pending
-balance expands at a time. Pending deliveries count when their share
+chevron to show or hide the transactions and amounts beneath the summary in
+the same card. Only one pending balance expands at a time. Pending deliveries count when their share
 is present in this device's ledger. A zero net can still clear offsetting shares.
 
 Confirming **Mark as settled** records the reviewed shares atomically after
