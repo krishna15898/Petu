@@ -13,7 +13,6 @@ class PetuRoomConventionPlugin : Plugin<Project> {
         val libs = target.libs
         target.dependencies {
             add("implementation", libs.findLibrary("androidx-room-runtime").get())
-            add("implementation", libs.findLibrary("androidx-room-ktx").get())
             add("ksp", libs.findLibrary("androidx-room-compiler").get())
         }
 
