@@ -1,12 +1,17 @@
 package com.mrperfectlyfine.petu.feature.nutrition.ui.capture
 
+import com.mrperfectlyfine.petu.core.backup.BackupStateException
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.mrperfectlyfine.petu.core.ai.task.InvalidModelSelectionException
 import com.mrperfectlyfine.petu.core.ai.task.LlmRouter
+import com.mrperfectlyfine.petu.core.common.AppError
+import com.mrperfectlyfine.petu.core.common.PetuDiagnostics
+import com.mrperfectlyfine.petu.core.common.toUserMessage
 import com.mrperfectlyfine.petu.core.ai.settings.AiSettings
 import com.mrperfectlyfine.petu.core.ai.catalog.ModelCatalog
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
@@ -87,10 +92,13 @@ class TextInputViewModel @Inject constructor(
                 _navigationEvent.send(TextInputNavigationEvent.Queued(mealId))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(error = e.message ?: "Couldn't start meal analysis. Please try again.")
-                }
+            } catch (blocked: BackupStateException) {
+                throw blocked
+            } catch (_: InvalidModelSelectionException) {
+                _uiState.update { it.copy(error = AppError.Llm.InvalidModelSelection.toUserMessage()) }
+            } catch (error: Exception) {
+                PetuDiagnostics.failure("nutrition.analysis", "queue_text_failed", error)
+                _uiState.update { it.copy(error = "Couldn't start meal analysis. Please try again.") }
             } finally {
                 _uiState.update { it.copy(isLoading = false) }
             }
@@ -104,14 +112,20 @@ class TextInputViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val model = router.resolve(NutritionTasks.analyzeImage)
-                require(model.supportsVision) {
-                    "The selected model supports text only. Choose a text-and-image model, or describe the meal by text or voice."
+                if (!model.supportsVision) {
+                    _uiState.update {
+                        it.copy(error = "Choose a text-and-image model, or describe the meal by text or voice.")
+                    }
+                    return@launchNutritionAction
                 }
                 val bitmap = withContext(Dispatchers.IO) {
                     decodeMealBitmap(context, uri)
                 }
                 val imageFileName = imagePersistor.saveImage(bitmap)
-                    ?: error("Couldn't save this photo for background analysis.")
+                if (imageFileName == null) {
+                    _uiState.update { it.copy(error = "Couldn't save this photo. Please try again.") }
+                    return@launchNutritionAction
+                }
                 val jobId = analysisScheduler.newJobId()
                 val mealId = mealLogger.logMeal(
                     LoggedMeal(
@@ -128,10 +142,13 @@ class TextInputViewModel @Inject constructor(
                 _navigationEvent.send(TextInputNavigationEvent.Queued(mealId))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(error = e.message ?: "Couldn't start photo analysis. Please try again.")
-                }
+            } catch (blocked: BackupStateException) {
+                throw blocked
+            } catch (_: InvalidModelSelectionException) {
+                _uiState.update { it.copy(error = AppError.Llm.InvalidModelSelection.toUserMessage()) }
+            } catch (error: Exception) {
+                PetuDiagnostics.failure("nutrition.analysis", "queue_photo_failed", error)
+                _uiState.update { it.copy(error = "Couldn't start photo analysis. Please choose the photo again.") }
             } finally {
                 _uiState.update { it.copy(isLoading = false) }
             }

@@ -1,6 +1,9 @@
 package com.mrperfectlyfine.petu.feature.nutrition.ui.settings
 
+import com.mrperfectlyfine.petu.core.ai.task.InvalidModelSelectionException
+import com.mrperfectlyfine.petu.core.backup.BackupStateException
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
+import com.mrperfectlyfine.petu.core.common.PetuDiagnostics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.NutritionTarget
@@ -31,12 +34,22 @@ class NutritionTargetsViewModel @Inject constructor(
         viewModelScope.launchNutritionAction(backupStateGate, onRecoveryRequired = { _error.value = it }) {
             try {
                 val modelId = policy.readyModelId(com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionTasks.computeTargets)
-                    ?: error("Download the selected local model before calculating targets.")
+                if (modelId == null) {
+                    _error.value = "Download the selected local model before calculating targets."
+                    return@launchNutritionAction
+                }
                 scheduler.enqueue(jobs.retry(modelId).jobId)
                 _error.value = null
             }
             catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (error: Exception) { _error.value = error.message ?: "Couldn't restart target calculation." }
+            catch (blocked: BackupStateException) { throw blocked }
+            catch (invalid: InvalidModelSelectionException) {
+                _error.value = invalid.message
+            }
+            catch (error: Exception) {
+                PetuDiagnostics.failure("nutrition.targets", "retry_failed", error)
+                _error.value = "Couldn't restart target calculation. Please try again."
+            }
         }
     }
 

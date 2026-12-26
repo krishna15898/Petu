@@ -93,7 +93,7 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Image(painterResource(R.drawable.petu_logo), contentDescription = null, modifier = Modifier.size(28.dp))
+                Image(painterResource(R.drawable.petu_mark), contentDescription = null, modifier = Modifier.size(width = 14.dp, height = 28.dp))
                 Text("petu", style = MaterialTheme.typography.headlineMedium)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -7,10 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,11 +68,11 @@ fun PetuSelectMenu(
         onExpandedChange = { if (enabled) expanded = it },
         modifier = modifier,
     ) {
-        anchor(Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled), expanded && enabled)
+        anchor(Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled), expanded && enabled)
         ExposedDropdownMenu(
             expanded = expanded && enabled,
             onDismissRequest = { expanded = false },
-            matchTextFieldWidth = true,
+            matchAnchorWidth = true,
             shape = MaterialTheme.shapes.small,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             tonalElevation = 0.dp,

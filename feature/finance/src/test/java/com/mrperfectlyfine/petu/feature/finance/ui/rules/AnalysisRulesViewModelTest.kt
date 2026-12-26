@@ -177,6 +177,23 @@ class AnalysisRulesViewModelTest {
         Unit
     }
 
+    @Test fun previouslyDisabledRuleBecomesActiveOnlyWhenSaved() = runBlocking {
+        val viewModel = model()
+        val inactive = rule.copy(enabled = false)
+        viewModel.open(inactive)
+        idle()
+
+        val draft = AnalysisRules.forEditor(inactive)
+        assertEquals(draft, viewModel.state.value.draft)
+        verify(repository, never()).save(any())
+
+        viewModel.save()
+        idle()
+
+        verify(repository).save(draft.copy(enabled = true))
+        assertNull(viewModel.state.value.draft)
+    }
+
     @Test fun editingReopenedDraftDiscardsOldPreviewAndIgnoresItsLaterResult() {
         val viewModel = model()
         viewModel.openPreview(pending.id)

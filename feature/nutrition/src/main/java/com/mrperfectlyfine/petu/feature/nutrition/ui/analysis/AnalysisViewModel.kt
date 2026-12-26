@@ -103,8 +103,9 @@ class AnalysisViewModel @Inject constructor(
                 val newFile = imagePersistor.getImageFile(newName) ?: error("Couldn't read the rotated photo.")
                 if (current.isEditingLoggedMeal) {
                     val mealId = current.mealId ?: error("Meal not found.")
-                    check(mealLogger.replaceMealPhoto(mealId, oldName, newName)) {
-                        "The meal changed. Reopen it before rotating the photo."
+                    if (!mealLogger.replaceMealPhoto(mealId, oldName, newName)) {
+                        _feedbackEvent.send("The meal changed. Reopen it before rotating the photo.")
+                        return@launchNutritionAction
                     }
                 }
                 _uiState.update { state ->
@@ -114,9 +115,10 @@ class AnalysisViewModel @Inject constructor(
                     } else state
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (blocked: com.mrperfectlyfine.petu.core.backup.BackupStateException) { throw blocked }
             catch (error: Exception) {
                 PetuDiagnostics.failure("nutrition.images", "rotate_failed", error)
-                _feedbackEvent.send(error.message ?: "Couldn't rotate this photo.")
+                _feedbackEvent.send("Couldn't rotate this photo. Please try again.")
             } finally { _uiState.update { it.copy(isRotatingPhoto = false) } }
         }
     }
@@ -189,8 +191,11 @@ class AnalysisViewModel @Inject constructor(
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = "Failed to load saved meal: ${e.message}") }
+            } catch (blocked: com.mrperfectlyfine.petu.core.backup.BackupStateException) {
+                throw blocked
+            } catch (error: Exception) {
+                PetuDiagnostics.failure("nutrition.meals", "load_favourite_failed", error)
+                _uiState.update { it.copy(isLoading = false, error = "Couldn't open this favourite meal. Please try again.") }
             }
         }
     }

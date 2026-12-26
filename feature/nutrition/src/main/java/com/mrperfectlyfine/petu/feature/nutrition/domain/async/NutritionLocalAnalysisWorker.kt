@@ -142,14 +142,19 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         if (!admitted) return Result.success()
         val edit = input.meal.analysisEditInstruction
         val task = when { edit != null -> NutritionTasks.editWithAi; input.text != null -> NutritionTasks.analyzeText; else -> NutritionTasks.analyzeImage }
-        val parts = when {
+        val parts: List<LlmPart> = when {
             edit != null -> buildList {
                 val draft = input.text ?: Json.encodeToString(ParsedNutritionResponse(input.meal.foodName, input.meal.nutrients))
                 add(LlmPart.Text(NutritionPrompts.editWithAiUser(draft, edit, input.meal.originalContext)))
                 input.image?.let { add(LlmPart.Image(it)) }
             }
             input.text != null -> listOf(LlmPart.Text(input.text))
-            else -> listOf(LlmPart.Image(checkNotNull(input.image)))
+            else -> buildList {
+                input.meal.originalContext?.description?.let {
+                    add(LlmPart.Text("Meal description: " + Json.encodeToString(it)))
+                }
+                add(LlmPart.Image(checkNotNull(input.image)))
+            }
         }
         return when (val result = llmService.executeWithModelId(
             modelId = checkNotNull(input.meal.analysisModelId), task = task, parts = parts,

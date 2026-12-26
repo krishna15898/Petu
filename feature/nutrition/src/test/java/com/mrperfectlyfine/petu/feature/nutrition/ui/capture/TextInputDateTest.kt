@@ -128,6 +128,8 @@ class TextInputDateTest {
                 verify(meals, times(1)).logMeal(meal.capture())
                 assertEquals(selected, Instant.ofEpochMilli(meal.firstValue.timestamp).atZone(ZoneId.systemDefault()).toLocalDate())
                 assertEquals("captured-photo.png", meal.firstValue.imageFileName)
+                assertNull(meal.firstValue.originalContext)
+                assertEquals(null, meal.firstValue.analysisInputText)
                 verify(scheduler, times(1)).enqueue(91, "capture-job")
             } finally {
                 queued.cancel()
@@ -139,6 +141,17 @@ class TextInputDateTest {
         }
         Unit
     }
+    @Test fun unexpectedQueueFailureShowsAnActionableMessage() = runBlocking {
+        val model = model(SavedStateHandle())
+        whenever(meals.logMeal(any())).thenThrow(IllegalStateException("synthetic diagnostic detail"))
+
+        model.performTextAnalysis("Apple juice")
+
+        assertEquals("Couldn't start meal analysis. Please try again.", model.uiState.value.error)
+        assertFalse(model.uiState.value.isLoading)
+        verify(scheduler, never()).enqueue(any(), any())
+    }
+
     @Test fun photoAvailabilityUsesNutritionChoiceInsteadOfTheSharedDefault() = runBlocking {
         val settings = mock<AiSettings>()
         whenever(settings.defaultModelId).thenReturn(flowOf("local-qwen2.5-1.5b"))

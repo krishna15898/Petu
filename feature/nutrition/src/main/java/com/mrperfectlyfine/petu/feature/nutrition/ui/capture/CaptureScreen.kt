@@ -228,7 +228,7 @@ fun CaptureScreen(
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
-        uri?.let(textViewModel::performImageAnalysis)
+        uri?.let { textViewModel.performImageAnalysis(it) }
     }
 
     val voiceLauncher = rememberLauncherForActivityResult(
@@ -366,7 +366,7 @@ fun CaptureScreen(
                     ShutterButton(
                         enabled = hasCameraHardware && cameraPermissionState.status.isGranted &&
                             camera != null && !textUiState.isLoading,
-                        onClick = { takePhoto(context, imageCapture, textViewModel::performImageAnalysis) },
+                        onClick = { takePhoto(context, imageCapture) { textViewModel.performImageAnalysis(it) } },
                     )
                     CaptureActionButton(
                         onClick = onNavigateToTextInput,
@@ -598,7 +598,8 @@ private fun takePhoto(
             }
 
             override fun onError(exc: ImageCaptureException) {
-                println("Photo capture failed: ${exc.message}")
+                PetuDiagnostics.failure("nutrition.camera", "capture_failed", exc)
+                Toast.makeText(context, "Couldn't take a photo. Try again or use the gallery.", Toast.LENGTH_LONG).show()
             }
         },
     )
