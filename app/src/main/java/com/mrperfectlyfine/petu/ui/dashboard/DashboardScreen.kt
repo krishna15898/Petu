@@ -30,13 +30,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,6 +57,31 @@ import com.mrperfectlyfine.petu.core.miniapp.DashboardWidgetSize
 import com.mrperfectlyfine.petu.ui.profile.ProfileSummaryViewModel
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+@Composable
+private fun HomeMark() {
+    val artwork = ImageBitmap.imageResource(R.drawable.ic_launcher_artwork)
+    val purple = colorResource(R.color.ic_launcher_background)
+    // Green has the largest contrast between the launcher background and white.
+    // Map that range to opacity so the original antialiased edges and cutout survive.
+    val mask = remember(purple) {
+        val green = purple.green * 255f
+        val scale = 255f / (255f - green)
+        ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+            0f, 0f, 0f, 0f, purple.red * 255f,
+            0f, 0f, 0f, 0f, green,
+            0f, 0f, 0f, 0f, purple.blue * 255f,
+            0f, scale, 0f, 0f, -green * scale,
+        )))
+    }
+    Image(
+        // Center the white mark from the 512px launcher artwork in the 1:2 Home slot.
+        painter = BitmapPainter(artwork, IntOffset(164, 53), IntSize(200, 400), FilterQuality.Medium),
+        contentDescription = null,
+        colorFilter = mask,
+        modifier = Modifier.size(width = 14.dp, height = 28.dp),
+    )
+}
 
 @Composable
 fun DashboardScreen(
@@ -93,7 +127,7 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Image(painterResource(R.drawable.petu_mark), contentDescription = null, modifier = Modifier.size(width = 14.dp, height = 28.dp))
+                HomeMark()
                 Text("petu", style = MaterialTheme.typography.headlineMedium)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
