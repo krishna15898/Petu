@@ -4,9 +4,16 @@ Petu stores sensitive personal information locally, including finance, nutrition
 cycle, and notification-derived data.
 
 In the GitHub repository where you obtained Petu, open **Security → Advisories →
-Report a vulnerability** when available. If GitHub does not offer that button,
-contact the maintainer privately to establish a reporting channel before sending
-details. Keep vulnerability reports out of public issues and discussions.
+Report a vulnerability** when available. If that option is unavailable, email
+feedback.petu@gmail.com with the subject “Petu security report.” Keep
+vulnerability reports out of public issues and discussions.
+
+Security support covers the latest official stable release. If you find a
+potential issue in an older release or unofficial build, include whether you
+can reproduce it in the latest official stable release.
+
+The maintainer aims to acknowledge reports within seven days on a best-effort
+basis. Fix timing depends on the investigation and severity.
 
 Use synthetic data and include the affected version or commit, distribution
 channel, Android version and a short description of the behavior and impact. Keep

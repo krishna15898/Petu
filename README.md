@@ -7,6 +7,12 @@ include spending and period records so you can keep these personal records on yo
 device, choose when to use an online provider, and move your data with an encrypted
 backup.
 
+## Screenshots
+
+| Home | On-device AI models | Backup |
+| --- | --- | --- |
+| <img src="app/src/main/res/drawable-nodpi/walkthrough_home.png" width="220" alt="Petu home with sample spending and nutrition" /> | <img src="app/src/main/res/drawable-nodpi/walkthrough_local_models.png" width="220" alt="Petu on-device AI model settings" /> | <img src="app/src/main/res/drawable-nodpi/walkthrough_backup.png" width="220" alt="Petu backup settings" /> |
+
 ## Install on Android
 
 Petu requires Android 10 (API 29) or later. Install [Petu by Mr Perfectly Fine on Google Play](https://play.google.com/store/apps/details?id=com.mrperfectlyfine.petu)
@@ -135,6 +141,11 @@ signing and track checks. The GitHub APK installation instructions above apply t
 the GitHub release channel.
 
 ## License
+
+The source license is in [LICENSE](LICENSE). You may refer to Petu by name
+when describing compatibility or crediting the project. Use your own name and
+logo for modified or independently distributed builds, and identify them as
+unofficial. The Petu name and logo identify official builds.
 
 Petu's project code is licensed under [Apache-2.0](LICENSE). Third-party
 components and assets retain their own terms. See the [third-party notices](app/src/main/assets/legal/third_party_notices.txt)
