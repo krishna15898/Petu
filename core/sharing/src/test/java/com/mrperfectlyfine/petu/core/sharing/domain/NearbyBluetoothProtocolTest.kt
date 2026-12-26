@@ -285,6 +285,29 @@ class NearbyBluetoothProtocolTest {
         assertFalse(spend.failed)
     }
 
+    @Test fun recreatedNetworkDoesNotRestartAFailedSession() = runBlocking {
+        NearbyFailureStore(context).markSessionFailed()
+        val network = device("Alice").network
+        shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE, false)
+        network.acquire("periodic-worker")
+        try {
+            withTimeout(10_000) {
+                network.wifiStatus.first { it == "Wi-Fi search failed" }
+                network.wakePending()
+                network.release("periodic-worker")
+                network.start()
+                // A Wi-Fi failure must still allow an independent Bluetooth check.
+                network.bluetoothStatus.first { it == BluetoothAvailability.UNSUPPORTED }
+                network.wifiStatus.first { it == "Wi-Fi search failed" }
+                network.status.first { it.contains("Tap refresh") }
+                assertTrue(NearbyFailureStore(context).sessionFailed)
+            }
+        } finally {
+            network.release("periodic-worker")
+            network.stop()
+        }
+    }
+
     @Test fun foregroundOwnershipAndTheGlobalSwitchControlTheBluetoothSession() = runBlocking {
         val alice = device("Alice")
         val network = alice.network
