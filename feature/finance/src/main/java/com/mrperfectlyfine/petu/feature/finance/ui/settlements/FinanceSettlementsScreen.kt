@@ -7,7 +7,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +20,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -144,12 +151,20 @@ internal fun FinanceSettlementsScreen(
                 PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                     PetuListRow(
                         title = name,
+                        modifier = Modifier.semantics {
+                            stateDescription = if (expanded) "Expanded" else "Collapsed"
+                            onClick(label = if (expanded) "Hide transactions" else "Show transactions", action = null)
+                        },
                         subtitle = "${balance.net.balanceLabel()} · ${balance.entries.size} ${if (balance.entries.size == 1) "split" else "splits"}",
                         onClick = { expandedPeer = if (expanded) null else balance.peerId },
+                        trailing = {
+                            Icon(
+                                imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        },
                     )
-                    if (!expanded) {
-                        PetuOutlinedPillButton(text = "View breakdown", onClick = { expandedPeer = balance.peerId })
-                    }
                 }
             }
             if (expanded) {
