@@ -147,8 +147,6 @@ class NearbySharingNetwork @Inject constructor(
     val bluetoothStatus: StateFlow<BluetoothAvailability> = bluetoothAvailability.asStateFlow()
     private val wifiAvailability = MutableStateFlow("Wi-Fi paused")
     val wifiStatus: StateFlow<String> = wifiAvailability.asStateFlow()
-    @Volatile private var bluetoothSessionFailed = false
-    @Volatile private var bluetoothProbeFailed = false
     private val retryGeneration = MutableStateFlow(0L)
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val deliveryLock = Mutex()
@@ -236,7 +234,7 @@ class NearbySharingNetwork @Inject constructor(
             val visible = routes.people()
             nearby.value = visible
             connectionStatus.value = when {
-                failures.sessionFailed || failures.failedServiceCount > 0 || bluetoothProbeFailed ->
+                failures.sessionFailed || failures.failedServiceCount > 0 || failures.bluetoothProbeFailed ->
                     nearbyConnectionStatus(visible.size, 1)
                 visible.isNotEmpty() -> nearbyConnectionStatus(visible.size, 0)
                 wifiAvailability.value == WIFI_READY || bluetoothAvailability.value == BluetoothAvailability.READY ->
@@ -277,9 +275,19 @@ class NearbySharingNetwork @Inject constructor(
     }
 
     private suspend fun monitorBluetooth(session: SharingSession, routes: NearbyRoutes) {
+        if (failures.bluetoothSessionFailed) {
+            bluetoothAvailability.value = BluetoothAvailability.FAILED
+            wake.trySend(Unit)
+            return
+        }
+        fun recordFailure(write: () -> Unit) = synchronized(failures) {
+            // A late callback from a replaced session must not undo explicit Retry.
+            if (retryGeneration.value == session.retry) write()
+        }
         combine(bluetooth.changes(), bluetoothChanged) { _, _ -> bluetooth.availability() }
             .catch { error ->
                 if (error is CancellationException) throw error
+                recordFailure(failures::markBluetoothSessionFailed)
                 bluetoothAvailability.value = BluetoothAvailability.FAILED
                 wake.trySend(Unit)
             }
@@ -287,7 +295,7 @@ class NearbySharingNetwork @Inject constructor(
                 bluetoothAvailability.value = availability
                 wake.trySend(Unit)
                 if (availability != BluetoothAvailability.STARTING) return@collectLatest
-                if (bluetoothSessionFailed) {
+                if (failures.bluetoothSessionFailed) {
                     bluetoothAvailability.value = BluetoothAvailability.FAILED
                     return@collectLatest
                 }
@@ -315,8 +323,10 @@ class NearbySharingNetwork @Inject constructor(
                             }
                         },
                         onGone = { route -> routes.remove(route); wake.trySend(Unit) },
-                        onProbeFailure = {
-                            if (retryGeneration.value == session.retry) bluetoothProbeFailed = true
+                        canProbe = failures::canProbeBluetooth,
+                        onProbeFailure = { address, port ->
+                            recordFailure { failures.markBluetoothProbeFailed(address, port) }
+                            check(!failures.bluetoothSessionFailed) { "Bluetooth search paused. Tap refresh." }
                             wake.trySend(Unit)
                         },
                     )
@@ -324,8 +334,8 @@ class NearbySharingNetwork @Inject constructor(
                 catch (_: Exception) {
                     currentCoroutineContext().ensureActive()
                     val current = bluetooth.availability()
-                    bluetoothSessionFailed = current == BluetoothAvailability.STARTING
-                    bluetoothAvailability.value = if (bluetoothSessionFailed) BluetoothAvailability.FAILED else current
+                    if (current == BluetoothAvailability.STARTING) recordFailure(failures::markBluetoothSessionFailed)
+                    bluetoothAvailability.value = if (failures.bluetoothSessionFailed) BluetoothAvailability.FAILED else current
                 } finally {
                     routes.clear(NearbyTransport.BLUETOOTH)
                     wake.trySend(Unit)
@@ -356,11 +366,10 @@ class NearbySharingNetwork @Inject constructor(
                 deliveryLock.withLock {
                     stateGate.withStableState(expectedGeneration = generation) {
                         if (retryDeliveries) retryFailedDomains(domainType)
-                        failures.clearForExplicitRetry()
-                        bluetooth.clearProbeFailures()
-                        bluetoothSessionFailed = false
-                        bluetoothProbeFailed = false
-                        retryGeneration.update { it + 1 }
+                        synchronized(failures) {
+                            failures.clearForExplicitRetry()
+                            retryGeneration.update { it + 1 }
+                        }
                         synchronized(this@NearbySharingNetwork) { owners.firstOrNull()?.let(::acquire) }
                     }
                 }

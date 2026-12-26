@@ -308,6 +308,27 @@ class NearbyBluetoothProtocolTest {
         }
     }
 
+    @Test fun restartingWithAFailedBluetoothSessionKeepsWifiIndependentUntilRefresh() = runBlocking {
+        NearbyFailureStore(context).markBluetoothSessionFailed()
+        val network = device("Alice").network
+        shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE, false)
+        network.start()
+        try {
+            withTimeout(10_000) {
+                network.bluetoothStatus.first { it == BluetoothAvailability.FAILED }
+                network.wifiStatus.first { it != "Wi-Fi paused" }
+                network.recheckBluetooth()
+                network.wakePending()
+                assertTrue(NearbyFailureStore(context).bluetoothSessionFailed)
+                checkNotNull(network.refreshDiscovery()).join()
+                network.bluetoothStatus.first { it == BluetoothAvailability.UNSUPPORTED }
+                assertFalse(NearbyFailureStore(context).bluetoothSessionFailed)
+            }
+        } finally {
+            network.stop()
+        }
+    }
+
     @Test fun foregroundOwnershipAndTheGlobalSwitchControlTheBluetoothSession() = runBlocking {
         val alice = device("Alice")
         val network = alice.network

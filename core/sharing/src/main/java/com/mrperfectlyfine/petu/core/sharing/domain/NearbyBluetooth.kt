@@ -60,16 +60,11 @@ internal val nearbyBluetoothPermissions: Array<String>
 /** BLE advertisements carry only an edition-specific service and a transient LE CoC port. */
 @SuppressLint("MissingPermission") // The session starts only with all version-appropriate permissions.
 internal class NearbyBluetooth(private val context: Context) {
-    private val failedEndpoints = linkedSetOf<Endpoint>()
     private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
     private val service = ParcelUuid.fromString(
         if (context.petuInstallation == PetuInstallation.PREVIEW) "5a4ea717-7cee-476a-9693-39319b340ca0"
         else "3caf19a2-f796-4d5b-9928-ad6a1d51bddf",
     )
-
-    fun clearProbeFailures() {
-        synchronized(failedEndpoints) { failedEndpoints.clear() }
-    }
 
     fun availability(): BluetoothAvailability {
         val radio = adapter
@@ -109,7 +104,8 @@ internal class NearbyBluetooth(private val context: Context) {
         receive: suspend (BluetoothSocket) -> Unit,
         discovered: suspend (exchange: suspend (NearbyRequest) -> NearbyReply) -> NearbyRoute?,
         onGone: (NearbyRoute) -> Unit,
-        onProbeFailure: () -> Unit,
+        canProbe: (String, Int) -> Boolean,
+        onProbeFailure: (String, Int) -> Unit,
     ): Unit = coroutineScope {
         val radio = checkNotNull(adapter)
         val advertiser = checkNotNull(radio.bluetoothLeAdvertiser)
@@ -182,7 +178,7 @@ internal class NearbyBluetooth(private val context: Context) {
                     candidates.remove(oldEndpoint)
                     observation.route?.let(onGone)
                 }
-                if (endpoint == null || synchronized(failedEndpoints) { endpoint in failedEndpoints }) continue
+                if (endpoint == null || !canProbe(endpoint.device.address, endpoint.port)) continue
                 if (endpoint !in candidates && candidates.size >= 64) continue
                 val observation = candidates.getOrPut(endpoint) { Observation(now) }
                 observation.lastSeen = now
@@ -222,11 +218,7 @@ internal class NearbyBluetooth(private val context: Context) {
                     currentCoroutineContext().ensureActive()
                     observation.route?.let(onGone)
                     candidates.remove(endpoint)
-                    synchronized(failedEndpoints) {
-                        if (failedEndpoints.size >= 64) failedEndpoints.remove(failedEndpoints.first())
-                        failedEndpoints.add(endpoint)
-                    }
-                    onProbeFailure()
+                    onProbeFailure(endpoint.device.address, endpoint.port)
                 }
             }
         } finally {

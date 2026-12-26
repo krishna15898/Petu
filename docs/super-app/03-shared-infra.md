@@ -746,9 +746,10 @@ the bounded Wi-Fi fallback when the foreground service is absent.
 [Android Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)
 
 Identity keys remain in `nearby_device_identity`; session/probe failure gates keep
-their legacy `finance_nearby_failures` preference namespace for Wi-Fi. Bluetooth
-session/probe failures stay in process memory, without recording radio endpoints
-on disk. Starting, foregrounding, radio changes and periodic work do not clear
+the legacy `finance_nearby_failures` preference namespace for both transports.
+Bluetooth stores a session flag and up to 64 salted endpoint digests until explicit
+refresh. Further failures pause Bluetooth discovery until refresh. Addresses and
+ports stay in memory. Starting, foregrounding, radio changes and periodic work do not clear
 durable domain failures. Explicit discovery refresh
 clears only session/probe gates. A feature's Retry also asks its own domain adapter
 to retry failed queue items; the common People refresh leaves failed deliveries paused.

@@ -510,9 +510,9 @@ restores retained JSON/files from a backup carrying the three retired domains, e
 with newer retired payload versions, and verifies a later export omits them. No
 retained database schema/version changes are needed for this removal.
 
-Wi-Fi session/probe failure gates survive process restart in device-local
-preferences. Bluetooth routes, addresses, ports and discovery failures stay in
-memory. Radio permissions and discovery state are excluded from archives along
+Wi-Fi and Bluetooth session and probe failures survive process restart in
+device-local preferences outside backups. Bluetooth probe failures use salted
+digests. Routes, addresses and ports stay in memory. Radio permissions and discovery state are excluded from archives along
 with the nearby private key. The existing saved People archive field and each
 domain’s durable queue and receipts retain their current ownership. Restore
 pauses both radios and rejects work from the preceding data generation. Restoring

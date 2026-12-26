@@ -40,6 +40,30 @@ establish physical-device performance. In constrained hosts, run this in an isol
 Docker container with the SDK and scratch directories mounted and bounded resources.
 Wait for `sys.boot_completed=1`, then install and launch once. Stop the AVD when idle.
 
+### When ADB connects but the package service keeps restarting
+
+If Android logs show system timeouts or the package service dies during install,
+try a disposable API 29 x86_64 AVD with a 360 × 800 display at 160 dpi configured
+before boot. In an isolated container, run ADB and the emulator together. On
+software-only hosts the following settings give Android more time to finish
+startup. Keep the QEMU arguments last.
+
+```bash
+export ANDROID_I_WANT_MY_TCG=yes
+emulator -avd petu-ui -no-window -no-audio -no-boot-anim -no-snapshot \
+  -accel off -gpu swiftshader -feature -Vulkan -memory 3072 -cores 1 \
+  -qemu -icount shift=0,align=off,sleep=on -rtc clock=vm
+```
+
+Allow several minutes each for startup, installation and the first app frame.
+Confirm `sys.boot_completed` is 1 and `adb shell pm path android` responds.
+Use `adb push` followed by `adb shell pm install -r -t` on the staged APK.
+Verify the installed base APK checksum, focused activity and screen even if
+`am start -W` times out. ADB's `emu screenrecord screenshot` command can save a
+PNG to a directory on the emulator host when guest-side PNG encoding is slow.
+Open the image before relying on it. Check `pm list features` for actual radio
+capabilities. Virtual time makes this setup unsuitable for timing measurements.
+
 ## Observe, act, verify
 
 ADB can install, launch, tap, type, swipe, dump hierarchies and capture PNGs. A
