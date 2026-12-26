@@ -10,9 +10,15 @@ val unitTestForks = providers.gradleProperty("petu.unitTestForks").map { value -
     require(value in listOf("1", "2")) { "petu.unitTestForks must be 1 or 2." }
     value.toInt()
 }.orElse(1)
+val guavaJreVersion = libs.versions.guavaJre.get()
 subprojects {
     tasks.withType<Test>().configureEach {
         maxParallelForks = unitTestForks.get()
+    }
+    pluginManager.withPlugin("com.google.devtools.ksp") {
+        dependencies.constraints.add("ksp", "com.google.guava:guava:$guavaJreVersion") {
+            because("GHSA-xxph-c9ww-hj94 in KSP processor dependencies")
+        }
     }
 }
 

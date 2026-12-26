@@ -1,8 +1,40 @@
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+
 plugins {
     id("petu.android.application")
     id("petu.compose")
     id("petu.hilt")
     alias(libs.plugins.kotlinx.serialization)
+}
+
+@CacheableTask
+abstract class PackagePetuLicense : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val sourceLicense: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun packageLicense() {
+        sourceLicense.get().asFile.copyTo(
+            outputDirectory.file("legal/petu_license.txt").get().asFile,
+            overwrite = true,
+        )
+    }
+}
+
+val packagePetuLicense = tasks.register<PackagePetuLicense>("packagePetuLicense") {
+    sourceLicense.set(rootProject.layout.projectDirectory.file("LICENSE"))
+    outputDirectory.set(layout.buildDirectory.dir("generated/petu-license/assets"))
 }
 
 extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
@@ -93,6 +125,10 @@ val ciVersionName = providers.environmentVariable("PETU_VERSION_NAME")
     .orElse("0.1.0-dev")
 extensions.configure<com.android.build.api.variant.ApplicationAndroidComponentsExtension> {
     onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            packagePetuLicense,
+            PackagePetuLicense::outputDirectory,
+        )
         variant.outputs.forEach { output ->
             output.versionCode.set(ciVersionCode)
             output.versionName.set(ciVersionName)
