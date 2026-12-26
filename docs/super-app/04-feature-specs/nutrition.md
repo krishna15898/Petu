@@ -227,7 +227,12 @@ system-speech transcripts, camera photos, and gallery photos all persist a pendi
 - the exact selected model id and an opaque job-generation id are pinned on the meal;
 - Text and voice capture retain the original description while pending. Camera and
   gallery capture save a private copy for background analysis. The app deletes the
-  temporary CameraX file after decoding or on capture or admission failure. Gallery
+  temporary CameraX file after decoding or on capture or admission failure.
+  On startup it removes abandoned camera and encoder files from previous processes.
+  Only successfully encoded, nonempty JPEGs move into the private image store.
+  An empty private marker records each handoff until the next process startup.
+  Recovery checks logged meals and saved meals before removing an unclaimed
+  image. A blocked restore or unreadable database defers cleanup. Gallery
   originals stay in the user's library. Previously saved photo descriptions remain
   available to their existing analysis and edit flows.
 - Daily Nutrition renders Waiting/Analyzing state immediately and excludes empty

@@ -48,6 +48,19 @@ class PreviewIsolationTest {
         assertNull(normalized.extras)
     }
 
+    @Test fun externalMealLinksOnlyOpenOneStoredRecord() {
+        fun normalize(path: String) = Intent(Intent.ACTION_VIEW, Uri.parse("petu-preview://NuTrItIoN/meal?$path"))
+            .asPetuDeepLink("petu-preview")?.dataString
+
+        assertEquals("petu://nutrition/meal?mealId=17", normalize("mealId=17"))
+        assertEquals("petu://nutrition/meal?savedMealId=2", normalize("savedMealId=2"))
+        listOf(
+            "imageUri=synthetic", "textResultJson=synthetic", "mealId=2&imageUri=synthetic",
+            "mealId=2&mealId=3", "mealId=0", "mealId=-1", "mealId=9223372036854775808",
+            "mealId=2#fragment", "savedMealId=2147483648", "mealId=2%26textResultJson%3Dsynthetic",
+        ).forEach { assertNull(it, normalize(it)) }
+    }
+
     @Test fun unsupportedIncomingLinksAreIgnored() {
         assertNull(Intent(Intent.ACTION_MAIN, Uri.parse("petu://settings/people")).asPetuDeepLink("petu"))
         assertNull(Intent(Intent.ACTION_VIEW).asPetuDeepLink("petu"))

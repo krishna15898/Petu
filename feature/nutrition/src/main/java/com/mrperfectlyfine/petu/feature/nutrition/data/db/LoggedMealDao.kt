@@ -24,6 +24,15 @@ interface LoggedMealDao {
     @Query("SELECT * FROM logged_meals WHERE id = :mealId LIMIT 1")
     suspend fun getLoggedMealByIdOnce(mealId: Long): LoggedMeal?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM logged_meals WHERE imageFileName = :filename)")
+    suspend fun hasLoggedPhoto(filename: String): Boolean
+
+    @Query("""
+        SELECT imageFileName FROM logged_meals WHERE imageFileName IS NOT NULL
+        UNION SELECT imageUrl FROM saved_meals WHERE imageUrl IS NOT NULL
+    """)
+    suspend fun referencedPhotoNames(): List<String>
+
     @Query("SELECT * FROM logged_meals WHERE analysisStatus IS NOT NULL")
     suspend fun getPendingAnalysisMealsSnapshot(): List<LoggedMeal>
 

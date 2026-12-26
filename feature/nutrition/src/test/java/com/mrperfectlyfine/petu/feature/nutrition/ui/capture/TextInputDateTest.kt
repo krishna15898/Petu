@@ -182,6 +182,30 @@ class TextInputDateTest {
         }
     }
 
+    @Test(timeout = 15_000)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun failedInsertCleansOnlyAnUnclaimedPrivateCopy() = runBlocking {
+        val model = model(restoredTextState())
+        val cache = RuntimeEnvironment.getApplication().cacheDir
+        val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        try {
+            whenever(meals.logMeal(any())).thenThrow(IllegalStateException("synthetic insert error"))
+            for (committed in listOf(false, true)) {
+                val input = File.createTempFile("capture-", ".png", cache)
+                input.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                val saved = File.createTempFile("saved-", ".jpg", cache)
+                whenever(images.getImageFile("captured-photo.png")).thenReturn(saved)
+                whenever(meals.hasLoggedPhoto("captured-photo.png")).thenReturn(committed)
+                model.performCapturedPhotoAnalysis(input).join()
+                assertFalse(input.exists())
+                assertEquals(committed, saved.exists())
+                saved.delete()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     @Test fun captureReturningAfterViewModelClearedDisposesOnlyItsOwnFile() = runBlocking {
         val model = model(restoredTextState())
         val cache = RuntimeEnvironment.getApplication().cacheDir
