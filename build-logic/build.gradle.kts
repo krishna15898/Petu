@@ -19,19 +19,22 @@ dependencies {
         implementation("com.google.guava:guava:${libs.versions.guavaJre.get()}") {
             because("GHSA-xxph-c9ww-hj94")
         }
-        implementation("org.apache.commons:commons-lang3:3.18.0") {
+        implementation("org.apache.commons:commons-lang3:${libs.versions.hostCommonsLang.get()}") {
             because("GHSA-j288-q9x7-2f5v")
         }
-        implementation("org.bitbucket.b_c:jose4j:0.9.6") {
+        implementation("org.apache.httpcomponents:httpclient:${libs.versions.hostHttpClient.get()}") {
+            because("GHSA-7r82-7xv7-xcpj / CVE-2020-13956 in Android build tools")
+        }
+        implementation("org.bitbucket.b_c:jose4j:${libs.versions.hostJose4j.get()}") {
             because("GHSA-3677-xxcr-wjqv")
         }
-        implementation("org.bouncycastle:bcpkix-jdk18on:1.85") {
+        implementation("org.bouncycastle:bcpkix-jdk18on:${libs.versions.hostBouncyCastle.get()}") {
             because("GHSA-wg6q-6289-32hp and alignment with bcprov")
         }
-        implementation("org.bouncycastle:bcprov-jdk18on:1.85") {
-            because("GHSA-9pwp-9qqc-pr26, GHSA-cggx-vw4r-j93f and GHSA-qp49-qgx5-5m26")
+        implementation("org.bouncycastle:bcprov-jdk18on:${libs.versions.hostBouncyCastle.get()}") {
+            because("GHSA-9pwp-9qqc-pr26, GHSA-cggx-vw4r-j93f, GHSA-qp49-qgx5-5m26 and CVE-2026-12860")
         }
-        implementation("org.jdom:jdom2:2.0.6.1") {
+        implementation("org.jdom:jdom2:${libs.versions.hostJdom.get()}") {
             because("GHSA-2363-cqg2-863c")
         }
     }
