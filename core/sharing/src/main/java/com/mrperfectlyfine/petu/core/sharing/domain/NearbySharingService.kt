@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * User-visible, opt-in LAN presence while Petu is not on screen. Started only by
+ * User-visible, opt-in nearby presence while Petu is not on screen. Started only by
  * a visible activity; WorkManager is a bounded fallback after system interruption.
  */
 @AndroidEntryPoint
@@ -55,7 +55,7 @@ class NearbySharingService : Service() {
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(com.mrperfectlyfine.petu.core.common.R.drawable.ic_petu_notification)
             .setContentTitle("Petu nearby sharing is on")
-            .setContentText("Approved shares sync on Wi-Fi. Tap Pause to stop.")
+            .setContentText("Approved shares sync over Wi-Fi or Bluetooth. Tap Pause to stop.")
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -100,7 +100,7 @@ class NearbySharingService : Service() {
     companion object {
         private const val CHANNEL = "petu.nearby.sharing"
         private const val NOTIFICATION_ID = 9071
-        private const val OWNER = "nearby-foreground-service"
+        internal const val OWNER = "nearby-foreground-service"
         private const val PAUSE = "com.mrperfectlyfine.petu.NEARBY_PAUSE"
         /** Call only while an activity is visible, never from a background worker. */
         fun updateFromVisibleActivity(context: Context, enabled: Boolean) {

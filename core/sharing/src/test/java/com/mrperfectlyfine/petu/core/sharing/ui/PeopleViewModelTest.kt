@@ -9,6 +9,7 @@ import com.mrperfectlyfine.petu.core.datastore.profile.LocalProfile
 import com.mrperfectlyfine.petu.core.datastore.profile.ProfileStore
 import com.mrperfectlyfine.petu.core.sharing.data.db.PeopleDao
 import com.mrperfectlyfine.petu.core.sharing.data.model.SavedPerson
+import com.mrperfectlyfine.petu.core.sharing.domain.BluetoothAvailability
 import com.mrperfectlyfine.petu.core.sharing.domain.NearbyPeer
 import com.mrperfectlyfine.petu.core.sharing.domain.NearbySharingNetwork
 import com.mrperfectlyfine.petu.core.sharing.domain.PeopleRepository
@@ -64,6 +65,8 @@ class PeopleViewModelTest {
         whenever(profileStore.ensureDeviceId()).thenReturn(ownId)
         whenever(network.nearbyPeers).thenReturn(MutableStateFlow(emptyList<NearbyPeer>()))
         whenever(network.status).thenReturn(MutableStateFlow("Nearby sharing is off"))
+        whenever(network.wifiStatus).thenReturn(MutableStateFlow("Wi-Fi paused"))
+        whenever(network.bluetoothStatus).thenReturn(MutableStateFlow(BluetoothAvailability.PAUSED))
         val gate = BackupStateGate(RuntimeEnvironment.getApplication())
         val repository = PeopleRepository(dao, profileStore, backupScheduler, gate)
         return PeopleViewModel(profileStore, repository, network, backupScheduler, ActionFeedback(), gate).also {

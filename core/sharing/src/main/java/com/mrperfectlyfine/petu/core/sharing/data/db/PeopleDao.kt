@@ -41,6 +41,17 @@ interface PeopleDao {
     }
 
     @Transaction
+    suspend fun rememberAuthenticated(profile: NearbyProfile, now: Long): Boolean {
+        val old = person(profile.deviceId)
+        // A different key must be approved from scratch. Keep an existing pin until
+        // the user explicitly removes that person.
+        if (old?.isSaved == true && old.publicKey != null && old.publicKey != profile.publicKey) return false
+        if (old == null && peopleCount() >= 200) return false
+        remember(profile, now)
+        return true
+    }
+
+    @Transaction
     suspend fun approve(deviceId: String, nickname: String) {
         val person = checkNotNull(person(deviceId)) { "Find this person nearby before saving." }
         check(!person.publicKey.isNullOrBlank()) { "This device must reconnect before it can be saved." }

@@ -157,9 +157,7 @@ class NearbyDomainDispatchTest {
         val split = adapter("split")
         val period = adapter("period")
         val item = NearbyTransfer("transfer", local.deviceId, sender.deviceId, "payload", "expected digest")
-        val peer = NearbyPeer(sender.deviceId, sender.name, sender.photoBase64, sender.publicKey,
-            "127.0.0.1", 4321)
-        network(split, period).applyReply(period, item, peer,
+        network(split, period).applyReply(period, item, sender,
             NearbyReply(ok = false, profile = sender, transferId = item.transferId, waitingForApproval = true))
         verify(period).markFailed("transfer", true)
         verify(period, never()).markDelivered(any())

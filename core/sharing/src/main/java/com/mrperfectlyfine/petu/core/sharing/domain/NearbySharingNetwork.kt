@@ -12,6 +12,7 @@ import android.net.NetworkRequest
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
+import android.os.Build
 import com.mrperfectlyfine.petu.core.datastore.profile.ProfileStore
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
 import com.mrperfectlyfine.petu.core.backup.BackupStateException
@@ -31,7 +32,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -45,11 +46,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -62,8 +66,7 @@ data class NearbyPeer(
     val name: String,
     val photoBase64: String?,
     val publicKey: String,
-    val host: String,
-    val port: Int,
+    val transports: Set<NearbyTransport>,
 )
 
 @Serializable
@@ -87,7 +90,8 @@ internal data class NearbyReply(
     val waitingForApproval: Boolean = false,
 )
 private data class WifiLink(val network: Network, val addresses: List<LinkAddress>, val interfaceName: String?)
-private data class Candidate(val serviceName: String, val address: InetAddress, val port: Int)
+private data class SharingSession(val profile: NearbyProfile, val generation: Long, val retry: Long)
+private data class WifiPresence(val route: NearbyRoute, val lastSeen: Long)
 
 internal enum class NearbyIncomingStage(val event: String) {
     ACCEPT("incoming_accept"), ADMISSION("incoming_admission"), ADMITTED("incoming_admitted"),
@@ -110,7 +114,7 @@ internal class NearbyIncomingTrace(private val counter: Int, private val verbose
 }
 
 /**
- * Local, opt-in Wi-Fi sharing. Saved UUIDs are app identities, not verified accounts.
+ * Local, opt-in Wi-Fi and Bluetooth sharing. Saved UUIDs are app identities, not verified accounts.
  * Domain data, outboxes and receipts stay with their owning mini-apps.
  * Use a trusted Wi-Fi network. This protocol does not claim Internet authentication.
  */
@@ -134,7 +138,15 @@ class NearbySharingNetwork @Inject constructor(
     private val verboseDiagnostics = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     private val incomingSequence = AtomicInteger()
     private val owners = linkedSetOf<String>()
+    private val bluetoothOwner = MutableStateFlow(false)
     private var engine: Job? = null
+    private var stopping: Job? = null
+    private val bluetooth = NearbyBluetooth(context)
+    private val bluetoothChanged = MutableStateFlow(0L)
+    private val bluetoothAvailability = MutableStateFlow(BluetoothAvailability.PAUSED)
+    val bluetoothStatus: StateFlow<BluetoothAvailability> = bluetoothAvailability.asStateFlow()
+    private val wifiAvailability = MutableStateFlow("Wi-Fi paused")
+    val wifiStatus: StateFlow<String> = wifiAvailability.asStateFlow()
     private val retryGeneration = MutableStateFlow(0L)
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val deliveryLock = Mutex()
@@ -150,49 +162,187 @@ class NearbySharingNetwork @Inject constructor(
     @Synchronized
     fun acquire(owner: String) {
         owners.add(owner)
-        if (failures.sessionFailed) {
-            connectionStatus.value = "Nearby connection failed. Tap refresh in People & sharing to search again."
-            return
-        }
+        updateBluetoothOwner()
         if (engine?.isActive == true) return
-        if (failures.failedServiceCount > 0) connectionStatus.value = nearbyConnectionStatus(0, failures.failedServiceCount)
+        val previous = stopping
         engine = scope.launch {
+            previous?.join()
             try {
                 profiles.ensureDeviceId()
-                combine(profiles.profile, wifiLinks(), retryGeneration, stateGate.state) { profile, link, _, stability -> Triple(profile, link, stability) }.collectLatest { (profile, link, stability) ->
-                    nearby.value = emptyList()
-                    when {
-                        !stability.isStable -> connectionStatus.value = stability.message ?: "Restore in progress · nearby sharing paused"
-                        !profile.nearbyEnabled -> connectionStatus.value = "Nearby sharing is off"
-                        failures.sessionFailed -> connectionStatus.value = "Nearby connection failed. Tap refresh in People & sharing to search again."
-                        link == null -> connectionStatus.value = if (failures.failedServiceCount > 0)
-                            nearbyConnectionStatus(0, failures.failedServiceCount)
-                        else "Waiting for Wi-Fi · queued shares are safe"
-                        else -> {
-                            try { session(link, profile.toNearbyProfile(crypto.publicKeyBase64())) }
-                            catch (cancelled: CancellationException) { throw cancelled }
-                            catch (_: Exception) {
-                                failures.markSessionFailed()
-                                connectionStatus.value = "Nearby connection failed. Tap refresh in People & sharing to search again."
+                combine(profiles.profile, retryGeneration, stateGate.state) { profile, retry, stability ->
+                    Triple(profile, retry, stability)
+                }.collectLatest { (profile, retry, stability) ->
+                    try {
+                        when {
+                            !stability.isStable -> connectionStatus.value = stability.message ?: "Restore in progress · nearby sharing paused"
+                            !profile.nearbyEnabled -> connectionStatus.value = "Nearby sharing is off"
+                            else -> {
+                                val local = profile.toNearbyProfile(crypto.publicKeyBase64()).also { it.validate() }
+                                activeSession(SharingSession(local, stability.generation, retry))
                             }
                         }
+                    } finally {
+                        nearby.value = emptyList()
+                        bluetoothAvailability.value = BluetoothAvailability.PAUSED
+                        wifiAvailability.value = "Wi-Fi paused"
                     }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
-                failures.markSessionFailed()
                 connectionStatus.value = "Nearby connection failed. Tap refresh in People & sharing to search again."
             }
         }
     }
+
     @Synchronized
     fun release(owner: String) {
         owners.remove(owner)
+        updateBluetoothOwner()
         if (owners.isNotEmpty()) return
-        engine?.cancel()
+        engine?.let {
+            it.cancel()
+            stopping = it
+        }
         engine = null
         nearby.value = emptyList()
+        connectionStatus.value = "Nearby sharing is paused"
     }
+
+    private fun updateBluetoothOwner() {
+        bluetoothOwner.value = "foreground" in owners ||
+            (Build.VERSION.SDK_INT >= 31 && NearbySharingService.OWNER in owners)
+    }
+
+    fun recheckBluetooth() { bluetoothChanged.update { it + 1 } }
+
+    private suspend fun activeSession(session: SharingSession): Unit = coroutineScope {
+        val routes = NearbyRoutes()
+        launch { monitorWifi(session, routes) }
+        launch {
+            bluetoothOwner.collectLatest { allowed ->
+                if (allowed) monitorBluetooth(session, routes) else {
+                    bluetoothAvailability.value = BluetoothAvailability.PAUSED
+                    wake.trySend(Unit)
+                }
+            }
+        }
+        domains.values.forEach { domain -> launch { domain.changes.collect { wake.trySend(Unit) } } }
+        launch { people.people.collect { wake.trySend(Unit) } }
+        wake.trySend(Unit)
+        while (isActive) {
+            wake.receive()
+            val visible = routes.people()
+            nearby.value = visible
+            connectionStatus.value = when {
+                failures.sessionFailed || failures.failedServiceCount > 0 || failures.bluetoothProbeFailed ->
+                    nearbyConnectionStatus(visible.size, 1)
+                visible.isNotEmpty() -> nearbyConnectionStatus(visible.size, 0)
+                wifiAvailability.value == WIFI_READY || bluetoothAvailability.value == BluetoothAvailability.READY ->
+                    "Looking for nearby people"
+                else -> "No connection available · queued shares are safe"
+            }
+            deliveryLock.withLock {
+                if (retryGeneration.value == session.retry) {
+                    try { flush(routes, session) }
+                    catch (_: BackupStateException) { /* The stability observer replaces this session. */ }
+                }
+            }
+        }
+    }
+
+    private suspend fun monitorWifi(session: SharingSession, routes: NearbyRoutes) {
+        if (failures.sessionFailed) {
+            wifiAvailability.value = "Wi-Fi search failed"
+            return
+        }
+        try {
+            wifiLinks().collectLatest { link ->
+                try {
+                    if (link == null) wifiAvailability.value = "Wi-Fi not connected"
+                    else wifiSession(link, session, routes)
+                } finally {
+                    routes.clear(NearbyTransport.WIFI)
+                    wake.trySend(Unit)
+                }
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            failures.markSessionFailed()
+            wifiAvailability.value = "Wi-Fi search failed"
+            wake.trySend(Unit)
+        }
+    }
+
+    private suspend fun monitorBluetooth(session: SharingSession, routes: NearbyRoutes) {
+        if (failures.bluetoothSessionFailed) {
+            bluetoothAvailability.value = BluetoothAvailability.FAILED
+            wake.trySend(Unit)
+            return
+        }
+        fun recordFailure(write: () -> Unit) = synchronized(failures) {
+            // A late callback from a replaced session must not undo explicit Retry.
+            if (retryGeneration.value == session.retry) write()
+        }
+        combine(bluetooth.changes(), bluetoothChanged) { _, _ -> bluetooth.availability() }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                recordFailure(failures::markBluetoothSessionFailed)
+                bluetoothAvailability.value = BluetoothAvailability.FAILED
+                wake.trySend(Unit)
+            }
+            .distinctUntilChanged().collectLatest { availability ->
+                bluetoothAvailability.value = availability
+                wake.trySend(Unit)
+                if (availability != BluetoothAvailability.STARTING) return@collectLatest
+                if (failures.bluetoothSessionFailed) {
+                    bluetoothAvailability.value = BluetoothAvailability.FAILED
+                    return@collectLatest
+                }
+                try {
+                    bluetooth.run(
+                        onReady = {
+                            bluetoothAvailability.value = BluetoothAvailability.READY
+                            wake.trySend(Unit)
+                        },
+                        receive = { socket ->
+                            handleIncomingFrames({ socket.inputStream }, { socket.outputStream }, session.profile, incomingTrace(),
+                                NearbyTransport.BLUETOOTH, session.generation)
+                        },
+                        discovered = { exchange ->
+                            val current = profiles.snapshot()
+                            if (!current.nearbyEnabled) null else {
+                                val sender = current.toNearbyProfile(session.profile.publicKey)
+                                val challenge = UUID.randomUUID().toString()
+                                val reply = exchange(NearbyRequest(type = "hello", sender = sender, transferId = challenge))
+                                require(admitBluetoothHello(reply, sender, challenge, session.generation))
+                                NearbyRoute(reply.profile, NearbyTransport.BLUETOOTH, exchange).also {
+                                    routes.put(it)
+                                    wake.trySend(Unit)
+                                }
+                            }
+                        },
+                        onGone = { route -> routes.remove(route); wake.trySend(Unit) },
+                        canProbe = failures::canProbeBluetooth,
+                        onProbeFailure = { address, port ->
+                            recordFailure { failures.markBluetoothProbeFailed(address, port) }
+                            check(!failures.bluetoothSessionFailed) { "Bluetooth search paused. Tap refresh." }
+                            wake.trySend(Unit)
+                        },
+                    )
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    val current = bluetooth.availability()
+                    if (current == BluetoothAvailability.STARTING) recordFailure(failures::markBluetoothSessionFailed)
+                    bluetoothAvailability.value = if (failures.bluetoothSessionFailed) BluetoothAvailability.FAILED else current
+                } finally {
+                    routes.clear(NearbyTransport.BLUETOOTH)
+                    wake.trySend(Unit)
+                }
+            }
+    }
+
     /** Wake never-attempted deliveries without clearing any failure. */
     fun wakePending() { wake.trySend(Unit) }
 
@@ -213,12 +363,15 @@ class NearbySharingNetwork @Inject constructor(
         }
         return scope.launch {
             try {
-                stateGate.withStableState(expectedGeneration = generation) {
-                    if (retryDeliveries) retryFailedDomains(domainType)
-                    failures.clearForExplicitRetry()
-                    retryGeneration.update { it + 1 }
-                    synchronized(this@NearbySharingNetwork) { owners.firstOrNull()?.let(::acquire) }
-                    wake.trySend(Unit)
+                deliveryLock.withLock {
+                    stateGate.withStableState(expectedGeneration = generation) {
+                        if (retryDeliveries) retryFailedDomains(domainType)
+                        synchronized(failures) {
+                            failures.clearForExplicitRetry()
+                            retryGeneration.update { it + 1 }
+                        }
+                        synchronized(this@NearbySharingNetwork) { owners.firstOrNull()?.let(::acquire) }
+                    }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (blocked: BackupStateException) {
@@ -253,17 +406,16 @@ class NearbySharingNetwork @Inject constructor(
         awaitClose { runCatching { connectivity.unregisterNetworkCallback(callback) } }
     }.distinctUntilChanged()
 
-    private suspend fun session(link: WifiLink, local: NearbyProfile): Unit = coroutineScope {
-        local.validate()
+    private suspend fun wifiSession(link: WifiLink, session: SharingSession, routes: NearbyRoutes): Unit = coroutineScope {
+        val local = session.profile
         val wifiInterfaceIndex = link.interfaceName?.let { NetworkInterface.getByName(it)?.index }
-        val sessionScope = this
         val server = ServerSocket(0)
         val sockets = ConcurrentHashMap.newKeySet<Socket>()
         val closed = AtomicBoolean(false)
         val failed = AtomicBoolean(false)
+        val wifiWake = Channel<Unit>(Channel.CONFLATED)
         val services = ConcurrentHashMap<String, NsdServiceInfo>()
-        val serviceIds = ConcurrentHashMap<String, String>()
-        val lastSeen = ConcurrentHashMap<String, Long>()
+        val presence = ConcurrentHashMap<String, WifiPresence>()
         val queued = ConcurrentHashMap.newKeySet<String>()
         val resolutions = Channel<NsdServiceInfo>(32)
         val inbound = Semaphore(4)
@@ -278,7 +430,10 @@ class NearbySharingNetwork @Inject constructor(
         fun queue(info: NsdServiceInfo) {
             if (!closed.get() && failures.canProbe(info.serviceName) && queued.add(info.serviceName) && resolutions.trySend(info).isFailure) queued.remove(info.serviceName)
         }
-        fun offline(id: String) { nearby.update { peers -> peers.filterNot { it.id == id } } }
+        fun offline(serviceName: String) {
+            presence.remove(serviceName)?.route?.let(routes::remove)
+            wake.trySend(Unit)
+        }
         suspend fun exchange(
             address: InetAddress,
             port: Int,
@@ -291,17 +446,18 @@ class NearbySharingNetwork @Inject constructor(
             link.network.socketFactory.createSocket().use { socket ->
                 sockets.add(socket)
                 try {
+                    check(!closed.get()) { "Wi-Fi sharing stopped." }
                     onStage("probe_connect")
                     socket.connect(InetSocketAddress(address, port), 4_000)
                     socket.soTimeout = 6_000
                     onStage("probe_encode")
                     val frame = nearbyJson.encodeToString(NearbyRequest.serializer(), request)
                     onStage("probe_write")
-                    writeFrame(socket, frame)
+                    writeNearbyFrame(socket.getOutputStream(), frame)
                     onStage("probe_read")
                     var readStage = "probe_read_header"
                     val replyFrame = try {
-                        readFrame(socket) {
+                        readNearbyFrame(socket.getInputStream()) {
                             readStage = if (it == FrameReadStage.HEADER) "probe_read_header" else "probe_read_body"
                             if (verboseDiagnostics) PetuDiagnostics.event("nearby", readStage)
                         }
@@ -320,57 +476,16 @@ class NearbySharingNetwork @Inject constructor(
                 } finally { sockets.remove(socket) }
             }
         }
-        suspend fun flush() = deliveryLock.withLock {
-            for (peer in nearby.value.toList()) {
-                for (domain in domains.values) {
-                    var sent = 0
-                    while (sent++ < 20) {
-                        val more = stateGate.withStableState {
-                            val profile = profiles.snapshot()
-                            if (!profile.nearbyEnabled) return@withStableState false
-                            val sender = profile.toNearbyProfile(local.publicKey)
-                            val item = domain.dueFor(peer.id).firstOrNull() ?: return@withStableState false
-                            try {
-                                require(item.recipientDeviceId == peer.id)
-                                if (item.senderDeviceId != sender.deviceId) {
-                                    domain.blockForeignDelivery(item.transferId)
-                                    return@withStableState true
-                                }
-                                val saved = people.savedPerson(peer.id)
-                                if (saved?.publicKey == null || saved.publicKey != peer.publicKey) {
-                                    domain.markFailed(item.transferId, waitingForApproval = true)
-                                    return@withStableState true
-                                }
-                                val aad = payloadAad(domain.type, sender.deviceId, peer.id, item.transferId)
-                                val sealed = crypto.seal(peer.publicKey, item.payloadJson.toByteArray(Charsets.UTF_8), aad)
-                                val reply = exchange(InetAddress.getByName(peer.host), peer.port, NearbyRequest(
-                                    type = domain.type, sender = sender, transferId = item.transferId,
-                                    nonceBase64 = sealed.nonceBase64, payloadBase64 = sealed.ciphertextBase64,
-                                ))
-                                applyReply(domain, item, peer, reply)
-                                true
-                            } catch (cancelled: CancellationException) { throw cancelled }
-                            catch (_: Exception) {
-                                domain.markFailed(item.transferId, waitingForApproval = false)
-                                offline(peer.id)
-                                false
-                            }
-                        }
-                        if (!more) break
-                    }
-                }
-            }
-        }
         val registration = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) { if (closed.get()) runCatching { nsd.unregisterService(this) } }
-            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) { if (!closed.get()) { failures.markSessionFailed(); failed.set(true); wake.trySend(Unit) } }
+            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) { if (!closed.get()) { failed.set(true); wifiWake.trySend(Unit) } }
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
             override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
         }
         val discovery = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) = Unit
             override fun onDiscoveryStopped(serviceType: String) = Unit
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) { if (!closed.get()) { failures.markSessionFailed(); failed.set(true); wake.trySend(Unit) } }
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) { if (!closed.get()) { failed.set(true); wifiWake.trySend(Unit) } }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
             override fun onServiceFound(info: NsdServiceInfo) {
                 if (closed.get() || services.size >= 32 || info.serviceName.startsWith("Petu-${local.deviceId}")) return
@@ -378,8 +493,10 @@ class NearbySharingNetwork @Inject constructor(
                 queue(info)
             }
             override fun onServiceLost(info: NsdServiceInfo) {
-                services.remove(info.serviceName)
-                serviceIds.remove(info.serviceName)?.let { lastSeen.remove(it); offline(it) }
+                synchronized(presence) {
+                    services.remove(info.serviceName)
+                    offline(info.serviceName)
+                }
             }
         }
         try {
@@ -391,11 +508,17 @@ class NearbySharingNetwork @Inject constructor(
                 advertisedNearbyEndpoint(link.addresses)?.let { setAttribute(WIFI_ENDPOINT_TXT, it) }
             }, NsdManager.PROTOCOL_DNS_SD, registration)
             nsd.discoverServices(context.petuInstallation.nearbyServiceType, NsdManager.PROTOCOL_DNS_SD, discovery)
+            wifiAvailability.value = WIFI_READY
+            wake.trySend(Unit)
             launch {
                 while (isActive) {
                     if (verboseDiagnostics) PetuDiagnostics.event("nearby", "incoming_accept_wait")
                     val socket = try { server.accept() } catch (error: Exception) {
-                        if (!closed.get() && isActive) PetuDiagnostics.failure("nearby", "incoming_accept_wait", error)
+                        if (!closed.get() && isActive) {
+                            PetuDiagnostics.failure("nearby", "incoming_accept_wait", error)
+                            failed.set(true)
+                            wifiWake.trySend(Unit)
+                        }
                         break
                     }
                     val trace = incomingTrace()
@@ -414,9 +537,9 @@ class NearbySharingNetwork @Inject constructor(
                     }
                     trace.enter(NearbyIncomingStage.ADMITTED)
                     sockets.add(socket)
-                    launch {
-                        try { handleIncoming(socket, local, trace) }
-                        finally { sockets.remove(socket); inbound.release() }
+                    launch { handleIncoming(socket, local, trace, session.generation) }.invokeOnCompletion {
+                        if (sockets.remove(socket) && !socket.isClosed) runCatching { socket.close() }
+                        inbound.release()
                     }
                 }
             }
@@ -428,7 +551,7 @@ class NearbySharingNetwork @Inject constructor(
                         val resolved = resolve(info)
                         if (resolved == null) {
                             failures.markServiceFailed(info.serviceName)
-                            connectionStatus.value = nearbyConnectionStatus(nearby.value.size, failures.failedServiceCount)
+                            wake.trySend(Unit)
                             continue
                         }
                         stage = "probe_endpoint"
@@ -437,11 +560,11 @@ class NearbySharingNetwork @Inject constructor(
                             wifiInterfaceIndex, localAddresses(),
                         )
                         stage = "probe_state"
-                        val profile = stateGate.withStableState {
+                        val profile = stateGate.withStableState(expectedGeneration = session.generation) {
                             val current = profiles.snapshot()
                             if (!current.nearbyEnabled) return@withStableState null
                             val sender = current.toNearbyProfile(local.publicKey)
-                            val challenge = java.util.UUID.randomUUID().toString()
+                            val challenge = UUID.randomUUID().toString()
                             val reply = exchange(address, resolved.port, NearbyRequest(type = "hello", sender = sender, transferId = challenge)) {
                                 stage = it
                             }
@@ -454,42 +577,41 @@ class NearbySharingNetwork @Inject constructor(
                             reply.profile
                         } ?: continue
                         stage = "probe_presence"
-                        serviceIds[info.serviceName] = profile.deviceId
-                        lastSeen[profile.deviceId] = System.currentTimeMillis()
-                        val peer = NearbyPeer(
-                            profile.deviceId,
-                            profile.name,
-                            profile.photoBase64,
-                            profile.publicKey,
-                            address.hostAddress ?: continue,
-                            resolved.port,
-                        )
-                        nearby.update { peers -> (peers.filterNot { it.id == peer.id } + peer).sortedBy { it.name.lowercase() } }
+                        val route = NearbyRoute(profile, NearbyTransport.WIFI) { request ->
+                            exchange(address, resolved.port, request)
+                        }
+                        // Service-loss callbacks can race a completed probe.
+                        synchronized(presence) {
+                            if (services.containsKey(info.serviceName)) {
+                                val previous = presence.put(info.serviceName, WifiPresence(route, System.currentTimeMillis()))
+                                routes.put(route)
+                                previous?.route?.let(routes::remove)
+                            }
+                        }
                         wake.trySend(Unit)
                     } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: BackupStateException) { /* The stability observer replaces this session. */ }
                     catch (error: Exception) {
+                        currentCoroutineContext().ensureActive()
                         PetuDiagnostics.failure("nearby", stage, error)
                         failures.markServiceFailed(info.serviceName)
-                        serviceIds[info.serviceName]?.let(::offline)
-                        connectionStatus.value = nearbyConnectionStatus(nearby.value.size, failures.failedServiceCount)
+                        offline(info.serviceName)
+                        wake.trySend(Unit)
                     }
                     finally { queued.remove(info.serviceName) }
                 }
             }
-            launch {
-                while (isActive) {
-                    delay(15_000)
-                    services.values.toList().forEach(::queue)
-                    wake.trySend(Unit)
-                }
-            }
-            domains.values.forEach { domain -> launch { domain.changes.collect { wake.trySend(Unit) } } }
             while (isActive) {
                 check(!failed.get()) { "NSD discovery failed" }
-                nearby.update { peers -> peers.filter { System.currentTimeMillis() - (lastSeen[it.id] ?: 0L) < 60_000L } }
-                flush()
-                connectionStatus.value = nearbyConnectionStatus(nearby.value.size, failures.failedServiceCount)
-                withTimeoutOrNull(10_000) { wake.receive() }
+                withTimeoutOrNull(15_000) { wifiWake.receive() }
+                if (!failed.get()) {
+                    val now = System.currentTimeMillis()
+                    synchronized(presence) {
+                        presence.entries.filter { now - it.value.lastSeen >= 60_000L }
+                            .forEach { offline(it.key) }
+                    }
+                    services.values.toList().forEach(::queue)
+                }
             }
         } finally {
             closed.set(true)
@@ -499,7 +621,79 @@ class NearbySharingNetwork @Inject constructor(
             runCatching { server.close() }
             sockets.forEach { runCatching { it.close() } }
             if (multicast.isHeld) multicast.release()
-            nearby.value = emptyList()
+        }
+    }
+
+    internal suspend fun admitBluetoothHello(
+        reply: NearbyReply,
+        sender: NearbyProfile,
+        challenge: String,
+        generation: Long,
+    ): Boolean = stateGate.withStableState(expectedGeneration = generation) {
+        if (!profiles.snapshot().nearbyEnabled || !reply.ok || reply.protocolVersion != 3 ||
+            reply.transferId != challenge || reply.profile.deviceId == sender.deviceId) return@withStableState false
+        val proof = reply.proof ?: return@withStableState false
+        reply.profile.validate()
+        if (!crypto.verifyProof(reply.profile.publicKey,
+                bluetoothHelloValue(sender.deviceId, reply.profile, challenge, !reply.waitingForApproval), proof)
+        ) return@withStableState false
+        if (!people.rememberAuthenticated(reply.profile)) return@withStableState false
+        if (!reply.waitingForApproval && people.savedPerson(reply.profile.deviceId)?.publicKey == reply.profile.publicKey) {
+            domains.values.forEach { it.peerApproved(reply.profile.deviceId) }
+        }
+        true
+    }
+
+    private suspend fun flush(routes: NearbyRoutes, session: SharingSession) {
+        for (peerId in routes.ids()) {
+            for (domain in domains.values) {
+                var sent = 0
+                while (sent++ < 20 && deliverNext(routes, peerId, domain, session.profile, session.generation)) {
+                    // Bound each domain's batch to leave time for other peers.
+                }
+            }
+        }
+    }
+
+    internal suspend fun deliverNext(
+        routes: NearbyRoutes,
+        peerId: String,
+        domain: NearbyDomainAdapter,
+        local: NearbyProfile,
+        generation: Long,
+    ): Boolean = stateGate.withStableState(expectedGeneration = generation) {
+        val profile = profiles.snapshot()
+        if (!profile.nearbyEnabled) return@withStableState false
+        val sender = profile.toNearbyProfile(local.publicKey)
+        val pinned = people.savedPerson(peerId)?.publicKey
+        val route = routes.select(peerId, pinned) ?: return@withStableState false
+        val item = domain.dueFor(peerId).firstOrNull() ?: return@withStableState false
+        try {
+            require(item.recipientDeviceId == peerId)
+            if (item.senderDeviceId != sender.deviceId) {
+                domain.blockForeignDelivery(item.transferId)
+                return@withStableState true
+            }
+            if (pinned == null) {
+                domain.markFailed(item.transferId, waitingForApproval = true)
+                return@withStableState true
+            }
+            val aad = payloadAad(domain.type, sender.deviceId, peerId, item.transferId)
+            val sealed = crypto.seal(pinned, item.payloadJson.toByteArray(Charsets.UTF_8), aad)
+            val reply = route.exchange(NearbyRequest(
+                type = domain.type, sender = sender, transferId = item.transferId,
+                nonceBase64 = sealed.nonceBase64, payloadBase64 = sealed.ciphertextBase64,
+            ))
+            currentCoroutineContext().ensureActive()
+            applyReply(domain, item, route.profile, reply, route.transport, sealed.nonceBase64)
+            true
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            domain.markFailed(item.transferId, waitingForApproval = false)
+            routes.remove(route)
+            wake.trySend(Unit)
+            false
         }
     }
 
@@ -517,13 +711,28 @@ class NearbySharingNetwork @Inject constructor(
         return true
     }
 
-    internal suspend fun applyReply(domain: NearbyDomainAdapter, item: NearbyTransfer, peer: NearbyPeer, reply: NearbyReply) {
-        require(reply.profile.deviceId == peer.id && reply.profile.publicKey == peer.publicKey && reply.transferId == item.transferId)
+    internal suspend fun applyReply(
+        domain: NearbyDomainAdapter,
+        item: NearbyTransfer,
+        peer: NearbyProfile,
+        reply: NearbyReply,
+        transport: NearbyTransport = NearbyTransport.WIFI,
+        nonce: String? = null,
+    ) {
+        require(reply.protocolVersion == 3 && reply.profile.deviceId == peer.deviceId &&
+            reply.profile.publicKey == peer.publicKey && reply.transferId == item.transferId)
         if (reply.ok) {
             require(reply.digest == item.digest && crypto.verifyProof(peer.publicKey,
                 ackValue(domain.type, item.transferId, item.digest), requireNotNull(reply.proof)))
             domain.markDelivered(item.transferId)
-        } else domain.markFailed(item.transferId, reply.waitingForApproval)
+        } else {
+            if (transport == NearbyTransport.BLUETOOTH && reply.waitingForApproval) {
+                require(crypto.verifyProof(peer.publicKey,
+                    bluetoothApprovalWaitValue(domain.type, item.senderDeviceId, peer.deviceId, item.transferId, requireNotNull(nonce)),
+                    requireNotNull(reply.proof)))
+            }
+            domain.markFailed(item.transferId, reply.waitingForApproval)
+        }
     }
 
     private fun incomingTrace() = NearbyIncomingTrace(incomingSequence.incrementAndGet(), verboseDiagnostics)
@@ -532,30 +741,52 @@ class NearbySharingNetwork @Inject constructor(
         socket: Socket,
         local: NearbyProfile,
         trace: NearbyIncomingTrace = incomingTrace(),
+        generation: Long? = null,
+    ) {
+        try {
+            handleIncomingFrames(
+                input = {
+                    socket.soTimeout = 6_000
+                    socket.getInputStream()
+                },
+                output = socket::getOutputStream,
+                local = local,
+                trace = trace,
+                transport = NearbyTransport.WIFI,
+                generation = generation,
+            )
+        } finally {
+            runCatching { socket.close() }
+        }
+    }
+
+    private suspend fun handleIncomingFrames(
+        input: () -> InputStream,
+        output: () -> OutputStream,
+        local: NearbyProfile,
+        trace: NearbyIncomingTrace,
+        transport: NearbyTransport,
+        generation: Long? = null,
     ) {
         trace.enter(NearbyIncomingStage.HANDLER)
         try {
-            socket.use {
-                it.soTimeout = 6_000
-                val frame = readFrame(it) { stage ->
-                    trace.enter(if (stage == FrameReadStage.HEADER) NearbyIncomingStage.READ_HEADER else NearbyIncomingStage.READ_BODY)
-                }
-                trace.enter(NearbyIncomingStage.DECODE)
-                val request = nearbyJson.decodeFromString(NearbyRequest.serializer(), frame)
-                val reply = receiveRequest(request, local, trace::enter)
-                trace.enter(NearbyIncomingStage.REPLY_ENCODE)
-                val encoded = nearbyJson.encodeToString(NearbyReply.serializer(), reply)
-                trace.enter(NearbyIncomingStage.REPLY_WRITE)
-                writeFrame(it, encoded)
+            val frame = readNearbyFrame(input()) { stage ->
+                trace.enter(if (stage == FrameReadStage.HEADER) NearbyIncomingStage.READ_HEADER else NearbyIncomingStage.READ_BODY)
             }
+            trace.enter(NearbyIncomingStage.DECODE)
+            val request = nearbyJson.decodeFromString(NearbyRequest.serializer(), frame)
+            val reply = receiveRequest(request, local, trace::enter, transport, generation)
+            trace.enter(NearbyIncomingStage.REPLY_ENCODE)
+            val encoded = nearbyJson.encodeToString(NearbyReply.serializer(), reply)
+            trace.enter(NearbyIncomingStage.REPLY_WRITE)
+            writeNearbyFrame(output(), encoded)
             trace.enter(NearbyIncomingStage.COMPLETE)
         } catch (cancelled: CancellationException) {
             trace.enter(NearbyIncomingStage.CANCELLED)
             throw cancelled
         } catch (error: Exception) {
-            // Local shutdown may close a blocking read as SocketException after cancellation.
+            // Local shutdown may close a blocking read after cancellation.
             if (currentCoroutineContext().isActive) trace.failure(error)
-            // A malformed peer cannot terminate the server or another delivery.
         }
     }
 
@@ -563,9 +794,12 @@ class NearbySharingNetwork @Inject constructor(
         request: NearbyRequest,
         local: NearbyProfile,
         onStage: (NearbyIncomingStage) -> Unit = {},
+        transport: NearbyTransport = NearbyTransport.WIFI,
+        generation: Long? = null,
     ): NearbyReply {
+        currentCoroutineContext().ensureActive()
         onStage(NearbyIncomingStage.STABLE_ADMISSION)
-        return stateGate.withStableState {
+        return stateGate.withStableState(expectedGeneration = generation) {
             onStage(NearbyIncomingStage.PROFILE)
             val current = profiles.snapshot()
             require(current.nearbyEnabled)
@@ -574,21 +808,34 @@ class NearbySharingNetwork @Inject constructor(
             require(request.protocolVersion == 3 && request.sender.deviceId != stableLocal.deviceId)
             request.sender.validate()
             onStage(NearbyIncomingStage.REMEMBER)
-            people.remember(request.sender)
+            if (transport == NearbyTransport.WIFI) people.remember(request.sender)
             onStage(NearbyIncomingStage.DISPATCH)
             if (request.type == "hello") {
-                val challenge = request.transferId?.takeIf { runCatching { java.util.UUID.fromString(it).toString() == it }.getOrDefault(false) }
+                val challenge = request.transferId?.takeIf { runCatching { UUID.fromString(it).toString() == it }.getOrDefault(false) }
                 val approved = people.savedPerson(request.sender.deviceId)?.publicKey == request.sender.publicKey
+                val bluetoothHello = transport == NearbyTransport.BLUETOOTH
+                val statement = when {
+                    challenge == null -> null
+                    bluetoothHello -> bluetoothHelloValue(request.sender.deviceId, stableLocal, challenge, approved)
+                    approved -> approvalValue(request.sender.deviceId, stableLocal.deviceId, challenge)
+                    else -> null
+                }
                 NearbyReply(ok = true, profile = stableLocal, transferId = challenge,
-                    proof = if (approved && challenge != null) crypto.proof(request.sender.publicKey,
-                        approvalValue(request.sender.deviceId, stableLocal.deviceId, challenge)) else null)
+                    proof = statement?.let { crypto.proof(request.sender.publicKey, it) },
+                    waitingForApproval = bluetoothHello && !approved)
             } else {
                 val domain = domains[request.type]
                 if (domain == null) NearbyReply(ok = false, profile = stableLocal) else {
                     val transferId = checkNotNull(request.transferId)
                     val approved = people.savedPerson(request.sender.deviceId)
                     if (approved?.publicKey == null || approved.publicKey != request.sender.publicKey) {
-                        NearbyReply(ok = false, profile = stableLocal, transferId = transferId, waitingForApproval = true)
+                        NearbyReply(ok = false, profile = stableLocal, transferId = transferId, waitingForApproval = true,
+                            proof = if (transport == NearbyTransport.BLUETOOTH) {
+                                val nonce = requireNotNull(request.nonceBase64)
+                                require(nonce.length == 16)
+                                crypto.proof(request.sender.publicKey,
+                                    bluetoothApprovalWaitValue(domain.type, request.sender.deviceId, stableLocal.deviceId, transferId, nonce))
+                            } else null)
                     } else {
                         val plaintext = crypto.open(request.sender.publicKey, SealedPayload(
                             nonceBase64 = checkNotNull(request.nonceBase64),
@@ -644,22 +891,34 @@ class NearbySharingNetwork @Inject constructor(
         if (!completed.get()) PetuDiagnostics.event("nearby", "probe_resolve_timeout")
         return resolved
     }
-    private enum class FrameReadStage { HEADER, BODY }
-    private fun readFrame(socket: Socket, onStage: (FrameReadStage) -> Unit = {}): String {
-        val input = DataInputStream(socket.getInputStream())
-        onStage(FrameReadStage.HEADER)
-        val size = input.readInt()
-        require(size in 1..MAX_FRAME_BYTES)
-        onStage(FrameReadStage.BODY)
-        return String(ByteArray(size).also(input::readFully), Charsets.UTF_8)
-    }
-    private fun writeFrame(socket: Socket, value: String) {
-        val bytes = value.toByteArray(Charsets.UTF_8)
-        require(bytes.size in 1..MAX_FRAME_BYTES)
-        DataOutputStream(socket.getOutputStream()).apply { writeInt(bytes.size); write(bytes); flush() }
-    }
     private companion object {
-        const val MAX_FRAME_BYTES = 512 * 1024
+        const val WIFI_READY = "Wi-Fi available"
+    }
+}
+
+internal enum class FrameReadStage { HEADER, BODY }
+private const val MAX_FRAME_BYTES = 512 * 1024
+
+internal fun readNearbyFrame(stream: InputStream, onStage: (FrameReadStage) -> Unit = {}): String {
+    val input = DataInputStream(stream)
+    onStage(FrameReadStage.HEADER)
+    val size = input.readInt()
+    require(size in 1..MAX_FRAME_BYTES)
+    onStage(FrameReadStage.BODY)
+    return String(ByteArray(size).also(input::readFully), Charsets.UTF_8)
+}
+
+internal fun writeNearbyFrame(stream: OutputStream, value: String) {
+    val bytes = value.toByteArray(Charsets.UTF_8)
+    require(bytes.size in 1..MAX_FRAME_BYTES)
+    DataOutputStream(stream).apply { writeInt(bytes.size); write(bytes); flush() }
+}
+
+internal fun exchangeFrames(input: InputStream, output: OutputStream, request: NearbyRequest): NearbyReply {
+    writeNearbyFrame(output, nearbyJson.encodeToString(NearbyRequest.serializer(), request))
+    return nearbyJson.decodeFromString(NearbyReply.serializer(), readNearbyFrame(input)).also {
+        require(it.protocolVersion == 3)
+        it.profile.validate()
     }
 }
 
@@ -684,7 +943,7 @@ internal fun sameSubnet(address: ByteArray, network: ByteArray, prefixLength: In
 
 internal fun nearbyConnectionStatus(peerCount: Int, failedProbeCount: Int): String = when {
     failedProbeCount > 0 -> "Couldn't connect to some nearby people. Tap refresh in People & sharing to search again."
-    peerCount == 0 -> "Ready on Wi-Fi · looking for people"
+    peerCount == 0 -> "Looking for nearby people"
     peerCount == 1 -> "1 person nearby · shares sync automatically"
     else -> "$peerCount people nearby · shares sync automatically"
 }
@@ -692,3 +951,9 @@ internal fun nearbyConnectionStatus(peerCount: Int, failedProbeCount: Int): Stri
 /** Domain-separated approval proof; contains no health data and binds both identities. */
 internal fun approvalValue(requester: String, approver: String, challenge: String): String =
     "petu-people-approval|$requester|$approver|$challenge"
+
+internal fun bluetoothHelloValue(requester: String, responder: NearbyProfile, challenge: String, approved: Boolean): String =
+    "petu-bluetooth-hello|$requester|$challenge|$approved|${nearbyJson.encodeToString(NearbyProfile.serializer(), responder)}"
+
+private fun bluetoothApprovalWaitValue(type: String, sender: String, receiver: String, transferId: String, nonce: String): String =
+    "petu-bluetooth-approval-wait|$type|$sender|$receiver|$nonce|$transferId"
