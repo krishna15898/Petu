@@ -96,7 +96,7 @@ class AppStartupDispatchTest {
                 keyStoreReads++
                 mock<com.mrperfectlyfine.petu.core.ai.keys.ApiKeyStore>()
             }
-            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, runtime, mock(), cleanup, keys)
+            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, runtime, mock(), cleanup, keys, mock())
             val app = application(initializer, dispatcher, ActionFeedback())
 
             app.initializeProcessWork()

@@ -12,6 +12,7 @@ import com.mrperfectlyfine.petu.core.backup.AutoBackupScheduler
 import com.mrperfectlyfine.petu.core.miniapp.MiniAppRegistry
 import com.mrperfectlyfine.petu.core.sharing.domain.NearbySharingRuntime
 import com.mrperfectlyfine.petu.feature.nutrition.util.MealPhotoStaging
+import com.mrperfectlyfine.petu.feature.nutrition.data.repository.MealPhotoRecovery
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Provider
@@ -30,8 +31,9 @@ class MiniAppInitializer @Inject constructor(
     private val targetScheduler: com.mrperfectlyfine.petu.feature.nutrition.domain.async.NutritionTargetScheduler,
     private val fitbitDeletion: com.mrperfectlyfine.petu.feature.nutrition.domain.async.GoogleHealthMealDeletionScheduler,
     private val apiKeys: Provider<com.mrperfectlyfine.petu.core.ai.keys.ApiKeyStore>,
+    private val mealPhotoRecovery: MealPhotoRecovery,
 ) {
-    fun initialize() {
+    suspend fun initialize() {
         MealPhotoStaging.cleanAbandoned(context.cacheDir)
         // Instantiate on the process IO dispatcher to erase old personal build
         // defaults even when this installation only uses local/manual features.
@@ -44,6 +46,7 @@ class MiniAppInitializer @Inject constructor(
         registerNotificationChannels()
         enqueueWorkers()
         nearbySharingRuntime.initialize()
+        mealPhotoRecovery.recover()
     }
 
     /** Upgrade cleanup only: no retired feature classes or databases are loaded. */
