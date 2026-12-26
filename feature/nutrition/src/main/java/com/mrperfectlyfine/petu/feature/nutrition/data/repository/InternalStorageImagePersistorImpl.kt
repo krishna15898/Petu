@@ -7,7 +7,8 @@ import com.mrperfectlyfine.petu.core.backup.BackupStateGate
 import com.mrperfectlyfine.petu.feature.nutrition.domain.repository.ImagePersistor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.io.FileOutputStream
+import com.mrperfectlyfine.petu.feature.nutrition.util.MealPhotoStaging
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -20,21 +21,26 @@ class InternalStorageImagePersistorImpl @Inject constructor(
 
     override suspend fun saveImage(imageBitmap: Bitmap): String? = backupStateGate.withStableState {
         withContext(Dispatchers.IO) {
-        val filename = "meal_${UUID.randomUUID()}.jpg"
-        try {
-            val imagesDir = imagesDir().apply { mkdirs() }
-            val file = File(imagesDir, filename)
-            FileOutputStream(file).use { output ->
-                imageBitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)
-                output.flush()
+            val staged = MealPhotoStaging.newFile(context.cacheDir)
+            try {
+                val file = File(imagesDir().apply { mkdirs() }, "meal_${UUID.randomUUID()}.jpg")
+                staged.outputStream().use { output ->
+                    if (!imageBitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
+                        throw IOException("Meal photo encoding failed")
+                    }
+                }
+                if (staged.length() == 0L || !staged.renameTo(file)) {
+                    throw IOException("Meal photo storage failed")
+                }
+                file.name
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                PetuDiagnostics.failure("nutrition.images", "save_failed", e)
+                null
+            } finally {
+                staged.delete()
             }
-            filename
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            PetuDiagnostics.failure("nutrition.images", "save_failed", e)
-            null
-        }
         }
     }
 

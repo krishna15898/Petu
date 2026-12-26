@@ -69,8 +69,8 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import com.google.accompanist.permissions.shouldShowRationale
+import com.mrperfectlyfine.petu.feature.nutrition.util.MealPhotoStaging
 import java.io.File
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -590,7 +590,7 @@ private fun takePhoto(
     imageCapture: ImageCapture,
     onPhotoCaptured: (File) -> Unit,
 ) {
-    val photoFile = File(context.cacheDir, "petu_capture_${UUID.randomUUID()}.jpg")
+    val photoFile = MealPhotoStaging.newFile(context.cacheDir)
     val outputOptions = ImageCapture.OutputFileOptions.Builder(photoFile).build()
     imageCapture.takePicture(
         outputOptions,

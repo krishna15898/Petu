@@ -8,6 +8,7 @@ import java.time.ZoneId
 
 interface MealLogger {
     suspend fun logMeal(meal: LoggedMeal): Long
+    suspend fun hasLoggedPhoto(filename: String): Boolean
     suspend fun updateMeal(meal: LoggedMeal)
     suspend fun replaceMealPhoto(mealId: Long, expectedName: String, newName: String): Boolean
     fun getAllMeals(): Flow<List<LoggedMeal>>

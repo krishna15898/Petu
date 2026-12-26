@@ -91,6 +91,21 @@ internal fun Intent?.asPetuDeepLink(linkScheme: String): Intent? {
     val uri = data ?: return null
     val host = uri.host ?: return null
     if (uri.scheme != linkScheme || host.isEmpty() || uri.encodedAuthority != host) return null
-    // Both editions share the in-app routes. Forward only the normalized URL.
-    return Intent(Intent.ACTION_VIEW, uri.buildUpon().scheme(PetuDeepLinks.SCHEME).build())
+    // Navigation matches hosts case-insensitively. Give the shell the same canonical host.
+    val canonicalHost = host.lowercase()
+    if (canonicalHost == "nutrition") {
+        // Internal AnalysisRoute also carries image URIs and parsed results. External
+        // callers may only open a stored meal by its numeric identifier.
+        if (uri.encodedPath != "/meal" || uri.encodedFragment != null) return null
+        val query = uri.encodedQuery ?: return null
+        val value = query.substringAfter('=', "")
+        if (value.isEmpty() || value.length > 19 || value.any { it !in '0'..'9' }) return null
+        when (query.substringBefore('=')) {
+            "mealId" -> if ((value.toLongOrNull() ?: 0L) <= 0L) return null
+            "savedMealId" -> if ((value.toIntOrNull() ?: 0) <= 0) return null
+            else -> return null
+        }
+    }
+    val normalized = uri.buildUpon().scheme(PetuDeepLinks.SCHEME).authority(canonicalHost).build()
+    return Intent(Intent.ACTION_VIEW, normalized)
 }

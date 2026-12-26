@@ -26,6 +26,7 @@ import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -137,23 +138,40 @@ class TextInputViewModel @Inject constructor(
                         capturedPhoto?.let(::deleteTemporaryCapture)
                     }
                 }
-                val imageFileName = imagePersistor.saveImage(bitmap)
-                if (imageFileName == null) {
+                val jobId = analysisScheduler.newJobId()
+                val mealId = backupStateGate.withStableState {
+                    val imageFileName = imagePersistor.saveImage(bitmap) ?: return@withStableState null
+                    try {
+                        mealLogger.logMeal(
+                            LoggedMeal(
+                                foodName = "Analyzing meal",
+                                imageFileName = imageFileName,
+                                timestamp = timestamp,
+                                nutrients = emptyList(),
+                                analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
+                                analysisModelId = model.id,
+                                analysisJobId = jobId,
+                            ),
+                        )
+                    } catch (failure: Exception) {
+                        // Insertion may have committed before backup scheduling failed.
+                        // Keep the photo if ownership cannot be established.
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            try {
+                                if (!mealLogger.hasLoggedPhoto(imageFileName)) {
+                                    imagePersistor.getImageFile(imageFileName)?.delete()
+                                }
+                            } catch (cleanup: Exception) {
+                                PetuDiagnostics.failure("nutrition.images", "cleanup_failed", cleanup)
+                            }
+                        }
+                        throw failure
+                    }
+                }
+                if (mealId == null) {
                     _uiState.update { it.copy(error = "Couldn't save this photo. Please try again.") }
                     return@launchNutritionAction
                 }
-                val jobId = analysisScheduler.newJobId()
-                val mealId = mealLogger.logMeal(
-                    LoggedMeal(
-                        foodName = "Analyzing meal",
-                        imageFileName = imageFileName,
-                        timestamp = timestamp,
-                        nutrients = emptyList(),
-                        analysisStatus = NutritionLocalAnalysisScheduler.STATUS_PENDING,
-                        analysisModelId = model.id,
-                        analysisJobId = jobId,
-                    ),
-                )
                 analysisScheduler.enqueue(mealId, jobId)
                 _navigationEvent.send(TextInputNavigationEvent.Queued(mealId))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
