@@ -55,4 +55,3 @@ Google Gemini API: https://ai.google.dev/gemini-api/terms
 Anthropic: https://www.anthropic.com/legal/privacy
 Hugging Face model hosting: https://huggingface.co/privacy
 Frankfurter exchange rates: https://frankfurter.dev/
-For an OpenAI-compatible endpoint, review the operator of the URL you configure.

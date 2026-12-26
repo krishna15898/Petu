@@ -18,6 +18,8 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
+internal val BACKUP_RECOVERY_ARCHIVE_NAME = Regex("backup_rollback_[0-9a-f-]{36}\\.zip")
+
 data class BackupStability(
     val restoring: Boolean = false,
     val recoveryRequired: Boolean = false,
@@ -37,7 +39,7 @@ class BackupStateGate @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
     private val prefs = context.getSharedPreferences("backup_restore_state", Context.MODE_PRIVATE)
-    private var recoveryArchiveName = prefs.getString("archive", null)?.takeIf { it.matches(ARCHIVE_NAME) }
+    private var recoveryArchiveName = prefs.getString("archive", null)?.takeIf(BACKUP_RECOVERY_ARCHIVE_NAME::matches)
     private val admission = Mutex()
     private val exclusive = Mutex()
     private var exclusivePending = false
@@ -191,7 +193,7 @@ class BackupStateGate @Inject constructor(
 
     internal fun retainRecoveryArchive(file: File) {
         require(file.parentFile?.canonicalFile == recoveryDirectory.canonicalFile &&
-            file.name.matches(ARCHIVE_NAME) && file.isFile)
+            BACKUP_RECOVERY_ARCHIVE_NAME.matches(file.name) && file.isFile)
         recoveryArchiveName = file.name
         mutableState.value = mutableState.value.copy(recoveryRequired = true, message = RECOVERY_MESSAGE)
         try {
@@ -226,7 +228,6 @@ class BackupStateGate @Inject constructor(
     }
 
     private companion object {
-        val ARCHIVE_NAME = Regex("backup_rollback_[0-9a-f-]{36}\\.zip")
         const val RESTORING_MESSAGE = "Restore is in progress. Wait before editing, sharing or exporting."
         const val RECOVERY_MESSAGE = "Restore recovery is required before editing, sharing or exporting."
     }

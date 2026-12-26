@@ -204,8 +204,8 @@ Complete Console Data safety, Health apps, Financial features, foreground-servic
 audience/content-rating, ads, app-access and support declarations against the final
 artifact. Nutrition estimates and cycle/fertility predictions need appropriate
 limitations and professional-advice wording. Third-party libraries and downloaded
-models require their applicable license/notice inventory; the private repository
-does not make Petu open source or remove third-party obligations.
+models require their applicable license and notice inventory. Petu's source code
+is licensed under Apache-2.0 and its repository is currently private.
 
 Store listings, screenshots/demo videos, account verification, testing eligibility,
 signing enrollment and rollout approval are tracked with evidence in Notion.
@@ -214,16 +214,17 @@ them complete from source inspection. Build success is not Play acceptance.
 
 ## In-app documents
 
-Settings → About Petu provides offline Privacy policy, Health information and
-Third-party notices from `app/src/main/assets/legal`. The privacy text is also the
+Settings → About Petu provides offline Privacy policy, Health information,
+Third-party notices and the Petu source license. Android builds package the
+[root license](../../LICENSE) verbatim. The privacy text is also the
 source for the publicly hosted policy; keep the public copy synchronized. Do not
 use a private repository URL for Play's policy field. Period's calendar displays
 its estimation/contraception limitation directly; Nutrition target setup retains
 its professional-advice disclaimer.
 
-The notices include resolved runtime module coordinates, complete embedded library
-and native notices, font OFL texts and local-model terms. Preserve the full native
-notice instead of replacing it with a generic Apache statement. The inventory is
-conservative about R8 removal; missing original conversion checkpoint provenance
-and custom model-license eligibility still require review before Play rollout.
-Adding notices does not relicense Petu or make the repository public.
+The notices list resolved runtime module coordinates, library and native
+attributions, font OFL texts and local-model terms. Preserve full upstream
+notices. Reconcile the inventory with the exact APK and AAB contents and compare
+the packaged Petu license bytes with the root license. Confirm original
+conversion checkpoint provenance and custom model-license eligibility before
+Play rollout.

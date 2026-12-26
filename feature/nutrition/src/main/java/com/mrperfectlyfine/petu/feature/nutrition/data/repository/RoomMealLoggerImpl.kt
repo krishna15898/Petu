@@ -24,6 +24,8 @@ class RoomMealLoggerImpl @Inject constructor(
     override suspend fun logMeal(meal: LoggedMeal): Long =
         backupStateGate.withStableState { loggedMealDao.insertLoggedMeal(meal).also { autoBackupScheduler.requestBackup() } }
 
+    override suspend fun hasLoggedPhoto(filename: String): Boolean = loggedMealDao.hasLoggedPhoto(filename)
+
     override suspend fun updateMeal(meal: LoggedMeal) = backupStateGate.withStableState {
         loggedMealDao.updateLoggedMealKeepingGoogleHealthId(meal)
         autoBackupScheduler.requestBackup()

@@ -19,6 +19,11 @@ follow the existing reapproval/pin rules for a changed device identity. Do not c
 private app files across package sandboxes as a substitute for supported import.
 Historical retired-alarm identifiers remain only for intentional cleanup compatibility.
 
+Petu opts out of Android Auto Backup and excludes its app storage from the
+Android 12+ cloud and device-to-device transfer rules. Move records with a
+password-encrypted export from **Backup & Restore** and import it on the new
+installation.
+
 ## Databases: one Room DB per mini-app (decision #2, ADR-002)
 
 | Mini-app | DB file | Notes |
@@ -179,7 +184,10 @@ the archive one at a time. Compact metadata remains limited to 4 MiB. Record JSO
 is limited to 64 MiB per domain and 128 MiB combined. The existing limits of 64
 domains, 512 ZIP entries, 128 MiB per file and 1 GiB total extracted files still
 apply, including record files in the entry/total bounds. Temporary files are
-removed on success, error or cancellation. These bounds apply to manual/automatic
+removed on success, error or cancellation. The next backup or restore operation
+also clears abandoned staging and unjournaled rollback files while it holds the
+exclusive backup lock. A journaled recovery archive is retained until recovery
+finishes. These bounds apply to manual/automatic
 exports, user imports and pre-import rollback/recovery snapshots alike.
 
 Import supports inline format 2, format 3 and historical bare JSON. Before any

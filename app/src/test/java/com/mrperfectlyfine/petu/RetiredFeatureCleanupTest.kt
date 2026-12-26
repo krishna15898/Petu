@@ -81,8 +81,8 @@ class RetiredFeatureCleanupTest {
                 File(consent.parentFile, "$it.preferences_pb").apply { writeText("retained preference") }
             }
             val backups = mock<AutoBackupScheduler>()
-            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, mock(), mock(), mock(), mock())
-            initializer.initialize()
+            val initializer = MiniAppInitializer(context, MiniAppRegistry(emptySet()), backups, mock(), mock(), mock(), mock(), mock())
+            kotlinx.coroutines.runBlocking { initializer.initialize() }
 
             for (name in names.take(3)) assertEquals(WorkInfo.State.CANCELLED,
                 workManager.getWorkInfoById(requests.getValue(name).id).get(5, TimeUnit.SECONDS)?.state)
@@ -100,7 +100,7 @@ class RetiredFeatureCleanupTest {
                     assertEquals("saved", cursor.getString(0))
                 }
             }
-            initializer.initialize()
+            kotlinx.coroutines.runBlocking { initializer.initialize() }
             verify(backups, times(1)).requestBackup()
         } finally { WorkManagerTestInitHelper.closeWorkDatabase() }
     }

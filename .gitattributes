@@ -1,5 +1,6 @@
-# Preserve upstream license/NOTICE text verbatim, including original whitespace.
-app/src/main/assets/legal/third_party_notices.txt -whitespace linguist-vendored=true
+# Preserve the exact packaged license bytes across checkouts.
+LICENSE text eol=lf
+app/src/main/assets/legal/third_party_notices.txt -text -whitespace linguist-vendored=true
 
 # Preserve the official Windows wrapper's CRLF line endings.
 gradlew.bat whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

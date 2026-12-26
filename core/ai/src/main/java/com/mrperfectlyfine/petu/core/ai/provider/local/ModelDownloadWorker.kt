@@ -57,7 +57,7 @@ class ModelDownloadWorker @AssistedInject constructor(
         val modelId = inputData.getString(KEY_MODEL_ID)
             ?: return failure("No model specified", "Local AI model")
         val modelInfo = ModelCatalog.find(modelId)
-            ?: return failure("Unknown local model", modelId)
+            ?: return failure("Unknown local model", "Local AI model")
         val localSpec = modelInfo.local
             ?: return failure("This model cannot be downloaded", modelInfo.displayName)
         if (!runtimeCompatibility.isSupported) {
@@ -126,12 +126,7 @@ class ModelDownloadWorker @AssistedInject constructor(
                 modelInfo.displayName,
             )
         } catch (e: Exception) {
-            val message = if (generateSequence<Throwable>(e) { it.cause }.take(8).any { it is SSLException }) {
-                "Couldn’t establish a secure connection to the model host. Check your connection, then Retry. Any partial download was kept."
-            } else {
-                "Download failed. ${e.message?.takeIf { it.isNotBlank() } ?: "Check your connection, then Retry."}"
-            }
-            failure(message, modelInfo.displayName)
+            failure(modelDownloadFailureMessage(e), modelInfo.displayName)
         }
     }
 
@@ -158,7 +153,7 @@ class ModelDownloadWorker @AssistedInject constructor(
             }
         }.execute { response ->
             if (!response.status.isSuccess()) {
-                throw IOException("HTTP ${response.status.value}")
+                throw ReportableModelDownloadFailure("Download failed (HTTP ${response.status.value}). Retry to continue.")
             }
 
             val partial = response.status == HttpStatusCode.PartialContent
@@ -168,7 +163,7 @@ class ModelDownloadWorker @AssistedInject constructor(
                 contentRangeStart(response.headers[HttpHeaders.ContentRange]) != resumeFrom
             ) {
                 target.delete()
-                throw IOException("Server returned an invalid resume range. Retry to start a fresh download.")
+                throw ReportableModelDownloadFailure("Server returned an invalid resume range. Retry to start a fresh download.")
             }
 
             val append = resumeFrom > 0 && partial
@@ -249,4 +244,13 @@ class ModelDownloadWorker @AssistedInject constructor(
         private const val CHANNEL_ID = "ai.model_download"
         private const val NOTIFICATION_ID = 4201
     }
+}
+
+private class ReportableModelDownloadFailure(val guidance: String) : IOException()
+
+internal fun modelDownloadFailureMessage(error: Exception): String = when {
+    error is ReportableModelDownloadFailure -> error.guidance
+    generateSequence<Throwable>(error) { it.cause }.take(8).any { it is SSLException } ->
+        "Couldn’t establish a secure connection to the model host. Check your connection, then Retry. Any partial download was kept."
+    else -> "Download failed. Check your connection and available storage, then Retry."
 }

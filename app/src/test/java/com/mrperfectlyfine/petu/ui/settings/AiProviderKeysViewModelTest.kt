@@ -35,4 +35,21 @@ class AiProviderKeysViewModelTest {
         verify(keys, times(1)).setKey(ProviderId.OPENAI, "synthetic-new")
         verify(keys, never()).clearUserOverride(any())
     }
+
+    @Test fun rejectedEndpointDoesNotWriteCredentialEdits() {
+        val keys = mock<ApiKeyStore>()
+        val invalidUrl = "http://model.example.test/v1"
+        whenever(keys.getOpenAiCompatBaseUrl()).thenReturn("https://model.example.test/v1")
+        whenever(keys.setOpenAiCompatBaseUrl(invalidUrl)).thenReturn(false)
+        val vm = AiProviderKeysViewModel(keys)
+        vm.onOpenAiCompatBaseUrlChange(invalidUrl)
+        vm.onOpenAiCompatKeyChange("synthetic-compatible-key")
+        vm.onGeminiKeyChange("synthetic-gemini-key")
+
+        vm.save()
+
+        verify(keys).setOpenAiCompatBaseUrl(invalidUrl)
+        verify(keys, never()).setKey(any(), any())
+        verify(keys, never()).clearUserOverride(any())
+    }
 }

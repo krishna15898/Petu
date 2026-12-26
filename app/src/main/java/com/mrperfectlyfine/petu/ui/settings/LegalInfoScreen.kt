@@ -30,6 +30,7 @@ enum class LegalDocument(val title: String, val asset: String) {
     PRIVACY("Privacy policy", "privacy.txt"),
     HEALTH("Health information", "health.txt"),
     NOTICES("Third-party notices", "third_party_notices.txt"),
+    PETU_LICENSE("Petu source license", "petu_license.txt"),
 }
 
 @Composable

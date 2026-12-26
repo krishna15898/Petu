@@ -77,13 +77,35 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun acceptDeepLink(intent: Intent?, consume: Boolean = true) {
-        if (intent?.action != Intent.ACTION_VIEW) return
-        val uri = intent.data ?: return
-        if (uri.scheme != petuInstallation.linkScheme) return
-        // Both editions use the same paths in the in-app navigation graph.
-        if (consume) pendingDeepLinkIntent = Intent(intent).setData(uri.buildUpon().scheme(PetuDeepLinks.SCHEME).build())
-        // Prevent Navigation from also auto-consuming Activity.intent; AppNavHost owns
-        // both cold-start and singleTop notification navigation in one place.
+        if (consume) {
+            intent.asPetuDeepLink(petuInstallation.linkScheme)?.let { pendingDeepLinkIntent = it }
+        }
+        // AppNavHost owns deep-link dispatch. Keep the original Activity intent out of
+        // Navigation's implicit handling, even when the incoming URL is rejected.
         setIntent(Intent(this, MainActivity::class.java))
     }
+}
+
+internal fun Intent?.asPetuDeepLink(linkScheme: String): Intent? {
+    if (this?.action != Intent.ACTION_VIEW) return null
+    val uri = data ?: return null
+    val host = uri.host ?: return null
+    if (uri.scheme != linkScheme || host.isEmpty() || uri.encodedAuthority != host) return null
+    // Navigation matches hosts case-insensitively. Give the shell the same canonical host.
+    val canonicalHost = host.lowercase()
+    if (canonicalHost == "nutrition") {
+        // Internal AnalysisRoute also carries image URIs and parsed results. External
+        // callers may only open a stored meal by its numeric identifier.
+        if (uri.encodedPath != "/meal" || uri.encodedFragment != null) return null
+        val query = uri.encodedQuery ?: return null
+        val value = query.substringAfter('=', "")
+        if (value.isEmpty() || value.length > 19 || value.any { it !in '0'..'9' }) return null
+        when (query.substringBefore('=')) {
+            "mealId" -> if ((value.toLongOrNull() ?: 0L) <= 0L) return null
+            "savedMealId" -> if ((value.toIntOrNull() ?: 0) <= 0) return null
+            else -> return null
+        }
+    }
+    val normalized = uri.buildUpon().scheme(PetuDeepLinks.SCHEME).authority(canonicalHost).build()
+    return Intent(Intent.ACTION_VIEW, normalized)
 }

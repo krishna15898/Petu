@@ -3,6 +3,8 @@ package com.mrperfectlyfine.petu.core.ai.keys
 import com.mrperfectlyfine.petu.core.ai.provider.ProviderId
 import com.mrperfectlyfine.petu.core.common.PetuDiagnostics
 import com.mrperfectlyfine.petu.core.security.KeyVault
+import java.net.URI
+import java.net.URISyntaxException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -54,11 +56,12 @@ class ApiKeyStore @Inject constructor(
         prefs.getBoolean(overrideFlag(provider), false)
 
     fun getOpenAiCompatBaseUrl(): String? =
-        prefs.getString(KEY_OPENAI_COMPAT_BASE_URL, null)?.takeIf { it.isNotBlank() }
+        prefs.getString(KEY_OPENAI_COMPAT_BASE_URL, null)?.let(::validatedBaseUrl)
 
-    fun setOpenAiCompatBaseUrl(baseUrl: String) {
-        require(baseUrl.isNotBlank())
-        prefs.edit().putString(KEY_OPENAI_COMPAT_BASE_URL, baseUrl).apply()
+    fun setOpenAiCompatBaseUrl(baseUrl: String): Boolean {
+        val validated = validatedBaseUrl(baseUrl) ?: return false
+        prefs.edit().putString(KEY_OPENAI_COMPAT_BASE_URL, validated).apply()
+        return true
     }
 
     fun clearOpenAiCompatBaseUrl() {
@@ -67,4 +70,17 @@ class ApiKeyStore @Inject constructor(
 
     private fun overrideFlag(provider: ProviderId) = "${provider.name}_user_override"
     private fun buildKeySlot(provider: ProviderId) = "${provider.name}_build_seed"
+
+    private fun validatedBaseUrl(value: String): String? {
+        val uri = try {
+            URI(value.trim())
+        } catch (_: URISyntaxException) {
+            return null
+        }
+        val scheme = uri.scheme ?: return null
+        if (!scheme.equals("https", ignoreCase = true) || uri.host == null) return null
+        if (uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null) return null
+        if (uri.port != -1 && uri.port !in 1..65535) return null
+        return uri.toString().replaceRange(0, scheme.length, "https")
+    }
 }

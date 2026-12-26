@@ -69,6 +69,7 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import com.google.accompanist.permissions.shouldShowRationale
+import com.mrperfectlyfine.petu.feature.nutrition.util.MealPhotoStaging
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -366,7 +367,9 @@ fun CaptureScreen(
                     ShutterButton(
                         enabled = hasCameraHardware && cameraPermissionState.status.isGranted &&
                             camera != null && !textUiState.isLoading,
-                        onClick = { takePhoto(context, imageCapture) { textViewModel.performImageAnalysis(it) } },
+                        onClick = {
+                            takePhoto(context, imageCapture) { file -> textViewModel.performCapturedPhotoAnalysis(file) }
+                        },
                     )
                     CaptureActionButton(
                         onClick = onNavigateToTextInput,
@@ -585,20 +588,21 @@ private fun ShutterButton(onClick: () -> Unit, enabled: Boolean = true) {
 private fun takePhoto(
     context: Context,
     imageCapture: ImageCapture,
-    onImageAvailable: (Uri) -> Unit,
+    onPhotoCaptured: (File) -> Unit,
 ) {
-    val photoFile = File(context.cacheDir, "petu_${System.currentTimeMillis()}.jpg")
+    val photoFile = MealPhotoStaging.newFile(context.cacheDir)
     val outputOptions = ImageCapture.OutputFileOptions.Builder(photoFile).build()
     imageCapture.takePicture(
         outputOptions,
         context.mainExecutor,
         object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                onImageAvailable(Uri.fromFile(photoFile))
+                onPhotoCaptured(photoFile)
             }
 
             override fun onError(exc: ImageCaptureException) {
-                PetuDiagnostics.failure("nutrition.camera", "capture_failed", exc)
+                photoFile.delete()
+                PetuDiagnostics.status("nutrition.capture", "photo_capture_failed", exc.imageCaptureError)
                 Toast.makeText(context, "Couldn't take a photo. Try again or use the gallery.", Toast.LENGTH_LONG).show()
             }
         },
