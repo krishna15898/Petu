@@ -177,7 +177,7 @@ fun FinanceSettingsContent(
         PetuListDivider()
         PetuListRow(
             title = "Spend categories",
-            subtitle = "Add or remove categories in the transaction picker.",
+            subtitle = "Add, edit or remove categories in the transaction picker.",
             onClick = onViewCategories,
         )
         PetuListDivider()

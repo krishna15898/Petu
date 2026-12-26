@@ -22,6 +22,30 @@ import org.robolectric.annotation.Config
 class SpendCategorySettingsTest {
     @get:Rule val files = TemporaryFolder()
 
+    @Test fun renameReplacesPickerLabelsWithoutReintroducingNamesFromHistory() {
+        val history = listOf("Ceramics", "Flowers")
+        val choices = SpendCategoryChoices()
+            .renamed("Fuel", "  Road   trips ", history)
+            .renamed("Ceramics", "Pottery", history)
+        choices.validate()
+        val visible = choices.visibleLabels(history)
+        assertTrue("Pottery" in visible && "Road trips" in visible)
+        assertFalse("Ceramics" in visible || "Fuel" in visible)
+        val restored = choices.renamed("Road trips", "fuel", history)
+        assertEquals(1, restored.visibleLabels(history).count { it == "Fuel" })
+        assertFalse("Road trips" in restored.visibleLabels(history))
+        restored.validate()
+    }
+
+    @Test fun renameRejectsBlankDuplicateAndStaleNames() {
+        val choices = SpendCategoryChoices(added = setOf("Cinema"))
+        val history = listOf("Flowers")
+        for (name in listOf(" ", " FUEL ", "flowers")) {
+            assertThrows(IllegalArgumentException::class.java) { choices.renamed("Cinema", name, history) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { choices.renamed("Deleted", "Movies", history) }
+    }
+
     @Test fun unusedAndHiddenCategoriesSurviveReopeningAndCanBeRestored() = runBlocking {
         val file = File(files.root, "categories.preferences_pb")
         val backups = mock<AutoBackupScheduler>()
@@ -44,10 +68,14 @@ class SpendCategorySettingsTest {
             assertTrue("Board games" in labels)
             assertFalse("Gifts" in labels)
             settings.setVisible("Gifts", true)
+            settings.rename("Board games", "Tabletop games", emptyList())
         }
         useStore { settings ->
-            assertEquals(1, settings.preferences.first().visibleLabels(listOf("gifts")).count { it == "Gifts" })
+            val labels = settings.preferences.first().visibleLabels(listOf("gifts", "Board games"))
+            assertEquals(1, labels.count { it == "Gifts" })
+            assertTrue("Tabletop games" in labels)
+            assertFalse("Board games" in labels)
         }
-        verify(backups, times(3)).requestBackup()
+        verify(backups, times(4)).requestBackup()
     }
 }

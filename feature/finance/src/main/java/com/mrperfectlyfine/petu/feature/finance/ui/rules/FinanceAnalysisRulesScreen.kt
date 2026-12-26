@@ -12,12 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mrperfectlyfine.petu.core.designsystem.components.PetuEditDeleteActions
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuOutlineCard
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuPillButton
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuTopBar
@@ -146,16 +142,11 @@ fun FinanceAnalysisRulesScreen(
                             Text("Inactive", style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    IconButton(onClick = { viewModel.open(rule) }) {
-                        Icon(Icons.Outlined.Edit, contentDescription = "Edit ${rule.name}")
-                    }
-                    IconButton(onClick = { deleting = rule }) {
-                        Icon(
-                            Icons.Outlined.Delete,
-                            contentDescription = "Delete ${rule.name}",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    PetuEditDeleteActions(
+                        itemName = rule.name,
+                        onEdit = { viewModel.open(rule) },
+                        onDelete = { deleting = rule },
+                    )
                 }
             }
         }

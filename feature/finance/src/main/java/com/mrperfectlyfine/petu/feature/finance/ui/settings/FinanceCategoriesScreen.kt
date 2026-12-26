@@ -9,11 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,10 +25,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionButton
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionStyle
+import com.mrperfectlyfine.petu.core.designsystem.components.PetuEditDeleteActions
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuListDivider
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuListRow
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuTopBar
 import com.mrperfectlyfine.petu.core.ui.mvi.CollectEffects
+import com.mrperfectlyfine.petu.feature.finance.data.model.builtInCategoryForLabel
+import com.mrperfectlyfine.petu.feature.finance.data.model.label
 import com.mrperfectlyfine.petu.feature.finance.data.model.normalizeCustomCategoryLabel
 
 @Composable
@@ -41,34 +40,34 @@ fun FinanceCategoriesScreen(
     viewModel: FinanceCategoriesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var newName by rememberSaveable { mutableStateOf<String?>(null) }
-    var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    var draftName by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedLabel by rememberSaveable { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
-    var addedName by rememberSaveable { mutableStateOf<String?>(null) }
+    var savedName by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun closeDialog() {
-        newName = null
-        removing = null
+        draftName = null
+        selectedLabel = null
         viewModel.clearError()
     }
 
     CollectEffects(viewModel) {
-        addedName = newName?.let(::normalizeCustomCategoryLabel)
+        savedName = draftName?.let(::normalizeCustomCategoryLabel)
         closeDialog()
     }
-    LaunchedEffect(addedName, state.labels) {
-        val name = addedName ?: return@LaunchedEffect
+    LaunchedEffect(savedName, state.labels) {
+        val name = savedName ?: return@LaunchedEffect
         val index = state.labels.orEmpty().indexOfFirst { it.equals(name, ignoreCase = true) }
         if (index >= 0) {
             listState.scrollToItem(index)
-            addedName = null
+            savedName = null
         }
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 4.dp)) {
         PetuTopBar(title = "Spend categories", onNavigateBack = onNavigateBack)
         PetuActionButton(
-            onClick = { newName = "" },
+            onClick = { draftName = "" },
             enabled = state.labels != null,
             style = PetuActionStyle.Primary,
             modifier = Modifier.padding(vertical = 12.dp),
@@ -80,9 +79,12 @@ fun FinanceCategoriesScreen(
             else -> LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
                 itemsIndexed(labels, key = { _, label -> label }) { index, label ->
                     PetuListRow(title = label, trailing = {
-                        IconButton(onClick = { removing = label }) {
-                            Icon(Icons.Outlined.Delete, contentDescription = "Remove $label")
-                        }
+                        PetuEditDeleteActions(
+                            itemName = label,
+                            onEdit = { selectedLabel = label; draftName = label },
+                            onDelete = { selectedLabel = label },
+                            deleteDescription = "Remove $label",
+                        )
                     })
                     if (index < labels.lastIndex) PetuListDivider()
                 }
@@ -90,26 +92,37 @@ fun FinanceCategoriesScreen(
         }
     }
 
-    if (newName != null || removing != null) {
-        val add = newName != null
-        val label = if (add) normalizeCustomCategoryLabel(newName.orEmpty()) else removing.orEmpty()
-        val duplicate = add && state.labels.orEmpty().any { it.equals(label, ignoreCase = true) }
+    if (draftName != null || selectedLabel != null) {
+        val original = selectedLabel
+        val removing = draftName == null
+        val normalized = normalizeCustomCategoryLabel(draftName.orEmpty())
+        val name = builtInCategoryForLabel(normalized)?.label ?: normalized
+        val duplicate = state.labels.orEmpty().any { it != original && it.equals(name, ignoreCase = true) }
         AlertDialog(
             onDismissRequest = { if (!state.saving) closeDialog() },
-            title = { Text(if (add) "Add category" else "Remove $label?") },
+            title = {
+                Text(when {
+                    removing -> "Remove $original?"
+                    original != null -> "Edit category"
+                    else -> "Add category"
+                })
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (add) {
+                    if (!removing) {
                         OutlinedTextField(
-                            value = newName.orEmpty(),
-                            onValueChange = { newName = it.take(48) },
+                            value = draftName.orEmpty(),
+                            onValueChange = { draftName = it.take(48) },
                             enabled = !state.saving,
                             label = { Text("Category name") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             isError = duplicate,
                         )
-                        if (duplicate) Text("This category already exists.")
+                        if (duplicate) Text("This category already exists.", color = MaterialTheme.colorScheme.error)
+                        if (original != null) {
+                            Text("Saved transactions and rules keep their original category.")
+                        }
                     } else {
                         Text("This removes the category from the transaction picker. Saved transactions and rules keep their category.")
                     }
@@ -118,10 +131,22 @@ fun FinanceCategoriesScreen(
             },
             confirmButton = {
                 PetuActionButton(
-                    onClick = { viewModel.setVisible(label, add) },
-                    enabled = !state.saving && label.isNotBlank() && !duplicate,
-                    style = if (add) PetuActionStyle.Primary else PetuActionStyle.Destructive,
-                ) { Text(if (add) "Add" else "Remove") }
+                    onClick = {
+                        when {
+                            removing -> viewModel.setVisible(checkNotNull(original), false)
+                            original != null -> viewModel.rename(original, name)
+                            else -> viewModel.setVisible(name, true)
+                        }
+                    },
+                    enabled = !state.saving && (removing || (name.isNotBlank() && !duplicate && name != original)),
+                    style = if (removing) PetuActionStyle.Destructive else PetuActionStyle.Primary,
+                ) {
+                    Text(when {
+                        removing -> "Remove"
+                        original != null -> "Save"
+                        else -> "Add"
+                    })
+                }
             },
             dismissButton = { PetuActionButton(onClick = ::closeDialog, enabled = !state.saving) { Text("Cancel") } },
         )
