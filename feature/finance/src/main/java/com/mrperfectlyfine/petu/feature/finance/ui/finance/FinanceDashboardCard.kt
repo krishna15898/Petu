@@ -48,7 +48,11 @@ fun FinanceDashboardCard(
                         Text(category.displayLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         Text(formatMinorAsRupees(category.total), style = MaterialTheme.typography.bodySmall)
                     }
-                    LinearProgressIndicator(progress = { (category.total.toDouble() / largest).toFloat() }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        progress = { (category.total.toDouble() / largest).toFloat() },
+                        modifier = Modifier.fillMaxWidth(),
+                        drawStopIndicator = {},
+                    )
                 }
             }
         }
