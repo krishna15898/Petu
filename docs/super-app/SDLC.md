@@ -148,6 +148,8 @@ Local-only unsigned Release staging and manual signing dispatch are retired.
    and retains its key-free unsigned release APK plus provenance as a required artifact.
    Version and version code are fixed by this candidate. Signing keys stay on main.
    The version code is 1000 plus the workflow run number, above old local deliveries.
+   Before merging, confirm that `verify-pr` succeeded for the current PR revision
+   and that the matching candidate artifact is still available.
 3. After an authorized merge, main selects the exact successful owner-built PR/head
    candidate with matching source-tree/input fingerprints and intact bytes. Skip
    an obsolete push if newer main has different build inputs. Reject
