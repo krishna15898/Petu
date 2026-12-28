@@ -42,3 +42,20 @@ Enter optional online AI keys through Settings in the app. If an older setup
 wrote `FITBIT_CLIENT_ID`, `OPENAI_API_KEY` or `GEMINI_API_KEY` in the ignored
 `local.properties`, remove those lines locally and keep `sdk.dir` and your other
 settings. Never copy the values into a ticket or commit.
+
+## Local previews and independent builds
+
+Use the [Preview build](docs/super-app/SDLC.md#test-a-pull-request-on-your-phone)
+to test alongside an official Petu installation. Preview and the official build
+use different app IDs, link schemes, Nearby service identities, and automatic
+backup filenames. Give development builds a dedicated test backup folder.
+
+For an independently distributed build, choose your own app ID, signing key,
+name and logo. Configure distinct links, Nearby Wi-Fi and Bluetooth identities,
+and automatic backup filenames before distributing the build. Changing only the
+app ID leaves those names shared with the official build. See
+[`PetuInstallation`](core/common/src/main/java/com/mrperfectlyfine/petu/core/common/PetuInstallation.kt)
+and the [app variant configuration](app/build.gradle.kts). Two builds with the
+same automatic backup filename can overwrite each other's backups if both
+have access to the same folder. Use your own credentials and registrations for
+any optional integration you enable.
