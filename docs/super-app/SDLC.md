@@ -146,7 +146,7 @@ Local-only unsigned Release staging and manual signing dispatch are retired.
    Push the verified batch. Ready PR CI builds debug/release APKs and validates them.
 2. An owner-triggered same-repository run compiles only public OAuth configuration
    and retains its key-free unsigned release APK plus provenance as a required artifact.
-   Version and version code are fixed by this candidate. Signing keys stay on main.
+   Version and version code are fixed by this candidate. The main signing job uses the production signing keys.
    The version code is 1000 plus the workflow run number, above old local deliveries.
    Before merging, confirm that `verify-pr` succeeded for the current PR revision
    and that the matching candidate artifact is still available.
