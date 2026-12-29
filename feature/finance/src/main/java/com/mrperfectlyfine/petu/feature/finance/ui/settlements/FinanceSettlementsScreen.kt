@@ -1,5 +1,7 @@
 package com.mrperfectlyfine.petu.feature.finance.ui.settlements
 
+import com.mrperfectlyfine.petu.core.designsystem.components.PetuAvatar
+import com.mrperfectlyfine.petu.core.sharing.data.model.deviceLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -120,7 +122,7 @@ internal fun FinanceSettlementsScreen(
     val people by viewModel.people.collectAsStateWithLifecycle(initialValue = emptyList())
     var expandedPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var expandedRecord by rememberSaveable { mutableStateOf<Long?>(null) }
-    fun nameFor(id: String, fallback: String) = people.firstOrNull { it.deviceId == id }?.displayName ?: fallback
+    fun nameFor(id: String, fallback: String) = people.firstOrNull { it.deviceId == id }?.deviceLabel(people) ?: fallback
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -156,6 +158,11 @@ internal fun FinanceSettlementsScreen(
                 ) {
                     PetuListRow(
                         title = name,
+                        leading = {
+                            PetuAvatar(
+                                name, people.firstOrNull { it.deviceId == balance.peerId }?.photoBase64,
+                            )
+                        },
                         modifier = Modifier.semantics {
                             stateDescription = if (expanded) "Expanded" else "Collapsed"
                             onClick(label = if (expanded) "Hide transactions" else "Show transactions", action = null)

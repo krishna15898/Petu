@@ -32,6 +32,7 @@ data class PeriodPartnerUiState(
     val canShareHistory: Boolean = false,
     val trusted: Boolean = false,
     val nearbyStatus: String = "Nearby sharing is off",
+    val previousRemovalPending: Boolean = false,
     val removalPending: Boolean = false,
     val pending: Boolean = false,
     val waitingForApproval: Boolean = false,
@@ -59,7 +60,7 @@ class PeriodPartnerViewModel @Inject constructor(
                 val active = links.firstOrNull { it.isActive }
                 val isInviter = active != null && outbox.wasInvitedByThisDevice(active.linkId)
                 val waiting = outbox.pendingOnThisDevice(ownDeviceId, links)
-                val removal = waiting.any {
+                val removals = waiting.filter {
                     val body = PeriodPartnerTransfer.decode(it.payloadJson).body
                     body == PeriodPartnerBody.Unlink || (body is PeriodPartnerBody.Consent && !body.enabled)
                 }
@@ -68,7 +69,9 @@ class PeriodPartnerViewModel @Inject constructor(
                     canShareHistory = isInviter,
                     records = records.filter { active?.remoteSharing == true && it.linkId == active.linkId &&
                         !isInviter && it.contentJson != null },
-                    pending = waiting.isNotEmpty(), removalPending = removal,
+                    pending = waiting.any { it.linkId == active?.linkId },
+                    removalPending = removals.any { active == null || it.linkId == active.linkId },
+                    previousRemovalPending = active != null && removals.any { it.linkId != active.linkId },
                     waitingForApproval = waiting.any { it.status == PeriodPartnerDelivery.FAILED && it.error == PeriodPartnerRepository.APPROVAL_REQUIRED },
                     failure = waiting.firstOrNull { it.status == PeriodPartnerDelivery.FAILED && it.error != PeriodPartnerRepository.APPROVAL_REQUIRED }?.error ?: sent.firstNotNullOfOrNull { if (active?.status == PeriodPartnerLink.ACCEPTED && it.linkId == active.linkId) it.error else null },
                 )

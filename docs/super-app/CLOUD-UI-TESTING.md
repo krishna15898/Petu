@@ -22,6 +22,37 @@ In containers, clear stale Docker host/context/TLS selectors before using the
 intended endpoint. Gradle may replace an APK output directory after bind mounting;
 copy the current APK into the container or refresh the mount. Verify its checksum.
 
+## Two-device emulator setup
+
+Run two independent Android 15 virtual phones on one Linux x86-64 machine. Both emulators, the radio simulator (netsimd) and ADB live in one Docker container with external networking disabled. ADB controls the phones. The app speaks over the simulated radios. Ports 5554 and 5556 identify separate emulators, and each AVD has its own Android storage and Petu identity.
+
+### Start
+
+Use Bash, Docker, curl, unzip, Python 3, the standard GNU command line tools and Ubuntu/Debian x86-64 X11 client libraries (libx11-6, libx11-xcb1, libxcb1, libxau6, libxdmcp6, libbsd0 and libmd0). This setup targets a local Docker engine with bind mounts. Allow about 12 GB free disk and 16 GB RAM on the host. Use only trusted APKs and synthetic data. The SDK packages are subject to the Android SDK license. The first run downloads the pinned emulator 37.3.10, platform tools 37.0.3 and AOSP API 35 revision 2, verifies their SHA-256 hashes and uses Ubuntu 24.04.
+
+From `scripts/two-device` run the following commands with an APK containing com.mrperfectlyfine.petu and x86-64 support.
+
+```sh
+./lab up /absolute/path/to/app-debug.apk
+./lab radios
+./lab wifi-test
+./lab both shot first-run
+```
+
+Cold boots, installation and the first Compose frame take many minutes in software emulation. Inspect .state/radio/Alice.log and Bob.log while waiting. The emulator clock uses instruction counting to avoid Android watchdog failures without KVM. Screen captures use the emulator console. For subsequent runs use the same APK signing key and a compatible version. Use a new absolute LAB_ROOT directory for a clean pair. Run only one lab at a time.
+
+Use `./lab wifi-only` or `./lab bt-only` to isolate one radio in airplane mode.
+Wait for distinct WLAN addresses before running `./lab wifi-test`. If Android
+will not join the offline virtual AP, use
+`./lab both shell cmd wifi connect-network AndroidWifi open`.
+Check the guest settings before trusting simulator packet counts.
+Use `./lab grant-fixture` only to pre-grant OS permissions for transport tests.
+Use `./lab both people`, `./lab Alice tap X Y` and `./lab Bob shot NAME` to operate
+and inspect Petu. Other commands after the device name go to the selected ADB serial.
+Follow [sharing acceptance](FUNCTIONAL-TESTING.md#two-device-sharing-acceptance).
+Finish with `./lab down`. This retains private AVD state, keys and screenshots
+in the ignored data directory. Never copy that directory into Git.
+
 ## Create a disposable AVD
 
 Use an installed compatible image, or install one at the app's minimum API:

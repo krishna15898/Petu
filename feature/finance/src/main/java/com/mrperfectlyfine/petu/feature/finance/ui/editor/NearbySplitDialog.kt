@@ -1,5 +1,6 @@
 package com.mrperfectlyfine.petu.feature.finance.ui.editor
 
+import com.mrperfectlyfine.petu.core.sharing.data.model.deviceLabel
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionButton
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionStyle
 
@@ -167,7 +168,7 @@ fun NearbySplitDialog(
                             selected &&
                             participantIds.lastOrNull() == person.deviceId
                     ShareRow(
-                        name = person.displayName,
+                        name = person.deviceLabel(people),
                         photo = person.photoBase64,
                         subtitle = if (person.deviceId in onlineIds) "Nearby now" else "Offline · will send later",
                         selected = selected,
@@ -368,7 +369,7 @@ fun EditSplitDialog(
                 candidates.forEachIndexed { index, person ->
                     val isLast = index == lastIncluded
                     ShareRow(
-                        name = people.firstOrNull { it.deviceId == person.deviceId }?.displayName ?: person.name,
+                        name = people.firstOrNull { it.deviceId == person.deviceId }?.deviceLabel(people) ?: person.name,
                         photo = person.photoBase64,
                         subtitle = if (!included[index]) "Not in split" else if (index == 0) "You" else "Shared participant",
                         selected = included[index],

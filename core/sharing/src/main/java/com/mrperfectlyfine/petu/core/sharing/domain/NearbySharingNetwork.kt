@@ -45,7 +45,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.DataInputStream
-import java.io.DataOutputStream
+import java.nio.ByteBuffer
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -171,7 +171,7 @@ class NearbySharingNetwork @Inject constructor(
                 profiles.ensureDeviceId()
                 combine(profiles.profile, retryGeneration, stateGate.state) { profile, retry, stability ->
                     Triple(profile, retry, stability)
-                }.collectLatest { (profile, retry, stability) ->
+                }.distinctUntilChanged().collectLatest { (profile, retry, stability) ->
                     try {
                         when {
                             !stability.isStable -> connectionStatus.value = stability.message ?: "Restore in progress · nearby sharing paused"
@@ -316,7 +316,7 @@ class NearbySharingNetwork @Inject constructor(
                                 val challenge = UUID.randomUUID().toString()
                                 val reply = exchange(NearbyRequest(type = "hello", sender = sender, transferId = challenge))
                                 require(admitBluetoothHello(reply, sender, challenge, session.generation))
-                                NearbyRoute(reply.profile, NearbyTransport.BLUETOOTH, exchange).also {
+                                NearbyRoute(reply.profile, NearbyTransport.BLUETOOTH, exchange = exchange).also {
                                     routes.put(it)
                                     wake.trySend(Unit)
                                 }
@@ -502,7 +502,9 @@ class NearbySharingNetwork @Inject constructor(
         try {
             multicast.acquire()
             nsd.registerService(NsdServiceInfo().apply {
-                serviceName = "Petu-${local.deviceId}"
+                // NSD caches SRV/TXT by instance name. A new listener must never inherit
+                // an old port or address after the other phone leaves and returns.
+                serviceName = wifiInstanceName(local.deviceId)
                 serviceType = context.petuInstallation.nearbyServiceType
                 port = server.localPort
                 advertisedNearbyEndpoint(link.addresses)?.let { setAttribute(WIFI_ENDPOINT_TXT, it) }
@@ -548,7 +550,9 @@ class NearbySharingNetwork @Inject constructor(
                 for (info in resolutions) {
                     var stage = "probe_resolve_start"
                     try {
+                        if (services[info.serviceName] !== info) continue
                         val resolved = resolve(info)
+                        if (services[info.serviceName] !== info || closed.get()) continue
                         if (resolved == null) {
                             failures.markServiceFailed(info.serviceName)
                             wake.trySend(Unit)
@@ -570,7 +574,7 @@ class NearbySharingNetwork @Inject constructor(
                             }
                             stage = "probe_response"
                             if (!reply.ok || reply.profile.deviceId == sender.deviceId || closed.get() ||
-                                !services.containsKey(info.serviceName)) return@withStableState null
+                                services[info.serviceName] !== info) return@withStableState null
                             stage = "probe_remember"
                             people.remember(reply.profile)
                             applyHelloApproval(reply, challenge, sender)
@@ -582,8 +586,8 @@ class NearbySharingNetwork @Inject constructor(
                         }
                         // Service-loss callbacks can race a completed probe.
                         synchronized(presence) {
-                            if (services.containsKey(info.serviceName)) {
-                                val previous = presence.put(info.serviceName, WifiPresence(route, System.currentTimeMillis()))
+                            if (!closed.get() && services[info.serviceName] === info) {
+                                val previous = presence.put(info.serviceName, WifiPresence(route, android.os.SystemClock.elapsedRealtime()))
                                 routes.put(route)
                                 previous?.route?.let(routes::remove)
                             }
@@ -593,19 +597,23 @@ class NearbySharingNetwork @Inject constructor(
                     catch (_: BackupStateException) { /* The stability observer replaces this session. */ }
                     catch (error: Exception) {
                         currentCoroutineContext().ensureActive()
+                        if (services[info.serviceName] !== info || closed.get()) continue
                         PetuDiagnostics.failure("nearby", stage, error)
                         failures.markServiceFailed(info.serviceName)
                         offline(info.serviceName)
                         wake.trySend(Unit)
                     }
-                    finally { queued.remove(info.serviceName) }
+                    finally {
+                        queued.remove(info.serviceName)
+                        services[info.serviceName]?.takeIf { it !== info }?.let(::queue)
+                    }
                 }
             }
             while (isActive) {
                 check(!failed.get()) { "NSD discovery failed" }
                 withTimeoutOrNull(15_000) { wifiWake.receive() }
                 if (!failed.get()) {
-                    val now = System.currentTimeMillis()
+                    val now = android.os.SystemClock.elapsedRealtime()
                     synchronized(presence) {
                         presence.entries.filter { now - it.value.lastSeen >= 60_000L }
                             .forEach { offline(it.key) }
@@ -688,8 +696,9 @@ class NearbySharingNetwork @Inject constructor(
             applyReply(domain, item, route.profile, reply, route.transport, sealed.nonceBase64)
             true
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) {
+        catch (error: Exception) {
             currentCoroutineContext().ensureActive()
+            PetuDiagnostics.failure("nearby", "delivery_${route.transport.name}", error)
             domain.markFailed(item.transferId, waitingForApproval = false)
             routes.remove(route)
             wake.trySend(Unit)
@@ -896,6 +905,9 @@ class NearbySharingNetwork @Inject constructor(
     }
 }
 
+internal fun wifiInstanceName(deviceId: String): String =
+    "Petu-$deviceId-${UUID.randomUUID().toString().take(12)}"
+
 internal enum class FrameReadStage { HEADER, BODY }
 private const val MAX_FRAME_BYTES = 512 * 1024
 
@@ -911,7 +923,9 @@ internal fun readNearbyFrame(stream: InputStream, onStage: (FrameReadStage) -> U
 internal fun writeNearbyFrame(stream: OutputStream, value: String) {
     val bytes = value.toByteArray(Charsets.UTF_8)
     require(bytes.size in 1..MAX_FRAME_BYTES)
-    DataOutputStream(stream).apply { writeInt(bytes.size); write(bytes); flush() }
+    // Keep the header and body together for short LE messages.
+    stream.write(ByteBuffer.allocate(Int.SIZE_BYTES + bytes.size).putInt(bytes.size).put(bytes).array())
+    stream.flush()
 }
 
 internal fun exchangeFrames(input: InputStream, output: OutputStream, request: NearbyRequest): NearbyReply {
@@ -942,6 +956,10 @@ internal fun sameSubnet(address: ByteArray, network: ByteArray, prefixLength: In
 }
 
 internal fun nearbyConnectionStatus(peerCount: Int, failedProbeCount: Int): String = when {
+    failedProbeCount > 0 && peerCount > 0 -> {
+        val connected = if (peerCount == 1) "1 person nearby" else "$peerCount people nearby"
+        "$connected · For missing devices, refresh People & sharing."
+    }
     failedProbeCount > 0 -> "Couldn't connect to some nearby people. Tap refresh in People & sharing to search again."
     peerCount == 0 -> "Looking for nearby people"
     peerCount == 1 -> "1 person nearby · shares sync automatically"

@@ -10,6 +10,7 @@ import com.mrperfectlyfine.petu.core.datastore.profile.ProfileStore
 import com.mrperfectlyfine.petu.core.sharing.data.db.PeopleDao
 import com.mrperfectlyfine.petu.core.sharing.data.model.NearbyProfile
 import com.mrperfectlyfine.petu.core.sharing.data.model.SavedPerson
+import com.mrperfectlyfine.petu.core.sharing.data.model.deviceLabel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -28,6 +29,15 @@ abstract class PeopleTestDatabase : RoomDatabase() {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE, application = Application::class)
 class PeopleRepositoryTest {
+    @Test fun matchingNamesKeepSeparateLabelsAndNicknamesResolveAmbiguity() {
+        val first = SavedPerson("device-abcdef", "Friend", isSaved = true)
+        val second = first.copy(deviceId = "device-123456", profileName = "friend")
+        val both = listOf(first, second)
+        assertEquals("Friend · Device abcdef", first.deviceLabel(both))
+        assertEquals("friend · Device 123456", second.deviceLabel(both))
+        assertEquals("Friend", first.deviceLabel(listOf(first, second.copy(nickname = "Work"))))
+    }
+
     private val databases = mutableListOf<PeopleTestDatabase>()
     private val peerId = "00000000-0000-0000-0000-000000000001"
     private val ownId = "00000000-0000-0000-0000-000000000002"

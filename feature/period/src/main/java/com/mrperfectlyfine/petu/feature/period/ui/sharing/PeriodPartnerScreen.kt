@@ -1,5 +1,6 @@
 package com.mrperfectlyfine.petu.feature.period.ui.sharing
 
+import com.mrperfectlyfine.petu.core.sharing.data.model.deviceLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,10 +59,17 @@ fun PeriodPartnerScreen(
             Text(it, color = MaterialTheme.colorScheme.error)
             PetuOutlinedPillButton(text = "Retry", onClick = viewModel::retry, enabled = !state.busy)
         }
+        if (state.previousRemovalPending) {
+            Text("A previous connection still has a removal waiting to sync.", style = MaterialTheme.typography.bodySmall)
+        }
         if (state.removalPending) {
             Text("Removing your shared history when you reconnect nearby. The partner's offline copy remains until removal reaches them.", style = MaterialTheme.typography.bodySmall)
         } else if (state.pending && state.failure == null) {
             Text("Your changes will sync when you're nearby.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
+        }
+        if ((state.pending || state.previousRemovalPending || state.removalPending) &&
+            !state.waitingForApproval && state.failure == null) {
+            PetuOutlinedPillButton(text = "Send now", onClick = viewModel::retry, enabled = !state.busy)
         }
         val link = state.active
         if (!state.loaded) {
@@ -72,13 +80,13 @@ fun PeriodPartnerScreen(
             state.people.forEach { person ->
                 PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(person.displayName, style = MaterialTheme.typography.titleMedium)
+                        Text(person.deviceLabel(state.people), style = MaterialTheme.typography.titleMedium)
                         PetuPillButton(text = "Invite", onClick = { viewModel.invite(person.deviceId) }, enabled = !state.busy && person.publicKey != null)
                     }
                 }
             }
         } else {
-            Text(state.people.firstOrNull { it.deviceId == link.peerDeviceId }?.displayName ?: link.peerName, style = MaterialTheme.typography.titleLarge)
+            Text(state.people.firstOrNull { it.deviceId == link.peerDeviceId }?.deviceLabel(state.people) ?: link.peerName, style = MaterialTheme.typography.titleLarge)
             if (!state.trusted) Text("Connection needs approval. Reconnect in People and Sharing. A changed or restored device needs a new invitation.", color = MaterialTheme.colorScheme.error)
             when (link.status) {
                 PeriodPartnerLink.INCOMING -> {
@@ -95,7 +103,7 @@ fun PeriodPartnerScreen(
                         }
                         Text("Turning this on shares your saved dates, symptoms and notes, then future changes. Turning it off removes your history from your partner’s phone when you reconnect nearby.", style = MaterialTheme.typography.bodySmall, color = PetuInkMuted)
                     } else {
-                        Text(if (link.remoteSharing) "Your partner is sharing their history with you." else "Your partner hasn’t turned on sharing yet.")
+                        Text(if (link.remoteSharing) "Your partner is sharing their history with you." else "No shared history has reached this device yet.")
                     }
                 }
                 else -> Text("End this connection, then send a new invitation to share again.")

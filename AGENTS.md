@@ -48,6 +48,8 @@ needed for the task, plus applicable directory `AGENTS.md` files.
   in the GitHub PR description when uploads are available. Record any blocked
   install, inspection, or upload in the PR. Follow the
   [ADB and screenshot procedure](TESTING.md#local-emulator-prerequisite).
+- For nearby sharing changes use the [local two-device lab](scripts/two-device/README.md).
+  Check delivery at the receiver after time on Home and report manual retries.
 - Develop locally/in draft, batch verified changes, resolve conflicts before push.
   Always mark the completed batch ready and address Codex review. Pass the complete
   local gate first; all tests and lint stay local. Ready PRs run hosted APK/R8
