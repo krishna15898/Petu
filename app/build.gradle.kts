@@ -93,8 +93,9 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
             )
         }
 
-        create("preview") {
+        create("dev") {
             initWith(getByName("release"))
+            // Keep the existing testing app identity so Petu Dev updates it in place.
             applicationIdSuffix = ".preview"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"

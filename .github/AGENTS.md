@@ -56,4 +56,5 @@ same compiled candidate after merge. Main must never compile a fallback APK.
   hosted success; a passing build/release does not authorize merging.
 
 `preview-apk.yml` is a separate manual, read-only build for the selected branch.
-It retains a debug-signed Preview APK for phone testing. See [SDLC](../docs/super-app/SDLC.md#test-a-pull-request-on-your-phone).
+It runs as **Petu Dev APK** and retains a debug-signed Petu Dev build for phone testing.
+Keep the workflow path stable because Android upgrades use its run number. See [SDLC](../docs/super-app/SDLC.md#test-a-pull-request-on-your-phone).

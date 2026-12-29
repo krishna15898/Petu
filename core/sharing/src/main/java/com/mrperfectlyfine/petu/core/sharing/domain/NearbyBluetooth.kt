@@ -63,7 +63,7 @@ internal val nearbyBluetoothPermissions: Array<String>
 internal class NearbyBluetooth(private val context: Context) {
     private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
     private val service = ParcelUuid.fromString(
-        if (context.petuInstallation == PetuInstallation.PREVIEW) "5a4ea717-7cee-476a-9693-39319b340ca0"
+        if (context.petuInstallation == PetuInstallation.DEV) "5a4ea717-7cee-476a-9693-39319b340ca0"
         else "3caf19a2-f796-4d5b-9928-ad6a1d51bddf",
     )
 

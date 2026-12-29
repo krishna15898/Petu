@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Coordinates match the 512 px launcher artwork. The D sits by the foot of the P. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M275,363H305C332,363 348,379 348,402.5C348,426 332,442 305,442H275ZM293,380V425H304C320,425 329,417 329,402.5C329,388 320,380 304,380Z" />
+</vector>
