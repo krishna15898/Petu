@@ -9,8 +9,8 @@ enum class PetuInstallation(
     val nearbyServiceType: String,
 ) {
     STANDARD("petu", "petu_auto_backup", "_petu-split3._tcp."),
-    PREVIEW("petu-preview", "petu_preview_auto_backup", "_petu-preview3._tcp."),
+    DEV("petu-preview", "petu_preview_auto_backup", "_petu-preview3._tcp."),
 }
 
 val Context.petuInstallation: PetuInstallation
-    get() = if (packageName == "com.mrperfectlyfine.petu.preview") PetuInstallation.PREVIEW else PetuInstallation.STANDARD
+    get() = if (packageName == "com.mrperfectlyfine.petu.preview") PetuInstallation.DEV else PetuInstallation.STANDARD
