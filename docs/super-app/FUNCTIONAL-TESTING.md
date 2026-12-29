@@ -78,6 +78,16 @@ redundant checks of the same shared control on every screen unless its wrapper d
 
 ## Two-device sharing acceptance
 
+Run the [local pair](CLOUD-UI-TESTING.md#two-device-emulator-setup) first.
+For each isolated route confirm both saved peers, go to Petu Home on both
+and run `./lab idle-home` to capture before and after 90 guest seconds.
+Without refreshing People, send and edit a split, then invite, accept and
+toggle synthetic Period history on, off and on again. Verify the receiving
+screen and totals after every action. Repeat in reverse on a fresh pair.
+Record first-attempt failures separately from manual Retry. A TCP echo or
+an outbox entry alone cannot prove delivery. Check two same-name devices
+stay distinguishable and that settlement photos match their respective IDs.
+
 Use two phones running the same Petu edition and synthetic records. On both,
 enable Nearby sharing and allow Bluetooth access. On Android 10 or 11 enable
 Location and keep Petu visible.

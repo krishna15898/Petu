@@ -1,0 +1,7 @@
+export ANDROID_HOME="$(dirname "$PWD")/sdk"
+export ANDROID_SDK_ROOT=$ANDROID_HOME
+export ANDROID_USER_HOME=$PWD
+export ANDROID_AVD_HOME=$PWD/avd
+export ANDROID_EMULATOR_HOME=$PWD
+export ANDROID_I_WANT_MY_TCG=yes
+export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH

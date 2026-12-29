@@ -18,3 +18,11 @@ data class SavedPerson(
 ) {
     val displayName: String get() = nickname.ifBlank { profileName }
 }
+
+/** Labels are local. Never combine approvals or balances on the strength of a name. */
+fun SavedPerson.deviceLabel(people: List<SavedPerson>): String {
+    val collision = people.any {
+        it.deviceId != deviceId && it.displayName.trim().equals(displayName.trim(), ignoreCase = true)
+    }
+    return if (collision) "$displayName · Device ${deviceId.takeLast(6)}" else displayName
+}

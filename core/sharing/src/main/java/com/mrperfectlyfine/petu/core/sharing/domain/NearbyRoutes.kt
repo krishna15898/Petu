@@ -9,11 +9,16 @@ enum class NearbyTransport { WIFI, BLUETOOTH }
 internal class NearbyRoute(
     val profile: NearbyProfile,
     val transport: NearbyTransport,
+    val observedAt: Long = android.os.SystemClock.elapsedRealtime(),
     val exchange: suspend (NearbyRequest) -> NearbyReply,
 )
 
 /** Endpoints live only in the active session. Identity and approval live in People. */
-internal class NearbyRoutes {
+internal class NearbyRoutes(private val now: () -> Long = android.os.SystemClock::elapsedRealtime) {
+    // An idle phone can sleep through discovery ticks. Wait for the next hello
+    // before consuming a queued item on an endpoint that may no longer exist.
+    private fun fresh(route: NearbyRoute) = now() - route.observedAt < 30_000L
+
     private val state = MutableStateFlow<Map<Pair<String, NearbyTransport>, NearbyRoute>>(emptyMap())
 
     fun put(route: NearbyRoute) {
@@ -34,11 +39,11 @@ internal class NearbyRoutes {
     fun select(id: String, pinnedKey: String?): NearbyRoute? {
         val current = state.value
         return NearbyTransport.entries.firstNotNullOfOrNull { transport ->
-            current[id to transport]?.takeIf { pinnedKey == null || it.profile.publicKey == pinnedKey }
+            current[id to transport]?.takeIf { fresh(it) && (pinnedKey == null || it.profile.publicKey == pinnedKey) }
         }
     }
 
-    fun people(): List<NearbyPeer> = state.value.values.groupBy { it.profile.deviceId }.values.map { routes ->
+    fun people(): List<NearbyPeer> = state.value.values.filter(::fresh).groupBy { it.profile.deviceId }.values.map { routes ->
         // If a legacy Wi-Fi hello conflicts with an authenticated Bluetooth route,
         // don't present the two keys as routes to the same person.
         val profile = (routes.firstOrNull { it.transport == NearbyTransport.BLUETOOTH } ?: routes.first()).profile

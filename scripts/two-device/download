@@ -1,0 +1,16 @@
+#!/bin/bash
+# Run from the lab's data directory. Only extract verified Android SDK packages.
+set -euo pipefail
+fetch() {
+  local url="https://dl.google.com/android/repository/$1" archive="$2" hash="$3" target="$4"
+  if [[ ! -f $archive ]]; then
+    curl --fail --location --show-error -o "$archive.part" "$url"
+    mv "$archive.part" "$archive"
+  fi
+  echo "$hash  $archive" | sha256sum --check
+  mkdir -p "$target"
+  unzip -oq "$archive" -d "$target"
+}
+fetch emulator-linux_x64-16970787.zip emulator.zip a4405349d8a9c52136ab7861e5331dc40e85574bd91cb8889a298a2ff4c52e26 sdk
+fetch platform-tools_r37.0.3-linux.zip adb.zip 214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1 sdk
+fetch sys-img/android/x86_64-35_r02.zip api35.zip 6dd7de33e63ef105cf2fabea6badda1dbe7665c96d8908e5f6e1407e63ff4556 sdk/system-images/android-35/default

@@ -1,5 +1,6 @@
 package com.mrperfectlyfine.petu.core.sharing.ui
 
+import com.mrperfectlyfine.petu.core.sharing.data.model.deviceLabel
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionButton
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionStyle
 
@@ -184,7 +185,7 @@ fun PeopleScreen(
     state.people.firstOrNull { it.deviceId == removingId }?.let { person ->
         AlertDialog(
             onDismissRequest = { removingId = null },
-            title = { Text("Remove ${person.displayName}?") },
+            title = { Text("Remove ${person.deviceLabel(state.people)}?") },
             text = { Text("You can pair with this person again later.") },
             confirmButton = {
                 PetuActionButton(onClick = {
@@ -350,7 +351,7 @@ fun PeopleScreen(
         items(saved, key = { "saved:${it.deviceId}" }) { person ->
             PersonRow(
                 person,
-                state.routesFor(person),
+                state.routesFor(person), label = person.deviceLabel(state.people),
                 onClick = { openPersonEditor(person.deviceId) },
                 onRemove = { removingId = person.deviceId },
             )
@@ -360,17 +361,17 @@ fun PeopleScreen(
         if (seen.isNotEmpty()) {
             item { SectionLabel("Seen nearby") }
             items(seen, key = { "seen:${it.deviceId}" }) { person ->
-                PersonRow(person, state.routesFor(person), onClick = { openPersonEditor(person.deviceId) })
+                PersonRow(person, state.routesFor(person), label = person.deviceLabel(state.people), onClick = { openPersonEditor(person.deviceId) })
             }
         }
     }
 }
 
 @Composable
-private fun PersonRow(person: SavedPerson, routes: Set<NearbyTransport>, onClick: () -> Unit, onRemove: (() -> Unit)? = null) {
+private fun PersonRow(person: SavedPerson, routes: Set<NearbyTransport>, label: String, onClick: () -> Unit, onRemove: (() -> Unit)? = null) {
     PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
         PetuListRow(
-            title = person.displayName,
+            title = label,
             subtitle = "${person.profileName} · ${routes.connectionLabel()}",
             onClick = onClick,
             leading = { PetuAvatar(person.displayName, person.photoBase64) },

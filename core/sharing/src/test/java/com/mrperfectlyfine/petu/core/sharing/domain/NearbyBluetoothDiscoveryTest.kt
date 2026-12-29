@@ -22,6 +22,40 @@ import java.io.Closeable
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], manifest = Config.NONE, application = Application::class)
 class NearbyBluetoothDiscoveryTest {
+    @Test fun idleRoutesWaitForFreshHelloAndLateLossCannotRemoveReplacement() {
+        val peer = NearbyProfile(java.util.UUID.randomUUID().toString(), "Friend", publicKey = "pin")
+        var now = 0L
+        val routes = NearbyRoutes { now }
+        val old = NearbyRoute(peer, NearbyTransport.WIFI, now) { error("stale") }
+        routes.put(old)
+        assertSame(old, routes.select(peer.deviceId, "pin"))
+        now += 90_000
+        assertNull(routes.select(peer.deviceId, "pin"))
+        assertTrue(routes.people().isEmpty())
+        val replacement = NearbyRoute(peer, NearbyTransport.WIFI, now) { error("discovery only") }
+        routes.put(replacement)
+        routes.remove(old)
+        assertSame(replacement, routes.select(peer.deviceId, "pin"))
+        assertNull(routes.select(peer.deviceId, "wrong pin"))
+        val service = wifiInstanceName(peer.deviceId)
+        assertTrue(service.startsWith("Petu-${peer.deviceId}"))
+        assertTrue(service.length <= 63)
+        assertNotEquals(service, wifiInstanceName(peer.deviceId))
+    }
+
+    @Test fun bluetoothReplyWaitsForReaderAndPreservesTheFrame() = runBlocking {
+        var closed = false
+        val socket = Closeable { closed = true }
+        val buffer = java.io.ByteArrayOutputStream()
+        writeNearbyFrame(buffer, "hello")
+        awaitBluetoothReader(socket) {
+            assertFalse(closed)
+            assertEquals("hello", readNearbyFrame(buffer.toByteArray().inputStream()))
+            throw java.io.IOException("peer closed")
+        }
+        assertFalse(closed)
+    }
+
     @Test fun missingHardwarePermissionAndRadioPowerAreIndependentOfWifiSelection() {
         val context = RuntimeEnvironment.getApplication()
         val bluetooth = NearbyBluetooth(context)

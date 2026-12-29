@@ -1,0 +1,37 @@
+#!/bin/bash
+set -eu
+source ./env
+for id in Alice Bob; do
+mkdir -p "$ANDROID_AVD_HOME/$id.avd"
+[[ ! -s "$ANDROID_AVD_HOME/$id.avd/config.ini" ]] || continue
+cat > "$ANDROID_AVD_HOME/$id.ini" <<EOF
+avd.ini.encoding=UTF-8
+path=$ANDROID_AVD_HOME/$id.avd
+target=android-35
+EOF
+cat > "$ANDROID_AVD_HOME/$id.avd/config.ini" <<EOF
+AvdId=$id
+avd.ini.displayname=$id
+abi.type=x86_64
+hw.cpu.arch=x86_64
+hw.cpu.ncore=1
+hw.ramSize=2304
+hw.lcd.width=360
+hw.lcd.height=800
+hw.lcd.density=160
+hw.keyboard=yes
+hw.mainKeys=no
+hw.gpu.enabled=yes
+hw.gpu.mode=swiftshader
+hw.camera.front=none
+hw.camera.back=none
+hw.audioInput=no
+hw.battery=yes
+hw.wifi=yes
+image.sysdir.1=system-images/android-35/default/x86_64/
+disk.dataPartition.size=2048M
+tag.id=default
+tag.display=Default
+vm.heapSize=256
+EOF
+done

@@ -1,0 +1,100 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(realpath -m "${LAB_ROOT:-$here/.state}")
+runtime=$root/radio
+container=petu-radio
+device() { (cd "$runtime"; bash "$here/device" "$@"); }
+both() {
+  device Alice "$@" & local first=$!
+  device Bob "$@" & local second=$!
+  local failed=0
+  wait "$first" || failed=1
+  wait "$second" || failed=1
+  return "$failed"
+}
+check_container() {
+  [[ $(docker inspect --format '{{.Config.WorkingDir}} {{.HostConfig.NetworkMode}}' "$container") == "$runtime none" ]] ||
+    { echo "Expected a running $container for $runtime with --network none" >&2; exit 1; }
+}
+if [[ ${1:-} == up ]]; then
+  apk=$(realpath "${2:?Pass a Petu APK}")
+  [[ -f $apk && $(uname -m) == x86_64 ]]
+  if docker inspect "$container" >/dev/null 2>&1; then
+    echo "Container already exists. Reuse it or run ./lab down for the matching lab." >&2
+    exit 1
+  fi
+  mkdir -p "$runtime"/{avd,libs,shots}
+  cd "$root"
+  if [[ ! -f sdk/.petu-version-37.3.10-35-2 ]]; then
+    bash "$here/download"
+    touch sdk/.petu-version-37.3.10-35-2
+  fi
+  cd "$runtime"
+  cp -L /usr/lib/x86_64-linux-gnu/{libX11.so.6,libX11-xcb.so.1,libXau.so.6,libXdmcp.so.6,libxcb.so.1,libbsd.so.0,libmd.so.0} libs/
+  ln -sfn libX11.so.6 libs/libX11.so
+  ln -sfn libX11-xcb.so.1 libs/libX11-xcb.so
+  cp "$here"/{env,boot,setup} .
+  bash setup
+  docker run -d --network none --name "$container" --shm-size 1g \
+    -v "$root/sdk:$root/sdk:ro" -v "$runtime:$runtime" -v "$apk:/petu.apk:ro" \
+    -w "$runtime" -e LD_LIBRARY_PATH="$runtime/libs" -e USER=root -e LOGNAME=root \
+    -e LANG=C.UTF-8 ubuntu:24.04 sleep infinity
+  docker exec "$container" bash -c 'source ./env; adb start-server'
+  docker exec -d "$container" bash boot Alice
+  sleep 5
+  docker exec -d "$container" bash boot Bob
+  echo "Waiting for both emulators. See $runtime/{Alice,Bob}.log for progress."
+  both prepare
+  exit
+fi
+check_container
+case "${1:-}" in
+  Alice|Bob) device "$@" ;;
+  both) shift; both "$@" ;;
+  idle-home)
+    both shot home-before
+    both shell 'cat /proc/uptime; sleep 90; cat /proc/uptime'
+    both shot home-after ;;
+  bt-only)
+    both shell 'cmd connectivity airplane-mode enable && svc wifi disable && sleep 2 && cmd bluetooth_manager enable && cmd bluetooth_manager wait-for-state:STATE_ON && cmd connectivity airplane-mode && ip -4 addr && cmd wifi status' ;;
+  wifi-only)
+    both shell 'cmd connectivity airplane-mode enable && cmd bluetooth_manager disable && cmd bluetooth_manager wait-for-state:STATE_OFF && svc wifi enable && cmd connectivity airplane-mode' ;;
+  grant-fixture)
+    both shell 'for p in BLUETOOTH_CONNECT BLUETOOTH_ADVERTISE BLUETOOTH_SCAN POST_NOTIFICATIONS; do pm grant com.mrperfectlyfine.petu android.permission.$p || exit 1; done' ;;
+  radios)
+    bash "$here/devices" | tail -1 | python3 -c '
+import json,sys
+for device in json.load(sys.stdin)["devices"]:
+    print(device["name"])
+    for chip in device["chips"]:
+        variant=chip["variant"]
+        info=variant["Wifi"] if "Wifi" in variant else variant.get("Bluetooth",{}).get("low_energy",{})
+        print(" ",chip["kind"], "tx",info.get("tx_count"),"rx",info.get("rx_count"))
+' ;;
+  wifi-test)
+    address() { device "$1" shell ip -4 addr show wlan0 | awk '/inet /{split($2,a,"/"); print a[1];exit}'; }
+    alice=$(address Alice)
+    bob=$(address Bob)
+    echo "Alice $alice, Bob $bob"
+    [[ -n $alice && -n $bob && $alice != "$bob" ]] || exit 1
+    probe() {
+      local payload="petu-$1-to-$2-$RANDOM"
+      local result
+      device "$2" shell 'toybox nc -l -p 33211 -w 30 /system/bin/cat' & local listener=$!
+      sleep 4
+      result=$(device "$1" shell "echo $payload | toybox nc -w 10 -W 10 $3 33211")
+      wait "$listener"
+      [[ $result == "$payload" ]] || { echo "Echo failed from $1 to $2" >&2; exit 1; }
+      echo "$1 to $2 passed"
+    }
+    probe Alice Bob "$bob"
+    probe Bob Alice "$alice" ;;
+  down)
+    both emu kill || true
+    sleep 20
+    docker stop -t 5 "$container"
+    docker rm "$container" ;;
+  *) echo 'Use lab up APK, lab Alice|Bob|both COMMAND, lab radios, lab wifi-test or lab down' >&2; exit 2 ;;
+esac

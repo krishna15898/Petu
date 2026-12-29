@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+source ./env
+id=$1
+case "$id" in
+Alice) port=5554;;
+Bob) port=5556;;
+esac
+exec stdbuf -oL -eL emulator -avd "$id" -port "$port" -no-window -no-audio -no-metrics -no-snapshot -no-boot-anim -accel off -gpu swiftshader -feature -Vulkan -memory 2304 -cores 1 -show-kernel -qemu -icount shift=0,align=off,sleep=on -rtc clock=vm >"$id.log" 2>&1

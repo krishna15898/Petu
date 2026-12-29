@@ -711,6 +711,13 @@ contexts retain their original strings; new domains bind the domain type into
 those contexts. Unknown domains are refused. Connections must be on the current
 Wi-Fi subnet; this is local device pairing rather than Internet account login.
 
+Each Wi-Fi listener uses a distinct DNS-SD instance name so a cached port
+from a previous session cannot identify a new listener. Both transports
+require a hello less than 30 seconds old for delivery after sleep.
+Older routes leave work queued until discovery confirms presence again.
+The Bluetooth server allows up to three seconds within the exchange deadline
+for the client to consume its response and close. No additional frame is sent.
+
 DNS-SD advertises one optional `wifi-addr` TXT numeric endpoint from the current
 Wi-Fi link, preferring IPv4 and otherwise non-link-local IPv6. The receiver selects
 that endpoint before one connection attempt; only an absent attribute permits the
