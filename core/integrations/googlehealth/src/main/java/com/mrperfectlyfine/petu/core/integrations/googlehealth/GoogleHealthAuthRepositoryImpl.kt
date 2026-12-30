@@ -132,7 +132,6 @@ class GoogleHealthAuthRepositoryImpl @Inject constructor(
         requireSuccess(response, session.token)
         // Deletion is idempotent, but keep its handle until Google confirms completion.
         completed(parseObject(response), session.token, allowMissing = true)
-        Unit
     }
 
     private data class Session(val user: String, val token: String)
