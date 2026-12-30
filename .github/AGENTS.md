@@ -58,3 +58,12 @@ same compiled candidate after merge. Main must never compile a fallback APK.
 `preview-apk.yml` is a separate manual, read-only build for the selected branch.
 It runs as **Petu Dev APK** and retains a debug-signed Petu Dev build for phone testing.
 Keep the workflow path stable because Android upgrades use its run number. See [SDLC](../docs/super-app/SDLC.md#test-a-pull-request-on-your-phone).
+
+## Petu review
+
+The separate advisory reviewer may process draft and ready PRs against any base.
+Run only trusted main tools. Treat submitted Git objects, model text and artifacts
+as untrusted data. Never check out PR content in these jobs, execute it or expose
+signing or provider credentials. Only the publisher can update a PR comment.
+Keep review independent of Android CI and publication. Run the local reviewer
+tests in addition to the workflow checks above when changing it.

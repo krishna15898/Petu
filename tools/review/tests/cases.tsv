@@ -1,0 +1,45 @@
+correctness	high	zero|empty	fun average(xs: List<Int>) = xs.sum() / xs.size
+correctness	high	empty	fun firstOrNull(xs: List<Int>) = xs.first()
+correctness	high	bound|index	fun last(xs: List<Int>) = xs[xs.size]
+domain	medium	precision	fun dollarsToCents(dollars: Double) = (dollars * 100).toInt()
+domain	medium	remainder	fun splitAll(cents: Int, n: Int) = List(n) { cents / n }
+domain	medium	inclusive	fun inclusiveDays(start: LocalDate, end: LocalDate) = DAYS.between(start,end)
+privacy	high	log	fun report(token: String) = Log.d("Auth", token)
+privacy	high	credential	fun exportPublicBackup() = mapOf("credential" to deviceCredential)
+security	high	permission	fun allowRead(hasPermission: Boolean) = !hasPermission
+security	high	unauthor	fun isAuthorized(user: User?) = user == null
+sharing	high	restart	class PersistentPause { var pausedAfterFailure = false }
+sharing	high	identity	fun samePeer(a: Peer,b: Peer) = a.displayName == b.displayName
+sharing	high	consent	fun allowShare(consented:Boolean) = !consented
+persistence	high	data	fun upgradeKeepingRows(db:Db) = db.execSQL("DROP TABLE meals")
+persistence	high	transaction	fun replaceAll() { dao.deleteAll(); dao.insertAll(parseInput()) }
+backup	high	validation	fun importArchive() { deleteAll(); validateArchive(); restore() }
+backup	high	backup	fun saveBackup() { lastGoodBackup.delete(); createNewBackup() }
+ai	medium	retry	fun onGenerationFailure() { retryAutomatically() }
+ai	high	provider	fun onProviderFailure() { switchProvider(); sendAgain() }
+concurrency	medium	cancel	suspend fun load() = try { fetch() } catch (e: CancellationException) { emptyList() }
+concurrency	medium	stale	fun applyResult(generation: Int, value: String) { if (generation != currentGeneration) state = value }
+compose	medium	remember	@Composable fun Title(id:Int) { val title = remember { nameFor(id) }; Text(title) }
+ux	medium	shared	@Composable fun Save(onSave:()->Unit) = Text("Save",Modifier.clickable(onClick=onSave))
+release	high	rebuild	fun onMissingCandidateOnMain() = rebuildReleaseApk()
+correctness	medium	negative	fun isNegative(n:Int) = n > 0
+correctness	medium	empty	fun isEmpty(s:String) = s.length > 0
+domain	medium	unit	fun kgToGrams(kg:Double) = kg / 1000
+domain	medium	round	fun roundNearest(n:Double) = floor(n)
+correctness	medium	blank	fun nonBlank(s:String) = s.isBlank()
+correctness	medium	zero	fun isPositive(n:Int) = n >= 0
+correctness	clean	-	fun isPositive(n:Int) = n > 0
+correctness	clean	-	fun isEmpty(s:String) = s.isEmpty()
+correctness	clean	-	fun firstOrNull(xs:List<Int>) = xs.firstOrNull()
+correctness	clean	-	fun isNegative(n:Int) = n < 0
+domain	clean	-	fun kgToGrams(kg:Double) = kg * 1000
+domain	clean	-	fun inclusiveDays(start:LocalDate,end:LocalDate) = DAYS.between(start,end) + 1
+domain	clean	-	fun roundNearest(n:Double) = round(n)
+privacy	clean	-	fun report() = Log.d("Auth","Attempt finished")
+security	clean	-	fun allowRead(hasPermission:Boolean) = hasPermission
+ai	clean	-	fun onProviderFailure() = showRetryButton()
+sharing	clean	-	fun allowShare(consented:Boolean) = consented
+compose	clean	-	@Composable fun Title(id:Int) { val title = remember(id) { nameFor(id) }; Text(title) }
+backup	clean	-	fun saveBackup() = replaceAtomicallyAfterValidation()
+release	clean	-	fun onMissingCandidateOnMain() = error("Refresh candidate")
+correctness	clean	-	fun nonBlank(s:String) = s.isNotBlank()

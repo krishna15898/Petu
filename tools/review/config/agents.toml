@@ -1,0 +1,89 @@
+# Each entry also supplies a safe public recommendation and local acceptance check.
+[correctness]
+match = ".*"
+rule = "Trace inputs through branches and returns. Find a concrete wrong result or crash."
+check = "Exercise empty, boundary and error inputs."
+
+[architecture]
+match = "module|build.gradle|settings.gradle|import .*petu[.](core|feature)"
+rule = "Check dependency direction and mini-app isolation. Prefer shared contracts over direct feature imports."
+check = "Run preflight and check the affected module boundary."
+doc = "01-mini-app-contract.md"
+
+[security]
+match = "security|manifest|intent|auth|oauth|token|uri|network|sharing|crypto|backup|permission|credential|webview|secret"
+rule = "Check authorization, external input validation, permission scope and credential isolation. Never quote private values."
+check = "Review trust boundaries privately and update the threat model."
+doc = "../threat-model.md"
+
+[privacy]
+match = "log[.]|println|photo|notification|health|backup|sharing|analytics|permission|credential|token|location"
+rule = "Identify disclosure of personal records through diagnostics, exports or permissions. Never repeat values."
+check = "Verify data minimization and Play Data Safety disclosures."
+doc = "../threat-model.md"
+
+[concurrency]
+match = "suspend|launch|async|flow|coroutine|job|worker|cancel|mutex|callback|viewmodel|dispatchers"
+rule = "Trace cancellation, out-of-order completion, lifecycle ownership and lost updates."
+check = "Test cancellation and stale completion with a controllable scheduler."
+
+[persistence]
+match = "database|datastore|entity|migration|schema|dao|room|preferences|repository|transaction"
+rule = "Check schema upgrades, transaction boundaries and preservation of existing user data."
+check = "Test the historical upgrade and DAO round trip."
+doc = "02-data-and-backup.md"
+
+[backup]
+match = "database|datastore|entity|migration|schema|backup|restore|export|importer|archive|preferences"
+rule = "Trace durable state through export, old imports and recovery. Exclude device credentials."
+check = "Test backup round trip, old archives and interrupted restore."
+doc = "02-data-and-backup.md"
+
+[compose]
+match = "composable|compose[.]|remember|screen|navigation|/ui/"
+rule = "Check state restoration, effect keys, recomposition and navigation ownership."
+check = "Recreate the screen and verify input and navigation state."
+
+[ux]
+match = "composable|screen|dialog|/ui/|/res/|designsystem"
+rule = "Check shared action controls, accessibility semantics, keyboard, scrolling and retained error input."
+check = "Inspect matched synthetic captures with keyboard, scrolling and accessibility."
+
+[ai]
+match = "/ai/|llm|prompt|provider|inference|litert|modelruntime|retry"
+rule = "Reject automatic retries or provider fallback. Check malformed output, cancellation and pinned model state. Respect the documented Health deletion exception."
+check = "Test malformed responses, cancellation and explicit retry."
+doc = "03-shared-infra.md"
+
+[sharing]
+match = "sharing|nearby|bluetooth|peer|settlement|delivery|pairing"
+rule = "Trace peer identity, consent, idempotency, restart behavior and receiver state."
+check = "Run the two-device lab and verify sender and receiver after restart."
+
+[domain]
+match = "finance|spend|amount|currency|settlement|nutrition|meal|nutrient|period|cycle"
+rule = "Check money precision, exact allocation, nutrient unit conversion or inclusive calendar boundaries as applicable."
+check = "Exercise domain boundaries and totals using synthetic records."
+
+[testing]
+match = ".*"
+rule = "Identify a specific missing regression scenario for changed behavior. Never assume unseen tests are absent."
+check = "Run the affected unit tests and the retained local gate."
+doc = "../../TESTING.md"
+
+[dependencies]
+match = "gradle|versions.toml|dependency|dependabot|license|notice|requirements|models.lock"
+rule = "Check version compatibility, pinned sources, licenses and attribution."
+check = "Compare resolved dependencies, checksums and packaged notices."
+
+[release]
+match = "[.]github/|scripts/|gradle|signing|release|proguard|delivery"
+rule = "Check least privilege, owner-only signing, provenance and unchanged APK promotion. Main must never rebuild."
+check = "Run local delivery helpers, actionlint and packaging checks."
+doc = "SDLC.md"
+
+[documentation]
+match = "[.]md$|docs/|issue_template|public (fun|class)|manifest|schema|contract"
+rule = "Identify a specific contradiction between changed behavior and its documented contract."
+check = "Verify owning documentation and local relative links."
+doc = "DOCUMENTATION.md"

@@ -77,6 +77,37 @@ comments remain. Save reusable accepted feedback in its owning guide/spec. If a
 comment conflicts with saved instructions, ask the owner which to choose and
 continue independent work while waiting.
 
+## Repository review
+
+[Petu review](../../tools/review/README.md) runs separately on drafts, ready
+changes and stacked PRs. Inspect the comment for the current revision, follow
+up on findings and check omitted areas manually. A completed model run only
+records coverage. The owner decides whether to merge. Never treat a missing
+comment, stale revision, model verdict or local report as Android verification.
+
+For PR-linked Android CI runs the read-only Petu readiness workflow provides
+a snapshot in its Actions summary. Run `python3 tools/review/cli.py readiness --pr NUMBER` from a trusted local
+checkout before landing. Check unresolved feedback, local device evidence and
+the expiry of the current owner candidate. Investigate unknowns and refresh
+expired candidates using the procedure below. Confirm published bytes after
+merge with `python3 tools/review/cli.py release vX.Y.Z` using a fetched release
+tag and Android build tools. Keep GitHub and Play acceptance separate.
+
+### Release incident response
+
+Pause further rollout if a release is unsafe. Record the version, distribution
+channel, synthetic reproduction and relevant error category privately. Verify
+the published certificate, checksum and source, then identify the last known
+good behavior. Prefer a forward fix with an increased version code and a test
+that upgrades a copy of the affected schema. Do not downgrade a live database,
+delete user data, replace signing keys or retarget an existing tag. Verify on
+the affected distribution channel before resuming rollout with owner approval.
+
+Use redacted support reports and aggregate Play crash and ANR counts by version
+for triage. Never collect raw prompts, health or spending records, notification
+content, credentials, backups or user identifiers. Keep blocked checks separate
+from confirmed regressions. No new telemetry SDK is required.
+
 ## Failure diagnosis and environment limits
 
 Own routine compilation/test/lint/R8 failures: inspect the actual failing report and
