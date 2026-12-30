@@ -27,8 +27,21 @@ historical evidence, not tests executed by the current verification.
 | CI helper changes only | `python3 -m unittest discover -s .github/scripts -p 'test_*.py'` and `actionlint` |
 | Git hook installer changes | `python3 scripts/test_install_git_hooks.py` and `bash -n scripts/install-git-hooks.sh` |
 | All-module lint | `bash scripts/lint.sh` (or the changed module's `lintDebug`) |
+| Kotlin formatting | `python3 scripts/format_kotlin.py` checks added files in the Git diff against HEAD. Pass repository-relative source or Gradle script paths to check individual files. |
 | Minified local-runtime JNI contracts | `python3 .github/scripts/ci_support.py check-jni` after `:app:assembleRelease` |
 | Native 16 KB ELF alignment | `python3 .github/scripts/verify_native_alignment.py <artifact.apk-or.aab>`; ZIP alignment and 16 KB device loading are separate checks |
+
+For local formatting, install ktlint once from the repository root. The script
+checks the Maven Central SHA-256 before running the JAR with Java 17.
+
+```sh
+mkdir -p .gradle
+curl -fSLo .gradle/ktlint-cli-1.8.0-all.jar https://repo.maven.apache.org/maven2/com/pinterest/ktlint/ktlint-cli/1.8.0/ktlint-cli-1.8.0-all.jar
+```
+
+Stage new files or pass their paths explicitly. Add `--apply` to write
+corrections, review the diff, then stage the result. The existing
+`verifySourceHygiene` gate continues to check Kotlin sources across modules.
 
 The compile-only `bash scripts/preflight.sh` hook is early feedback. Unit tests already compile their dependencies. Android test sources
 compile in local preflight and complete local delivery verification. Device UI tests and
