@@ -16,8 +16,11 @@ subprojects {
         maxParallelForks = unitTestForks.get()
     }
     pluginManager.withPlugin("com.google.devtools.ksp") {
-        dependencies.constraints.add("ksp", "com.google.guava:guava:$guavaJreVersion") {
-            because("GHSA-xxph-c9ww-hj94 in KSP processor dependencies")
+        val constraints = dependencies.constraints
+        configurations.matching { it.name == "ksp" || it.name == "kspTest" }.configureEach {
+            constraints.add(name, "com.google.guava:guava:$guavaJreVersion") {
+                because("GHSA-xxph-c9ww-hj94 in KSP processor dependencies")
+            }
         }
     }
 }
