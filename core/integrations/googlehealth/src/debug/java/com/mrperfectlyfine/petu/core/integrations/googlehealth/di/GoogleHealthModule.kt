@@ -27,6 +27,13 @@ object GoogleHealthProvidesModule {
     fun provideRepository(impl: dagger.Lazy<GoogleHealthAuthRepositoryImpl>): GoogleHealthAuthRepository =
         if (GoogleHealthConfig.ENABLED) impl.get() else DisabledGoogleHealthAuthRepository()
 
+    @Provides
+    fun provideEnabledRepository(
+        @GoogleHealthClient client: HttpClient,
+        @GoogleHealthCredentials credentials: dagger.Lazy<SharedPreferences>,
+        tokens: GoogleHealthTokenProvider,
+    ): GoogleHealthAuthRepositoryImpl = GoogleHealthAuthRepositoryImpl(client, credentials, tokens)
+
     @Provides @Singleton @GoogleHealthClient
     fun provideClient(): HttpClient = createHttpClient(timeouts = HttpClientTimeouts(
         connectTimeoutMillis = 30_000, requestTimeoutMillis = 60_000,

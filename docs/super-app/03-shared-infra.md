@@ -401,8 +401,9 @@ knowledge; only the execution machinery is shared).
 ## 2. `:core:integrations:googlehealth` (decision #7)
 
 Google Health is retained for a future release and disabled by
-`GoogleHealthConfig.ENABLED = false`. Production DI supplies an inert repository
-without constructing the credential/HTTP implementation. UI, authorization, meal
+`GoogleHealthConfig.ENABLED = false`. Production DI supplies an inert repository. The Google Identity Services bridge,
+its authorization activity and Maven client dependencies are included only in Debug.
+Preview uses the Release dependency variant. UI, authorization, meal
 sync and queued deletion execution are inactive; references/outbox data survive.
 The remaining integration details describe the retained implementation.
 

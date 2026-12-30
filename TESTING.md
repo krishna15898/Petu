@@ -142,8 +142,10 @@ Security-review context: [docs/threat-model.md](docs/threat-model.md).
 
 ### Explicit Google Health account acceptance
 
-Register the installed `com.mrperfectlyfine.petu` package/certificate in the enabled
-Google Health project and connect a test account in Settings. On that local phone,
+In a local checkout, set `GOOGLE_HEALTH_ENABLED` in the Google Health Debug
+source set and build Debug. Register the installed `com.mrperfectlyfine.petu`
+package/certificate in the enabled Google Health project and connect a test
+account in Settings. On that local phone,
 use a dedicated test device with matching debug/androidTest signatures; keep any
 installed production app and its data intact. Opt in explicitly:
 
