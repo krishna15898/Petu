@@ -6,9 +6,9 @@ failure/recovery boundaries; do not duplicate the same assertions across layers.
 Run affected checks while developing, then the complete unit gate locally before
 pushing app changes. App compilation, the full retained unit gate, lint and APK/R8
 builds pass locally first. All test execution and lint stay local; ready PR CI
-builds APKs and checks packaged contracts only. After an authorized merge to main,
-CI validates the retained PR candidate, then signs and publishes that APK without
-rebuilding it.
+builds APKs and checks packaged contracts only. After a merge, the owner can
+approve the exact main commit for release. That workflow validates, signs and
+publishes the retained PR candidate without rebuilding it.
 Use controllable schedulers/executors for asynchronous framework tests; a short
 wall-clock deadline should not decide correctness on a cold runner. Fix timing
 flakiness rather than adding test retries.
@@ -130,10 +130,11 @@ candidates use credential-free Google package/certificate registration and retai
 release APK plus provenance for three days. Fork/unapproved builds cannot supply
 production candidates. Signing keys stay on main.
 
-Main validates and promotes that exact candidate, then signs with the production
-certificate. It never invokes Gradle or rebuilds an APK. Missing/expired candidates,
-changed source/defaults or stale versions stop publication and require an explicit
-candidate refresh. An owner manual run from main accepts `pr_number` for refresh
+The owner manually approves the exact merged SHA with `approve_release_sha`.
+The publication job validates the retained candidate and signs with the production
+certificate. The `release:skip` label keeps a merged PR ineligible for publication.
+Missing or expired candidates, changed source/defaults and stale versions require
+an explicit candidate refresh. An owner manual run from main accepts `pr_number` for refresh
 or Dependabot builds. Candidate version codes are 1000 plus the workflow run number. Signed Releases contain no unsigned staging assets. Local test passes,
 hosted build success and signing success are different evidence; report each
 accurately. Preserve strict configuration caching and build caching.
