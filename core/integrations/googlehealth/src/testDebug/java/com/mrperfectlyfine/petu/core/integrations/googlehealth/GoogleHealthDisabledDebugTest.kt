@@ -13,10 +13,11 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
-class GoogleHealthDisabledReleaseTest {
-    @Test fun shippedBindingNeverConstructsTheCredentialOrHttpRepository() = runTest {
+class GoogleHealthDisabledDebugTest {
+    @Test fun disabledBindingNeverConstructsTheCredentialOrHttpRepository() = runTest {
+        assertFalse(GoogleHealthConfig.ENABLED)
         val repository = GoogleHealthProvidesModule.provideRepository(dagger.Lazy {
-            error("Disabled release must not initialize Google credentials or HTTP")
+            error("Disabled Debug must not initialize Google credentials or HTTP")
         })
         assertTrue(repository.isSyncDisabled)
         assertFalse(repository.observeLinked().first())
