@@ -131,6 +131,25 @@ signing key.
 The manual workflow builds one APK. When a change is ready to ship, use the
 regular release procedure and test the release candidate through Play.
 
+### Distribute an independent fork
+
+Assign your fork its own Android application ID in [the app build file](../../app/build.gradle.kts)
+and sign releases with your own key. Use a unique URI scheme for each fork edition.
+Keep the `petuLinkScheme` manifest placeholder aligned with
+[`PetuInstallation`](../../core/common/src/main/java/com/mrperfectlyfine/petu/core/common/PetuInstallation.kt).
+If you distribute your own Dev build, update the Dev package lookup there too.
+
+Set a distinct automatic backup filename stem and Nearby Wi-Fi service type in
+`PetuInstallation`. Set a distinct Bluetooth discovery UUID for each edition in
+[`NearbyBluetooth.kt`](../../core/sharing/src/main/java/com/mrperfectlyfine/petu/core/sharing/domain/NearbyBluetooth.kt).
+When enabling an integration that registers Android apps, register your fork's
+application ID and signing certificate with that provider.
+
+Check that the official app and your fork can install side by side. Open each
+edition's People link, test automatic backups in a shared test folder, and verify
+Nearby delivery between two installations of your fork. Verify that official
+Petu and your fork stay out of each other's Nearby results.
+
 ## Release procedure
 
 The normal delivery path is local verification → ready PR hosted checks/review →
