@@ -1,13 +1,59 @@
 package com.mrperfectlyfine.petu.core.backup
 
+import android.content.ContentResolver
+import android.content.Intent
+import android.net.Uri
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mrperfectlyfine.petu.core.datastore.DataStoreFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
+
+// Switching the grant must wait for any export using the previous folder.
+internal val automaticBackupMutex = Mutex()
+
+private const val FOLDER_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+private fun ContentResolver.releaseFolder(uri: Uri, flags: Int) {
+    if (flags == 0) return
+    try {
+        releasePersistableUriPermission(uri, flags)
+    } catch (_: SecurityException) {
+        // Android can revoke a tree grant independently, including during selection.
+    }
+}
+
+suspend fun AutoBackupPreferences.selectBackupFolder(resolver: ContentResolver, uri: Uri) {
+    automaticBackupMutex.withLock {
+        val previous = folderUri.first()?.let(Uri::parse)
+        // Finish the grant handoff even if the picker screen closes during the DataStore edit.
+        withContext(Dispatchers.IO + NonCancellable) {
+            val existing = resolver.persistedUriPermissions.firstOrNull { it.uri == uri }
+            resolver.takePersistableUriPermission(uri, FOLDER_FLAGS)
+            if (previous != uri) {
+                try {
+                    setFolderUri(uri.toString())
+                } catch (error: Exception) {
+                    var acquired = 0
+                    if (existing?.isReadPermission != true) acquired = acquired or Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    if (existing?.isWritePermission != true) acquired = acquired or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    resolver.releaseFolder(uri, acquired)
+                    throw error
+                }
+                if (previous != null) resolver.releaseFolder(previous, FOLDER_FLAGS)
+            }
+        }
+    }
+}
 
 private object Keys {
     val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
