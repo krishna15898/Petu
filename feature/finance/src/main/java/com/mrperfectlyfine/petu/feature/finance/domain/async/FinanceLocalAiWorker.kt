@@ -8,7 +8,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.net.Uri
 import androidx.core.app.NotificationChannelCompat
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.work.HiltWorker
@@ -21,6 +20,7 @@ import com.mrperfectlyfine.petu.core.backup.BackupStateGate
 import com.mrperfectlyfine.petu.core.backup.BackupStateException
 import com.mrperfectlyfine.petu.core.common.AppError
 import com.mrperfectlyfine.petu.core.common.AppResult
+import com.mrperfectlyfine.petu.core.common.privatePetuNotification
 import com.mrperfectlyfine.petu.core.common.toUserMessage
 import com.mrperfectlyfine.petu.core.miniapp.PetuDeepLinks
 import com.mrperfectlyfine.petu.feature.finance.data.model.Category
@@ -263,11 +263,11 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     }
 
     private fun foregroundInfo(txnId: Long, title: String): ForegroundInfo {
-        val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
-            .setSmallIcon(com.mrperfectlyfine.petu.core.common.R.drawable.ic_petu_notification)
+        val notification = privatePetuNotification(
+            applicationContext, FinanceLocalAiScheduler.CHANNEL_ID, transactionContentIntent(txnId),
+        )
             .setContentTitle("Analyzing transaction")
             .setContentText(title)
-            .setContentIntent(transactionContentIntent(txnId))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
@@ -281,11 +281,11 @@ class FinanceLocalAiWorker @AssistedInject constructor(
     private fun notifyCompleted(title: String, category: String, txnId: Long) {
         if (!canNotify()) return
         val displayCategory = category.lowercase().replace('_', ' ')
-        val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
-            .setSmallIcon(com.mrperfectlyfine.petu.core.common.R.drawable.ic_petu_notification)
+        val notification = privatePetuNotification(
+            applicationContext, FinanceLocalAiScheduler.CHANNEL_ID, transactionContentIntent(txnId),
+        )
             .setContentTitle("Transaction analyzed")
             .setContentText(title + " · " + displayCategory)
-            .setContentIntent(transactionContentIntent(txnId))
             .setAutoCancel(true)
             .build()
         try {
@@ -298,11 +298,11 @@ class FinanceLocalAiWorker @AssistedInject constructor(
 
     private fun notifyFailure(title: String, txnId: Long) {
         if (!canNotify()) return
-        val notification = NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
-            .setSmallIcon(com.mrperfectlyfine.petu.core.common.R.drawable.ic_petu_notification)
+        val notification = privatePetuNotification(
+            applicationContext, FinanceLocalAiScheduler.CHANNEL_ID, transactionContentIntent(txnId),
+        )
             .setContentTitle("Transaction analysis needs attention")
             .setContentText(title + " couldn't be analyzed. Tap to review and retry.")
-            .setContentIntent(transactionContentIntent(txnId))
             .setAutoCancel(true)
             .build()
         try {

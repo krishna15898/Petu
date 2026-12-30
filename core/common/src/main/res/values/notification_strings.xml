@@ -1,0 +1,4 @@
+<resources>
+    <string name="petu_private_notification_title">Petu update</string>
+    <string name="petu_private_notification_text">Unlock to view details.</string>
+</resources>
