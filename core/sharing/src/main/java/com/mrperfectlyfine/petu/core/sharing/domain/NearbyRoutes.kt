@@ -4,7 +4,7 @@ import com.mrperfectlyfine.petu.core.sharing.data.model.NearbyProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class NearbyTransport { WIFI, BLUETOOTH }
+enum class NearbyTransport { WIFI, BLUETOOTH, NFC }
 
 internal class NearbyRoute(
     val profile: NearbyProfile,
@@ -17,7 +17,8 @@ internal class NearbyRoute(
 internal class NearbyRoutes(private val now: () -> Long = android.os.SystemClock::elapsedRealtime) {
     // An idle phone can sleep through discovery ticks. Wait for the next hello
     // before consuming a queued item on an endpoint that may no longer exist.
-    private fun fresh(route: NearbyRoute) = now() - route.observedAt < 30_000L
+    // An NFC route is owned by the bounded foreground tap, never by discovery.
+    private fun fresh(route: NearbyRoute) = route.transport == NearbyTransport.NFC || now() - route.observedAt < 30_000L
 
     private val state = MutableStateFlow<Map<Pair<String, NearbyTransport>, NearbyRoute>>(emptyMap())
 

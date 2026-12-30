@@ -84,6 +84,7 @@ fun PeopleScreen(
     var submittedEditorId by rememberSaveable { mutableStateOf<String?>(null) }
     var removingId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSharingConsent by rememberSaveable { mutableStateOf(false) }
+    var showNfc by remember { mutableStateOf(false) }
     var showPairingHelp by rememberSaveable { mutableStateOf(false) }
 
     CollectEffects(viewModel) { effect ->
@@ -107,6 +108,9 @@ fun PeopleScreen(
         editingId = deviceId
     }
 
+    if (state.profile.nearbyEnabled && showNfc) {
+        NfcTapDialog(viewModel.nfcTap) { showNfc = false }
+    }
     if (showSharingConsent) {
         AlertDialog(
             onDismissRequest = { showSharingConsent = false },
@@ -114,7 +118,7 @@ fun PeopleScreen(
             text = {
                 Text(
                     "Nearby Petu users can see your profile over Wi-Fi or Bluetooth while sharing is on. " +
-                        "Save only people you recognize. You can turn this off anytime.",
+                        "NFC is available when you open Share by NFC. Save only people you recognize. You can turn sharing off anytime.",
                 )
             },
             confirmButton = {
@@ -134,8 +138,8 @@ fun PeopleScreen(
             title = { Text("Pair a Petu device") },
             text = {
                 Text(
-                    "1. Connect both phones to the same Wi-Fi or turn on Bluetooth on both phones.\n" +
-                        "2. Open People & sharing and turn Nearby sharing on. Allow Bluetooth access on both phones if using it.\n" +
+                    "1. Open People & sharing and turn Nearby sharing on on both phones.\n" +
+                        "2. Connect to the same Wi-Fi, allow Bluetooth access, or choose Share by NFC on both phones.\n" +
                         "3. When the other person appears under Seen nearby, tap them and save them.",
                 )
             },
@@ -260,7 +264,7 @@ fun PeopleScreen(
                     )
                 }
                 Text(
-                    "Connect on the same Wi-Fi or over Bluetooth. Saved people are available across Petu apps. You choose what to share in each app.",
+                    "Connect on the same Wi-Fi, over Bluetooth, or by tapping with NFC. Saved people are available across Petu apps. You choose what to share in each app.",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 10.dp),
                 )
@@ -269,6 +273,13 @@ fun PeopleScreen(
                     onClick = { showPairingHelp = true },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
+                if (state.profile.nearbyEnabled) {
+                    PetuOutlinedPillButton(
+                        text = "Share by NFC",
+                        onClick = { showNfc = true },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
             }
         }
 

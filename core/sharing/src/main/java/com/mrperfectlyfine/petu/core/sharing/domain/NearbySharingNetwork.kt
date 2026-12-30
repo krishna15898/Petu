@@ -42,6 +42,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.DataInputStream
@@ -88,6 +90,9 @@ internal data class NearbyReply(
     val digest: String? = null,
     val proof: String? = null,
     val waitingForApproval: Boolean = false,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val nfcChallenge: String? = null,
 )
 private data class WifiLink(val network: Network, val addresses: List<LinkAddress>, val interfaceName: String?)
 private data class SharingSession(val profile: NearbyProfile, val generation: Long, val retry: Long)
@@ -114,7 +119,7 @@ internal class NearbyIncomingTrace(private val counter: Int, private val verbose
 }
 
 /**
- * Local, opt-in Wi-Fi and Bluetooth sharing. Saved UUIDs are app identities, not verified accounts.
+ * Local, opt-in Wi-Fi, Bluetooth and NFC sharing. Saved UUIDs are app identities, not verified accounts.
  * Domain data, outboxes and receipts stay with their owning mini-apps.
  * Use a trusted Wi-Fi network. This protocol does not claim Internet authentication.
  */
@@ -130,7 +135,7 @@ class NearbySharingNetwork @Inject constructor(
     private val stateGate: BackupStateGate,
 ) {
     private val domains = adapters.associateBy { it.type }.also {
-        require(it.size == adapters.size && it.keys.all { type -> type != "hello" && Regex("[a-z][a-z0-9_]{0,31}").matches(type) })
+        require(it.size == adapters.size && it.keys.all { type -> type !in setOf("hello", "nfc_confirm") && Regex("[a-z][a-z0-9_]{0,31}").matches(type) })
     }
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -315,7 +320,7 @@ class NearbySharingNetwork @Inject constructor(
                                 val sender = current.toNearbyProfile(session.profile.publicKey)
                                 val challenge = UUID.randomUUID().toString()
                                 val reply = exchange(NearbyRequest(type = "hello", sender = sender, transferId = challenge))
-                                require(admitBluetoothHello(reply, sender, challenge, session.generation))
+                                require(admitAuthenticatedHello(reply, sender, challenge, session.generation))
                                 NearbyRoute(reply.profile, NearbyTransport.BLUETOOTH, exchange = exchange).also {
                                     routes.put(it)
                                     wake.trySend(Unit)
@@ -632,18 +637,19 @@ class NearbySharingNetwork @Inject constructor(
         }
     }
 
-    internal suspend fun admitBluetoothHello(
+    internal suspend fun admitAuthenticatedHello(
         reply: NearbyReply,
         sender: NearbyProfile,
         challenge: String,
         generation: Long,
+        transport: NearbyTransport = NearbyTransport.BLUETOOTH,
     ): Boolean = stateGate.withStableState(expectedGeneration = generation) {
         if (!profiles.snapshot().nearbyEnabled || !reply.ok || reply.protocolVersion != 3 ||
             reply.transferId != challenge || reply.profile.deviceId == sender.deviceId) return@withStableState false
         val proof = reply.proof ?: return@withStableState false
         reply.profile.validate()
         if (!crypto.verifyProof(reply.profile.publicKey,
-                bluetoothHelloValue(sender.deviceId, reply.profile, challenge, !reply.waitingForApproval), proof)
+                authenticatedHelloValue(transport, sender.deviceId, reply.profile, challenge, !reply.waitingForApproval), proof)
         ) return@withStableState false
         if (!people.rememberAuthenticated(reply.profile)) return@withStableState false
         if (!reply.waitingForApproval && people.savedPerson(reply.profile.deviceId)?.publicKey == reply.profile.publicKey) {
@@ -652,13 +658,99 @@ class NearbySharingNetwork @Inject constructor(
         true
     }
 
-    private suspend fun flush(routes: NearbyRoutes, session: SharingSession) {
-        for (peerId in routes.ids()) {
-            for (domain in domains.values) {
-                var sent = 0
-                while (sent++ < 20 && deliverNext(routes, peerId, domain, session.profile, session.generation)) {
-                    // Bound each domain's batch to leave time for other peers.
+    internal fun captureNfcGeneration(): Long = stateGate.captureCommandGeneration()
+
+    internal suspend fun sendByNfc(
+        generation: Long,
+        exchange: suspend (NearbyRequest) -> NearbyReply,
+    ): NfcSendResult = deliveryLock.withLock {
+        val local = nfcProfile(generation)
+        val nonce = UUID.randomUUID().toString()
+        val reply = exchange(NearbyRequest(type = "hello", sender = local, transferId = nonce))
+        require(admitAuthenticatedHello(reply, local, nonce, generation, NearbyTransport.NFC))
+        val challenge = requireNotNull(reply.nfcChallenge)
+        require(UUID.fromString(challenge).toString() == challenge)
+        val proof = crypto.proof(reply.profile.publicKey, nfcProofValue(reply.profile.deviceId, local, challenge))
+        val confirmed = exchange(NearbyRequest(type = "nfc_confirm", sender = local.copy(photoBase64 = null),
+            transferId = challenge, payloadBase64 = proof))
+        require(confirmed.ok && confirmed.protocolVersion == 3 && confirmed.transferId == challenge &&
+            confirmed.profile.deviceId == reply.profile.deviceId && confirmed.profile.publicKey == reply.profile.publicKey)
+        val saved = people.savedPerson(reply.profile.deviceId)?.publicKey == reply.profile.publicKey
+        if (!saved || reply.waitingForApproval) return@withLock NfcSendResult(0, ready = false)
+        val routes = NearbyRoutes()
+        routes.put(NearbyRoute(reply.profile, NearbyTransport.NFC) { request ->
+            exchange(request.copy(sender = request.sender.copy(photoBase64 = null)))
+        })
+        var delivered = 0
+        flushPeer(routes, reply.profile.deviceId, local, generation) { delivered++ }
+        NfcSendResult(delivered, ready = true)
+    }
+
+    internal suspend fun openNfcContact(
+        generation: Long,
+        onReceived: suspend (String, Boolean) -> Unit,
+    ): suspend (NearbyRequest) -> NearbyReply {
+        val local = nfcProfile(generation)
+        val challenge = UUID.randomUUID().toString()
+        var offered: NearbyProfile? = null
+        var peer: NearbyProfile? = null
+        return { request ->
+            stateGate.withStableState(expectedGeneration = generation) {
+                require(profiles.snapshot().nearbyEnabled)
+                when {
+                    offered == null -> {
+                        require(request.type == "hello")
+                        val reply = receiveRequest(request, local, transport = NearbyTransport.NFC, generation = generation)
+                        require(reply.proof != null)
+                        offered = request.sender
+                        reply.copy(nfcChallenge = challenge)
+                    }
+                    peer == null -> {
+                        val profile = checkNotNull(offered)
+                        require(request.type == "nfc_confirm" && request.protocolVersion == 3 &&
+                            request.transferId == challenge && request.sender == profile.copy(photoBase64 = null))
+                        require(crypto.verifyProof(profile.publicKey, nfcProofValue(local.deviceId, profile, challenge),
+                            requireNotNull(request.payloadBase64)))
+                        require(people.rememberAuthenticated(profile))
+                        peer = profile
+                        onReceived(profile.name, false)
+                        NearbyReply(ok = true, profile = local.copy(photoBase64 = null), transferId = challenge)
+                    }
+                    else -> {
+                        val profile = checkNotNull(peer)
+                        require(request.type != "hello" && request.type != "nfc_confirm" &&
+                            request.sender == profile.copy(photoBase64 = null))
+                        val reply = receiveRequest(request, local, transport = NearbyTransport.NFC, generation = generation)
+                        if (reply.ok) onReceived(profile.name, true)
+                        reply.copy(profile = reply.profile.copy(photoBase64 = null))
+                    }
                 }
+            }
+        }
+    }
+
+    private suspend fun nfcProfile(generation: Long): NearbyProfile = stateGate.withStableState(expectedGeneration = generation) {
+        profiles.ensureDeviceId()
+        val profile = profiles.snapshot()
+        check(profile.nearbyEnabled)
+        profile.toNearbyProfile(crypto.publicKeyBase64()).also { it.validate() }
+    }
+
+    private suspend fun flush(routes: NearbyRoutes, session: SharingSession) {
+        for (peerId in routes.ids()) flushPeer(routes, peerId, session.profile, session.generation)
+    }
+
+    private suspend fun flushPeer(
+        routes: NearbyRoutes,
+        peerId: String,
+        local: NearbyProfile,
+        generation: Long,
+        onDelivered: () -> Unit = {},
+    ) {
+        for (domain in domains.values) {
+            var sent = 0
+            while (sent++ < 20 && deliverNext(routes, peerId, domain, local, generation, onDelivered)) {
+                // Bound each domain's batch to leave time for other peers.
             }
         }
     }
@@ -669,6 +761,7 @@ class NearbySharingNetwork @Inject constructor(
         domain: NearbyDomainAdapter,
         local: NearbyProfile,
         generation: Long,
+        onDelivered: () -> Unit = {},
     ): Boolean = stateGate.withStableState(expectedGeneration = generation) {
         val profile = profiles.snapshot()
         if (!profile.nearbyEnabled) return@withStableState false
@@ -694,6 +787,7 @@ class NearbySharingNetwork @Inject constructor(
             ))
             currentCoroutineContext().ensureActive()
             applyReply(domain, item, route.profile, reply, route.transport, sealed.nonceBase64)
+            if (reply.ok) onDelivered()
             true
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) {
@@ -735,7 +829,7 @@ class NearbySharingNetwork @Inject constructor(
                 ackValue(domain.type, item.transferId, item.digest), requireNotNull(reply.proof)))
             domain.markDelivered(item.transferId)
         } else {
-            if (transport == NearbyTransport.BLUETOOTH && reply.waitingForApproval) {
+            if (transport != NearbyTransport.WIFI && reply.waitingForApproval) {
                 require(crypto.verifyProof(peer.publicKey,
                     bluetoothApprovalWaitValue(domain.type, item.senderDeviceId, peer.deviceId, item.transferId, requireNotNull(nonce)),
                     requireNotNull(reply.proof)))
@@ -822,16 +916,16 @@ class NearbySharingNetwork @Inject constructor(
             if (request.type == "hello") {
                 val challenge = request.transferId?.takeIf { runCatching { UUID.fromString(it).toString() == it }.getOrDefault(false) }
                 val approved = people.savedPerson(request.sender.deviceId)?.publicKey == request.sender.publicKey
-                val bluetoothHello = transport == NearbyTransport.BLUETOOTH
+                val authenticatedHello = transport != NearbyTransport.WIFI
                 val statement = when {
                     challenge == null -> null
-                    bluetoothHello -> bluetoothHelloValue(request.sender.deviceId, stableLocal, challenge, approved)
+                    authenticatedHello -> authenticatedHelloValue(transport, request.sender.deviceId, stableLocal, challenge, approved)
                     approved -> approvalValue(request.sender.deviceId, stableLocal.deviceId, challenge)
                     else -> null
                 }
                 NearbyReply(ok = true, profile = stableLocal, transferId = challenge,
                     proof = statement?.let { crypto.proof(request.sender.publicKey, it) },
-                    waitingForApproval = bluetoothHello && !approved)
+                    waitingForApproval = authenticatedHello && !approved)
             } else {
                 val domain = domains[request.type]
                 if (domain == null) NearbyReply(ok = false, profile = stableLocal) else {
@@ -839,7 +933,7 @@ class NearbySharingNetwork @Inject constructor(
                     val approved = people.savedPerson(request.sender.deviceId)
                     if (approved?.publicKey == null || approved.publicKey != request.sender.publicKey) {
                         NearbyReply(ok = false, profile = stableLocal, transferId = transferId, waitingForApproval = true,
-                            proof = if (transport == NearbyTransport.BLUETOOTH) {
+                            proof = if (transport != NearbyTransport.WIFI) {
                                 val nonce = requireNotNull(request.nonceBase64)
                                 require(nonce.length == 16)
                                 crypto.proof(request.sender.publicKey,
@@ -909,7 +1003,7 @@ internal fun wifiInstanceName(deviceId: String): String =
     "Petu-$deviceId-${UUID.randomUUID().toString().take(12)}"
 
 internal enum class FrameReadStage { HEADER, BODY }
-private const val MAX_FRAME_BYTES = 512 * 1024
+internal const val MAX_FRAME_BYTES = 512 * 1024
 
 internal fun readNearbyFrame(stream: InputStream, onStage: (FrameReadStage) -> Unit = {}): String {
     val input = DataInputStream(stream)
@@ -973,5 +1067,20 @@ internal fun approvalValue(requester: String, approver: String, challenge: Strin
 internal fun bluetoothHelloValue(requester: String, responder: NearbyProfile, challenge: String, approved: Boolean): String =
     "petu-bluetooth-hello|$requester|$challenge|$approved|${nearbyJson.encodeToString(NearbyProfile.serializer(), responder)}"
 
+private fun authenticatedHelloValue(
+    transport: NearbyTransport,
+    requester: String,
+    responder: NearbyProfile,
+    challenge: String,
+    approved: Boolean,
+): String = if (transport == NearbyTransport.NFC) {
+    "petu-nfc-hello|$requester|$challenge|$approved|${nearbyJson.encodeToString(NearbyProfile.serializer(), responder)}"
+} else bluetoothHelloValue(requester, responder, challenge, approved)
+
 private fun bluetoothApprovalWaitValue(type: String, sender: String, receiver: String, transferId: String, nonce: String): String =
     "petu-bluetooth-approval-wait|$type|$sender|$receiver|$nonce|$transferId"
+
+internal data class NfcSendResult(val delivered: Int, val ready: Boolean)
+
+private fun nfcProofValue(recipient: String, sender: NearbyProfile, challenge: String): String =
+    "petu-nfc-confirm|$recipient|$challenge|${nearbyJson.encodeToString(NearbyProfile.serializer(), sender)}"

@@ -69,7 +69,7 @@ class PeopleViewModelTest {
         whenever(network.bluetoothStatus).thenReturn(MutableStateFlow(BluetoothAvailability.PAUSED))
         val gate = BackupStateGate(RuntimeEnvironment.getApplication())
         val repository = PeopleRepository(dao, profileStore, backupScheduler, gate)
-        return PeopleViewModel(profileStore, repository, network, backupScheduler, ActionFeedback(), gate).also {
+        return PeopleViewModel(profileStore, repository, network, backupScheduler, ActionFeedback(), gate, mock()).also {
             store.put("people", it)
             idle()
         }
