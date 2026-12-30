@@ -34,6 +34,15 @@ The compile-only `bash scripts/preflight.sh` hook is early feedback. Unit tests 
 compile in local preflight and complete local delivery verification. Device UI tests and
 Markdown link checks stay local.
 
+## Review and evidence
+
+Run `python3 -m unittest discover -s tools/review/tests` for the local reviewer.
+The complete local gate records evidence under Git's private directory. Use
+`python3 tools/review/cli.py verification` to obtain the current PR text.
+[Review tooling](tools/review/README.md) covers scoped checks, synthetic
+two-device assertions and matched screenshot comparisons. Keep human inspection
+and physical-device results separate from automated evidence.
+
 ## Minimum automated coverage
 
 These are coverage areas, not additional suites to run alongside `ciUnitTest`.

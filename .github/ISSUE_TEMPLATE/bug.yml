@@ -19,3 +19,8 @@ body:
       description: Include the steps to reproduce the issue and what you expected to happen.
     validations:
       required: true
+  - type: textarea
+    id: regression
+    attributes:
+      label: When does this happen?
+      description: Mention the last working version, affected mini-apps, device or offline conditions and whether restarting helps. Never attach real records.

@@ -1,0 +1,41 @@
+name: Petu readiness
+on:
+  workflow_run:
+    workflows: [Android CI]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  report:
+    if: >-
+      github.repository == 'krishna15898/Petu' &&
+      github.event.workflow_run.path == '.github/workflows/android-ci.yml' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
+      github.event.workflow_run.pull_requests[0].number
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Report current candidate and review evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          EXPECTED: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          sys.path.insert(0, "tools/review")
+          import lifecycle
+          report = lifecycle.readiness(int(os.environ["NUMBER"]))
+          if report["head"] == os.environ["EXPECTED"] and not report["draft"]:
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+                  print("## Petu readiness", file=out)
+                  print("Check local evidence separately before the owner merges.", file=out)
+                  print("```json", json.dumps(report, indent=2), "```", sep="\n", file=out)
+          PY

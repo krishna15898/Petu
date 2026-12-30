@@ -1,0 +1,9 @@
+{
+ "ai":["PETU-RETRY-001","DEVELOPMENT.md","Automatically switch providers after failure","Retain input and wait for explicit Retry"],
+ "backup":["PETU-DATA-001","02-data-and-backup.md","Persist a new preference without exporting it","Restore it from new archives and default older archives"],
+ "sharing":["PETU-SHARE-001","../../TESTING.md","Keep delivery pause only in memory as in PR 183","Reload the persisted pause after process restart"],
+ "concurrency":["PETU-AI-001","../../TESTING.md","Apply late analysis after import","Check generation before committing results"],
+ "ux":["PETU-UI-001","DEVELOPMENT.md","Bare clickable Save text","Use the shared action control"],
+ "release":["PETU-RELEASE-001","SDLC.md","Build a missing APK on main","Refresh the exact PR candidate"],
+ "privacy":["PETU-PRIVACY-001","02-data-and-backup.md","Export device credentials","Exclude secrets from archives"]
+}

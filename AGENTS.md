@@ -51,10 +51,10 @@ needed for the task, plus applicable directory `AGENTS.md` files.
 - For nearby sharing changes use the [local two-device lab](scripts/two-device/README.md).
   Check delivery at the receiver after time on Home and report manual retries.
 - Develop locally/in draft, batch verified changes, resolve conflicts before push.
-  Always mark the completed batch ready and address Codex review. Pass the complete
-  local gate first; all tests and lint stay local. Ready PRs run hosted APK/R8
-  builds and packaged-contract checks only. Main promotes the retained PR APK into
-  a signed Release without recompiling it.
+  Pass the complete local gate before marking the batch ready. Address Petu
+  review and human feedback. Tests and lint stay local. The advisory reviewer
+  runs independently of ready PR APK/R8 builds and packaged-contract checks.
+  Main promotes the retained PR APK into a signed Release without recompiling it.
   Retain all unit tests. Read SDLC's release/signing procedure.
 - Poll review comments, iterate and resolve satisfied threads. Save reusable accepted
   feedback. Ask the owner when a comment conflicts with saved instructions.

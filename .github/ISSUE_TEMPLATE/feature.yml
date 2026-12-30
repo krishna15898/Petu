@@ -8,3 +8,15 @@ body:
       description: Describe the task and what makes it difficult today. Use invented examples for personal records.
     validations:
       required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How will we know it works?
+      description: Give an example of the expected result and what should happen offline or after failure.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Which areas could change?
+      description: Include affected mini-apps, shared behavior, stored data, backups, permissions, privacy and device checks if known. Use invented data.
