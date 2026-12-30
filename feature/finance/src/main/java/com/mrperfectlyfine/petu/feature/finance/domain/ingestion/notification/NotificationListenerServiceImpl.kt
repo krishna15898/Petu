@@ -38,12 +38,6 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    override fun onCreate() {
-        PetuDiagnostics.event("finance.listener", "create_started")
-        super.onCreate()
-        PetuDiagnostics.event("finance.listener", "create_completed")
-    }
-
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
@@ -59,7 +53,6 @@ class NotificationListenerServiceImpl : NotificationListenerService() {
                 // This is a system IPC. A reconnect must not block the service's
                 // main-thread callback while Android builds the active snapshot.
                 val active = activeNotifications.orEmpty()
-                PetuDiagnostics.status("finance.listener", "active_snapshot_size", active.size)
                 active.forEach { notification -> scope.launch { capture(notification, generation) } }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: SecurityException) { PetuDiagnostics.failure("finance.ingest", "notification_access_changed", error) }
