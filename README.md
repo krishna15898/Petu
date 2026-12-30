@@ -81,7 +81,8 @@ batch. All test execution and lint stay local. Ready PR CI builds debug/release
 APKs and checks packaged contracts, then retains the verified unsigned release APK
 and its provenance as a required Actions artifact.
 
-After the owner merges to main, CI validates that saved candidate, signs it with
+After the merge, the owner separately approves the exact main commit for release.
+CI validates the saved candidate, signs it with
 the existing production identity and publishes a signed GitHub Release. Main never
 rebuilds the APK; missing, expired or stale candidates require an explicit refresh.
 PR builds never receive production signing credentials. See the

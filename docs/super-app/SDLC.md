@@ -37,13 +37,14 @@ before each batched push. Return to draft before further planned development.
 
 Ready PRs targeting `main` run `Android CI` APK builds automatically on open,
 synchronization, reopen and readiness. When a stacked PR merges into another PR's
-branch, the updated PR targeting `main` builds the combined changes. The signed
-GitHub release is published after that PR merges into `main`.
+branch, the updated PR targeting `main` builds the combined changes. The owner
+separately approves the exact commit on `main` for a signed GitHub release.
 Draft PRs skip Android jobs; returning to draft cancels
 obsolete verification. Labels do not start or cancel CI. Explicit manual dispatch
-can verify APKs too. Main merges skip `verify-pr` entirely and promote the retained PR APK without
-running Gradle or compiling any APK. Superseded PR runs cancel; main runs
-serialize so publication is not interrupted.
+can verify APKs too. The release dispatch promotes the retained PR APK without
+running Gradle or compiling any APK. Superseded PR runs cancel. GitHub runs one
+approved publication job at a time. A new pending publication job can replace an
+earlier pending job.
 
 All unit, helper, integration, instrumentation and device tests run locally only,
 as does lint. Keep every retained test; removing hosted execution never removes
@@ -62,7 +63,7 @@ credential is a compiled CI input.
 Owner-controlled same-repository producers remain required for promotion. PR jobs
 never receive production signing credentials.
 
-After merge, CI validates source/input fingerprints and the exact successful PR
+After owner approval, CI validates source/input fingerprints and the exact successful PR
 artifact, signs with the existing production key and publishes a signed Release.
 The main job never rebuilds a missing or stale candidate. PR jobs cannot publish.
 Retain candidate artifacts for three days; use an owner manual run from main with
@@ -152,15 +153,10 @@ Petu and your fork stay out of each other's Nearby results.
 
 ## Release procedure
 
-The normal delivery path is local verification → ready PR hosted checks/review →
-owner-initiated merge → automatic signed Release. Do not merge without authority.
-Only the owner can trigger the main signing job through a push or rerun it.
-Use the owner account for the merge when a GitHub Release is expected.
-For a merge that should create no GitHub Release, apply `release:skip` to
-the PR before merging and leave the label in place. The PR still runs its normal
-verification. The main release planner skips tagging, signing, and publishing for
-that merged PR.
-Local-only unsigned Release staging and manual signing dispatch are retired.
+The normal delivery path is local verification → ready PR hosted checks and
+review → authorized merge → owner approval → signed Release.
+For PRs that must remain ineligible for release, keep the `release:skip` label.
+Normal PR verification still runs. Local-only unsigned Release staging is retired.
 
 1. Run all retained unit/helper tests, affected integrations/device acceptance,
    production/unit/androidTest compilation, R8, lint and package checks locally.
@@ -171,9 +167,13 @@ Local-only unsigned Release staging and manual signing dispatch are retired.
    The version code is 1000 plus the workflow run number, above old local deliveries.
    Before merging, confirm that `verify-pr` succeeded for the current PR revision
    and that the matching candidate artifact is still available.
-3. After an authorized merge, main selects the exact successful owner-built PR/head
+3. To approve a production release, open **Actions → Android CI → Run workflow**
+   on `main`. Enter the full merged commit SHA in **approve_release_sha** and
+   leave **pr_number** empty. Approve the release before merging another PR.
+   Only the repository owner's account can start or rerun publication.
+   Main selects the exact successful owner-built PR/head
    candidate with matching source-tree/input fingerprints and intact bytes. Skip
-   an obsolete push if newer main has different build inputs. Reject
+   an obsolete release if newer main has different build inputs. Reject
    stale versions, expired/missing artifacts or changed public configuration before signing.
    Main does not run Gradle or compile a fallback. Refresh the PR candidate before
    merging when needed; explicit manual dispatch from main accepts `pr_number` for

@@ -6,12 +6,15 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       pr_number:
         description: Optional PR number for an owner-built or refreshed release candidate
+        required: false
+        type: string
+        default: ''
+      approve_release_sha:
+        description: Exact merged main SHA to approve for GitHub release. Leave PR number empty.
         required: false
         type: string
         default: ''
@@ -22,8 +25,15 @@ permissions:
 concurrency:
   # A delayed draft synchronize event must not cancel the ready build. Actual
   # converted_to_draft events still share the active group and cancel old work.
-  group: android-verification-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && (inputs.pr_number || 'manual')) || github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.draft && github.event.action != 'converted_to_draft' && 'draft' || 'active' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.pr_number != '') }}
+  # Approval invocations get their own group until the authorized job takes its lock.
+  group: >-
+    ${{ github.event_name == 'workflow_dispatch' && inputs.approve_release_sha != '' &&
+        format('android-approval-{0}', github.run_id) ||
+        format('android-verification-{0}-{1}',
+          github.event.pull_request.number || inputs.pr_number || 'manual',
+          github.event_name == 'pull_request' && github.event.pull_request.draft &&
+          github.event.action != 'converted_to_draft' && 'draft' || 'active') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.approve_release_sha == '' && inputs.pr_number != '') }}
 
 defaults:
   run:
@@ -38,7 +48,7 @@ jobs:
     # A delayed skipped draft event must not mask the successful ready-PR check.
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'draft-no-build' || 'verify-pr' }}
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && inputs.approve_release_sha == '') ||
       (github.event_name == 'pull_request' && github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -147,17 +157,24 @@ jobs:
 
   publish-main:
     if: >-
-      github.event_name == 'push' &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.approve_release_sha != '' &&
+      inputs.pr_number == '' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'krishna15898/Petu' &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner
+    concurrency:
+      group: petu-github-apk-publication
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
       pull-requests: read
       actions: read
+    env:
+      APPROVED_RELEASE_SHA: ${{ inputs.approve_release_sha }}
     steps:
       - name: Checkout verified main source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

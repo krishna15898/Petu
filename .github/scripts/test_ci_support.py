@@ -163,6 +163,32 @@ class PlanningTest(unittest.TestCase):
                 self.assertTrue(CI.load_plan()["required"])
                 self.assertEqual(api.call_args.args[0], f"repos/{REPO}/releases?per_page=30")
 
+    def test_dispatch_publication_keeps_exact_merged_pr_eligibility(self):
+        with tempfile.TemporaryDirectory() as root:
+            event = Path(root, "event.json")
+            event.write_text("{}")
+            env = {"GITHUB_EVENT_PATH": str(event), "GITHUB_EVENT_NAME": "workflow_dispatch",
+                   "GITHUB_REPOSITORY": REPO, "GITHUB_SHA": MERGE, "RUNNER_TEMP": root,
+                   "GITHUB_OUTPUT": str(Path(root, "output"))}
+            for labels, files, existing_release, expected in (
+                ([], [{"filename": "README.md"}], False, False),
+                ([], [{"filename": "README.md", "previous_filename": "app/build.gradle.kts"}], False, True),
+                ([{"name": "release:skip"}], [{"filename": CI.WORKFLOW}], False, False),
+                ([], [{"filename": CI.WORKFLOW}], True, False),
+            ):
+                with self.subTest(labels=labels, files=files, existing_release=existing_release), \
+                        patch.dict(os.environ, env, clear=True), patch.object(CI, "run", return_value=HEAD), \
+                        patch.object(CI, "changed_paths", return_value=["README.md"]), \
+                        patch.object(CI, "source_fingerprint", return_value="f"), patch.object(CI, "summary"), \
+                        patch.object(CI, "api", side_effect=[
+                            [dict(pr_data(), labels=labels)], files,
+                            [dict(draft=False, tag_name="v1.0.0", target_commitish=MERGE)] if existing_release else [],
+                        ]) as api:
+                    CI.plan(publication=True)
+                    self.assertEqual(CI.load_plan()["required"], expected)
+                    api.assert_any_call(f"repos/{REPO}/commits/{MERGE}/pulls?per_page=100")
+                    api.assert_any_call(f"repos/{REPO}/pulls/118/files?per_page=100&page=1")
+
 
 class ConfigurationCacheTest(unittest.TestCase):
     def test_missing_key_disables_persistent_configuration_cache(self):
@@ -419,10 +445,16 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("cache-provider: external", text)
         self.assertNotIn("cache/save", text)
 
-    def test_automatic_release_only_runs_on_verified_main(self):
+    def test_approved_release_only_runs_on_verified_main(self):
         text = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
-        release = text.split("  publish-main:\n", 1)[1]
-        self.assertIn("github.event_name == 'push'", release)
+        verify, release = text.split("  publish-main:\n", 1)
+        self.assertNotIn("  push:", verify)
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.approve_release_sha == ''", verify)
+        self.assertIn("github.event_name == 'workflow_dispatch'", release)
+        self.assertIn("inputs.approve_release_sha != ''", release)
+        self.assertIn("inputs.pr_number == ''", release)
+        self.assertIn("github.actor == github.repository_owner", release)
+        self.assertIn("github.triggering_actor == github.repository_owner", release)
         self.assertIn("github.ref == 'refs/heads/main'", release)
         self.assertIn("github.repository == 'krishna15898/Petu'", release)
         self.assertNotIn("needs:", release)
@@ -431,6 +463,17 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertNotIn("release_delivery.py sign", text)
         self.assertNotIn("actions/upload-artifact", release)
         self.assertNotIn("./gradlew", release)
+
+    def test_publication_concurrency_is_separate_from_verification(self):
+        workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
+        verify, release = workflow.split("  publish-main:\n", 1)
+        self.assertIn("format('android-approval-{0}', github.run_id)", verify)
+        self.assertIn("format('android-verification-{0}-{1}',", verify)
+        self.assertNotIn("petu-github-apk-publication", verify)
+        self.assertIn(
+            "    concurrency:\n      group: petu-github-apk-publication\n      cancel-in-progress: false",
+            release,
+        )
 
     def test_required_check_enforces_event_specific_results(self):
         workflow = Path(__file__).parents[1] / "workflows/android-ci.yml"

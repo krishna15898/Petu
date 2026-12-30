@@ -14,10 +14,11 @@ these explicit assumptions instead of generating a fresh model each review.
 - Sensitive data: transactions, notification history from other apps, rules, meal text/photos, period
   and symptom history, profiles/shared expenses, and exported archives.
 - Secrets: provider keys, OAuth grants, backup password and peer private key on the
-  device; release signing credentials in trusted main CI only.
+  device. GitHub Actions stores release signing credentials. The GitHub APK
+  signing secrets are repository-scoped.
 - Petu Dev has its own application ID and uses the repository debug key.
-  Anyone with that key can sign a Preview update. Use test data and install
-  Preview builds from trusted branches. The normal release job uses the production signing keys.
+  Anyone with that key can sign a Petu Dev update. Use test data and install
+  Petu Dev builds from trusted branches. The approved release job uses the production signing keys.
 - No Petu server or verified Petu user accounts. Android sandbox, device lock and
   Keystore are trusted. Rooted devices, a compromised OS and an attacker controlling
   an already-unlocked app session are outside this boundary.
