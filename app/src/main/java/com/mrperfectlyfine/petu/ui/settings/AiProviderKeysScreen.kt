@@ -15,15 +15,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -35,8 +37,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,8 +93,7 @@ fun AiProviderKeysScreen(
 
                 ApiKeyField(
                     label = "Gemini API key",
-                    value = uiState.geminiKey,
-                    onValueChange = viewModel::onGeminiKeyChange,
+                    state = viewModel.geminiKey,
                 )
                 if (uiState.geminiHasOverride) {
                     PetuActionButton(onClick = viewModel::clearGeminiOverride) { Text("Remove Gemini key") }
@@ -102,8 +101,7 @@ fun AiProviderKeysScreen(
 
                 ApiKeyField(
                     label = "OpenAI API key",
-                    value = uiState.openAiKey,
-                    onValueChange = viewModel::onOpenAiKeyChange,
+                    state = viewModel.openAiKey,
                 )
                 if (uiState.openAiHasOverride) {
                     PetuActionButton(onClick = viewModel::clearOpenAiOverride) { Text("Remove OpenAI key") }
@@ -111,8 +109,7 @@ fun AiProviderKeysScreen(
 
                 ApiKeyField(
                     label = "Anthropic API key",
-                    value = uiState.anthropicKey,
-                    onValueChange = viewModel::onAnthropicKeyChange,
+                    state = viewModel.anthropicKey,
                 )
                 if (uiState.anthropicHasOverride) {
                     PetuActionButton(onClick = viewModel::clearAnthropicOverride) { Text("Remove Anthropic key") }
@@ -140,20 +137,29 @@ fun AiProviderKeysScreen(
 }
 
 @Composable
-private fun ApiKeyField(label: String, value: String, onValueChange: (String) -> Unit) {
-    var visible by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+private fun ApiKeyField(label: String, state: TextFieldState) {
+    var showKey by remember { mutableStateOf(false) }
+    if (showKey) {
+        AlertDialog(
+            onDismissRequest = { showKey = false },
+            title = { Text(label) },
+            text = { Text(state.text.toString()) },
+            confirmButton = {
+                PetuActionButton(onClick = { showKey = false }) { Text("Hide") }
+            },
+        )
+    }
+    OutlinedSecureTextField(
+        state = state,
         label = { Text(label) },
-        singleLine = true,
         shape = RoundedCornerShape(16.dp),
-        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        // Keep revealed text outside the editable field's selection and text-processing actions.
+        textObfuscationMode = TextObfuscationMode.Hidden,
         trailingIcon = {
-            IconButton(onClick = { visible = !visible }) {
+            IconButton(onClick = { showKey = true }, enabled = state.text.isNotEmpty()) {
                 Icon(
-                    imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                    contentDescription = if (visible) "Hide" else "Show",
+                    imageVector = Icons.Filled.Visibility,
+                    contentDescription = "Show $label",
                     tint = PetuInkMuted,
                 )
             }
