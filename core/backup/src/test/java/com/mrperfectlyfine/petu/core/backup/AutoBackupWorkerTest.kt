@@ -4,6 +4,7 @@ import com.mrperfectlyfine.petu.core.miniapp.BackupContributor
 import com.mrperfectlyfine.petu.core.miniapp.BackupWriteContext
 import com.mrperfectlyfine.petu.core.miniapp.BackupReadContext
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.work.Data
@@ -33,6 +34,49 @@ import org.robolectric.annotation.Config
 @Config(sdk = [29], manifest = Config.NONE, application = Application::class)
 class AutoBackupWorkerTest {
     private val gate by lazy { BackupStateGate(RuntimeEnvironment.getApplication()) }
+
+    @Test fun switchingFolderReleasesOnlyThePreviousGrantAfterSaving() = runBlocking {
+        val resolver = RuntimeEnvironment.getApplication().contentResolver
+        val previous = Uri.parse("content://backup/tree/previous")
+        val replacement = Uri.parse("content://backup/tree/replacement")
+        val unrelated = Uri.parse("content://backup/tree/unrelated")
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        resolver.takePersistableUriPermission(previous, flags)
+        resolver.takePersistableUriPermission(unrelated, flags)
+        val folder = MutableStateFlow(previous.toString())
+        val preferences = preferences()
+        whenever(preferences.folderUri).thenReturn(folder)
+        whenever(preferences.setFolderUri(replacement.toString())).thenAnswer {
+            assertTrue(resolver.persistedUriPermissions.any { it.uri == previous })
+            folder.value = replacement.toString()
+        }
+        preferences.selectBackupFolder(resolver, replacement)
+        preferences.selectBackupFolder(resolver, replacement)
+        verify(preferences).setFolderUri(replacement.toString())
+        assertEquals(setOf(unrelated, replacement), resolver.persistedUriPermissions.map { it.uri }.toSet())
+    }
+
+    @Test fun folderSaveFailureRestoresPreviouslyHeldAccess() = runBlocking {
+        val resolver = RuntimeEnvironment.getApplication().contentResolver
+        val previous = Uri.parse("content://backup/tree/old")
+        val replacement = Uri.parse("content://backup/tree/new")
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        resolver.takePersistableUriPermission(previous, flags)
+        resolver.takePersistableUriPermission(replacement, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val preferences = preferences()
+        whenever(preferences.folderUri).thenReturn(flowOf(previous.toString()))
+        whenever(preferences.setFolderUri(replacement.toString())).thenThrow(IllegalStateException("synthetic"))
+        try {
+            preferences.selectBackupFolder(resolver, replacement)
+            fail("The failed preference write must be reported")
+        } catch (failure: IllegalStateException) {
+            assertEquals("synthetic", failure.message)
+        }
+        val grants = resolver.persistedUriPermissions.associateBy { it.uri }
+        assertTrue(grants.getValue(previous).isWritePermission)
+        assertTrue(grants.getValue(replacement).isReadPermission)
+        assertFalse(grants.getValue(replacement).isWritePermission)
+    }
 
     private fun parameters(explicitRetry: Boolean = false, expectedGeneration: Long? = null): WorkerParameters = mock<WorkerParameters>().also {
         val input = Data.Builder().putBoolean(AutoBackupWorker.KEY_EXPLICIT_RETRY, explicitRetry)
