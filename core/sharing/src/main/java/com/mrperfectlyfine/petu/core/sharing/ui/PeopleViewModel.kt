@@ -11,6 +11,7 @@ import com.mrperfectlyfine.petu.core.ui.mvi.PetuViewModel
 import com.mrperfectlyfine.petu.core.sharing.data.model.SavedPerson
 import com.mrperfectlyfine.petu.core.sharing.domain.NearbySharingNetwork
 import com.mrperfectlyfine.petu.core.sharing.domain.NearbyPeer
+import com.mrperfectlyfine.petu.core.sharing.domain.NearbyNfcTap
 import com.mrperfectlyfine.petu.core.sharing.domain.BluetoothAvailability
 import com.mrperfectlyfine.petu.core.sharing.domain.PeopleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,6 +43,7 @@ class PeopleViewModel @Inject constructor(
     private val autoBackupScheduler: AutoBackupScheduler,
     private val feedback: ActionFeedback,
     private val stateGate: BackupStateGate,
+    internal val nfcTap: NearbyNfcTap,
 ) : PetuViewModel<PeopleUiState, PeopleEffect>(PeopleUiState()) {
     init {
         viewModelScope.launch {

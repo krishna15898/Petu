@@ -88,6 +88,23 @@ Record first-attempt failures separately from manual Retry. A TCP echo or
 an outbox entry alone cannot prove delivery. Check two same-name devices
 stay distinguishable and that settlement photos match their respective IDs.
 
+For NFC, use two NFC-capable physical phones on the same Petu edition. The
+receiver needs host card emulation. The emulator lab checks Wi-Fi and Bluetooth.
+Use the NFC transport tests for APDU framing and authenticated delivery if a
+physical tap is unavailable. Record actual phone-to-phone verification separately.
+
+1. Turn Wi-Fi and Bluetooth off, leave NFC enabled, and open **People & sharing →
+   Share by NFC** on both phones. Select **Send by tap** and **Receive by tap**,
+   then hold the backs together until the sender shows a result.
+2. Check that both appear under **Seen nearby**. Attempt a tap before both save
+   each other and verify no domain data arrives. Save each phone on the other.
+3. Queue a synthetic split and a Period invitation, then tap. Verify the split
+   and invitation on the receiver. Accept the invitation and switch roles to
+   deliver the acceptance. Verify consented history and a subsequent removal.
+4. Interrupt a transfer by separating or locking the phones. Verify that a
+   transport error stays paused until explicit Retry in the owning mini app.
+   Tap again and verify the receiver applies each transfer only once.
+
 Use two phones running the same Petu edition and synthetic records. On both,
 enable Nearby sharing and allow Bluetooth access. On Android 10 or 11 enable
 Location and keep Petu visible.
