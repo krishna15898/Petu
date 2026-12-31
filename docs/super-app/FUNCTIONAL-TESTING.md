@@ -106,7 +106,8 @@ physical tap is unavailable. Record actual phone-to-phone verification separatel
    each other and verify no domain data arrives. Save each phone on the other.
 3. Queue a synthetic split and a Period invitation, then tap. Verify the split
    and invitation on the receiver. Accept the invitation and switch roles to
-   deliver the acceptance. Verify consented history and a subsequent removal.
+   deliver the acceptance. If the invitation receipt was lost, verify the
+   acceptance clears its retry state. Verify consented history and a subsequent removal.
 4. Interrupt a transfer by separating or locking the phones. Verify that a
    transport error stays paused until explicit Retry in the owning mini app.
    Tap again and verify the receiver applies each transfer only once.

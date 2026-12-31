@@ -287,6 +287,11 @@ class PeriodPartnerRepository @Inject constructor(
             PeriodPartnerBody.Accept -> {
                 if (link == null || link.status !in listOf(PeriodPartnerLink.OUTGOING, PeriodPartnerLink.ACCEPTED)) return false
                 if (link.peerStreamId != null && link.peerStreamId != transfer.senderStreamId) return false
+                // The authenticated acceptance confirms delivery even if the invite receipt was lost.
+                val invitation = dao.firstDelivery(link.linkId)
+                if (invitation != null && invitation.isInvitation() && invitation.status != PeriodPartnerDelivery.DELIVERED) {
+                    dao.putDelivery(invitation.copy(status = PeriodPartnerDelivery.DELIVERED, error = null))
+                }
                 dao.putLink(link.copy(status = PeriodPartnerLink.ACCEPTED, peerStreamId = transfer.senderStreamId))
             }
             PeriodPartnerBody.Decline -> {
@@ -378,12 +383,17 @@ class PeriodPartnerRepository @Inject constructor(
         if (changed) scheduler.requestBackup()
     }
 
-    /** Convert existing two-way links without changing the invite or wire format. */
+    /** Reconcile persisted accepted links and enforce one-way sharing. */
     private suspend fun enforceSharingDirection(): Boolean {
         val local = profiles.ensureDeviceId()
         var changed = false
         for (link in dao.links().filter { it.status == PeriodPartnerLink.ACCEPTED && it.localDeviceId == local }) {
-            if (isInviter(link.linkId)) {
+            val invitation = dao.firstDelivery(link.linkId)
+            if (invitation != null && invitation.isInvitation()) {
+                if (invitation.status != PeriodPartnerDelivery.DELIVERED) {
+                    dao.putDelivery(invitation.copy(status = PeriodPartnerDelivery.DELIVERED, error = null))
+                    changed = true
+                }
                 if (link.remoteSharing) {
                     dao.clearRecords(link.linkId)
                     dao.putLink(link.copy(remoteSharing = false))
@@ -407,9 +417,8 @@ class PeriodPartnerRepository @Inject constructor(
     }
 
     suspend fun markFailed(id: String, waitingForApproval: Boolean = false) {
-        dao.delivery(id)?.let { dao.putDelivery(it.copy(status = PeriodPartnerDelivery.FAILED,
-            error = if (waitingForApproval) APPROVAL_REQUIRED else "Couldn't sync with your partner. Choose Retry when you're nearby.")) }
-        scheduler.requestBackup()
+        val error = if (waitingForApproval) APPROVAL_REQUIRED else "Couldn't sync with your partner. Choose Retry when you're nearby."
+        if (dao.failUndelivered(id, error) > 0) scheduler.requestBackup()
     }
 
     suspend fun blockForeignDelivery(id: String) {
