@@ -372,7 +372,6 @@ class Lifecycle(unittest.TestCase):
             with (
                 patch.dict(os.environ),
                 patch.object(lifecycle, "api", side_effect=[pr, artifact, jobs, latest]),
-                patch.object(lifecycle, "comments", return_value=None),
                 patch.object(lifecycle, "git_api_query", return_value="{}"),
                 patch.object(lifecycle, "revision", side_effect=["other", merge, BASE, HEAD]),
                 patch.object(lifecycle.subprocess, "run"),

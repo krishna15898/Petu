@@ -3,14 +3,13 @@
 import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from hosted import api, comments
+from hosted import api
 from router import ROOT, git, revision, tree, working
 
 sys.path.insert(0, str(ROOT / ".github/scripts"))
@@ -119,10 +118,7 @@ def readiness(number):
     os.environ["GITHUB_REPOSITORY"] = REPO
     pr = api(f"pulls/{number}")
     base, head = pr["base"]["sha"], pr["head"]["sha"]
-    comment = (comments(number) or {}).get("body", "")
     body = pr["body"] or ""
-    current_comment = f"head={head} base={base} mode=ready" in comment
-    findings = re.search(r"(\d+) potential findings", comment) if current_comment else None
     result = dict(
         release_skip=any(label["name"] == "release:skip" for label in pr.get("labels", [])),
         head=head,
@@ -131,8 +127,6 @@ def readiness(number):
         state=pr["state"],
         release_bump=candidate.release_bump(pr),
         notes_present=bool(notes.clean_markdown(notes.section(body, "Release notes"))),
-        review_complete=f"head={head} base={base} mode=ready state=complete" in comment,
-        potential_findings=int(findings[1]) if findings else "unavailable",
         local_evidence=verification()
         if head == revision("HEAD") and not git("status", "--porcelain")
         else "unavailable for this checkout",

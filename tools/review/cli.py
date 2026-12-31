@@ -33,7 +33,6 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 done
 if [[ "$review" == false ]]; then exit 0; fi
 python3 tools/review/cli.py guard --base origin/main
-python3 tools/review/cli.py review --base origin/main
 """)
     path.chmod(0o755)
     return str(path)
