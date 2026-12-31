@@ -11,7 +11,24 @@ val unitTestForks = providers.gradleProperty("petu.unitTestForks").map { value -
     value.toInt()
 }.orElse(1)
 val guavaJreVersion = libs.versions.guavaJre.get()
+// AGP resolves its lint tool separately from build-logic. Keep these constraints
+// off Android runtime classpaths and let newer compatible versions win.
+val lintHostConstraints = listOf(
+    "com.google.guava:guava:$guavaJreVersion",
+    "org.apache.commons:commons-lang3:${libs.versions.hostCommonsLang.get()}",
+    "org.apache.httpcomponents:httpclient:${libs.versions.hostHttpClient.get()}",
+    "org.bouncycastle:bcpkix-jdk18on:${libs.versions.hostBouncyCastle.get()}",
+    "org.bouncycastle:bcprov-jdk18on:${libs.versions.hostBouncyCastle.get()}",
+)
 subprojects {
+    val projectConstraints = dependencies.constraints
+    configurations.matching { it.name == "androidLintTool" }.configureEach {
+        for (coordinate in lintHostConstraints) {
+            projectConstraints.add(name, coordinate) {
+                because("Apply the build host security floors to Android lint")
+            }
+        }
+    }
     tasks.withType<Test>().configureEach {
         maxParallelForks = unitTestForks.get()
     }
