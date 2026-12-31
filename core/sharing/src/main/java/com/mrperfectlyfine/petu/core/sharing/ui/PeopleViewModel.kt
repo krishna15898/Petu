@@ -24,6 +24,7 @@ data class PeopleUiState(
     val profile: LocalProfile = LocalProfile(),
     val people: List<SavedPerson> = emptyList(),
     val nearbyPeople: Map<String, NearbyPeer> = emptyMap(),
+    val recentNfcPeer: NearbyPeer? = null,
     val wifi: String = "Wi-Fi paused",
     val bluetooth: BluetoothAvailability = BluetoothAvailability.PAUSED,
     val status: String = "Nearby sharing is off",
@@ -53,11 +54,14 @@ class PeopleViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            combine(network.nearbyPeers, network.status, network.wifiStatus, network.bluetoothStatus) { peers, status, wifi, bluetooth ->
-                PeopleConnections(peers.associateBy { it.id }, status, wifi, bluetooth)
+            combine(network.nearbyPeers, network.recentNfcPeer, network.status, network.wifiStatus, network.bluetoothStatus) { peers, nfc, status, wifi, bluetooth ->
+                PeopleConnections(peers.associateBy { it.id }, nfc?.peer, status, wifi, bluetooth)
             }.collect { connection ->
                 setState {
-                    copy(nearbyPeople = connection.people, status = connection.status, wifi = connection.wifi, bluetooth = connection.bluetooth)
+                    copy(
+                        nearbyPeople = connection.people, recentNfcPeer = connection.nfcPeer,
+                        status = connection.status, wifi = connection.wifi, bluetooth = connection.bluetooth,
+                    )
                 }
             }
         }
@@ -85,7 +89,8 @@ class PeopleViewModel @Inject constructor(
 
     fun forgetPerson(deviceId: String) = action {
         sharing.forgetPerson(deviceId)
-        feedback.show("Person removed from saved people")
+        network.forgetNfcSighting(deviceId)
+        feedback.show("Person removed")
     }
 
     private fun action(block: suspend () -> Unit) {
@@ -111,6 +116,7 @@ class PeopleViewModel @Inject constructor(
 
 private data class PeopleConnections(
     val people: Map<String, NearbyPeer>,
+    val nfcPeer: NearbyPeer?,
     val status: String,
     val wifi: String,
     val bluetooth: BluetoothAvailability,

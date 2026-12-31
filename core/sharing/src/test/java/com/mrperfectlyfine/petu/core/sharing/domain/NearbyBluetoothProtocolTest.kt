@@ -154,6 +154,8 @@ class NearbyBluetoothProtocolTest {
         assertEquals(NfcSendResult(0, ready = false), alice.network.sendByNfc(alice.generation, first))
         assertNotNull(alice.people.person(bob.profile.deviceId))
         assertNotNull(bob.people.person(alice.profile.deviceId))
+        assertEquals(bob.profile.deviceId, alice.network.recentNfcPeer.value?.peer?.id)
+        assertEquals(alice.profile.deviceId, bob.network.recentNfcPeer.value?.peer?.id)
         assertNull(alice.people.savedPerson(bob.profile.deviceId))
         assertNull(bob.people.savedPerson(alice.profile.deviceId))
         assertTrue(receivedSplit.receipts.isEmpty())
@@ -184,6 +186,37 @@ class NearbyBluetoothProtocolTest {
         second(NearbyRequest(type = "hello", sender = alice.profile, transferId = UUID.randomUUID().toString()))
         assertTrue(runCatching { second(checkNotNull(proof)) }.isFailure)
         assertNull(bob.people.savedPerson(alice.profile.deviceId))
+    }
+
+    @Test fun reapprovingAForgottenDeviceReusesThePeerIdForNewSplits() = runBlocking {
+        val send = Journal("split")
+        val received = Journal("split")
+        val alice = device("Alice", send)
+        val bob = device("Bob", received)
+        approve(alice, bob)
+        approve(bob, alice)
+        val original = checkNotNull(alice.people.savedPerson(bob.profile.deviceId))
+        suspend fun tap() = alice.network.sendByNfc(
+            alice.generation, bob.network.openNfcContact(bob.generation) { _, _ -> },
+        )
+        send.pending = NearbyTransfer("first", alice.profile.deviceId, original.deviceId, "lunch", "receipt:lunch")
+        assertEquals(NfcSendResult(1, ready = true), tap())
+
+        alice.people.forgetPerson(original.deviceId)
+        assertNull(alice.people.savedPerson(original.deviceId))
+        assertEquals(original.publicKey, alice.people.person(original.deviceId)?.publicKey)
+        send.pending = NearbyTransfer("second", alice.profile.deviceId, original.deviceId, "travel", "receipt:travel")
+        assertEquals(NfcSendResult(0, ready = false), tap())
+        assertEquals(mapOf("first" to "lunch"), received.receipts)
+
+        alice.people.savePerson(original.deviceId, "Work")
+        val saved = checkNotNull(alice.people.savedPerson(original.deviceId))
+        assertEquals(original.deviceId, saved.deviceId)
+        assertEquals(original.publicKey, saved.publicKey)
+        assertEquals("Work", saved.nickname)
+        assertEquals(1, alice.people.backupSnapshot().size)
+        assertEquals(NfcSendResult(1, ready = true), tap())
+        assertEquals(mapOf("first" to "lunch", "second" to "travel"), received.receipts)
     }
 
     @Test fun aValidProofForADifferentKeyCannotReplaceAPinnedPerson() = runBlocking {

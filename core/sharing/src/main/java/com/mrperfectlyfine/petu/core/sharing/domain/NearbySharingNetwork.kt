@@ -32,6 +32,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.isActive
@@ -70,6 +71,8 @@ data class NearbyPeer(
     val publicKey: String,
     val transports: Set<NearbyTransport>,
 )
+
+internal class NfcSighting(val peer: NearbyPeer)
 
 @Serializable
 internal data class NearbyRequest(
@@ -157,6 +160,8 @@ class NearbySharingNetwork @Inject constructor(
     private val deliveryLock = Mutex()
     private val nearby = MutableStateFlow<List<NearbyPeer>>(emptyList())
     val nearbyPeers: StateFlow<List<NearbyPeer>> = nearby.asStateFlow()
+    private val recentTap = MutableStateFlow<NfcSighting?>(null)
+    internal val recentNfcPeer = recentTap.asStateFlow()
     private val connectionStatus = MutableStateFlow("Nearby sharing is off")
     val status: StateFlow<String> = connectionStatus.asStateFlow()
 
@@ -179,8 +184,14 @@ class NearbySharingNetwork @Inject constructor(
                 }.distinctUntilChanged().collectLatest { (profile, retry, stability) ->
                     try {
                         when {
-                            !stability.isStable -> connectionStatus.value = stability.message ?: "Restore in progress · nearby sharing paused"
-                            !profile.nearbyEnabled -> connectionStatus.value = "Nearby sharing is off"
+                            !stability.isStable -> {
+                                recentTap.value = null
+                                connectionStatus.value = stability.message ?: "Restore in progress · nearby sharing paused"
+                            }
+                            !profile.nearbyEnabled -> {
+                                recentTap.value = null
+                                connectionStatus.value = "Nearby sharing is off"
+                            }
                             else -> {
                                 val local = profile.toNearbyProfile(crypto.publicKeyBase64()).also { it.validate() }
                                 activeSession(SharingSession(local, stability.generation, retry))
@@ -210,6 +221,7 @@ class NearbySharingNetwork @Inject constructor(
         }
         engine = null
         nearby.value = emptyList()
+        recentTap.value = null
         connectionStatus.value = "Nearby sharing is paused"
     }
 
@@ -652,6 +664,7 @@ class NearbySharingNetwork @Inject constructor(
                 authenticatedHelloValue(transport, sender.deviceId, reply.profile, challenge, !reply.waitingForApproval), proof)
         ) return@withStableState false
         if (!people.rememberAuthenticated(reply.profile)) return@withStableState false
+        if (transport == NearbyTransport.NFC) noteNfcSighting(reply.profile)
         if (!reply.waitingForApproval && people.savedPerson(reply.profile.deviceId)?.publicKey == reply.profile.publicKey) {
             domains.values.forEach { it.peerApproved(reply.profile.deviceId) }
         }
@@ -659,6 +672,21 @@ class NearbySharingNetwork @Inject constructor(
     }
 
     internal fun captureNfcGeneration(): Long = stateGate.captureCommandGeneration()
+
+    private fun noteNfcSighting(profile: NearbyProfile) {
+        val sighting = NfcSighting(NearbyPeer(
+            profile.deviceId, profile.name, profile.photoBase64, profile.publicKey, setOf(NearbyTransport.NFC),
+        ))
+        recentTap.value = sighting
+        scope.launch {
+            delay(NFC_SIGHTING_MS)
+            recentTap.compareAndSet(sighting, null)
+        }
+    }
+
+    internal fun forgetNfcSighting(deviceId: String) {
+        recentTap.update { it?.takeUnless { sighting -> sighting.peer.id == deviceId } }
+    }
 
     internal suspend fun sendByNfc(
         generation: Long,
@@ -712,6 +740,7 @@ class NearbySharingNetwork @Inject constructor(
                         require(crypto.verifyProof(profile.publicKey, nfcProofValue(local.deviceId, profile, challenge),
                             requireNotNull(request.payloadBase64)))
                         require(people.rememberAuthenticated(profile))
+                        noteNfcSighting(profile)
                         peer = profile
                         onReceived(profile.name, false)
                         NearbyReply(ok = true, profile = local.copy(photoBase64 = null), transferId = challenge)
@@ -995,6 +1024,7 @@ class NearbySharingNetwork @Inject constructor(
         return resolved
     }
     private companion object {
+        const val NFC_SIGHTING_MS = 120_000L
         const val WIFI_READY = "Wi-Fi available"
     }
 }

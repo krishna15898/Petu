@@ -102,7 +102,7 @@ physical tap is unavailable. Record actual phone-to-phone verification separatel
    Connections → Share by NFC** on both phones. Verify the receiver starts
    listening automatically. Select **Send by tap** on the other phone, then
    hold the backs together until the sender shows a result.
-2. Check that both appear under **Seen nearby**. Attempt a tap before both save
+2. Check that both appear under **Online nearby**. Attempt a tap before both save
    each other and verify no domain data arrives. Save each phone on the other.
 3. Queue a synthetic split and a Period invitation, then tap. Verify the split
    and invitation on the receiver. Accept the invitation and switch roles to
@@ -111,6 +111,9 @@ physical tap is unavailable. Record actual phone-to-phone verification separatel
 4. Interrupt a transfer by separating or locking the phones. Verify that a
    transport error stays paused until explicit Retry in the owning mini app.
    Tap again and verify the receiver applies each transfer only once.
+5. Edit a saved nickname, then remove the person and confirm the warning.
+   Verify the existing settlement and re-pair the same device. Send another
+   split and check that both shares appear under one settlement.
 
 Use two phones running the same Petu edition and synthetic records. On both,
 enable Nearby sharing and allow Bluetooth access. On Android 10 or 11 enable

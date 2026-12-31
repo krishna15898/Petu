@@ -766,8 +766,13 @@ Open **People & sharing → Connections → Share by NFC** on both unlocked phon
 The receiver starts listening when the dialog opens and needs Android host card
 emulation. Choose **Send by tap** on the sending phone, then hold the backs
 together. The first contact
-can exchange profiles for **Seen nearby**. Each person must explicitly save
-the other phone. Queue a split, settlement, or Period update in its mini app,
+can exchange profiles for **Online nearby**. Recent NFC contacts appear there
+long enough to be saved. **Saved people** includes contacts whose devices are
+offline and supports editing their nicknames and revoking approval. Removing a
+person keeps the device ID referenced by past splits and settlements. Saving
+the same device again reuses that ID and requires approval again.
+
+Each person must explicitly save the other phone. Queue a split, settlement, or Period update in its mini app,
 then tap to deliver it. For a reply such as a Period invitation acceptance,
 switch roles on the next tap.
 

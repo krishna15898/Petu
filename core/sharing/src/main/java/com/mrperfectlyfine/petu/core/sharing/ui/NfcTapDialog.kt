@@ -83,7 +83,7 @@ internal fun NfcTapDialog(tap: NearbyNfcTap, onClose: () -> Unit) {
                         val result = tap.send(activity, adapter) { status = "Connected. Keep the backs together." }
                         status = when {
                             result == null -> "The tap timed out. Choose Send by tap to try again."
-                            !result.ready -> "Save each other under Seen nearby, then tap again to send."
+                            !result.ready -> "Save each other under Online nearby, then tap again to send."
                             result.delivered == 0 -> "No updates confirmed. Check pending shares in Spends or Period."
                             result.delivered == 1 -> "1 update sent."
                             else -> "${result.delivered} updates sent."
@@ -97,7 +97,7 @@ internal fun NfcTapDialog(tap: NearbyNfcTap, onClose: () -> Unit) {
                         status = when {
                             updates == 1 -> "1 update received."
                             updates > 1 -> "$updates updates received."
-                            peer != null -> "Found $peer. Save them under Seen nearby if you haven't already."
+                            peer != null -> "Found $peer. Save them under Online nearby if you haven't already."
                             else -> "No Petu contact completed. Make sure both phones are ready, then try again."
                         }
                     }

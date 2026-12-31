@@ -50,6 +50,11 @@ fun PeopleScreen(
     var removingId by rememberSaveable { mutableStateOf<String?>(null) }
     var showNfc by remember { mutableStateOf(false) }
     var showPairingHelp by rememberSaveable { mutableStateOf(false) }
+    val savedPeople = state.people.filter { it.isSaved }.sortedBy { it.displayName.lowercase() }
+    val onlinePeople = if (state.profile.nearbyEnabled) {
+        state.people.filter { state.routesFor(it).isNotEmpty() }.sortedBy { it.displayName.lowercase() }
+    } else emptyList()
+    val listedPeople = (savedPeople + onlinePeople).distinctBy { it.deviceId }
 
     CollectEffects(viewModel) { effect ->
         when (effect) {
@@ -83,7 +88,7 @@ fun PeopleScreen(
                 Text(
                     "1. Open People & sharing and turn Nearby sharing on on both phones.\n" +
                         "2. Use the same Wi-Fi or enable Bluetooth on both phones. For NFC, open Share by NFC on both phones.\n" +
-                        "3. When the other person appears under Seen nearby, tap them and save them.",
+                        "3. When the other person appears under Online nearby, tap them and save them.",
                 )
             },
             confirmButton = { PetuActionButton(onClick = { showPairingHelp = false }) { Text("Got it") } },
@@ -110,10 +115,12 @@ fun PeopleScreen(
                         enabled = !state.busy,
                         supportingText = { Text("This nickname is private to you.") },
                     )
-                    Text(
-                        "Saving this person approves their device for nearby sharing. Each app asks separately before sharing personal data. Make sure you recognize their profile.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    if (!person.isSaved) {
+                        Text(
+                            "Saving this person approves their device for nearby sharing. Each app asks separately before sharing personal data. Make sure you recognize their profile.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
@@ -123,22 +130,31 @@ fun PeopleScreen(
                     onClick = {
                         submittedEditorId = person.deviceId
                         viewModel.savePerson(person.deviceId, nickname)
-                    }, style = PetuActionStyle.Primary) { Text("Save person") }
+                    }, style = PetuActionStyle.Primary) { Text(if (person.isSaved) "Save nickname" else "Save person") }
             },
             dismissButton = { PetuActionButton(onClick = ::dismissPersonEditor) { Text("Cancel") } },
         )
     }
 
-    state.people.firstOrNull { it.deviceId == removingId }?.let { person ->
+    savedPeople.firstOrNull { it.deviceId == removingId }?.let { person ->
         AlertDialog(
             onDismissRequest = { removingId = null },
-            title = { Text("Remove ${person.deviceLabel(state.people)}?") },
-            text = { Text("You can pair with this person again later.") },
+            title = { Text("Remove ${person.deviceLabel(listedPeople)}?") },
+            text = {
+                Text(
+                    "Petu will forget this person and stop sharing with them. Your old transactions and settlements will stay in your history. " +
+                        "Save the same device again to reconnect it to those records.",
+                )
+            },
             confirmButton = {
-                PetuActionButton(onClick = {
-                    viewModel.forgetPerson(person.deviceId)
-                    removingId = null
-                }, style = PetuActionStyle.Destructive) { Text("Remove") }
+                PetuActionButton(
+                    enabled = !state.busy,
+                    onClick = {
+                        viewModel.forgetPerson(person.deviceId)
+                        removingId = null
+                    },
+                    style = PetuActionStyle.Destructive,
+                ) { Text("Remove") }
             },
             dismissButton = { PetuActionButton(onClick = { removingId = null }) { Text("Cancel") } },
         )
@@ -233,7 +249,7 @@ fun PeopleScreen(
 
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Saved people", modifier = Modifier.weight(1f))
+                SectionLabel("Online nearby", modifier = Modifier.weight(1f))
                 if (state.profile.nearbyEnabled) {
                     FilledTonalIconButton(
                         onClick = viewModel::refreshNearby,
@@ -249,59 +265,84 @@ fun PeopleScreen(
                 }
             }
         }
-        val saved = state.people.filter { it.isSaved }.sortedBy { it.displayName.lowercase() }
-        if (saved.isEmpty()) {
+        if (onlinePeople.isEmpty()) {
             item {
                 Text(
-                    "No saved people yet. Tap Pair a device to connect with someone nearby.",
+                    if (state.profile.nearbyEnabled) "No one is online nearby." else "Turn on Nearby sharing to find people.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        items(saved, key = { "saved:${it.deviceId}" }) { person ->
+        items(onlinePeople, key = { "online:${it.deviceId}" }) { person ->
             PersonRow(
-                person,
-                state.routesFor(person), label = person.deviceLabel(state.people),
+                person, state.routesFor(person), person.deviceLabel(listedPeople),
                 onClick = { openPersonEditor(person.deviceId) },
-                onRemove = { removingId = person.deviceId },
-            )
+            ) {
+                if (person.isSaved) {
+                    Text("Saved", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    PetuActionButton(onClick = { openPersonEditor(person.deviceId) }) { Text("Save") }
+                }
+            }
         }
 
-        val seen = state.people.filterNot { it.isSaved }
-        if (seen.isNotEmpty()) {
-            item { SectionLabel("Seen nearby") }
-            items(seen, key = { "seen:${it.deviceId}" }) { person ->
-                PersonRow(person, state.routesFor(person), label = person.deviceLabel(state.people), onClick = { openPersonEditor(person.deviceId) })
+        item { SectionLabel("Saved people") }
+        if (savedPeople.isEmpty()) {
+            item {
+                Text(
+                    "No saved people yet. Save someone from Online nearby.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        items(savedPeople, key = { "saved:${it.deviceId}" }) { person ->
+            val label = person.deviceLabel(listedPeople)
+            PersonRow(
+                person, state.routesFor(person), label,
+                onClick = { openPersonEditor(person.deviceId) },
+            ) {
+                PetuEditDeleteActions(
+                    itemName = label,
+                    onEdit = { openPersonEditor(person.deviceId) },
+                    onDelete = { removingId = person.deviceId },
+                    deleteDescription = "Remove $label",
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PersonRow(person: SavedPerson, routes: Set<NearbyTransport>, label: String, onClick: () -> Unit, onRemove: (() -> Unit)? = null) {
+private fun PersonRow(
+    person: SavedPerson,
+    routes: Set<NearbyTransport>,
+    label: String,
+    onClick: () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    val status = routes.connectionLabel()
+    val subtitle = if (person.displayName == person.profileName) status else "${person.profileName} · $status"
     PetuOutlineCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
         PetuListRow(
             title = label,
-            subtitle = "${person.profileName} · ${routes.connectionLabel()}",
+            subtitle = subtitle,
             onClick = onClick,
             leading = { PetuAvatar(person.displayName, person.photoBase64) },
-            trailing = {
-                Box(Modifier.padding(start = 12.dp)) {
-                    if (onRemove != null) PetuActionButton(onClick = onRemove, style = PetuActionStyle.Destructive) { Text("Remove") }
-                    else PetuActionButton(onClick = onClick) { Text("Save") }
-                }
-            },
+            trailing = actions,
         )
     }
 }
 
 private fun PeopleUiState.routesFor(person: SavedPerson): Set<NearbyTransport> =
-    nearbyPeople[person.deviceId]?.takeIf { it.publicKey == person.publicKey }?.transports.orEmpty()
+    nearbyPeople[person.deviceId]?.takeIf { it.publicKey == person.publicKey }?.transports
+        ?: recentNfcPeer?.takeIf { it.id == person.deviceId && it.publicKey == person.publicKey }?.transports.orEmpty()
 
 private fun Set<NearbyTransport>.connectionLabel(): String = when {
-    size == 2 -> "Nearby on Wi-Fi and Bluetooth"
+    NearbyTransport.WIFI in this && NearbyTransport.BLUETOOTH in this -> "Nearby on Wi-Fi and Bluetooth"
     NearbyTransport.WIFI in this -> "Nearby on Wi-Fi"
     NearbyTransport.BLUETOOTH in this -> "Nearby on Bluetooth"
+    NearbyTransport.NFC in this -> "Recently tapped by NFC"
     else -> "Offline"
 }
