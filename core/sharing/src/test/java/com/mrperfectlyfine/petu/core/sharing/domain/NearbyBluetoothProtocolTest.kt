@@ -13,6 +13,7 @@ import com.mrperfectlyfine.petu.core.datastore.profile.ProfileStore
 import com.mrperfectlyfine.petu.core.security.DeviceIdentityCrypto
 import com.mrperfectlyfine.petu.core.security.KeyVault
 import com.mrperfectlyfine.petu.core.sharing.data.model.NearbyProfile
+import com.mrperfectlyfine.petu.core.sharing.data.model.SavedPerson
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -217,6 +218,19 @@ class NearbyBluetoothProtocolTest {
         assertEquals(1, alice.people.backupSnapshot().size)
         assertEquals(NfcSendResult(1, ready = true), tap())
         assertEquals(mapOf("first" to "lunch", "second" to "travel"), received.receipts)
+    }
+
+    @Test fun renamingALegacySavedPersonKeepsTheirApprovalAndIdentity() = runBlocking {
+        val alice = device("Alice")
+        val legacy = SavedPerson(UUID.randomUUID().toString(), "Bob", isSaved = true)
+        alice.people.restorePeople(listOf(legacy))
+
+        alice.people.renameSavedPerson(legacy.deviceId, "Family")
+        assertEquals(legacy.copy(nickname = "Family"), alice.people.savedPerson(legacy.deviceId))
+
+        alice.people.forgetPerson(legacy.deviceId)
+        assertTrue(runCatching { alice.people.renameSavedPerson(legacy.deviceId, "Work") }.isFailure)
+        assertNull(alice.people.savedPerson(legacy.deviceId))
     }
 
     @Test fun aValidProofForADifferentKeyCannotReplaceAPinnedPerson() = runBlocking {

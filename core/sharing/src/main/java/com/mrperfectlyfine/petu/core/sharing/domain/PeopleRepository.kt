@@ -37,10 +37,13 @@ class PeopleRepository @Inject constructor(
     suspend fun savedPerson(deviceId: String): SavedPerson? = person(deviceId)?.takeIf { it.isSaved }
 
     suspend fun savePerson(deviceId: String, nickname: String) = stateGate.withStableState {
-        val name = nickname.trim()
-        require(name.length <= 40 && name.none(Char::isISOControl))
         check(deviceId != profiles.ensureDeviceId()) { "This is your own device." }
-        dao.approve(deviceId, name)
+        dao.approve(deviceId, normalizedNickname(nickname))
+        autoBackupScheduler.requestBackup()
+    }
+
+    suspend fun renameSavedPerson(deviceId: String, nickname: String) = stateGate.withStableState {
+        check(dao.renameSavedPerson(deviceId, normalizedNickname(nickname)) == 1) { "This person is no longer saved." }
         autoBackupScheduler.requestBackup()
     }
 
@@ -52,4 +55,8 @@ class PeopleRepository @Inject constructor(
     /** The archive's legacy finance.savedPeople field remains its single authority. */
     suspend fun backupSnapshot(): List<SavedPerson> = stateGate.withStableState { dao.peopleSnapshot().filter { it.isSaved } }
     suspend fun restorePeople(people: List<SavedPerson>) = stateGate.withStableState { dao.replacePeople(people) }
+
+    private fun normalizedNickname(nickname: String): String = nickname.trim().also { name ->
+        require(name.length <= 40 && name.none(Char::isISOControl))
+    }
 }

@@ -20,6 +20,8 @@ interface PeopleDao {
     @Upsert suspend fun upsertPerson(person: SavedPerson)
     @Query("UPDATE saved_people SET nickname = :nickname, isSaved = 1 WHERE deviceId = :deviceId")
     suspend fun savePerson(deviceId: String, nickname: String): Int
+    @Query("UPDATE saved_people SET nickname = :nickname WHERE deviceId = :deviceId AND isSaved = 1")
+    suspend fun renameSavedPerson(deviceId: String, nickname: String): Int
     // Keep the device ID used by existing splits and settlements when revoking approval.
     @Query("UPDATE saved_people SET nickname = '', isSaved = 0 WHERE deviceId = :deviceId") suspend fun forgetPerson(deviceId: String)
     @Query("DELETE FROM saved_people") suspend fun deleteAllPeople()

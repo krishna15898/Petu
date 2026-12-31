@@ -129,7 +129,7 @@ fun PeopleScreen(
                     enabled = !state.busy,
                     onClick = {
                         submittedEditorId = person.deviceId
-                        viewModel.savePerson(person.deviceId, nickname)
+                        viewModel.savePerson(person.deviceId, nickname, editing = person.isSaved)
                     }, style = PetuActionStyle.Primary) { Text(if (person.isSaved) "Save nickname" else "Save person") }
             },
             dismissButton = { PetuActionButton(onClick = ::dismissPersonEditor) { Text("Cancel") } },

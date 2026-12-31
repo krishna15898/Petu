@@ -80,11 +80,16 @@ class PeopleViewModel @Inject constructor(
 
     fun onPersonEditorOpened() = setState { copy(error = null) }
 
-    fun savePerson(deviceId: String, nickname: String) = action {
-        sharing.savePerson(deviceId, nickname)
+    fun savePerson(deviceId: String, nickname: String, editing: Boolean = false) = action {
+        if (editing) {
+            sharing.renameSavedPerson(deviceId, nickname)
+            feedback.show("Nickname saved")
+        } else {
+            sharing.savePerson(deviceId, nickname)
+            feedback.show("Person saved")
+            network.wakePending()
+        }
         sendEffect(PeopleEffect.PersonSaved(deviceId))
-        feedback.show("Person saved")
-        network.wakePending()
     }
 
     fun forgetPerson(deviceId: String) = action {
