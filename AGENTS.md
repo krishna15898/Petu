@@ -56,7 +56,7 @@ needed for the task, plus applicable directory `AGENTS.md` files.
   review passes on the proposed diff. Recheck changed areas after fixes and
   address human feedback before landing. Pass the complete local gate before
   marking the batch ready. Tests and lint stay local.
-  Main promotes the retained PR APK into a signed Release without recompiling it.
+  After explicit owner approval on main, the release workflow signs the retained PR APK without recompiling it.
   Retain all unit tests. Read SDLC's release/signing procedure.
 - Poll review comments, iterate and resolve satisfied threads. Save reusable accepted
   feedback. Ask the owner when a comment conflicts with saved instructions.

@@ -175,13 +175,19 @@ If you distribute your own Dev build, update the Dev package lookup there too.
 Set a distinct automatic backup filename stem and Nearby Wi-Fi service type in
 `PetuInstallation`. Set a distinct Bluetooth discovery UUID for each edition in
 [`NearbyBluetooth.kt`](../../core/sharing/src/main/java/com/mrperfectlyfine/petu/core/sharing/domain/NearbyBluetooth.kt).
+Give each edition a distinct NFC application identifier (AID). Change
+`petu_nfc_aid` in the [standard resources](../../core/sharing/src/main/res/values/petu_nfc.xml)
+and the [Dev override](../../app/src/dev/res/values/petu_nfc.xml). Both the NFC reader
+and the receiving service use that value.
 When enabling an integration that registers Android apps, register your fork's
 application ID and signing certificate with that provider.
 
 Check that the official app and your fork can install side by side. Open each
 edition's People link, test automatic backups in a shared test folder, and verify
 Nearby delivery between two installations of your fork. Verify that official
-Petu and your fork stay out of each other's Nearby results.
+Petu and your fork stay out of each other's Nearby results. On NFC-capable
+phones, check that a tap works within one edition and that tapping the other
+edition exchanges no profile or queued data.
 
 ## Release procedure
 
