@@ -64,9 +64,7 @@ Keep the workflow path stable because Android upgrades use its run number. See [
 
 ## Petu review
 
-The separate advisory reviewer may process draft and ready PRs against any base.
-Run only trusted main tools. Treat submitted Git objects, model text and artifacts
-as untrusted data. Never check out PR content in these jobs, execute it or expose
-signing or provider credentials. Only the publisher can update a PR comment.
-Keep review independent of Android CI and publication. Run the local reviewer
-tests in addition to the workflow checks above when changing it.
+Run [specialist reviews](../tools/review/README.md) from a development session.
+Keep AI inference out of Actions. Readiness stays read-only and reports current
+candidate and landing evidence. Run the local reviewer tests in addition to the
+workflow checks above when changing review tooling.

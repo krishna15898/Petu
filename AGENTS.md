@@ -9,6 +9,7 @@ needed for the task, plus applicable directory `AGENTS.md` files.
 | Task / question | Read next |
 | --- | --- |
 | Change loop, branches, reviews, CI budget, releases | [SDLC](docs/super-app/SDLC.md) |
+| Specialist code review with your AI agent | [Petu reviewer](tools/review/README.md) |
 | Coding conventions, product rules, shared UI, fail-fast behavior | [Development](docs/super-app/DEVELOPMENT.md) |
 | Plans, delivery status, active work and blockers | maintainer's private project workspace — verify live Git/PR state |
 | Reusable pitfalls and measured workflow findings | [Learnings](docs/super-app/LEARNINGS.md) — relevant chapter only |
@@ -51,9 +52,10 @@ needed for the task, plus applicable directory `AGENTS.md` files.
 - For nearby sharing changes use the [local two-device lab](scripts/two-device/README.md).
   Check delivery at the receiver after time on Home and report manual retries.
 - Develop locally/in draft, batch verified changes, resolve conflicts before push.
-  Pass the complete local gate before marking the batch ready. Address Petu
-  review and human feedback. Tests and lint stay local. The advisory reviewer
-  runs independently of ready PR APK/R8 builds and packaged-contract checks.
+  Before opening or updating a ready PR, run the applicable Petu specialist
+  review passes on the proposed diff. Recheck changed areas after fixes and
+  address human feedback before landing. Pass the complete local gate before
+  marking the batch ready. Tests and lint stay local.
   After explicit owner approval on main, the release workflow signs the retained PR APK without recompiling it.
   Retain all unit tests. Read SDLC's release/signing procedure.
 - Poll review comments, iterate and resolve satisfied threads. Save reusable accepted
