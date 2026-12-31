@@ -6,6 +6,7 @@ plugins {
 
 android {
     namespace = "com.mrperfectlyfine.petu.feature.nutrition"
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 dependencies {
