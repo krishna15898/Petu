@@ -18,8 +18,9 @@ For code changes:
    package and lint gates in [TESTING.md](TESTING.md) before a batched push.
    Preflight is early feedback, not a replacement for these checks. Ready PR CI
    builds APKs and checks packaged contracts only; all tests and lint stay local.
-   After an authorized merge, main signs and publishes the retained PR APK without
-   rebuilding it.
+   After merge, the owner can approve the exact commit for release. The workflow
+   signs and publishes the retained PR APK without rebuilding it. A PR labeled
+   `release:skip` stays ineligible for publication.
 5. Keep the PR's **Release notes** section concrete and user-facing; those bullets are
    published directly in the next semantic GitHub Release.
 6. Update the relevant living docs in the same PR when behavior or architecture changes.

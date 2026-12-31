@@ -13,24 +13,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.mrperfectlyfine.petu.core.designsystem.theme.AppTint
 import com.mrperfectlyfine.petu.core.designsystem.theme.PetuCardOnCream
 import com.mrperfectlyfine.petu.core.designsystem.theme.PetuHairline
-
-/** The rounded pastel card every mini-app's dashboard summary is stacked into. */
-@Composable
-fun MiniAppSummaryCard(
-    tint: AppTint,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        modifier = modifier
-            .background(tint.container, RoundedCornerShape(24.dp))
-            .padding(PaddingValues(horizontal = 20.dp, vertical = 18.dp)),
-        content = content,
-    )
-}
 
 /** The plain cream card with a hairline border used for rows without a pastel tint (bento cells, transactions, quiet rows). */
 @Composable
