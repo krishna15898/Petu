@@ -556,21 +556,6 @@ private fun EditorPickerRow(
         }
     }
 }
-@Composable
-private fun ReadOnlyDetail(label: String, value: String) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        SectionLabel(text = label)
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(vertical = 4.dp),
-        )
-    }
-}
 
 @Composable
 private fun TransactionNoteSection(
