@@ -60,7 +60,7 @@ androidx.drawerlayout	drawerlayout	1.0.0	9402442cdc5a43cf62fb14f8cf98c63342d4d9d
 androidx.emoji2	emoji2	1.7.0	121738bd60060c7bb3742f10c034edc93f2a38b6de8ca8648bc799eda65b1bbf
 androidx.emoji2	emoji2-views-helper	1.7.0	351637d4ac71ddb3efb9ff25fe2017169311e10aeb3c73148883e132a57841cc
 androidx.exifinterface	exifinterface	1.4.2	6bb2b68682a2023c55f35f941444ffea0157947b061e4fd7606ba935e2e77425
-androidx.fragment	fragment	1.5.7	59c74110b99378885ed06242f8a26da305ea4dca53ed60163540dd0e2e3c6675
+androidx.fragment	fragment	1.5.1	82b04780eda21b0a5eea02475415887a1cadfb368b371221aeb40703c067f338
 androidx.graphics	graphics-path	1.1.0	d031370d45ba4129a175fe9de913328a512b01a3c267e0eaf6b9b759f35842ae
 androidx.graphics	graphics-shapes-android	1.0.1	7171269a4122feabb071768df46d10b362e47ac75fd0aa8dbcafa1f44f61b40c
 androidx.hilt	hilt-common	1.4.0	6fdb2f83ab991428e401c9040bf5334fc24b7725670f73b74d9066a8c9100af3
@@ -84,7 +84,7 @@ androidx.lifecycle	lifecycle-viewmodel-android	2.11.0	509aa5c0711e61a1571024b4f8
 androidx.lifecycle	lifecycle-viewmodel-compose-android	2.11.0	2bafd402807bd4af05c06cf58c48cbdad09521e2145273faae90908b7712f689
 androidx.lifecycle	lifecycle-viewmodel-ktx	2.11.0	230af6c866076d320d92c22c7c44bb52afca97f6892ddf987e2906ef2919998f
 androidx.lifecycle	lifecycle-viewmodel-savedstate-android	2.11.0	1761707c1ddee002bd97e1a0889a5016f7cd6bd8e0b6b069bcba8b2523d63723
-androidx.loader	loader	1.1.0	a83b597cd2409dc177f7f932f7c4082ef7b5508b69b6c4ba71607e75dbd99971
+androidx.loader	loader	1.0.0	11f735cb3b55c458d470bed9e25254375b518b4b1bad6926783a7026db0f5025
 androidx.media3	media3-common	1.9.0	714114bf8a56fe44f0f78b499ae7ea3bed52391313794c8abdc1b687700d42aa
 androidx.media3	media3-container	1.9.0	f73cea4fe8a2bf9eb6462bfb7a547d1aaf55395d0007eed6fadb129b56927c0d
 androidx.media3	media3-muxer	1.9.0	452b182d84cfe20d1154d999107b9aac7c218ad8ee208d35d067916a92a02031
@@ -118,13 +118,6 @@ com.charleskorn.kaml	kaml-jvm	0.79.0	2617129ac934b8c5152e6fc616222428809ede444fe
 com.google.accompanist	accompanist-drawablepainter	0.32.0	680d27950f91ba186aa14522ad019dad92c702248d110ebdd6c497734abd7da0
 com.google.accompanist	accompanist-permissions	0.37.3	8ec5c1a1e57c66f45dd7753dba1a647079e5d4bf3b76da3a69fafab0e19d52a2
 com.google.ai.edge.litertlm	litertlm-android	0.19.1	341f66349ac962e0b6733b8da419b045a4834fca2f7db0bd13e049ce1cfcca72
-com.google.android.gms	play-services-auth	22.0.0	0897c1ad398cae3f7a743a24d66373cc7440e63d11e7429ed9a17a77a61c96dc
-com.google.android.gms	play-services-auth-api-phone	18.0.2	bfdf380e7400a9d950cba4dedc152b1bce614a87353009e851087428927cc240
-com.google.android.gms	play-services-auth-base	18.0.10	d8bff2c98d239633fb550229e527779425bfb51ff04b96ac0f12d3acba0b1f42
-com.google.android.gms	play-services-base	18.5.0	59a5c0c2da12311d75d965ce1f419498536b1a167fb28ff7dfc2dfd9cefa4157
-com.google.android.gms	play-services-basement	18.9.0	c6ed7236b1b3ce0296b508a5c0a09108fd52d83559d35cad2639505cd04ab255
-com.google.android.gms	play-services-fido	20.0.1	b3526f0caedaa96c526cc4c9ba94b229dad5afe31f32f46f6cd668a03624fd42
-com.google.android.gms	play-services-tasks	18.2.0	7f2aaa8f502068eaf54356ca92aec04271d6e7c416c52c45c0d23440fcbd1654
 com.google.auto.value	auto-value-annotations	1.6.3	0e951fee8c31f60270bc46553a8586001b7b93dbb12aec06373aa99a150392c0
 com.google.code.findbugs	jsr305	3.0.2	766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7
 com.google.code.gson	gson	2.14.0	2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f
@@ -173,7 +166,6 @@ org.jetbrains.kotlin	kotlin-stdlib-jdk8	1.9.0	a59fa24fdf1ffb594baecdbf0fd10010f9
 org.jetbrains.kotlinx	atomicfu-jvm	0.28.0	39576ec46b83412ff7a2909d24cccbba90400e91f9aa67b250309bc0872ecf52
 org.jetbrains.kotlinx	kotlinx-coroutines-android	1.11.0	c2cb206d27017c7d1bf5ff179787397543d13748dbabb0d7237e1585e0b29044
 org.jetbrains.kotlinx	kotlinx-coroutines-core-jvm	1.11.0	d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa
-org.jetbrains.kotlinx	kotlinx-coroutines-play-services	1.11.0	f441579409a9befc7391ae5620de773590dd6536b979d4a5a2a6e05b5f81e4d4
 org.jetbrains.kotlinx	kotlinx-coroutines-slf4j	1.11.0	1043471e7d5f99680df3a056cf766276e0fe339e48030dea503fc1c94c33743e
 org.jetbrains.kotlinx	kotlinx-datetime-jvm	0.8.0-0.6.x-compat	c764cb4882bb30a5b4279e07324ef60ed4f82f23a7bb420ee62550266d0f6162
 org.jetbrains.kotlinx	kotlinx-io-bytestring-jvm	0.9.1	8589de0b7c476bfdd02a24641685f609ade72f5e595cf2909c168acdba7e6ba4
