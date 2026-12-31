@@ -207,12 +207,10 @@ class AnalysisViewModel @Inject constructor(
         }) {
             _uiState.update { it.copy(isLoading = true, error = null, imageUri = imageUri) }
 
-            PetuDiagnostics.event("nutrition.analysis", "image_request_started")
             val result = llmService.execute(
                 task = NutritionTasks.analyzeImage,
                 parts = listOf(LlmPart.Image(imageBitmap.toJpegBytes())),
             )
-            PetuDiagnostics.event("nutrition.analysis", "image_request_finished")
 
             when (result) {
                 is AppResult.Success -> {

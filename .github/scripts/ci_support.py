@@ -127,24 +127,49 @@ def changed_paths(base: str) -> list[str] | None:
         return None  # Unknown impact => full verification, never an unsafe skip.
 
 
-def plan() -> None:
+def merged_pr_paths(repo: str, number: int) -> list[str] | None:
+    paths = []
+    for page in range(1, 31):
+        files = api(f"repos/{repo}/pulls/{number}/files?per_page=100&page={page}")
+        for item in files:
+            paths.append(item["filename"])
+            if previous := item.get("previous_filename"):
+                paths.append(previous)
+        if len(files) < 100:
+            return paths
+    # GitHub caps this endpoint at 3,000 files. Treat truncated scope as unknown.
+    return None
+
+
+def plan(*, publication: bool = False) -> None:
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
     kind, repo, sha = (os.environ[k] for k in ("GITHUB_EVENT_NAME", "GITHUB_REPOSITORY", "GITHUB_SHA"))
     pr = event.get("pull_request")
-    if kind == "push":
+    merged = publication or kind == "push"
+    if merged:
         pr = matching_merge(api(f"repos/{repo}/commits/{sha}/pulls?per_page=100"), sha, repo)
     base = pr["base"]["sha"] if kind == "pull_request" else event.get("before", "")
-    paths = changed_paths(base) if kind != "workflow_dispatch" else None
+    if publication:
+        paths = None
+        if pr:
+            # The PR files cover multi-commit rebase merges. The first-parent
+            # diff also includes changes made while merging the exact release SHA.
+            pr_paths = merged_pr_paths(repo, pr["number"])
+            main_paths = changed_paths(run("git", "rev-parse", "HEAD^1"))
+            if pr_paths is not None and main_paths is not None:
+                paths = pr_paths + main_paths
+    else:
+        paths = changed_paths(base) if kind != "workflow_dispatch" else None
     required = paths is None or any(is_build_path(path) for path in paths)
     # Only the exact merged PR controls the release decision. A draft or ready
     # PR carrying the same label still runs the normal verification path.
-    skip_release = kind == "push" and pr is not None and any(
+    skip_release = merged and pr is not None and any(
         label.get("name") == "release:skip" for label in pr.get("labels", [])
     )
     if skip_release:
         required = False
     already = False
-    if kind == "push" and pr and required:
+    if merged and pr and required:
         # All releases made by this workflow use the exact commit as target.
         releases = api(f"repos/{repo}/releases?per_page=30")
         already = any(not release.get("draft") and SEMVER.fullmatch(release.get("tag_name", ""))
@@ -156,7 +181,7 @@ def plan() -> None:
     output("build_required", required)
     output("pr_number", pr["number"] if pr else 0)
     output("trusted_pr", bool(pr and pr.get("head", {}).get("repo", {}).get("full_name") == repo))
-    output("merged_pr", bool(kind == "push" and pr))
+    output("merged_pr", bool(merged and pr))
     if skip_release:
         reason = "release skipped by the merged PR's release:skip label"
     elif required:

@@ -100,13 +100,16 @@ def create_signed_draft(tag, sha, notes):
 
 def main_source_guard():
     owner = delivery.REPO.split("/", 1)[0]
+    approved = os.environ.get("APPROVED_RELEASE_SHA", "")
     if (os.environ.get("GITHUB_REPOSITORY") != delivery.REPO
-            or os.environ.get("GITHUB_EVENT_NAME") != "push"
+            or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
             or os.environ.get("GITHUB_REF") != "refs/heads/main"
             or os.environ.get("GITHUB_ACTOR") != owner
             or os.environ.get("GITHUB_TRIGGERING_ACTOR") != owner
-            or ci.run("git", "rev-parse", "HEAD") != os.environ.get("GITHUB_SHA")):
-        raise ValueError("Automatic publication requires the exact verified main push and owner authorization")
+            or not ci.SHA.fullmatch(approved)
+            or os.environ.get("GITHUB_SHA") != approved
+            or ci.run("git", "rev-parse", "HEAD") != approved):
+        raise ValueError("Publication requires an owner dispatch approving this exact main commit")
 
 
 def published_releases():
@@ -140,11 +143,11 @@ def next_version_code(releases):
 
 def plan():
     main_source_guard()
-    ci.plan()
+    ci.plan(publication=True)
     current = ci.load_plan()
     publish = bool(current["required"] and current["pr"])
     if publish and current["source_fingerprint"] != ci.source_fingerprint("origin/main"):
-        ci.summary("Newer main has different build inputs; its release run supersedes this push.")
+        ci.summary("Newer main has different build inputs; approve a release from the current main instead.")
         publish = False
     ci.output("publish", publish)
     if not publish:

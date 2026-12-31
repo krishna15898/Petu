@@ -77,17 +77,19 @@ class HostedReleaseTest(unittest.TestCase):
             release.create_release_tag("v2.19.0", "a" * 40)
         request.assert_called_once_with("GET", "git/ref/tags/v2.19.0")
 
-    def test_main_publication_requires_verified_owner_push_and_owner_rerun(self):
+    def test_main_publication_requires_owner_dispatch_and_exact_approved_commit(self):
         owner = release.delivery.REPO.split("/", 1)[0]
-        good = dict(GITHUB_REPOSITORY=release.delivery.REPO, GITHUB_EVENT_NAME="push",
+        good = dict(GITHUB_REPOSITORY=release.delivery.REPO, GITHUB_EVENT_NAME="workflow_dispatch",
                     GITHUB_REF="refs/heads/main", GITHUB_SHA="a" * 40,
-                    GITHUB_ACTOR=owner, GITHUB_TRIGGERING_ACTOR=owner)
-        for changes in ({}, {"GITHUB_EVENT_NAME": "pull_request"},
+                    GITHUB_ACTOR=owner, GITHUB_TRIGGERING_ACTOR=owner,
+                    APPROVED_RELEASE_SHA="a" * 40)
+        for changes in ({}, {"GITHUB_EVENT_NAME": "push"}, {"GITHUB_EVENT_NAME": "pull_request"},
                         {"GITHUB_REPOSITORY": "someone/Petu"},
                         {"GITHUB_REF": "refs/heads/feature"}, {"GITHUB_SHA": "b" * 40},
                         {"GITHUB_ACTOR": "other-user"},
                         {"GITHUB_TRIGGERING_ACTOR": "other-user"},
-                        {"GITHUB_TRIGGERING_ACTOR": ""}):
+                        {"GITHUB_TRIGGERING_ACTOR": ""},
+                        {"APPROVED_RELEASE_SHA": ""}, {"APPROVED_RELEASE_SHA": "b" * 40}):
             with self.subTest(changes=changes), patch.dict(os.environ, good | changes, clear=True), \
                     patch.object(release.ci, "run", return_value="a" * 40):
                 if changes:
@@ -95,6 +97,9 @@ class HostedReleaseTest(unittest.TestCase):
                         release.main_source_guard()
                 else:
                     release.main_source_guard()
+        with patch.dict(os.environ, good, clear=True), patch.object(
+                release.ci, "run", return_value="b" * 40), self.assertRaises(ValueError):
+            release.main_source_guard()
 
     def test_version_code_includes_old_prereleases_and_exceeds_workflow_counter(self):
         rows = [dict(assets=[dict(name="signed-build.json")], code=746),

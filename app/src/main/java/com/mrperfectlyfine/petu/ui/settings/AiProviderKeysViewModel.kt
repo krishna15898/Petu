@@ -1,5 +1,7 @@
 package com.mrperfectlyfine.petu.ui.settings
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mrperfectlyfine.petu.core.ai.keys.ApiKeyStore
@@ -36,13 +38,13 @@ class AiProviderKeysViewModel @Inject constructor(
     private val _messageEvent = Channel<String>(Channel.BUFFERED)
     val messageEvent = _messageEvent.receiveAsFlow()
 
-    fun onGeminiKeyChange(value: String) = _uiState.update { it.copy(geminiKey = value) }
-    fun onOpenAiKeyChange(value: String) = _uiState.update { it.copy(openAiKey = value) }
-    fun onAnthropicKeyChange(value: String) = _uiState.update { it.copy(anthropicKey = value) }
+    private var savedState = _uiState.value
+    val geminiKey = TextFieldState(savedState.geminiKey)
+    val openAiKey = TextFieldState(savedState.openAiKey)
+    val anthropicKey = TextFieldState(savedState.anthropicKey)
+
     fun onOpenAiCompatBaseUrlChange(value: String) = _uiState.update { it.copy(openAiCompatBaseUrl = value) }
     fun onOpenAiCompatKeyChange(value: String) = _uiState.update { it.copy(openAiCompatKey = value) }
-
-    private var savedState = _uiState.value
 
     /** Only edited nonblank keys replace the user's saved credentials. */
     fun save() {
@@ -54,9 +56,12 @@ class AiProviderKeysViewModel @Inject constructor(
             message("Enter an HTTPS base URL without a username, password, query or fragment.")
             return
         }
-        state.geminiKey.trim().takeIf { it.isNotEmpty() && it != savedState.geminiKey.trim() }?.let { apiKeyStore.setKey(ProviderId.GEMINI, it) }
-        state.openAiKey.trim().takeIf { it.isNotEmpty() && it != savedState.openAiKey.trim() }?.let { apiKeyStore.setKey(ProviderId.OPENAI, it) }
-        state.anthropicKey.trim().takeIf { it.isNotEmpty() && it != savedState.anthropicKey.trim() }?.let { apiKeyStore.setKey(ProviderId.ANTHROPIC, it) }
+        geminiKey.text.toString().trim().takeIf { it.isNotEmpty() && it != savedState.geminiKey.trim() }
+            ?.let { apiKeyStore.setKey(ProviderId.GEMINI, it) }
+        openAiKey.text.toString().trim().takeIf { it.isNotEmpty() && it != savedState.openAiKey.trim() }
+            ?.let { apiKeyStore.setKey(ProviderId.OPENAI, it) }
+        anthropicKey.text.toString().trim().takeIf { it.isNotEmpty() && it != savedState.anthropicKey.trim() }
+            ?.let { apiKeyStore.setKey(ProviderId.ANTHROPIC, it) }
         state.openAiCompatKey.trim().takeIf { it.isNotEmpty() && it != savedState.openAiCompatKey.trim() }?.let { apiKeyStore.setKey(ProviderId.OPENAI_COMPAT, it) }
         refresh()
         message("Saved")
@@ -81,7 +86,16 @@ class AiProviderKeysViewModel @Inject constructor(
 
     private fun refresh() {
         savedState = readState()
+        geminiKey.resetToSavedKey(savedState.geminiKey)
+        openAiKey.resetToSavedKey(savedState.openAiKey)
+        anthropicKey.resetToSavedKey(savedState.anthropicKey)
         _uiState.value = savedState
+    }
+
+    private fun TextFieldState.resetToSavedKey(value: String) {
+        setTextAndPlaceCursorAtEnd(value)
+        // A removed or replaced key must not reappear through the editor's undo history.
+        undoState.clearHistory()
     }
 
     private fun readState() = AiProviderKeysUiState(

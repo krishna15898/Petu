@@ -34,7 +34,7 @@ Meal photos are selected through Android's system picker or taken with camera pe
 
 Optional sharing
 
-Nearby sharing uses Wi-Fi/local-network discovery and exchanges the profile information needed to identify participating devices. Expense splits and period information are shared only through the sharing features you choose and approve. Period sharing requires an accepted invitation and consent from the person sharing their history. Recipients keep independent copies, and removing a local record or disconnecting does not guarantee a recipient has deleted their copy.
+When you turn on nearby sharing, Petu can use your local Wi-Fi network or Bluetooth to find other Petu devices. On Android 12 and later, Bluetooth discovery uses Android’s Nearby devices permission. On Android 10 and 11, Android requires location permission and the device’s Location setting for Bluetooth discovery. Petu uses these only to enable Bluetooth discovery. Nearby Petu devices can read your display name, optional profile photo, Petu-generated device ID and public key while sharing is on, including before you approve a device. Petu encrypts expense splits and period information for the approved recipient's device when you choose to share them. Period sharing requires an accepted invitation and consent from the person sharing their history. Recipients keep independent copies, and removing a local record or disconnecting does not guarantee a recipient has deleted their copy.
 
 Backups and deletion
 

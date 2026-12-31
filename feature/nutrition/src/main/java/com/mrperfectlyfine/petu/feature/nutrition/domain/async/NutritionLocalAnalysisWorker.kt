@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.net.Uri
 import androidx.core.app.NotificationChannelCompat
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.work.HiltWorker
@@ -21,6 +20,7 @@ import com.mrperfectlyfine.petu.core.ai.task.LlmService
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
 import com.mrperfectlyfine.petu.core.backup.BackupStateException
 import com.mrperfectlyfine.petu.core.common.AppResult
+import com.mrperfectlyfine.petu.core.common.privatePetuNotification
 import com.mrperfectlyfine.petu.core.common.toUserMessage
 import com.mrperfectlyfine.petu.core.miniapp.PetuDeepLinks
 import com.mrperfectlyfine.petu.feature.nutrition.data.model.LoggedMeal
@@ -212,11 +212,11 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
     }
 
     private fun foregroundInfo(mealId: Long, title: String, editing: Boolean): ForegroundInfo {
-        val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
-            .setSmallIcon(com.mrperfectlyfine.petu.core.common.R.drawable.ic_petu_notification)
+        val notification = privatePetuNotification(
+            applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID, mealContentIntent(mealId),
+        )
             .setContentTitle(if (editing) "Editing meal" else "Analyzing meal")
             .setContentText(title)
-            .setContentIntent(mealContentIntent(mealId))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
@@ -233,11 +233,11 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
         val protein = meal.nutrients.firstOrNull { it.name.equals("Protein", true) }?.amount?.roundToInt() ?: 0
         val carbs = meal.nutrients.firstOrNull { it.name.equals("Carbohydrates", true) }?.amount?.roundToInt() ?: 0
         val fat = meal.nutrients.firstOrNull { it.name.equals("Fat", true) }?.amount?.roundToInt() ?: 0
-        val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
-            .setSmallIcon(com.mrperfectlyfine.petu.core.common.R.drawable.ic_petu_notification)
+        val notification = privatePetuNotification(
+            applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID, mealContentIntent(meal.id),
+        )
             .setContentTitle("Meal analyzed: " + meal.foodName)
             .setContentText(calories.toString() + " kcal · " + protein + "g protein · " + carbs + "g carbs · " + fat + "g fat")
-            .setContentIntent(mealContentIntent(meal.id))
             .setAutoCancel(true)
             .build()
         try {
@@ -249,11 +249,11 @@ class NutritionLocalAnalysisWorker @AssistedInject constructor(
 
     private fun notifyFailure(title: String, mealId: Long) {
         if (!canNotify()) return
-        val notification = NotificationCompat.Builder(applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID)
-            .setSmallIcon(com.mrperfectlyfine.petu.core.common.R.drawable.ic_petu_notification)
+        val notification = privatePetuNotification(
+            applicationContext, NutritionLocalAnalysisScheduler.CHANNEL_ID, mealContentIntent(mealId),
+        )
             .setContentTitle("Meal analysis needs attention")
             .setContentText(title + " couldn't be analyzed. Tap to review and retry.")
-            .setContentIntent(mealContentIntent(mealId))
             .setAutoCancel(true)
             .build()
         try {

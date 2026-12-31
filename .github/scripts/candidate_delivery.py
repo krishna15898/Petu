@@ -82,7 +82,7 @@ def pack():
     target.write_text(json.dumps(manifest, indent=2) + "\n")
     ci.summary(f"PR #{manifest['pr_number']} release candidate: {manifest['version']} "
                f"({manifest['version_code']}); unsigned APK SHA256 {manifest['apk_sha256']}. "
-               "Main will sign and publish these compiled bytes without rebuilding.")
+               "An approved main release signs and publishes these compiled bytes without rebuilding.")
 
 
 def pack_play_bundle():

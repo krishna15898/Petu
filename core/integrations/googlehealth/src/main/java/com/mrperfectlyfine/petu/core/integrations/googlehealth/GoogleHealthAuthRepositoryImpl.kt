@@ -6,7 +6,6 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,9 +21,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
-class GoogleHealthAuthRepositoryImpl @Inject constructor(
-    @GoogleHealthClient private val httpClient: HttpClient,
-    @GoogleHealthCredentials private val credentials: dagger.Lazy<SharedPreferences>,
+class GoogleHealthAuthRepositoryImpl(
+    private val httpClient: HttpClient,
+    private val credentials: dagger.Lazy<SharedPreferences>,
     private val tokens: GoogleHealthTokenProvider,
 ) : GoogleHealthAuthRepository {
     constructor(httpClient: HttpClient, prefs: SharedPreferences, tokens: GoogleHealthTokenProvider) :
@@ -132,7 +131,6 @@ class GoogleHealthAuthRepositoryImpl @Inject constructor(
         requireSuccess(response, session.token)
         // Deletion is idempotent, but keep its handle until Google confirms completion.
         completed(parseObject(response), session.token, allowMissing = true)
-        Unit
     }
 
     private data class Session(val user: String, val token: String)
