@@ -154,6 +154,35 @@ class PeriodPartnerRepositoryTest {
         assertTrue(from.db.partnerDao().records().isEmpty())
     }
 
+    @Test fun `acceptance settles a delivered invitation whose receipt was lost`() = runBlocking {
+        val from = store(a)
+        val to = store(b)
+        from.approve(b)
+        to.approve(a)
+        from.own.upsertCycleEntry(CycleEntry(startDate = date, endDate = date.plusDays(4)))
+        from.partners.invite(b.deviceId)
+        val invitation = from.gate.withStableState { from.partners.dueFor(b.deviceId).single() }
+        val received = to.gate.withStableState {
+            to.partners.receive(from.profile, invitation.transferId, invitation.payloadJson)
+        }
+        assertTrue(received.acknowledged)
+        from.partners.markFailed(invitation.transferId)
+        assertEquals(PeriodPartnerDelivery.FAILED, from.db.partnerDao().outbox().single().status)
+
+        val linkId = to.db.partnerDao().links().single().linkId
+        to.partners.accept(linkId)
+        deliver(to, from)
+        // A late transport failure must not revive the error after the peer accepts.
+        from.partners.markFailed(invitation.transferId)
+        val settled = from.db.partnerDao().outbox().single()
+        assertEquals(PeriodPartnerDelivery.DELIVERED, settled.status)
+        assertNull(settled.error)
+
+        from.partners.setSharing(linkId, true)
+        deliver(from, to)
+        assertEquals(1, to.db.partnerDao().records().count { it.contentJson != null })
+    }
+
     @Test fun `edits deletes out of order events and exact replays preserve independent streams`() = runBlocking {
         val (from, to) = pair()
         from.partners.setSharing(from.db.partnerDao().links().single().linkId, true)
