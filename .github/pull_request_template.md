@@ -31,7 +31,7 @@ override line below.
 ## Verification
 
 <!-- Replace this section heading with the output of python3 tools/review/cli.py verification. -->
-- [ ] Reviewed Petu findings, incomplete areas and outstanding human feedback on the current revision.
+- [ ] Ran the Petu specialist review (`tools/review/README.md`) on the current revision, addressed actionable findings and human feedback, and recorded review gaps.
 - [ ] Before merge, verified the latest eligible Android CI candidate and its expiry, or explained why this PR does not target main.
 
 - [ ] Complete retained unit tests, module/source guards and latest exact-source APK/R8/JNI/navigation/version checks passed locally.

@@ -22,7 +22,7 @@ jobs:
         with:
           ref: refs/heads/main
           persist-credentials: false
-      - name: Report current candidate and review evidence
+      - name: Report current candidate and readiness evidence
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}

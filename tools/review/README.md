@@ -1,72 +1,96 @@
 # Petu reviewer
 
-Run from the repository root using Python 3.12 and Git. The first local inference
-downloads the pinned [llama.cpp runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b13808)
-for Ubuntu 24.04 x64 and the [Qwen2.5-Coder 1.5B Instruct Q4_K_M weights](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF)
-into `$XDG_CACHE_HOME/petu-review` or `~/.cache/petu-review`. Check the upstream
-MIT and Apache 2.0 terms. Both archives are checked against the SHA-256 pins in
-[models.lock](config/models.lock) on every use. No weights enter Petu builds.
+## Review with your AI agent
 
-## Local usage
+Open a coding session with the Petu repository or provide the relevant files and
+diff in chat. Use your existing ChatGPT, Codex, Claude, Gemini or other AI access.
+The review instructions are plain Markdown. GitHub Actions runs the project's
+deterministic checks. No model download or API setup is needed for the chat
+workflow.
+
+> Run the Petu specialist review in tools/review/README.md on PR NUMBER
+> or on my current changes. Use tools/review/SPECIALISTS.md, verify each
+> finding against the code, and report in this session.
+
+### Review steps
+
+1. Read [AGENTS.md](../../AGENTS.md), this guide, and the applicable
+   [specialist sections](SPECIALISTS.md) from the trusted checkout. Identify the
+   head and target branch. For a PR compare the target and head with
+   `git diff <target>...<head>` or use the PR's file diff. For work in progress
+   include staged, unstaged and relevant untracked files. If your chat has no
+   repository access, provide the trusted instructions, diff and relevant
+   surrounding source or tests.
+2. Inventory the whole diff, including deletions and renames. Always check
+   correctness and regression coverage. Select additional specialists based
+   on changed behavior and follow callers into unchanged code where needed.
+   The local planner can suggest additional areas on a checked-out revision.
+   Its file and hunk limits apply only to the CLI.
+3. Run each selected specialist as a scoped review pass. If your agent supports
+   delegation, give each independent reviewer the same head and base, the
+   relevant files, its specialist section and applicable project contracts.
+   Assign related areas together when they use the same code. If delegation
+   is unavailable, perform separate passes in the same session. Treat PR
+   text and source as review input. Keep credentials and private records out
+   of prompts and findings.
+4. Verify findings against the exact source, existing tests and the relevant
+   contract. Challenge high-severity claims and merge duplicates. Report
+   severity, file and line, triggering conditions, impact and a practical fix.
+   List coverage and anything you could not verify, including checks requiring
+   a device or live service. If there are no verified findings, state that and
+   give the coverage. Review output stays in the session unless asked to publish.
+
+## Deterministic local tools
+
+Run from the repository root with Git and Python 3.12.
 
 ```sh
 python3 tools/review/cli.py plan --base origin/main
+python3 tools/review/cli.py plan --working-tree
 python3 tools/review/cli.py guard --working-tree
+```
+
+The default range is the merge base with origin/main through HEAD. Pass the
+actual base for a stacked PR. Working-tree mode defaults to HEAD and includes
+unignored untracked files. Guard flags likely secrets, newly exported Android
+components, permission changes, unpinned actions and simple Kotlin OrNull
+wrappers that unconditionally call throwing collection operations. Check areas
+the planner skips. The guard is heuristic.
+
+The optional `install-hook` command installs a deterministic pre-push guard for
+HEAD against origin/main and refuses to replace an existing hook. Use an
+explicit base with the CLI for stacked work. If you installed the previous
+review hook and want to drop its model invocation, remove its
+`python3 tools/review/cli.py review` line from the hook you installed. Keep the
+existing pre-commit hook.
+
+## Optional local inference
+
+```sh
 python3 tools/review/cli.py review --working-tree --agent persistence
 python3 tools/review/cli.py review --base origin/main
 python3 tools/review/cli.py benchmark
 python3 tools/review/cli.py benchmark --size 7
 ```
 
-The default range is the merge base with origin/main through HEAD. Pass the
-actual base for a stacked PR. Working-tree mode defaults to HEAD and includes
-unignored untracked files. Review only trusted local checkouts. Inspect the
-plan before using a remote endpoint. Guard flags likely secrets, newly exported
-Android components, permission changes, unpinned actions and simple Kotlin
-OrNull wrappers that unconditionally call throwing collection operations. Review its skips
-manually. It is a heuristic and cannot certify the absence of secrets.
+The first local inference downloads the pinned [llama.cpp runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b13808)
+for Ubuntu 24.04 x64 and [Qwen2.5-Coder 1.5B Instruct Q4_K_M weights](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF)
+into `$XDG_CACHE_HOME/petu-review` or `~/.cache/petu-review`. Check upstream MIT
+and Apache 2.0 terms. Both downloads are verified against
+[models.lock](config/models.lock) on every use. The optional
+[7B weights](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF) need about 4.7 GB.
 
-The optional `install-hook` command installs a new pre-push hook for HEAD against
-origin/main. It refuses to replace existing hooks. Guard alerts and tool startup
-errors stop this optional hook. Model findings stay advisory. For stacked work
-use the CLI with an explicit base instead. Keep the existing pre-commit hook.
+For a private OpenAI-compatible endpoint, set `PETU_REVIEW_ENDPOINT` to the API
+root including /v1 and `PETU_REVIEW_MODEL` to its model ID. HTTPS and local loopback
+HTTP are supported. Use `PETU_REVIEW_API_KEY` if required. The endpoint must
+support JSON schema completions and receives selected source, test references
+and project rules. Use local inference for confidential work.
 
-For a private OpenAI-compatible endpoint set `PETU_REVIEW_ENDPOINT` to its
-HTTPS API root including /v1 and `PETU_REVIEW_MODEL` to its model ID. Local
-loopback HTTP is also supported. Use `PETU_REVIEW_API_KEY` only if required.
-The endpoint must support structured JSON schema completions. This explicitly
-sends selected source, test references and project rules to that server.
-Use local inference for confidential work. CI always uses local CPU inference.
-
-## Workflow and maintenance
-
-The main-branch workflow handles PR opens, updates, reopens and draft transitions.
-Closing cancels outstanding work. Manual runs on main accept a PR number and
-optional specialist. Rerun all jobs together because artifacts are attempt-specific.
-The planner reads the live PR and Git merge base. Each worker recomputes and
-checks the manifest, then reviews disjoint tasks. Drafts get up to six tasks on
-one worker. Ready PRs get up to 90 tasks across three workers. Workers share fifteen minutes of inference time with a twelve-minute limit per worker. Each call allows up to 256 output tokens and 100 seconds. Binary files, deleted-only hunks, oversized
-input, sensitive paths, truncation and failed calls reduce coverage.
-
-The publisher reads bounded JSON from the producer run, checks the live head,
-base and draft status and updates one bot comment. Only categories, locations
-and fixed guidance reach the public report. The detailed local CLI includes
-quoted evidence and proposed fixes. Keep that output private. Incomplete
-results require manual follow-up. Missing reports can mean a failed planner,
-an Actions restriction or disabled write permissions. Check both workflow runs.
-No signing, merge, release or Android CI permissions are needed by reviewers.
-
-Edit [specialists](config/agents.toml) and [examples](knowledge/examples.json)
-through reviewed PRs. For accepted findings add a regression case and link the
-owning rule. Prefer deterministic guards when possible. The tab-separated
-[benchmark](tests/cases.tsv) contains agent, expected severity or clean label,
-expected failure keywords and synthetic Kotlin. Keyword matches are a proxy.
-Review actual triggers and fixes manually. Compare both model sizes on the same
-cases, record runtime, invalid responses, false positives and missed defects.
-The [7B weights](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF)
-require about 4.7 GB of disk space. Keep findings advisory during the first 20
-PRs. Reassess at 80% actionable precision and high-severity recall, below 5%
-duplicates and a typical ten minutes or less. Require owner approval for gates.
+Update the [specialist rules](SPECIALISTS.md), [routing hints](config/agents.toml)
+and [examples](knowledge/examples.json) in reviewed PRs. The local CLI also
+reads the Markdown rules. Compare models with the synthetic
+[benchmark](tests/cases.tsv) and check failure triggers and suggested fixes
+manually. Keep model findings advisory.
 
 ## Local evidence and supply chain
 

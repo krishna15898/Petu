@@ -9,6 +9,12 @@ from collections import Counter
 from inference import HERE, complete
 
 AGENTS = tomllib.loads((HERE / "config/agents.toml").read_text())
+_sections = re.split(r"^## ([a-z]+)$", (HERE / "SPECIALISTS.md").read_text(), flags=re.M)
+_rules = dict(zip(_sections[1::2], (part.strip() for part in _sections[2::2]), strict=True))
+if _rules.keys() != AGENTS.keys() or len(_rules) != len(_sections[1::2]) or not all(_rules.values()):
+    raise ValueError("Specialist headings must match agents.toml")
+for _name, _rule in _rules.items():
+    AGENTS[_name]["rule"] = _rule
 EXAMPLES = json.loads((HERE / "knowledge/examples.json").read_text())
 SECRET = re.compile(
     r"(?i)(?:-----BEGIN [A-Z ]*PRIVATE KEY|(?:api[_-]?key|password|access[_-]?token|secret)\s*[:=]\s*['\"][a-zA-Z0-9_./+=-]{8}|(?:gh[pousr]_|github_pat_|sk-|AIza|AKIA)[A-Za-z0-9_-]{14,}|bearer [\w.-]{12,})"

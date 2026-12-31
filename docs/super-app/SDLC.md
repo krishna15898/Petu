@@ -80,11 +80,12 @@ continue independent work while waiting.
 
 ## Repository review
 
-[Petu review](../../tools/review/README.md) runs separately on drafts, ready
-changes and stacked PRs. Inspect the comment for the current revision, follow
-up on findings and check omitted areas manually. A completed model run only
-records coverage. The owner decides whether to merge. Never treat a missing
-comment, stale revision, model verdict or local report as Android verification.
+Run the [Petu specialist review](../../tools/review/README.md) with your AI agent
+on the current diff before opening or updating a ready PR. Use the PR's target
+branch for stacked work. Revisit affected areas after fixes and confirm coverage
+on the current head before merging. Record findings and gaps as advisory review
+evidence. Android CI provides separate build evidence. GitHub Actions runs
+deterministic verification and readiness checks.
 
 For PR-linked Android CI runs the read-only Petu readiness workflow provides
 a snapshot in its Actions summary. Run `python3 tools/review/cli.py readiness --pr NUMBER` from a trusted local
