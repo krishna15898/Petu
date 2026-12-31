@@ -4,6 +4,8 @@ Petu's source code is licensed under the Apache License, Version 2.0. The full t
 
 Android runtime dependencies
 
+The seven Google Play services client modules and the kotlinx-coroutines-play-services bridge are included only in Debug builds. Release and Dev builds exclude these dependencies.
+
 androidx.activity:activity-compose:1.13.0
 The Apache Software License, Version 2.0 — http://www.apache.org/licenses/LICENSE-2.0.txt
 
@@ -192,7 +194,8 @@ The Apache Software License, Version 2.0 — http://www.apache.org/licenses/LICE
 androidx.exifinterface:exifinterface:1.4.2
 The Apache Software License, Version 2.0 — http://www.apache.org/licenses/LICENSE-2.0.txt
 
-androidx.fragment:fragment:1.5.7
+androidx.fragment:fragment:1.5.7 (Debug)
+androidx.fragment:fragment:1.5.1 (Release and Dev)
 The Apache Software License, Version 2.0 — http://www.apache.org/licenses/LICENSE-2.0.txt
 
 androidx.graphics:graphics-path:1.1.0
@@ -264,7 +267,8 @@ The Apache Software License, Version 2.0 — http://www.apache.org/licenses/LICE
 androidx.lifecycle:lifecycle-viewmodel:2.11.0
 The Apache Software License, Version 2.0 — http://www.apache.org/licenses/LICENSE-2.0.txt
 
-androidx.loader:loader:1.1.0
+androidx.loader:loader:1.1.0 (Debug)
+androidx.loader:loader:1.0.0 (Release and Dev)
 The Apache Software License, Version 2.0 — http://www.apache.org/licenses/LICENSE-2.0.txt
 
 androidx.media3:media3-common:1.9.0
@@ -43485,6 +43489,8 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 Google Play services open-source notices
+
+This section documents the Google Play services clients included in Debug builds.
 
 These notices come from the publisher's third_party_licenses files for the listed
 Google Maven artifacts. Each entry identifies the artifacts that supplied that text.
