@@ -150,7 +150,8 @@ internal fun PeopleConnectionControls(
             }
 
             val bluetoothEnabled = bluetooth in setOf(
-                BluetoothAvailability.STARTING, BluetoothAvailability.READY, BluetoothAvailability.FAILED,
+                BluetoothAvailability.LOCATION_OFF, BluetoothAvailability.STARTING,
+                BluetoothAvailability.READY, BluetoothAvailability.FAILED,
             )
             ConnectionSwitch("Bluetooth", bluetooth.description(), bluetoothEnabled, bluetooth != BluetoothAvailability.UNSUPPORTED) { enabled ->
                 when (bluetooth) {
@@ -159,12 +160,15 @@ internal fun PeopleConnectionControls(
                             nearbyBluetoothPermissions.none { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
                         if (needsSettings) openSettings(appSettings) else bluetoothPermissions.launch(nearbyBluetoothPermissions)
                     }
-                    BluetoothAvailability.LOCATION_OFF -> openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                     else -> changeBluetooth(enabled)
                 }
             }
-            if (bluetooth == BluetoothAvailability.FAILED) {
-                PetuOutlinedPillButton("Search again", onClick = refresh)
+            when (bluetooth) {
+                BluetoothAvailability.LOCATION_OFF -> PetuOutlinedPillButton("Open location settings", onClick = {
+                    openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                })
+                BluetoothAvailability.FAILED -> PetuOutlinedPillButton("Search again", onClick = refresh)
+                else -> Unit
             }
 
             val nfcStatus = when {
