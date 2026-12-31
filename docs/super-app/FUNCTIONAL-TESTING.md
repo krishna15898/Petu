@@ -87,6 +87,11 @@ screen and totals after every action. Repeat in reverse on a fresh pair.
 Record first-attempt failures separately from manual Retry. A TCP echo or
 an outbox entry alone cannot prove delivery. Check two same-name devices
 stay distinguishable and that settlement photos match their respective IDs.
+Verify enabling Nearby sharing takes one tap. Open each Connections switch
+with its radio off and verify it opens the appropriate Android control when
+Petu cannot enable it. After connecting to Wi-Fi, verify the network name
+with precise location permission, then deny the permission and verify that
+Wi-Fi sharing still works.
 
 For NFC, use two NFC-capable physical phones on the same Petu edition. The
 receiver needs host card emulation. The emulator lab checks Wi-Fi and Bluetooth.
@@ -94,8 +99,9 @@ Use the NFC transport tests for APDU framing and authenticated delivery if a
 physical tap is unavailable. Record actual phone-to-phone verification separately.
 
 1. Turn Wi-Fi and Bluetooth off, leave NFC enabled, and open **People & sharing →
-   Share by NFC** on both phones. Select **Send by tap** and **Receive by tap**,
-   then hold the backs together until the sender shows a result.
+   Connections → Share by NFC** on both phones. Verify the receiver starts
+   listening automatically. Select **Send by tap** on the other phone, then
+   hold the backs together until the sender shows a result.
 2. Check that both appear under **Seen nearby**. Attempt a tap before both save
    each other and verify no domain data arrives. Save each phone on the other.
 3. Queue a synthetic split and a Period invitation, then tap. Verify the split

@@ -756,9 +756,16 @@ the bounded Wi-Fi fallback when the foreground service is absent.
 
 ### Tap to share over NFC
 
-Open **People & sharing → Share by NFC** on both unlocked phones. Choose
-**Send by tap** on one and **Receive by tap** on the other, then hold the backs
-together. The receiver needs Android host card emulation. The first contact
+Turn on Nearby sharing with the switch in **People & sharing**. The
+**Connections** switches show Android radio availability and open the system
+controls when applicable. The Wi-Fi row can display the connected network name
+when Android grants precise location permission. The name stays on the device
+and the permission is optional for Wi-Fi sharing.
+
+Open **People & sharing → Connections → Share by NFC** on both unlocked phones.
+The receiver starts listening when the dialog opens and needs Android host card
+emulation. Choose **Send by tap** on the sending phone, then hold the backs
+together. The first contact
 can exchange profiles for **Seen nearby**. Each person must explicitly save
 the other phone. Queue a split, settlement, or Period update in its mini app,
 then tap to deliver it. For a reply such as a Period invitation acceptance,

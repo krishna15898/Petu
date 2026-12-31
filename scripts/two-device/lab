@@ -61,6 +61,8 @@ case "${1:-}" in
     both shell 'cmd connectivity airplane-mode enable && svc wifi disable && sleep 2 && cmd bluetooth_manager enable && cmd bluetooth_manager wait-for-state:STATE_ON && cmd connectivity airplane-mode && ip -4 addr && cmd wifi status' ;;
   wifi-only)
     both shell 'cmd connectivity airplane-mode enable && cmd bluetooth_manager disable && cmd bluetooth_manager wait-for-state:STATE_OFF && svc wifi enable && cmd connectivity airplane-mode' ;;
+  nfc-only)
+    both shell 'cmd connectivity airplane-mode enable && svc wifi disable && cmd bluetooth_manager disable && cmd bluetooth_manager wait-for-state:STATE_OFF && cmd nfc enable-nfc' ;;
   grant-fixture)
     both shell 'for p in BLUETOOTH_CONNECT BLUETOOTH_ADVERTISE BLUETOOTH_SCAN POST_NOTIFICATIONS; do pm grant com.mrperfectlyfine.petu android.permission.$p || exit 1; done' ;;
   radios)
@@ -96,5 +98,5 @@ for device in json.load(sys.stdin)["devices"]:
     sleep 20
     docker stop -t 5 "$container"
     docker rm "$container" ;;
-  *) echo 'Use lab up APK, lab Alice|Bob|both COMMAND, lab radios, lab wifi-test or lab down' >&2; exit 2 ;;
+  *) echo 'Use lab up APK, lab Alice|Bob|both COMMAND, lab wifi-only|bt-only|nfc-only, lab radios, lab wifi-test or lab down' >&2; exit 2 ;;
 esac

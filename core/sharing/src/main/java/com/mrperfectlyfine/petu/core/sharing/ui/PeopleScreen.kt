@@ -5,18 +5,11 @@ import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionButton
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionStyle
 
 import android.Manifest
-import android.bluetooth.BluetoothAdapter
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -26,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -37,9 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mrperfectlyfine.petu.core.designsystem.components.*
 import com.mrperfectlyfine.petu.core.sharing.data.model.SavedPerson
-import com.mrperfectlyfine.petu.core.sharing.domain.BluetoothAvailability
 import com.mrperfectlyfine.petu.core.sharing.domain.NearbyTransport
-import com.mrperfectlyfine.petu.core.sharing.domain.nearbyBluetoothPermissions
 import com.mrperfectlyfine.petu.core.ui.mvi.CollectEffects
 
 @Composable
@@ -55,35 +45,9 @@ fun PeopleScreen(
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
     }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { canNotify = it }
-    val activity = LocalActivity.current
-    var askedForBluetooth by rememberSaveable { mutableStateOf(false) }
-    var bluetoothActionError by rememberSaveable { mutableStateOf<String?>(null) }
-    val bluetoothPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        askedForBluetooth = true
-        viewModel.recheckBluetooth()
-    }
-    val enableBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        viewModel.recheckBluetooth()
-    }
-    LifecycleResumeEffect(Unit) {
-        viewModel.recheckBluetooth()
-        onPauseOrDispose {}
-    }
-    fun openBluetoothSetting(intent: Intent) {
-        bluetoothActionError = null
-        try {
-            enableBluetooth.launch(intent)
-        } catch (_: ActivityNotFoundException) {
-            bluetoothActionError = "Couldn't open settings. Open your phone's Settings to make this change."
-        } catch (_: SecurityException) {
-            viewModel.recheckBluetooth()
-            bluetoothActionError = "Couldn't open settings. Check Petu's permissions in your phone's Settings."
-        }
-    }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var submittedEditorId by rememberSaveable { mutableStateOf<String?>(null) }
     var removingId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showSharingConsent by rememberSaveable { mutableStateOf(false) }
     var showNfc by remember { mutableStateOf(false) }
     var showPairingHelp by rememberSaveable { mutableStateOf(false) }
 
@@ -111,27 +75,6 @@ fun PeopleScreen(
     if (state.profile.nearbyEnabled && showNfc) {
         NfcTapDialog(viewModel.nfcTap) { showNfc = false }
     }
-    if (showSharingConsent) {
-        AlertDialog(
-            onDismissRequest = { showSharingConsent = false },
-            title = { Text("Enable nearby sharing?") },
-            text = {
-                Text(
-                    "Nearby Petu users can see your profile over Wi-Fi or Bluetooth while sharing is on. " +
-                        "NFC is available when you open Share by NFC. Save only people you recognize. You can turn sharing off anytime.",
-                )
-            },
-            confirmButton = {
-                PetuActionButton(onClick = {
-                    showSharingConsent = false
-                    viewModel.toggleNearby(true)
-                    if (Build.VERSION.SDK_INT >= 33 && !canNotify) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }) { Text("Enable sharing") }
-            },
-            dismissButton = { PetuActionButton(onClick = { showSharingConsent = false }) { Text("Not now") } },
-        )
-    }
-
     if (showPairingHelp) {
         AlertDialog(
             onDismissRequest = { showPairingHelp = false },
@@ -139,7 +82,7 @@ fun PeopleScreen(
             text = {
                 Text(
                     "1. Open People & sharing and turn Nearby sharing on on both phones.\n" +
-                        "2. Connect to the same Wi-Fi, allow Bluetooth access, or choose Share by NFC on both phones.\n" +
+                        "2. Use the same Wi-Fi or enable Bluetooth on both phones. For NFC, open Share by NFC on both phones.\n" +
                         "3. When the other person appears under Seen nearby, tap them and save them.",
                 )
             },
@@ -256,15 +199,13 @@ fun PeopleScreen(
                     }
                     Switch(
                         state.profile.nearbyEnabled,
-                        onCheckedChange = { enabled ->
-                            if (enabled) showSharingConsent = true else viewModel.toggleNearby(false)
-                        },
+                        onCheckedChange = { viewModel.toggleNearby(it) },
                         enabled = !state.busy,
                         modifier = Modifier.semantics { contentDescription = "Nearby sharing" },
                     )
                 }
                 Text(
-                    "Connect on the same Wi-Fi, over Bluetooth, or by tapping with NFC. Saved people are available across Petu apps. You choose what to share in each app.",
+                    "Nearby Petu users can see your profile while sharing is on. Saved people are available across Petu apps. You choose what to share in each app.",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 10.dp),
                 )
@@ -273,59 +214,18 @@ fun PeopleScreen(
                     onClick = { showPairingHelp = true },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
-                if (state.profile.nearbyEnabled) {
-                    PetuOutlinedPillButton(
-                        text = "Share by NFC",
-                        onClick = { showNfc = true },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    )
-                }
             }
         }
 
         if (state.profile.nearbyEnabled) {
             item {
-                PetuOutlineCard(Modifier.fillMaxWidth()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Connections", style = MaterialTheme.typography.titleMedium)
-                        Text(state.wifi, style = MaterialTheme.typography.bodyMedium)
-                        Text(state.bluetooth.summary(), style = MaterialTheme.typography.bodyMedium)
-                        when (state.bluetooth) {
-                            BluetoothAvailability.PERMISSION_REQUIRED -> {
-                                val needsSettings = askedForBluetooth && activity != null &&
-                                    nearbyBluetoothPermissions.none { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
-                                PetuOutlinedPillButton(
-                                    text = when {
-                                        needsSettings -> "Open Petu permissions"
-                                        Build.VERSION.SDK_INT < 31 -> "Allow location for Bluetooth search"
-                                        else -> "Allow Bluetooth access"
-                                    },
-                                    onClick = {
-                                        bluetoothActionError = null
-                                        if (needsSettings) {
-                                            openBluetoothSetting(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                Uri.fromParts("package", context.packageName, null)))
-                                        } else bluetoothPermissions.launch(nearbyBluetoothPermissions)
-                                    },
-                                )
-                            }
-                            BluetoothAvailability.OFF -> PetuOutlinedPillButton(
-                                text = "Turn on Bluetooth",
-                                onClick = { openBluetoothSetting(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) },
-                            )
-                            BluetoothAvailability.LOCATION_OFF -> PetuOutlinedPillButton(
-                                text = "Open location settings",
-                                onClick = { openBluetoothSetting(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
-                            )
-                            BluetoothAvailability.FAILED -> PetuOutlinedPillButton(
-                                text = "Search again",
-                                onClick = viewModel::refreshNearby,
-                            )
-                            else -> Unit
-                        }
-                        bluetoothActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    }
-                }
+                PeopleConnectionControls(
+                    wifiStatus = state.wifi,
+                    bluetooth = state.bluetooth,
+                    recheckBluetooth = viewModel::recheckBluetooth,
+                    refresh = viewModel::refreshNearby,
+                    onNfcTap = { showNfc = true },
+                )
             }
         }
 
@@ -404,15 +304,4 @@ private fun Set<NearbyTransport>.connectionLabel(): String = when {
     NearbyTransport.WIFI in this -> "Nearby on Wi-Fi"
     NearbyTransport.BLUETOOTH in this -> "Nearby on Bluetooth"
     else -> "Offline"
-}
-
-private fun BluetoothAvailability.summary(): String = when (this) {
-    BluetoothAvailability.PAUSED -> "Bluetooth paused"
-    BluetoothAvailability.UNSUPPORTED -> "Bluetooth sharing unavailable on this device"
-    BluetoothAvailability.PERMISSION_REQUIRED -> "Bluetooth needs permission to find nearby people"
-    BluetoothAvailability.OFF -> "Bluetooth is off"
-    BluetoothAvailability.LOCATION_OFF -> "Bluetooth search needs location turned on on this Android version"
-    BluetoothAvailability.STARTING -> "Starting Bluetooth search…"
-    BluetoothAvailability.READY -> "Bluetooth available · visible to nearby Petu users"
-    BluetoothAvailability.FAILED -> "Bluetooth search failed"
 }
