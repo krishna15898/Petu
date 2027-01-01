@@ -156,6 +156,7 @@ jobs:
           key: ${{ steps.android.outputs.cache-primary-key }}
 
   publish-main:
+    environment: github-apk-signing
     if: >-
       github.event_name == 'workflow_dispatch' &&
       inputs.approve_release_sha != '' &&
