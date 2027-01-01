@@ -229,6 +229,15 @@ edition exchanges no profile or queued data.
 
 ## Release procedure
 
+To verify credentials without releasing, first confirm all four secrets
+(`KEYSTORE_BASE64`, `RELEASE_KEY_ALIAS`, `RELEASE_STORE_PASSWORD`,
+`RELEASE_KEY_PASSWORD`) exist in the owner-reviewed, main-only
+`github-apk-signing` environment. Missing names can fall back to repository
+secrets. The owner runs **Actions → Check APK signer** on `main` and approves
+the job after reviewing the workflow. It checks the production certificate
+and signs a random challenge in memory. It publishes nothing. Keep these
+secrets only in the environment.
+
 The normal delivery path is local verification → ready PR hosted checks and
 review → authorized merge → owner approval → signed Release.
 For PRs that must remain ineligible for release, keep the `release:skip` label.
