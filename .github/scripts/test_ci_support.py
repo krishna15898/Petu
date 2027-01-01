@@ -402,6 +402,8 @@ class WorkflowContractTest(unittest.TestCase):
         compile_step = build.split("      - name: Build debug and release R8 APKs\n", 1)[1].split("      - name:", 1)[0]
         self.assertNotIn("continue-on-error", compile_step)
         release = workflow.split("  publish-main:\n", 1)[1]
+        self.assertIn("    environment: github-apk-signing\n", release)
+        self.assertNotIn("github-apk-signing", build)
         # Main skips verify-pr, so publication must not depend on that skipped job.
         self.assertNotIn("needs:", release)
         self.assertNotIn(":app:assembleDebug", release)
