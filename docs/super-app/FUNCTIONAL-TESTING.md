@@ -89,9 +89,9 @@ an outbox entry alone cannot prove delivery. Check two same-name devices
 stay distinguishable and that settlement photos match their respective IDs.
 Verify enabling Nearby sharing takes one tap. Open each Connections switch
 with its radio off and verify it opens the appropriate Android control when
-Petu cannot enable it. After connecting to Wi-Fi, verify the network name
-with precise location permission, then deny the permission and verify that
-Wi-Fi sharing still works.
+Petu cannot enable it. Verify Nearby sharing and Connections appear in one card.
+Open the info icons beside Nearby sharing and Wi-Fi and check the pairing and
+same-network guidance. Verify Wi-Fi sharing works without a location prompt.
 
 For NFC, use two NFC-capable physical phones on the same Petu edition. The
 receiver needs host card emulation. The emulator lab checks Wi-Fi and Bluetooth.

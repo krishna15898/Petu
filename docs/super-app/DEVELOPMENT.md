@@ -153,6 +153,12 @@ Spends home is intentionally **monthly-only in the visible UI for now**. Weekly
 aggregation may remain dormant in the range logic, but do not re-add a Week/Month
 control until the deferred roadmap follow-up is picked up.
 
+## Contextual help
+
+Use an accessible info icon beside the setting it explains when a control only
+opens help text. Give the icon a meaningful accessibility label. Reserve text
+buttons for actions such as saving, starting a transfer, or opening system settings.
+
 ## Editing and deleting list items
 
 When a list supports both editing and removal, use `PetuEditDeleteActions`

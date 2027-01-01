@@ -39,6 +39,8 @@ needed for the task, plus applicable directory `AGENTS.md` files.
   archives and never print/commit credentials. Respect saved owner exceptions.
 - Reuse shared same-purpose controls; no bare clickable Save/Cancel/Retry/Download
   text. Read Development's scoped UI/AI rules before changing those paths.
+  Use a labelled [info icon](docs/super-app/DEVELOPMENT.md#contextual-help)
+  for help beside a setting.
   For lists with edit and delete actions, follow the shared
   [item action pattern](docs/super-app/DEVELOPMENT.md#editing-and-deleting-list-items)
   used by Spend categories and Analysis Rules.

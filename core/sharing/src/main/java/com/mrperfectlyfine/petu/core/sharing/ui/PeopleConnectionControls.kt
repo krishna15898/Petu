@@ -1,6 +1,5 @@
 package com.mrperfectlyfine.petu.core.sharing.ui
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
@@ -9,8 +8,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
-import android.location.LocationManager
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.nfc.NfcAdapter
@@ -23,6 +20,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -42,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.mrperfectlyfine.petu.core.designsystem.components.PetuOutlineCard
+import com.mrperfectlyfine.petu.core.designsystem.components.PetuActionButton
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuOutlinedPillButton
 import com.mrperfectlyfine.petu.core.sharing.domain.BluetoothAvailability
 import com.mrperfectlyfine.petu.core.sharing.domain.nearbyBluetoothPermissions
@@ -62,21 +64,12 @@ internal fun PeopleConnectionControls(
     val bluetoothAdapter = remember(context) { context.getSystemService(BluetoothManager::class.java)?.adapter }
     var wifiEnabled by remember { mutableStateOf(wifi?.isWifiEnabled == true) }
     var nfcEnabled by remember { mutableStateOf(nfc?.isEnabled == true) }
-    var ssid by remember { mutableStateOf<String?>(null) }
-    var hasPreciseLocation by remember { mutableStateOf(false) }
-    var locationEnabled by remember { mutableStateOf(false) }
-    var askedForLocation by rememberSaveable { mutableStateOf(false) }
     var askedForBluetooth by rememberSaveable { mutableStateOf(false) }
     var settingsError by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun updateRadios() {
         wifiEnabled = wifi?.isWifiEnabled == true
         nfcEnabled = nfc?.isEnabled == true
-        hasPreciseLocation = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_FINE_LOCATION,
-        ) == PackageManager.PERMISSION_GRANTED
-        locationEnabled = context.getSystemService(LocationManager::class.java)?.isLocationEnabled == true
-        ssid = if (wifiEnabled && hasPreciseLocation && locationEnabled) wifi?.connectedName() else null
     }
 
     fun openSettings(intent: Intent) {
@@ -102,11 +95,6 @@ internal fun PeopleConnectionControls(
         recheckBluetooth()
         if (nearbyBluetoothPermissions.all { grants[it] == true }) changeBluetooth(true)
     }
-    val wifiNamePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        askedForLocation = true
-        updateRadios()
-    }
-
     LifecycleResumeEffect(wifi, nfc) {
         recheckBluetooth()
         updateRadios()
@@ -120,70 +108,60 @@ internal fun PeopleConnectionControls(
             addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
             addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
             addAction(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED)
-            addAction(LocationManager.MODE_CHANGED_ACTION)
         }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         updateRadios()
         onDispose { context.unregisterReceiver(receiver) }
     }
 
-    PetuOutlineCard(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Connections", style = MaterialTheme.typography.titleMedium)
-            ConnectionSwitch("Wi-Fi", ssid ?: if (wifi == null) "Unavailable" else wifiStatus, wifiEnabled, wifi != null) {
-                openSettings(Intent(Settings.ACTION_WIFI_SETTINGS))
-            }
-            if (wifiEnabled && ssid == null && !hasPreciseLocation) {
-                PetuOutlinedPillButton("Allow location to see network name", onClick = {
-                    if (askedForLocation && activity != null &&
-                        !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_FINE_LOCATION)
-                    ) {
-                        openSettings(appSettings)
-                    } else {
-                        wifiNamePermissions.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
-                    }
-                })
-            } else if (wifiEnabled && hasPreciseLocation && !locationEnabled) {
-                PetuOutlinedPillButton("Enable location to see network name", onClick = {
-                    openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                })
-            }
-
-            val bluetoothEnabled = bluetooth in setOf(
-                BluetoothAvailability.LOCATION_OFF, BluetoothAvailability.STARTING,
-                BluetoothAvailability.READY, BluetoothAvailability.FAILED,
-            )
-            ConnectionSwitch("Bluetooth", bluetooth.description(), bluetoothEnabled, bluetooth != BluetoothAvailability.UNSUPPORTED) { enabled ->
-                when (bluetooth) {
-                    BluetoothAvailability.PERMISSION_REQUIRED -> {
-                        val needsSettings = askedForBluetooth && activity != null &&
-                            nearbyBluetoothPermissions.none { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
-                        if (needsSettings) openSettings(appSettings) else bluetoothPermissions.launch(nearbyBluetoothPermissions)
-                    }
-                    else -> changeBluetooth(enabled)
-                }
-            }
-            when (bluetooth) {
-                BluetoothAvailability.LOCATION_OFF -> PetuOutlinedPillButton("Open location settings", onClick = {
-                    openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                })
-                BluetoothAvailability.FAILED -> PetuOutlinedPillButton("Search again", onClick = refresh)
-                else -> Unit
-            }
-
-            val nfcStatus = when {
-                nfc == null -> "Unavailable"
-                nfcEnabled -> "On · share by tapping phones"
-                else -> "Off"
-            }
-            ConnectionSwitch("NFC", nfcStatus, nfcEnabled, nfc != null) {
-                openSettings(Intent(Settings.ACTION_NFC_SETTINGS))
-            }
-            if (nfcEnabled) {
-                PetuOutlinedPillButton("Share by NFC", onClick = onNfcTap, modifier = Modifier.fillMaxWidth())
-            }
-            settingsError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Connections", style = MaterialTheme.typography.titleMedium)
+        ConnectionSwitch("Wi-Fi", if (wifi == null) "Unavailable" else wifiStatus, wifiEnabled, wifi != null,
+            info = {
+                SharingInfoIcon(
+                    label = "About Wi-Fi sharing",
+                    title = "Sharing over Wi-Fi",
+                    details = "Connect both phones to the same Wi-Fi network and turn on Nearby sharing in Petu.",
+                )
+            },
+        ) {
+            openSettings(Intent(Settings.ACTION_WIFI_SETTINGS))
         }
+
+        val bluetoothEnabled = bluetooth in setOf(
+            BluetoothAvailability.LOCATION_OFF, BluetoothAvailability.STARTING,
+            BluetoothAvailability.READY, BluetoothAvailability.FAILED,
+        )
+        ConnectionSwitch("Bluetooth", bluetooth.description(), bluetoothEnabled, bluetooth != BluetoothAvailability.UNSUPPORTED) { enabled ->
+            when (bluetooth) {
+                BluetoothAvailability.PERMISSION_REQUIRED -> {
+                    val needsSettings = askedForBluetooth && activity != null &&
+                        nearbyBluetoothPermissions.none { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+                    if (needsSettings) openSettings(appSettings) else bluetoothPermissions.launch(nearbyBluetoothPermissions)
+                }
+                else -> changeBluetooth(enabled)
+            }
+        }
+        when (bluetooth) {
+            BluetoothAvailability.LOCATION_OFF -> PetuOutlinedPillButton("Open location settings", onClick = {
+                openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            })
+            BluetoothAvailability.FAILED -> PetuOutlinedPillButton("Search again", onClick = refresh)
+            else -> Unit
+        }
+
+        val nfcStatus = when {
+            nfc == null -> "Unavailable"
+            nfcEnabled -> "On · share by tapping phones"
+            else -> "Off"
+        }
+        ConnectionSwitch("NFC", nfcStatus, nfcEnabled, nfc != null) {
+            openSettings(Intent(Settings.ACTION_NFC_SETTINGS))
+        }
+        if (nfcEnabled) {
+            PetuOutlinedPillButton("Share by NFC", onClick = onNfcTap, modifier = Modifier.fillMaxWidth())
+        }
+        settingsError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }
 
@@ -193,6 +171,7 @@ private fun ConnectionSwitch(
     details: String,
     checked: Boolean,
     available: Boolean,
+    info: (@Composable () -> Unit)? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -200,15 +179,25 @@ private fun ConnectionSwitch(
             Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        info?.invoke()
         Switch(checked, onCheckedChange, enabled = available, modifier = Modifier.semantics { contentDescription = label })
     }
 }
 
-@Suppress("DEPRECATION")
-private fun WifiManager.connectedName(): String? = try {
-    connectionInfo.ssid?.takeUnless { it == WifiManager.UNKNOWN_SSID }?.removeSurrounding("\"")?.takeIf(String::isNotBlank)
-} catch (_: SecurityException) {
-    null
+@Composable
+internal fun SharingInfoIcon(label: String, title: String, details: String) {
+    var showInfo by rememberSaveable { mutableStateOf(false) }
+    IconButton(onClick = { showInfo = true }) {
+        Icon(Icons.Outlined.Info, contentDescription = label)
+    }
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(title) },
+            text = { Text(details) },
+            confirmButton = { PetuActionButton(onClick = { showInfo = false }) { Text("Got it") } },
+        )
+    }
 }
 
 @Suppress("DEPRECATION")
