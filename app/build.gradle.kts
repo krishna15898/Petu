@@ -53,18 +53,6 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
     }
 
     signingConfigs {
-        // Fixed debug keystore committed to the repo so every machine (CI
-        // runners included) signs debug builds with the same key. Without
-        // this, each ephemeral CI runner generates a fresh debug keystore,
-        // giving every published APK a different signature - forcing an
-        // uninstall (and data wipe) before each sideloaded update.
-        getByName("debug") {
-            storeFile = rootProject.file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
-
         create("release") {
             val keystorePath = System.getenv("KEYSTORE_FILE") ?: "release.keystore"
             val keystoreFile = rootProject.file(keystorePath)
@@ -95,9 +83,14 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
 
         create("dev") {
             initWith(getByName("release"))
-            // Keep the existing testing app identity so Petu Dev updates it in place.
+            // Keep the Dev application ID separate from production.
             applicationIdSuffix = ".preview"
-            signingConfig = signingConfigs.getByName("debug")
+            // Local builds use AGP's machine-local key. CI signs in a separate job.
+            signingConfig = if (providers.gradleProperty("petu.unsignedDev").isPresent) {
+                null
+            } else {
+                signingConfigs.getByName("debug")
+            }
             matchingFallbacks += "release"
             manifestPlaceholders["petuLinkScheme"] = "petu-preview"
         }
