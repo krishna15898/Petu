@@ -1,5 +1,7 @@
 # Petu
 
+<!-- External contributor workflow check. Close without merging. -->
+
 Petu is a local-first Android app that combines a few personal tools in one native
 Kotlin/Jetpack Compose application. Its mini-apps are Nutrition, Spends, and Period
 tracking. Petu began as a way to estimate calories from meal photos. It grew to
