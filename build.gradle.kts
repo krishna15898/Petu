@@ -10,6 +10,7 @@ val unitTestForks = providers.gradleProperty("petu.unitTestForks").map { value -
     require(value in listOf("1", "2")) { "petu.unitTestForks must be 1 or 2." }
     value.toInt()
 }.orElse(1)
+val guavaAndroidVersion = libs.versions.guava.get()
 val guavaJreVersion = libs.versions.guavaJre.get()
 // AGP resolves its lint tool separately from build-logic. Keep these constraints
 // off Android runtime classpaths and let newer compatible versions win.
@@ -22,6 +23,23 @@ val lintHostConstraints = listOf(
 )
 subprojects {
     val projectConstraints = dependencies.constraints
+    // Libraries resolve independently of the final app's Nutrition constraint.
+    configurations.matching {
+        !it.name.contains("UnitTest") && (
+            it.name.endsWith("CompileClasspath") ||
+                it.name.endsWith("RuntimeClasspath") ||
+                it.name.endsWith("LintChecksClasspath")
+        )
+    }.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "com.google.guava" && requested.name == "guava" &&
+                requested.version == "33.5.0-android"
+            ) {
+                useVersion(guavaAndroidVersion)
+                because("GHSA-xxph-c9ww-hj94 in transitive Android Guava")
+            }
+        }
+    }
     configurations.matching { it.name == "androidLintTool" }.configureEach {
         for (coordinate in lintHostConstraints) {
             projectConstraints.add(name, coordinate) {
