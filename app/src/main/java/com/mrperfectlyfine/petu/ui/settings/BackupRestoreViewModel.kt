@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -312,10 +314,14 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     fun onFolderSelected(uri: Uri) {
-        viewModelScope.launch {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                autoBackupPreferences.selectBackupFolder(context.contentResolver, uri)
-                autoBackupScheduler.requestBackup()
+                // Finish the confirmed selection even if navigation clears this ViewModel.
+                // This covers the wait for an active export and the follow-up scheduling.
+                withContext(NonCancellable) {
+                    autoBackupPreferences.selectBackupFolder(context.contentResolver, uri)
+                    autoBackupScheduler.requestBackup()
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: SecurityException) {

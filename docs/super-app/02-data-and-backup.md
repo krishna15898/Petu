@@ -502,9 +502,11 @@ retry so a successful retry can be followed by a current backup. This
 folder/delivery-specific error is excluded from the typed backup contributors,
 alongside backup folder/password permissions.
 
-Changing folders waits for an active automatic export to finish. Petu retains
-access to the previous folder until the new selection is saved, then releases
-the previous grant. If saving fails, Petu releases only the newly acquired access.
+Changing folders waits for an active automatic export to finish. Once you choose
+a folder, Petu finishes the change and requests an automatic backup even if
+you leave Backup & Restore. Petu retains access to the previous folder until
+the new selection is saved, then releases the previous grant. If saving fails,
+Petu releases only the newly acquired access.
 
 Automatic backup settings expose only Enable automatic backups and the selected folder. Every successful automatic backup replaces `petu_auto_backup.petu`, including installations that previously disabled overwrite. Petu Dev uses `petu_preview_auto_backup.petu` so the two installations can safely use the same folder. Write the complete encrypted replacement first; preserve the previous backup if export fails. If the document provider cannot delete or rename, retain the complete replacement rather than losing it. Manual export and restore retain their existing behavior.
 
