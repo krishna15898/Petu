@@ -757,10 +757,10 @@ the bounded Wi-Fi fallback when the foreground service is absent.
 ### Tap to share over NFC
 
 Turn on Nearby sharing with the switch in **People & sharing**. The
-**Connections** switches show Android radio availability and open the system
-controls when applicable. The Wi-Fi row can display the connected network name
-when Android grants precise location permission. The name stays on the device
-and the permission is optional for Wi-Fi sharing.
+**Connections** switches in the same card show Android radio availability and
+open the system controls when applicable. The Wi-Fi info icon explains that
+both phones must join the same network. Wi-Fi sharing works without location
+permission.
 
 Open **People & sharing → Connections → Share by NFC** on both unlocked phones.
 The receiver starts listening when the dialog opens and needs Android host card

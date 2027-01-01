@@ -49,7 +49,6 @@ fun PeopleScreen(
     var submittedEditorId by rememberSaveable { mutableStateOf<String?>(null) }
     var removingId by rememberSaveable { mutableStateOf<String?>(null) }
     var showNfc by remember { mutableStateOf(false) }
-    var showPairingHelp by rememberSaveable { mutableStateOf(false) }
     val savedPeople = state.people.filter { it.isSaved }.sortedBy { it.displayName.lowercase() }
     val onlinePeople = if (state.profile.nearbyEnabled) {
         state.people.filter { state.routesFor(it).isNotEmpty() }.sortedBy { it.displayName.lowercase() }
@@ -79,20 +78,6 @@ fun PeopleScreen(
 
     if (state.profile.nearbyEnabled && showNfc) {
         NfcTapDialog(viewModel.nfcTap) { showNfc = false }
-    }
-    if (showPairingHelp) {
-        AlertDialog(
-            onDismissRequest = { showPairingHelp = false },
-            title = { Text("Pair a Petu device") },
-            text = {
-                Text(
-                    "1. Open People & sharing and turn Nearby sharing on on both phones.\n" +
-                        "2. Use the same Wi-Fi or enable Bluetooth on both phones. For NFC, open Share by NFC on both phones.\n" +
-                        "3. When the other person appears under Online nearby, tap them and save them.",
-                )
-            },
-            confirmButton = { PetuActionButton(onClick = { showPairingHelp = false }) { Text("Got it") } },
-        )
     }
 
     state.people.firstOrNull { it.deviceId == editingId }?.let { person ->
@@ -213,6 +198,13 @@ fun PeopleScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    SharingInfoIcon(
+                        label = "About Nearby sharing",
+                        title = "Pair a Petu device",
+                        details = "1. Turn on Nearby sharing on both phones.\n" +
+                            "2. Use Wi-Fi or Bluetooth on both phones. For NFC, open Share by NFC on both phones.\n" +
+                            "3. Tap the person under Online nearby and save them.",
+                    )
                     Switch(
                         state.profile.nearbyEnabled,
                         onCheckedChange = { viewModel.toggleNearby(it) },
@@ -225,23 +217,18 @@ fun PeopleScreen(
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 10.dp),
                 )
-                PetuOutlinedPillButton(
-                    text = "Pair a device",
-                    onClick = { showPairingHelp = true },
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                )
-            }
-        }
-
-        if (state.profile.nearbyEnabled) {
-            item {
-                PeopleConnectionControls(
-                    wifiStatus = state.wifi,
-                    bluetooth = state.bluetooth,
-                    recheckBluetooth = viewModel::recheckBluetooth,
-                    refresh = viewModel::refreshNearby,
-                    onNfcTap = { showNfc = true },
-                )
+                if (state.profile.nearbyEnabled) {
+                    Spacer(Modifier.height(16.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(12.dp))
+                    PeopleConnectionControls(
+                        wifiStatus = state.wifi,
+                        bluetooth = state.bluetooth,
+                        recheckBluetooth = viewModel::recheckBluetooth,
+                        refresh = viewModel::refreshNearby,
+                        onNfcTap = { showNfc = true },
+                    )
+                }
             }
         }
 
