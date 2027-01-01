@@ -143,26 +143,64 @@ a request for autonomous merge-on-green is a scoped override for that run only.
 
 ## Test a pull request on your phone
 
-1. In GitHub, open **Actions → Petu Dev APK → Run workflow**. Choose the PR's
-   source branch under **Use workflow from** (or choose `main`), then run it.
-   The branch must include the Petu Dev workflow and `dev` build type.
-2. On your phone, sign in to GitHub, open that run and tap **Download Petu Dev**
-   in its summary. Open the APK and allow installation from that source if Android
-   prompts. The download is available for three days.
-3. For each new revision you want to try, start a new run and install its APK over
-   Petu Dev. Each run has a higher Dev version code, including when switching
-   branches. Choose a branch with a compatible data schema to keep its test records.
+**Before replacing an old Petu Dev or Preview install**, save an encrypted backup
+outside the app, verify you can access it and keep the backup password. Android
+rejects updates signed by a different key. Uninstall only the old test edition
+after securing its data, install the new Dev build and restore the backup.
+Leave production Petu installed. The retired key remains in Git history, so
+stop accepting updates signed by it. The same warning applies to old debug builds.
 
-**Petu Dev** (`com.mrperfectlyfine.petu.preview`) installs alongside Petu.
-Petu Dev uses the same code and resource shrinking as Release.
-It updates earlier Petu Preview installs in place using the same app ID and
-signing key. Each installation has its own records, permissions and automatic
-backup filename. Nearby sharing tests use Petu Dev on both phones. Use test data
-and APKs from trusted branches because Petu Dev uses the repository's shared debug
-signing key.
+1. Review the exact source commit, including its build scripts. Only the owner
+   should run **Actions → Petu Dev APK → Run workflow**. Select **main** as
+   the workflow branch. Paste the reviewed 40-character commit SHA in the input
+   or leave it blank to build main. Update older PRs with the signing changes first.
+   Never run untrusted contributions through this workflow.
+2. Open the run on your phone while signed in to GitHub. Tap **Download Petu Dev**
+   in the summary within three days. Use only this signed APK.
+3. Install it and use test data. New runs with the same Dev key can update this
+   install. For nearby sharing, use Petu Dev on both phones.
 
-The manual workflow builds one APK. When a change is ready to ship, use the
-regular release procedure and test the release candidate through Play.
+Petu Dev (`com.mrperfectlyfine.petu.preview`) installs alongside Petu and uses
+Release shrinking. Records, permissions and automatic backup filenames are
+separate. Local Debug and Dev builds use the Android Gradle plugin's local
+debug key. Keep local Dev installs on a separate emulator to avoid signer conflicts.
+Use the regular release procedure and Play testing for production candidates.
+
+### Set up the private Petu Dev key
+
+The owner creates a dedicated key once on a trusted computer with JDK 17.
+Keep it separate from the Play upload and GitHub release keys. Use a new
+password when prompted. Save it in a password manager and verify a separate
+encrypted backup of the keystore.
+
+```sh
+umask 077
+keytool -genkeypair -storetype PKCS12 -keystore "$HOME/petu-dev.p12" \
+  -alias petu-dev -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Petu Dev"
+keytool -list -v -keystore "$HOME/petu-dev.p12" -alias petu-dev
+```
+
+In **Settings → Environments**, create `petu-dev-signing`. Restrict deployments
+to the selected branch `main` only, with no tags. Protect main and review
+workflow changes before enabling signing. If restrictions are unavailable,
+leave signing disabled. Never put these secrets at repository scope.
+
+Set the environment variable `DEV_CERT_SHA256` to the SHA-256 fingerprint
+from the listing. Only copy the hex digits and optional separators. With the
+GitHub CLI authenticated as owner, set the two environment secrets directly
+from the trusted computer. Type the same password at the second prompt.
+
+```sh
+base64 < "$HOME/petu-dev.p12" | tr -d '\n' | gh secret set DEV_KEYSTORE_BASE64 --env petu-dev-signing --repo krishna15898/Petu
+gh secret set DEV_KEYSTORE_PASSWORD --env petu-dev-signing --repo krishna15898/Petu
+```
+
+The build job runs Gradle without signing secrets. A separate runner uses
+main's signing script, checks the unsigned APK and verifies the signer before
+upload. Missing credentials stop the job. Verify the first download with
+`apksigner verify --print-certs` and compare its SHA-256 with the local listing.
+Check Android OAuth clients and Android API restrictions for the retired
+certificate. Register a new certificate only for services the test app needs.
 
 ### Distribute an independent fork
 

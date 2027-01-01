@@ -32,7 +32,6 @@ signing.properties
 keystore.properties
 *.jks
 *.keystore
-!debug.keystore
 *.p12
 *.pfx
 *.key

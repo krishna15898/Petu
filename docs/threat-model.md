@@ -16,9 +16,11 @@ these explicit assumptions instead of generating a fresh model each review.
 - Secrets: provider keys, OAuth grants, backup password and peer private key on the
   device. GitHub Actions stores release signing credentials. The GitHub APK
   signing secrets are repository-scoped.
-- Petu Dev has its own application ID and uses the repository debug key.
-  Anyone with that key can sign a Petu Dev update. Use test data and install
-  Petu Dev builds from trusted branches. The approved release job uses the production signing keys.
+- The old shared debug key remains recoverable in history. Treat it as public.
+  [Replace old test installs](super-app/SDLC.md#test-a-pull-request-on-your-phone)
+  after backing up. Local builds use machine-local debug keys. The owner reviews
+  each Dev revision before a separate main-only job signs the Dev package with
+  its own private key. Production signing stays in approved release workflows.
 - No Petu server or verified Petu user accounts. Android sandbox, device lock and
   Keystore are trusted. Rooted devices, a compromised OS and an attacker controlling
   an already-unlocked app session are outside this boundary.
