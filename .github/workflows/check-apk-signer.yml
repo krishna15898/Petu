@@ -34,7 +34,8 @@ jobs:
               }
               public static void main(String[] args) {
                   try {
-                      byte[] raw = Base64.getDecoder().decode(required("KEYSTORE_BASE64"));
+                      String encoded = required("KEYSTORE_BASE64").replaceAll("(?U)\\s+", "");
+                      byte[] raw = Base64.getDecoder().decode(encoded);
                       KeyStore ks = KeyStore.getInstance("JKS");
                       ks.load(new ByteArrayInputStream(raw), required("RELEASE_STORE_PASSWORD").toCharArray());
                       String alias = required("RELEASE_KEY_ALIAS");

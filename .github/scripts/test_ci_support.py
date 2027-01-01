@@ -369,6 +369,17 @@ class CandidateTest(unittest.TestCase):
 
 
 class WorkflowContractTest(unittest.TestCase):
+    def test_signer_probe_is_protected_and_handles_wrapped_keystores(self):
+        workflow = (Path(__file__).parents[1] / "workflows/check-apk-signer.yml").read_text()
+        for guard in ("on: workflow_dispatch", "permissions: {}", "environment: github-apk-signing",
+                      "github.ref == 'refs/heads/main'", "github.actor == github.repository_owner",
+                      "github.triggering_actor == github.repository_owner",
+                      r'required("KEYSTORE_BASE64").replaceAll("(?U)\\s+", "")',
+                      "Base64.getDecoder().decode(encoded)", "sig.verify(proof)"):
+            self.assertIn(guard, workflow)
+        self.assertNotIn("uses:", workflow)
+        self.assertNotIn("hosted_release.py", workflow)
+
     def test_skipped_draft_checks_do_not_share_the_ready_build_check_name(self):
         workflow = (Path(__file__).parents[1] / "workflows/android-ci.yml").read_text()
         build = workflow.split("  verify-pr:\n", 1)[1].split("  publish-main:\n", 1)[0]
