@@ -17,10 +17,10 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ResponseFormat
-import com.google.ai.edge.litertlm.ThinkingConfig
 import com.google.ai.edge.litertlm.SamplerConfig
-import com.google.ai.edge.litertlm.ExperimentalApi
-import com.google.ai.edge.litertlm.ExperimentalFlags
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
+import com.google.ai.edge.litertlm.ThinkingConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -163,7 +163,6 @@ class LocalLlmProvider @Inject constructor(
             Build.MANUFACTURER == "Genymotion" ||
             (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic"))
 
-    @OptIn(ExperimentalApi::class)
     private suspend fun engineFor(modelId: String, modelPath: String, needsVision: Boolean): Engine = engineMutex.withLock {
         val current = engine
         if (current != null && canReuseLocalEngine(loadedModelId, loadedVision, modelId, needsVision)) return current
@@ -171,13 +170,15 @@ class LocalLlmProvider @Inject constructor(
         engine = null
         loadedModelId = null
         current?.close()
-        // MTP speculative decoding does not preserve constrained grammar state on
-        // the pinned SDK (upstream #3944). Read by the SDK during engine construction.
-        ExperimentalFlags.enableSpeculativeDecoding = false
         val newEngine = Engine(
-            EngineConfig(modelPath = modelPath, backend = Backend.CPU(),
+            EngineConfig(
+                modelPath = modelPath,
+                backend = Backend.CPU(),
                 visionBackend = if (needsVision) Backend.CPU() else null,
-                cacheDir = context.cacheDir.path),
+                cacheDir = context.cacheDir.path,
+                // MTP can break constrained grammar state (upstream #3944).
+                speculativeDecodingConfig = SpeculativeDecodingConfig(mode = SpeculativeDecodingMode.OFF),
+            ),
         )
         newEngine.initialize()
         engine = newEngine

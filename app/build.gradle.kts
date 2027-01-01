@@ -137,6 +137,17 @@ extensions.configure<com.android.build.api.variant.ApplicationAndroidComponentsE
     }
 }
 
+// Hilt 2.61 brings a metadata reader that rejects Kotlin 2.5 classes.
+// Align the processor only, keeping the reader out of the app runtime.
+val kotlinMetadataVersion = libs.versions.kotlin.get()
+configurations.matching { it.name.startsWith("hiltAnnotationProcessor") }.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin" && requested.name == "kotlin-metadata-jvm") {
+            useVersion(kotlinMetadataVersion)
+        }
+    }
+}
+
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
