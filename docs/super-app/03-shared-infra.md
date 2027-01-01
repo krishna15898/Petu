@@ -84,7 +84,7 @@ selected model are independent of prompt customization.
 
 ### Layer 2 — Local inference (`LocalLlmProvider` + `ModelManager`)
 
-Runtime: **LiteRT-LM Android 0.19.1** (`com.google.ai.edge.litertlm:litertlm-android`) —
+Runtime: **LiteRT-LM Android 0.21.0** (`com.google.ai.edge.litertlm:litertlm-android`) —
 ADR-004. MediaPipe LLM Inference (`tasks-genai`) was the
 codebase's original pick, but Google's docs now mark it maintenance-only with
 LiteRT-LM as the recommended successor, and the swap happened before any
@@ -180,8 +180,9 @@ Do not repeat the full schema in the system prompt: the constrained decoder alre
 receives it and small bundles need that context for input/output. Structured calls
 use greedy sampling and explicit task output limits. Gemini serializes maxOutputTokens,
 OpenAI Responses max_output_tokens, and OpenAI-compatible/Anthropic max_tokens; the
-limit remains present with or without a structured schema. Disable engine speculative
-decoding before construction because MTP can break constrained grammar state (#3944).
+limit remains present with or without a structured schema. Set each engine's
+`EngineConfig.speculativeDecodingConfig.mode` to `SpeculativeDecodingMode.OFF` because
+MTP can break constrained grammar state (#3944).
 Disable thinking on the conversation and explicitly on each constrained message.
 Native failures retain a finite stage/status/detail code, including async numeric
 SDK statuses; no raw native messages, model paths, token contents or inputs enter UI. Prompts also

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify named JNI contracts in the actual minified APK, without running inference.
 
-Contracts come from LiteRT-LM v0.19.1's kotlin/.../jni/litertlm.cc. Reading defined
+Contracts come from LiteRT-LM v0.21.0's kotlin/.../jni/litertlm.cc. Reading defined
 DEX methods (not string references or R8 mapping entries) detects removal, renaming,
 signature changes and static conversion. No APK string values are printed.
 """
@@ -19,7 +19,10 @@ CONTRACTS = {
     "InputData$Text": {("getText", "()Ljava/lang/String;")},
     "InputData$Audio": {("getBytes", "()[B")},
     "InputData$Image": {("getBytes", "()[B")},
-    "BenchmarkInfo": {("<init>", "(DDIIDDLjava/util/Map;I)V")},
+    "BenchmarkInfo": {("<init>", "(DDIIDDLjava/util/Map;ID)V")},
+    "LiteRtLmJni$TextScoringResult": {("<init>", "([F[I[[F)V")},
+    "SyncPlan": {("<init>", "(ZJJJLjava/lang/String;)V")},
+    "ModelSync$wrapRangeFetcher$1": {("fetch", "(JJJ)I")},
     "EmbeddingResponse": {("<init>", "([F)V")},
     "LiteRtLmJniException": {("<init>", "(Ljava/lang/String;)V")},
     "RepetitionPenaltyConfig": {(name, "()Ljava/lang/Float;") for name in
@@ -27,9 +30,9 @@ CONTRACTS = {
                                | {("getWindowSize", "()Ljava/lang/Integer;")},
     "NoRepeatNgramConfig": {(name, "()Ljava/lang/Integer;") for name in ("getNoRepeatNgramSize", "getWindowSize")},
     "Conversation$JniMessageCallbackImpl": {("onMessage", "(Ljava/lang/String;)V"),
-                                            ("onDone", "()V"), ("onError", "(ILjava/lang/String;)V")},
-    "Session$JniInferenceCallbackImpl": {("onNext", "(Ljava/lang/String;)V"),
-                                        ("onDone", "()V"), ("onError", "(ILjava/lang/String;)V")},
+                                            ("onDone", "(Ljava/lang/String;)V"), ("onError", "(ILjava/lang/String;)V")},
+    "Session$StreamCallback": {("onNext", "(Ljava/lang/String;)V"),
+                               ("onDone", "()V"), ("onError", "(ILjava/lang/String;)V")},
 }
 REQUIRED = {PREFIX + name + ";": methods for name, methods in CONTRACTS.items()}
 
