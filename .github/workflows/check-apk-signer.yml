@@ -1,0 +1,64 @@
+name: Check APK signer
+on: workflow_dispatch
+permissions: {}
+jobs:
+  check:
+    if: >-
+      github.repository == 'krishna15898/Petu' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    environment: github-apk-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify production certificate and proof of possession
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          cat > Check.java <<'JAVA'
+          import java.io.*;
+          import java.security.*;
+          import java.util.*;
+          class Check {
+              static String required(String name) {
+                  String value = System.getenv(name);
+                  if (value == null || value.isEmpty()) throw new IllegalArgumentException();
+                  return value;
+              }
+              public static void main(String[] args) {
+                  try {
+                      byte[] raw = Base64.getDecoder().decode(required("KEYSTORE_BASE64"));
+                      KeyStore ks = KeyStore.getInstance("JKS");
+                      ks.load(new ByteArrayInputStream(raw), required("RELEASE_STORE_PASSWORD").toCharArray());
+                      String alias = required("RELEASE_KEY_ALIAS");
+                      var cert = ks.getCertificate(alias);
+                      var hash = MessageDigest.getInstance("SHA-256").digest(cert.getEncoded());
+                      if (!HexFormat.of().formatHex(hash).equals(
+                              "962e299f24ba64d168a7c9176050c6a62c9315f757b30343c4f2b0121d05dd20"))
+                          throw new GeneralSecurityException();
+                      var key = (PrivateKey) ks.getKey(alias, required("RELEASE_KEY_PASSWORD").toCharArray());
+                      String algorithm = key.getAlgorithm().equals("EC") ? "ECDSA" : key.getAlgorithm();
+                      Signature sig = Signature.getInstance("SHA256with" + algorithm);
+                      byte[] challenge = new SecureRandom().generateSeed(32);
+                      sig.initSign(key);
+                      sig.update(challenge);
+                      byte[] proof = sig.sign();
+                      sig.initVerify(cert);
+                      sig.update(challenge);
+                      if (!sig.verify(proof)) throw new GeneralSecurityException();
+                      System.out.println("Production certificate and signing proof verified.");
+                  } catch (Exception failure) {
+                      System.err.println("Signer verification failed. Check all four environment secrets.");
+                      System.exit(1);
+                  }
+              }
+          }
+          JAVA
+          "$JAVA_HOME_17_X64/bin/java" Check.java
