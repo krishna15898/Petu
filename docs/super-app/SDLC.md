@@ -37,13 +37,14 @@ before each batched push. Return to draft before further planned development.
 
 Ready PRs targeting `main` run `Android CI` APK builds automatically on open,
 synchronization, reopen and readiness. When a stacked PR merges into another PR's
-branch, the updated PR targeting `main` builds the combined changes. The signed
-GitHub release is published after that PR merges into `main`.
+branch, the updated PR targeting `main` builds the combined changes. The owner
+separately approves the exact commit on `main` for a signed GitHub release.
 Draft PRs skip Android jobs; returning to draft cancels
 obsolete verification. Labels do not start or cancel CI. Explicit manual dispatch
-can verify APKs too. Main merges skip `verify-pr` entirely and promote the retained PR APK without
-running Gradle or compiling any APK. Superseded PR runs cancel; main runs
-serialize so publication is not interrupted.
+can verify APKs too. The release dispatch promotes the retained PR APK without
+running Gradle or compiling any APK. Superseded PR runs cancel. GitHub runs one
+approved publication job at a time. A new pending publication job can replace an
+earlier pending job.
 
 All unit, helper, integration, instrumentation and device tests run locally only,
 as does lint. Keep every retained test; removing hosted execution never removes
@@ -62,7 +63,7 @@ credential is a compiled CI input.
 Owner-controlled same-repository producers remain required for promotion. PR jobs
 never receive production signing credentials.
 
-After merge, CI validates source/input fingerprints and the exact successful PR
+After owner approval, CI validates source/input fingerprints and the exact successful PR
 artifact, signs with the existing production key and publishes a signed Release.
 The main job never rebuilds a missing or stale candidate. PR jobs cannot publish.
 Retain candidate artifacts for three days; use an owner manual run from main with
@@ -76,6 +77,38 @@ relevant findings, verify and resolve satisfied threads; repeat until no actiona
 comments remain. Save reusable accepted feedback in its owning guide/spec. If a
 comment conflicts with saved instructions, ask the owner which to choose and
 continue independent work while waiting.
+
+## Repository review
+
+Run the [Petu specialist review](../../tools/review/README.md) with your AI agent
+on the current diff before opening or updating a ready PR. Use the PR's target
+branch for stacked work. Revisit affected areas after fixes and confirm coverage
+on the current head before merging. Record findings and gaps as advisory review
+evidence. Android CI provides separate build evidence. GitHub Actions runs
+deterministic verification and readiness checks.
+
+For PR-linked Android CI runs the read-only Petu readiness workflow provides
+a snapshot in its Actions summary. Run `python3 tools/review/cli.py readiness --pr NUMBER` from a trusted local
+checkout before landing. Check unresolved feedback, local device evidence and
+the expiry of the current owner candidate. Investigate unknowns and refresh
+expired candidates using the procedure below. Confirm published bytes after
+merge with `python3 tools/review/cli.py release vX.Y.Z` using a fetched release
+tag and Android build tools. Keep GitHub and Play acceptance separate.
+
+### Release incident response
+
+Pause further rollout if a release is unsafe. Record the version, distribution
+channel, synthetic reproduction and relevant error category privately. Verify
+the published certificate, checksum and source, then identify the last known
+good behavior. Prefer a forward fix with an increased version code and a test
+that upgrades a copy of the affected schema. Do not downgrade a live database,
+delete user data, replace signing keys or retarget an existing tag. Verify on
+the affected distribution channel before resuming rollout with owner approval.
+
+Use redacted support reports and aggregate Play crash and ANR counts by version
+for triage. Never collect raw prompts, health or spending records, notification
+content, credentials, backups or user identifiers. Keep blocked checks separate
+from confirmed regressions. No new telemetry SDK is required.
 
 ## Failure diagnosis and environment limits
 
@@ -110,36 +143,58 @@ a request for autonomous merge-on-green is a scoped override for that run only.
 
 ## Test a pull request on your phone
 
-1. In GitHub, open **Actions → Petu Preview APK → Run workflow**. Choose the PR's
+1. In GitHub, open **Actions → Petu Dev APK → Run workflow**. Choose the PR's
    source branch under **Use workflow from** (or choose `main`), then run it.
-   The branch must include the Preview workflow and build type.
-2. On your phone, sign in to GitHub, open that run and tap **Download Petu Preview**
+   The branch must include the Petu Dev workflow and `dev` build type.
+2. On your phone, sign in to GitHub, open that run and tap **Download Petu Dev**
    in its summary. Open the APK and allow installation from that source if Android
    prompts. The download is available for three days.
 3. For each new revision you want to try, start a new run and install its APK over
-   Preview. Each run has a higher Preview version code, including when switching
+   Petu Dev. Each run has a higher Dev version code, including when switching
    branches. Choose a branch with a compatible data schema to keep its test records.
 
-**Petu Preview** (`com.mrperfectlyfine.petu.preview`) installs alongside Petu.
-Preview uses the same code and resource shrinking as Release. Each installation
-has its own records, permissions and automatic backup filename. Nearby sharing
-tests use Preview on both phones. Use test data and APKs from trusted branches of
-this repository because Preview uses the repository's shared debug signing key.
+**Petu Dev** (`com.mrperfectlyfine.petu.preview`) installs alongside Petu.
+Petu Dev uses the same code and resource shrinking as Release.
+It updates earlier Petu Preview installs in place using the same app ID and
+signing key. Each installation has its own records, permissions and automatic
+backup filename. Nearby sharing tests use Petu Dev on both phones. Use test data
+and APKs from trusted branches because Petu Dev uses the repository's shared debug
+signing key.
 
 The manual workflow builds one APK. When a change is ready to ship, use the
 regular release procedure and test the release candidate through Play.
 
+### Distribute an independent fork
+
+Assign your fork its own Android application ID in [the app build file](../../app/build.gradle.kts)
+and sign releases with your own key. Use a unique URI scheme for each fork edition.
+Keep the `petuLinkScheme` manifest placeholder aligned with
+[`PetuInstallation`](../../core/common/src/main/java/com/mrperfectlyfine/petu/core/common/PetuInstallation.kt).
+If you distribute your own Dev build, update the Dev package lookup there too.
+
+Set a distinct automatic backup filename stem and Nearby Wi-Fi service type in
+`PetuInstallation`. Set a distinct Bluetooth discovery UUID for each edition in
+[`NearbyBluetooth.kt`](../../core/sharing/src/main/java/com/mrperfectlyfine/petu/core/sharing/domain/NearbyBluetooth.kt).
+Give each edition a distinct NFC application identifier (AID). Change
+`petu_nfc_aid` in the [standard resources](../../core/sharing/src/main/res/values/petu_nfc.xml)
+and the [Dev override](../../app/src/dev/res/values/petu_nfc.xml). Both the NFC reader
+and the receiving service use that value.
+When enabling an integration that registers Android apps, register your fork's
+application ID and signing certificate with that provider.
+
+Check that the official app and your fork can install side by side. Open each
+edition's People link, test automatic backups in a shared test folder, and verify
+Nearby delivery between two installations of your fork. Verify that official
+Petu and your fork stay out of each other's Nearby results. On NFC-capable
+phones, check that a tap works within one edition and that tapping the other
+edition exchanges no profile or queued data.
+
 ## Release procedure
 
-The normal delivery path is local verification → ready PR hosted checks/review →
-owner-initiated merge → automatic signed Release. Do not merge without authority.
-Only the owner can trigger the main signing job through a push or rerun it.
-Use the owner account for the merge when a GitHub Release is expected.
-For a merge that should create no GitHub Release, apply `release:skip` to
-the PR before merging and leave the label in place. The PR still runs its normal
-verification. The main release planner skips tagging, signing, and publishing for
-that merged PR.
-Local-only unsigned Release staging and manual signing dispatch are retired.
+The normal delivery path is local verification → ready PR hosted checks and
+review → authorized merge → owner approval → signed Release.
+For PRs that must remain ineligible for release, keep the `release:skip` label.
+Normal PR verification still runs. Local-only unsigned Release staging is retired.
 
 1. Run all retained unit/helper tests, affected integrations/device acceptance,
    production/unit/androidTest compilation, R8, lint and package checks locally.
@@ -150,9 +205,13 @@ Local-only unsigned Release staging and manual signing dispatch are retired.
    The version code is 1000 plus the workflow run number, above old local deliveries.
    Before merging, confirm that `verify-pr` succeeded for the current PR revision
    and that the matching candidate artifact is still available.
-3. After an authorized merge, main selects the exact successful owner-built PR/head
+3. To approve a production release, open **Actions → Android CI → Run workflow**
+   on `main`. Enter the full merged commit SHA in **approve_release_sha** and
+   leave **pr_number** empty. Approve the release before merging another PR.
+   Only the repository owner's account can start or rerun publication.
+   Main selects the exact successful owner-built PR/head
    candidate with matching source-tree/input fingerprints and intact bytes. Skip
-   an obsolete push if newer main has different build inputs. Reject
+   an obsolete release if newer main has different build inputs. Reject
    stale versions, expired/missing artifacts or changed public configuration before signing.
    Main does not run Gradle or compile a fallback. Refresh the PR candidate before
    merging when needed; explicit manual dispatch from main accepts `pr_number` for

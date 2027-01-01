@@ -286,7 +286,10 @@ queues either the selected online model or a downloaded selected local model.
 Pinned worker execution must still enforce task routing policies. Completion
 notifications are contextual/best-effort: request
 `POST_NOTIFICATIONS` when a user enables/queues the background feature, but the
-durable job must still finish if notification permission is denied. Meal notification
+durable job must still finish if notification permission is denied. Meal and transaction
+analysis notifications use a generic public version when Android redacts sensitive
+content. Keep record names, categories and totals in the private notification body.
+Meal notification
 taps read the current saved state: incomplete/failed meals open today's Daily
 Nutrition; completed meals open nutrient details. Confirm before deleting a meal
 whose analysis is queued/running/failed, then cancel its job and clear its notifications.

@@ -57,7 +57,6 @@ import com.mrperfectlyfine.petu.core.designsystem.components.PetuPillButton
 import com.mrperfectlyfine.petu.core.designsystem.components.PetuTopBar
 import com.mrperfectlyfine.petu.feature.nutrition.data.dto.ParsedNutritionResponse
 import com.mrperfectlyfine.petu.feature.nutrition.domain.ai.NutritionResultNormalizer
-import com.mrperfectlyfine.petu.feature.nutrition.domain.model.NutrientDetail
 import com.mrperfectlyfine.petu.feature.nutrition.domain.model.Nutrients
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -430,20 +429,6 @@ private fun NutrientValueRow(name: String, value: String, unit: String, editing:
         isError = editing && parseNutrientAmount(value) == null, keyboardType = KeyboardType.Decimal,
         onValueChange = { if (it.length <= 18) onValueChange(it) }, onFocusChanged = onFocusChanged)
 }
-@Composable
-fun NutrientRow(nutrient: NutrientDetail) = NutrientValueRow(nutrient.name, formatNutrientAmount(nutrient.amount), nutrient.unit, false, {})
-
-/** Used by target editors too. External updates don't reset the cursor during a decimal edit. */
-@Composable
-fun EditableNutrientRow(nutrient: NutrientDetail, onAmountChange: (Double) -> Unit) {
-    var text by rememberSaveable(nutrient.name) { mutableStateOf(formatNutrientAmount(nutrient.amount)) }
-    var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(nutrient.amount, focused) { if (!focused) text = formatNutrientAmount(nutrient.amount) }
-    NutrientValueRow(nutrient.name, text, nutrient.unit, true, { raw ->
-        text = raw; parseNutrientAmount(raw)?.let(onAmountChange)
-    }, onFocusChanged = { focused = it })
-}
-
 @Composable
 private fun NutrientScrollbar(state: LazyListState, modifier: Modifier) {
     if (!state.canScrollForward && !state.canScrollBackward) return

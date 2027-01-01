@@ -1,0 +1,2 @@
+#!/bin/bash
+docker exec petu-radio bash -c 'port=$(sed -n "s/^http.port=//p" /tmp/netsim.ini); exec 3<>/dev/tcp/127.0.0.1/$port; printf "GET /v1/devices HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3; cat <&3'

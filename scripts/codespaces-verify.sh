@@ -54,23 +54,42 @@ run_gradle() {
   ./gradlew "$@" "${GRADLE_COMMON_ARGS[@]}"
 }
 
+record_evidence() { python3 tools/review/cli.py record "$1"; }
+record_evidence start
+trap 'if [[ $? != 0 ]]; then record_evidence failed; fi' EXIT
+
 echo "== All delivery/helper tests =="
 python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+python3 -m unittest discover -s tools/review/tests
+record_evidence helpers
+
+echo "== Release runtime dependency verification =="
+export PETU_INVENTORY="$ROOT/build/petu-runtime.tsv"
+mkdir -p "$ROOT/build"
+run_gradle --no-configuration-cache -I tools/review/inventory.gradle :app:petuInventory
+python3 tools/review/cli.py sbom "$PETU_INVENTORY" \
+  --baseline tools/review/config/runtime-checksums.tsv > "$ROOT/build/petu-sbom.json"
+record_evidence dependencies
 
 echo "== Fast compile preflight =="
 ./gradlew --stop >/dev/null 2>&1 || true
 run_gradle preflight
+record_evidence compile
 
 echo "== Full debug/unit-test verification (lint: bash scripts/lint.sh) =="
 ./gradlew --stop >/dev/null 2>&1 || true
 run_gradle verify
+record_evidence tests
 
 echo "== Release/R8 candidate =="
 ./gradlew --stop >/dev/null 2>&1 || true
 run_gradle :app:assembleRelease
+record_evidence release
 echo "== Complete local lint =="
 run_gradle lintLocal
+record_evidence lint
 python3 .github/scripts/ci_support.py check-jni
+record_evidence jni
 if [[ -n "${GITHUB_RUN_NUMBER:-}" && -n "${PETU_VERSION_NAME:-}" ]]; then
   python3 .github/scripts/ci_support.py check-versions
 fi
@@ -90,10 +109,14 @@ com.mrperfectlyfine.petu.feature.period.ui.navigation.PeriodSymptomLogRoute
 com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceTxnEditorRoute
 com.mrperfectlyfine.petu.feature.finance.ui.navigation.FinanceAnalysisRulesRoute
 EOF
+record_evidence navigation
 
 APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
 test -n "$APK"
 python3 .github/scripts/verify_native_alignment.py "$APK"
+record_evidence alignment
+record_evidence finish
+trap - EXIT
 echo
 echo "Local CI-equivalent verification passed."
 echo "Release candidate: $APK"

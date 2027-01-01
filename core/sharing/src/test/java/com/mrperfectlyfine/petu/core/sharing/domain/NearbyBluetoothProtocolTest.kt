@@ -13,6 +13,7 @@ import com.mrperfectlyfine.petu.core.datastore.profile.ProfileStore
 import com.mrperfectlyfine.petu.core.security.DeviceIdentityCrypto
 import com.mrperfectlyfine.petu.core.security.KeyVault
 import com.mrperfectlyfine.petu.core.sharing.data.model.NearbyProfile
+import com.mrperfectlyfine.petu.core.sharing.data.model.SavedPerson
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -111,18 +112,18 @@ class NearbyBluetoothProtocolTest {
         val reply = hello(alice, bob, challenge)
         assertNull(bob.people.person(alice.profile.deviceId)) // A request alone does not authenticate the caller.
         assertTrue(reply.waitingForApproval)
-        assertFalse(alice.network.admitBluetoothHello(reply.copy(proof = null), alice.profile, challenge, alice.generation))
-        assertFalse(alice.network.admitBluetoothHello(reply, alice.profile, UUID.randomUUID().toString(), alice.generation))
-        assertFalse(alice.network.admitBluetoothHello(reply.copy(waitingForApproval = false), alice.profile, challenge, alice.generation))
-        assertFalse(alice.network.admitBluetoothHello(reply.copy(profile = reply.profile.copy(name = "Spoofed")), alice.profile,
+        assertFalse(alice.network.admitAuthenticatedHello(reply.copy(proof = null), alice.profile, challenge, alice.generation))
+        assertFalse(alice.network.admitAuthenticatedHello(reply, alice.profile, UUID.randomUUID().toString(), alice.generation))
+        assertFalse(alice.network.admitAuthenticatedHello(reply.copy(waitingForApproval = false), alice.profile, challenge, alice.generation))
+        assertFalse(alice.network.admitAuthenticatedHello(reply.copy(profile = reply.profile.copy(name = "Spoofed")), alice.profile,
             challenge, alice.generation))
         assertNull(alice.people.person(bob.profile.deviceId))
-        assertTrue(alice.network.admitBluetoothHello(reply, alice.profile, challenge, alice.generation))
+        assertTrue(alice.network.admitAuthenticatedHello(reply, alice.profile, challenge, alice.generation))
         assertNull(alice.people.savedPerson(bob.profile.deviceId))
 
         approve(alice, bob)
         approve(bob, alice)
-        assertTrue(alice.network.admitBluetoothHello(hello(alice, bob, challenge), alice.profile, challenge, alice.generation))
+        assertTrue(alice.network.admitAuthenticatedHello(hello(alice, bob, challenge), alice.profile, challenge, alice.generation))
         assertEquals(1, spends.approvals)
         assertEquals(1, period.approvals)
 
@@ -138,16 +139,110 @@ class NearbyBluetoothProtocolTest {
         assertEquals("Friend", alice.people.savedPerson(person.id)?.nickname)
     }
 
+    @Test fun nfcTapFindsPeopleWithoutSavingAndDeliversBothDomainsAfterApproval() = runBlocking {
+        val sendSplit = Journal("split")
+        val sendPeriod = Journal("period")
+        val receivedSplit = Journal("split")
+        val receivedPeriod = Journal("period")
+        val alice = device("Alice", sendSplit, sendPeriod)
+        val bob = device("Bob", receivedSplit, receivedPeriod)
+        fun transfer(id: String, payload: String) =
+            NearbyTransfer(id, alice.profile.deviceId, bob.profile.deviceId, payload, "receipt:$payload")
+        sendSplit.pending = transfer("split-1", "lunch")
+        sendPeriod.pending = transfer("period-1", "history")
+
+        val first = bob.network.openNfcContact(bob.generation) { _, _ -> }
+        assertEquals(NfcSendResult(0, ready = false), alice.network.sendByNfc(alice.generation, first))
+        assertNotNull(alice.people.person(bob.profile.deviceId))
+        assertNotNull(bob.people.person(alice.profile.deviceId))
+        assertEquals(bob.profile.deviceId, alice.network.recentNfcPeer.value?.peer?.id)
+        assertEquals(alice.profile.deviceId, bob.network.recentNfcPeer.value?.peer?.id)
+        assertNull(alice.people.savedPerson(bob.profile.deviceId))
+        assertNull(bob.people.savedPerson(alice.profile.deviceId))
+        assertTrue(receivedSplit.receipts.isEmpty())
+        assertTrue(receivedPeriod.receipts.isEmpty())
+
+        alice.people.savePerson(bob.profile.deviceId, "Bob")
+        bob.people.savePerson(alice.profile.deviceId, "Alice")
+        val approved = bob.network.openNfcContact(bob.generation) { _, _ -> }
+        assertEquals(NfcSendResult(2, ready = true), alice.network.sendByNfc(alice.generation, approved))
+        assertNull(sendSplit.pending)
+        assertNull(sendPeriod.pending)
+        assertEquals(mapOf("split-1" to "lunch"), receivedSplit.receipts)
+        assertEquals(mapOf("period-1" to "history"), receivedPeriod.receipts)
+    }
+
+    @Test fun nfcHelloAndReplayedConfirmationCannotRegisterAReader() = runBlocking {
+        val alice = device("Alice")
+        val bob = device("Bob")
+        val first = bob.network.openNfcContact(bob.generation) { _, _ -> }
+        var proof: NearbyRequest? = null
+        alice.network.sendByNfc(alice.generation) { request ->
+            if (request.type == "hello") assertNull(bob.people.person(alice.profile.deviceId))
+            if (request.type == "nfc_confirm") proof = request
+            first(request)
+        }
+        bob.people.forgetPerson(alice.profile.deviceId)
+        val second = bob.network.openNfcContact(bob.generation) { _, _ -> }
+        second(NearbyRequest(type = "hello", sender = alice.profile, transferId = UUID.randomUUID().toString()))
+        assertTrue(runCatching { second(checkNotNull(proof)) }.isFailure)
+        assertNull(bob.people.savedPerson(alice.profile.deviceId))
+    }
+
+    @Test fun reapprovingAForgottenDeviceReusesThePeerIdForNewSplits() = runBlocking {
+        val send = Journal("split")
+        val received = Journal("split")
+        val alice = device("Alice", send)
+        val bob = device("Bob", received)
+        approve(alice, bob)
+        approve(bob, alice)
+        val original = checkNotNull(alice.people.savedPerson(bob.profile.deviceId))
+        suspend fun tap() = alice.network.sendByNfc(
+            alice.generation, bob.network.openNfcContact(bob.generation) { _, _ -> },
+        )
+        send.pending = NearbyTransfer("first", alice.profile.deviceId, original.deviceId, "lunch", "receipt:lunch")
+        assertEquals(NfcSendResult(1, ready = true), tap())
+
+        alice.people.forgetPerson(original.deviceId)
+        assertNull(alice.people.savedPerson(original.deviceId))
+        assertEquals(original.publicKey, alice.people.person(original.deviceId)?.publicKey)
+        send.pending = NearbyTransfer("second", alice.profile.deviceId, original.deviceId, "travel", "receipt:travel")
+        assertEquals(NfcSendResult(0, ready = false), tap())
+        assertEquals(mapOf("first" to "lunch"), received.receipts)
+
+        alice.people.savePerson(original.deviceId, "Work")
+        val saved = checkNotNull(alice.people.savedPerson(original.deviceId))
+        assertEquals(original.deviceId, saved.deviceId)
+        assertEquals(original.publicKey, saved.publicKey)
+        assertEquals("Work", saved.nickname)
+        assertEquals(1, alice.people.backupSnapshot().size)
+        assertEquals(NfcSendResult(1, ready = true), tap())
+        assertEquals(mapOf("first" to "lunch", "second" to "travel"), received.receipts)
+    }
+
+    @Test fun renamingALegacySavedPersonKeepsTheirApprovalAndIdentity() = runBlocking {
+        val alice = device("Alice")
+        val legacy = SavedPerson(UUID.randomUUID().toString(), "Bob", isSaved = true)
+        alice.people.restorePeople(listOf(legacy))
+
+        alice.people.renameSavedPerson(legacy.deviceId, "Family")
+        assertEquals(legacy.copy(nickname = "Family"), alice.people.savedPerson(legacy.deviceId))
+
+        alice.people.forgetPerson(legacy.deviceId)
+        assertTrue(runCatching { alice.people.renameSavedPerson(legacy.deviceId, "Work") }.isFailure)
+        assertNull(alice.people.savedPerson(legacy.deviceId))
+    }
+
     @Test fun aValidProofForADifferentKeyCannotReplaceAPinnedPerson() = runBlocking {
         val alice = device("Alice")
         val bob = device("Bob")
         val other = device("Other", id = bob.profile.deviceId)
         approve(alice, bob)
         val challenge = UUID.randomUUID().toString()
-        assertFalse(alice.network.admitBluetoothHello(hello(alice, other, challenge), alice.profile, challenge, alice.generation))
+        assertFalse(alice.network.admitAuthenticatedHello(hello(alice, other, challenge), alice.profile, challenge, alice.generation))
         assertEquals(bob.profile.publicKey, alice.people.savedPerson(bob.profile.deviceId)?.publicKey)
         alice.people.forgetPerson(bob.profile.deviceId)
-        assertTrue(alice.network.admitBluetoothHello(hello(alice, other, challenge), alice.profile, challenge, alice.generation))
+        assertTrue(alice.network.admitAuthenticatedHello(hello(alice, other, challenge), alice.profile, challenge, alice.generation))
         assertNull(alice.people.savedPerson(bob.profile.deviceId))
     }
 
@@ -182,7 +277,7 @@ class NearbyBluetoothProtocolTest {
         assertFalse(alice.network.deliverNext(routes, peerId, sendSplit, alice.profile, alice.generation))
         assertTrue(sendSplit.failed)
         val challenge = UUID.randomUUID().toString()
-        assertTrue(alice.network.admitBluetoothHello(hello(alice, bob, challenge), alice.profile, challenge, alice.generation))
+        assertTrue(alice.network.admitAuthenticatedHello(hello(alice, bob, challenge), alice.profile, challenge, alice.generation))
         requireNotNull(alice.network.refreshDiscovery()).join()
         assertFalse(alice.network.deliverNext(routes, peerId, sendSplit, alice.profile, alice.generation))
         assertEquals(1, wifiAttempts)
@@ -242,7 +337,7 @@ class NearbyBluetoothProtocolTest {
                 nonceBase64 = payload.nonceBase64, payloadBase64 = payload.ciphertextBase64)
         }
         val start = CompletableDeferred<Unit>()
-        val consumers = NearbyTransport.entries.flatMap { transport ->
+        val consumers = listOf(NearbyTransport.WIFI, NearbyTransport.BLUETOOTH).flatMap { transport ->
             listOf("split", "period").map { domain ->
                 async { start.await(); deliver(bob, request(domain), transport) }
             }

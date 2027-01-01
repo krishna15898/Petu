@@ -16,7 +16,6 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.work.Data
 
@@ -125,10 +124,5 @@ class AutoBackupWorker @AssistedInject constructor(
     companion object {
         const val KEY_EXPLICIT_RETRY = "explicit_backup_retry"
         const val KEY_EXPECTED_GENERATION = "backup_command_generation"
-
-        // Ordinary debounced work and explicit retry have separate unique names.
-        // Check the gate only after the active export finishes so mutations queued
-        // during a successful retry still produce a current backup.
-        private val automaticBackupMutex = Mutex()
     }
 }

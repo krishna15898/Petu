@@ -29,6 +29,8 @@ interface PeriodPartnerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSent(record: PeriodPartnerSentRecord)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putDelivery(delivery: PeriodPartnerDelivery)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putReceipt(receipt: PeriodPartnerReceipt)
+    @Query("UPDATE period_partner_outbox SET status = 'FAILED', error = :error WHERE transferId = :id AND status != 'DELIVERED'")
+    suspend fun failUndelivered(id: String, error: String): Int
     @Query("DELETE FROM period_partner_records WHERE linkId = :linkId") suspend fun clearRecords(linkId: String)
     @Query("DELETE FROM period_partner_sent WHERE linkId = :linkId") suspend fun clearSent(linkId: String)
     @Query("DELETE FROM period_partner_sent WHERE error IS NOT NULL") suspend fun clearFailedSent()

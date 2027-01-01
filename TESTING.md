@@ -6,9 +6,9 @@ failure/recovery boundaries; do not duplicate the same assertions across layers.
 Run affected checks while developing, then the complete unit gate locally before
 pushing app changes. App compilation, the full retained unit gate, lint and APK/R8
 builds pass locally first. All test execution and lint stay local; ready PR CI
-builds APKs and checks packaged contracts only. After an authorized merge to main,
-CI validates the retained PR candidate, then signs and publishes that APK without
-rebuilding it.
+builds APKs and checks packaged contracts only. After a merge, the owner can
+approve the exact main commit for release. That workflow validates, signs and
+publishes the retained PR candidate without rebuilding it.
 Use controllable schedulers/executors for asynchronous framework tests; a short
 wall-clock deadline should not decide correctness on a cold runner. Fix timing
 flakiness rather than adding test retries.
@@ -27,12 +27,34 @@ historical evidence, not tests executed by the current verification.
 | CI helper changes only | `python3 -m unittest discover -s .github/scripts -p 'test_*.py'` and `actionlint` |
 | Git hook installer changes | `python3 scripts/test_install_git_hooks.py` and `bash -n scripts/install-git-hooks.sh` |
 | All-module lint | `bash scripts/lint.sh` (or the changed module's `lintDebug`) |
+| Kotlin formatting | `python3 scripts/format_kotlin.py` checks added files in the Git diff against HEAD. Pass repository-relative source or Gradle script paths to check individual files. |
 | Minified local-runtime JNI contracts | `python3 .github/scripts/ci_support.py check-jni` after `:app:assembleRelease` |
 | Native 16 KB ELF alignment | `python3 .github/scripts/verify_native_alignment.py <artifact.apk-or.aab>`; ZIP alignment and 16 KB device loading are separate checks |
+
+For local formatting, install ktlint once from the repository root. The script
+checks the Maven Central SHA-256 before running the JAR with Java 17.
+
+```sh
+mkdir -p .gradle
+curl -fSLo .gradle/ktlint-cli-1.8.0-all.jar https://repo.maven.apache.org/maven2/com/pinterest/ktlint/ktlint-cli/1.8.0/ktlint-cli-1.8.0-all.jar
+```
+
+Stage new files or pass their paths explicitly. Add `--apply` to write
+corrections, review the diff, then stage the result. The existing
+`verifySourceHygiene` gate continues to check Kotlin sources across modules.
 
 The compile-only `bash scripts/preflight.sh` hook is early feedback. Unit tests already compile their dependencies. Android test sources
 compile in local preflight and complete local delivery verification. Device UI tests and
 Markdown link checks stay local.
+
+## Review and evidence
+
+Run `python3 -m unittest discover -s tools/review/tests` for the local reviewer.
+The complete local gate records evidence under Git's private directory. Use
+`python3 tools/review/cli.py verification` to obtain the current PR text.
+[Review tooling](tools/review/README.md) covers scoped checks, synthetic
+two-device assertions and matched screenshot comparisons. Keep human inspection
+and physical-device results separate from automated evidence.
 
 ## Minimum automated coverage
 
@@ -117,10 +139,11 @@ candidates use credential-free Google package/certificate registration and retai
 release APK plus provenance for three days. Fork/unapproved builds cannot supply
 production candidates. Signing keys stay on main.
 
-Main validates and promotes that exact candidate, then signs with the production
-certificate. It never invokes Gradle or rebuilds an APK. Missing/expired candidates,
-changed source/defaults or stale versions stop publication and require an explicit
-candidate refresh. An owner manual run from main accepts `pr_number` for refresh
+The owner manually approves the exact merged SHA with `approve_release_sha`.
+The publication job validates the retained candidate and signs with the production
+certificate. The `release:skip` label keeps a merged PR ineligible for publication.
+Missing or expired candidates, changed source/defaults and stale versions require
+an explicit candidate refresh. An owner manual run from main accepts `pr_number` for refresh
 or Dependabot builds. Candidate version codes are 1000 plus the workflow run number. Signed Releases contain no unsigned staging assets. Local test passes,
 hosted build success and signing success are different evidence; report each
 accurately. Preserve strict configuration caching and build caching.
@@ -129,8 +152,10 @@ Security-review context: [docs/threat-model.md](docs/threat-model.md).
 
 ### Explicit Google Health account acceptance
 
-Register the installed `com.mrperfectlyfine.petu` package/certificate in the enabled
-Google Health project and connect a test account in Settings. On that local phone,
+In a local checkout, set `GOOGLE_HEALTH_ENABLED` in the Google Health Debug
+source set and build Debug. Register the installed `com.mrperfectlyfine.petu`
+package/certificate in the enabled Google Health project and connect a test
+account in Settings. On that local phone,
 use a dedicated test device with matching debug/androidTest signatures; keep any
 installed production app and its data intact. Opt in explicitly:
 

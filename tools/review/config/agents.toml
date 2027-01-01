@@ -1,0 +1,73 @@
+# Routing hints and local acceptance checks. Review rules live in ../SPECIALISTS.md.
+[correctness]
+match = ".*"
+check = "Exercise empty, boundary and error inputs."
+
+[architecture]
+match = "module|build.gradle|settings.gradle|import .*petu[.](core|feature)"
+check = "Run preflight and check the affected module boundary."
+doc = "01-mini-app-contract.md"
+
+[security]
+match = "security|manifest|intent|auth|oauth|token|uri|network|sharing|crypto|backup|permission|credential|webview|secret"
+check = "Review trust boundaries privately and update the threat model."
+doc = "../threat-model.md"
+
+[privacy]
+match = "log[.]|println|photo|notification|health|backup|sharing|analytics|permission|credential|token|location"
+check = "Verify data minimization and Play Data Safety disclosures."
+doc = "../threat-model.md"
+
+[concurrency]
+match = "suspend|launch|async|flow|coroutine|job|worker|cancel|mutex|callback|viewmodel|dispatchers"
+check = "Test cancellation and stale completion with a controllable scheduler."
+
+[persistence]
+match = "database|datastore|entity|migration|schema|dao|room|preferences|repository|transaction"
+check = "Test the historical upgrade and DAO round trip."
+doc = "02-data-and-backup.md"
+
+[backup]
+match = "database|datastore|entity|migration|schema|backup|restore|export|importer|archive|preferences"
+check = "Test backup round trip, old archives and interrupted restore."
+doc = "02-data-and-backup.md"
+
+[compose]
+match = "composable|compose[.]|remember|screen|navigation|/ui/"
+check = "Recreate the screen and verify input and navigation state."
+
+[ux]
+match = "composable|screen|dialog|/ui/|/res/|designsystem"
+check = "Inspect matched synthetic captures with keyboard, scrolling and accessibility."
+
+[ai]
+match = "/ai/|llm|prompt|provider|inference|litert|modelruntime|retry"
+check = "Test malformed responses, cancellation and explicit retry."
+doc = "03-shared-infra.md"
+
+[sharing]
+match = "sharing|nearby|bluetooth|peer|settlement|delivery|pairing"
+check = "Run the two-device lab and verify sender and receiver after restart."
+
+[domain]
+match = "finance|spend|amount|currency|settlement|nutrition|meal|nutrient|period|cycle"
+check = "Exercise domain boundaries and totals using synthetic records."
+
+[testing]
+match = ".*"
+check = "Run the affected unit tests and the retained local gate."
+doc = "../../TESTING.md"
+
+[dependencies]
+match = "gradle|versions.toml|dependency|dependabot|license|notice|requirements|models.lock"
+check = "Compare resolved dependencies, checksums and packaged notices."
+
+[release]
+match = "[.]github/|scripts/|gradle|signing|release|proguard|delivery"
+check = "Run local delivery helpers, actionlint and packaging checks."
+doc = "SDLC.md"
+
+[documentation]
+match = "[.]md$|docs/|issue_template|public (fun|class)|manifest|schema|contract"
+check = "Verify owning documentation and local relative links."
+doc = "DOCUMENTATION.md"

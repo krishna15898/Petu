@@ -9,6 +9,7 @@ needed for the task, plus applicable directory `AGENTS.md` files.
 | Task / question | Read next |
 | --- | --- |
 | Change loop, branches, reviews, CI budget, releases | [SDLC](docs/super-app/SDLC.md) |
+| Specialist code review with your AI agent | [Petu reviewer](tools/review/README.md) |
 | Coding conventions, product rules, shared UI, fail-fast behavior | [Development](docs/super-app/DEVELOPMENT.md) |
 | Plans, delivery status, active work and blockers | maintainer's private project workspace — verify live Git/PR state |
 | Reusable pitfalls and measured workflow findings | [Learnings](docs/super-app/LEARNINGS.md) — relevant chapter only |
@@ -48,11 +49,14 @@ needed for the task, plus applicable directory `AGENTS.md` files.
   in the GitHub PR description when uploads are available. Record any blocked
   install, inspection, or upload in the PR. Follow the
   [ADB and screenshot procedure](TESTING.md#local-emulator-prerequisite).
+- For nearby sharing changes use the [local two-device lab](scripts/two-device/README.md).
+  Check delivery at the receiver after time on Home and report manual retries.
 - Develop locally/in draft, batch verified changes, resolve conflicts before push.
-  Always mark the completed batch ready and address Codex review. Pass the complete
-  local gate first; all tests and lint stay local. Ready PRs run hosted APK/R8
-  builds and packaged-contract checks only. Main promotes the retained PR APK into
-  a signed Release without recompiling it.
+  Before opening or updating a ready PR, run the applicable Petu specialist
+  review passes on the proposed diff. Recheck changed areas after fixes and
+  address human feedback before landing. Pass the complete local gate before
+  marking the batch ready. Tests and lint stay local.
+  After explicit owner approval on main, the release workflow signs the retained PR APK without recompiling it.
   Retain all unit tests. Read SDLC's release/signing procedure.
 - Poll review comments, iterate and resolve satisfied threads. Save reusable accepted
   feedback. Ask the owner when a comment conflicts with saved instructions.

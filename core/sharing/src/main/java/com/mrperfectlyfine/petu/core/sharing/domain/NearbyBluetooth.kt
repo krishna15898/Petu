@@ -24,6 +24,7 @@ import android.os.ParcelUuid
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.mrperfectlyfine.petu.core.backup.BackupStateException
+import com.mrperfectlyfine.petu.core.common.PetuDiagnostics
 import com.mrperfectlyfine.petu.core.common.PetuInstallation
 import com.mrperfectlyfine.petu.core.common.petuInstallation
 import kotlinx.coroutines.CancellationException
@@ -62,7 +63,7 @@ internal val nearbyBluetoothPermissions: Array<String>
 internal class NearbyBluetooth(private val context: Context) {
     private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
     private val service = ParcelUuid.fromString(
-        if (context.petuInstallation == PetuInstallation.PREVIEW) "5a4ea717-7cee-476a-9693-39319b340ca0"
+        if (context.petuInstallation == PetuInstallation.DEV) "5a4ea717-7cee-476a-9693-39319b340ca0"
         else "3caf19a2-f796-4d5b-9928-ad6a1d51bddf",
     )
 
@@ -156,7 +157,12 @@ internal class NearbyBluetooth(private val context: Context) {
                         }
                         launch {
                             withTimeoutOrNull(EXCHANGE_TIMEOUT_MS) {
-                                closeOnCancellation(socket) { receive(socket) }
+                                closeOnCancellation(socket) {
+                                    receive(socket)
+                                    // Android queues LE writes. Closing immediately can discard
+                                    // the reply. The one-request client closes after reading it.
+                                    awaitBluetoothReader(socket) { socket.inputStream.read() }
+                                }
                             }
                         }.invokeOnCompletion {
                             socket.closeQuietly()
@@ -214,8 +220,9 @@ internal class NearbyBluetooth(private val context: Context) {
                     // Restore invalidates this probe without making the peer a failed endpoint.
                     observation.route?.let(onGone)
                     candidates.remove(endpoint)
-                } catch (_: Exception) {
+                } catch (error: Exception) {
                     currentCoroutineContext().ensureActive()
+                    PetuDiagnostics.failure("nearby", "bluetooth_probe", error)
                     observation.route?.let(onGone)
                     candidates.remove(endpoint)
                     onProbeFailure(endpoint.device.address, endpoint.port)
@@ -255,6 +262,18 @@ internal fun encodeBluetoothEndpoint(port: Int): ByteArray {
 internal fun decodeBluetoothEndpoint(metadata: ByteArray?): Int? {
     if (metadata?.size != 2 || metadata[0] != ADVERTISEMENT_VERSION) return null
     return (metadata[1].toInt() and 0xff).takeIf { it >= 0x80 }
+}
+
+// No new wire bytes. Older clients also close after consuming one response.
+internal suspend fun awaitBluetoothReader(resource: Closeable, read: () -> Int) {
+    withTimeoutOrNull(3_000L) {
+        closeOnCancellation(resource) {
+            try { read() } catch (_: IOException) {
+                // Android reports normal peer shutdown as an IOException.
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
 }
 
 // Android Bluetooth sockets provide no read timeout; close aborts blocking connect/read/accept.

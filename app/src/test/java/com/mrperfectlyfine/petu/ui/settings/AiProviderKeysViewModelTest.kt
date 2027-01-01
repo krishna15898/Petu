@@ -1,7 +1,9 @@
 package com.mrperfectlyfine.petu.ui.settings
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.mrperfectlyfine.petu.core.ai.keys.ApiKeyStore
 import com.mrperfectlyfine.petu.core.ai.provider.ProviderId
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
@@ -16,7 +18,7 @@ class AiProviderKeysViewModelTest {
         whenever(keys.getKey(ProviderId.OPENAI)).thenReturn("synthetic-build-openai")
         whenever(keys.getKey(ProviderId.GEMINI)).thenReturn("synthetic-build-gemini")
         val vm = AiProviderKeysViewModel(keys)
-        vm.onGeminiKeyChange(" synthetic-new-gemini ")
+        vm.geminiKey.setTextAndPlaceCursorAtEnd(" synthetic-new-gemini ")
         vm.save()
         verify(keys).setKey(ProviderId.GEMINI, "synthetic-new-gemini")
         verify(keys, never()).setKey(eq(ProviderId.OPENAI), any())
@@ -26,14 +28,27 @@ class AiProviderKeysViewModelTest {
         val keys = mock<ApiKeyStore>()
         whenever(keys.getKey(ProviderId.OPENAI)).thenReturn("synthetic-old")
         val vm = AiProviderKeysViewModel(keys)
-        vm.onOpenAiKeyChange(" synthetic-new ")
+        vm.openAiKey.setTextAndPlaceCursorAtEnd(" synthetic-new ")
         whenever(keys.getKey(ProviderId.OPENAI)).thenReturn("synthetic-new")
         vm.save()
         vm.save()
-        vm.onOpenAiKeyChange("  ")
+        vm.openAiKey.setTextAndPlaceCursorAtEnd("  ")
         vm.save()
         verify(keys, times(1)).setKey(ProviderId.OPENAI, "synthetic-new")
         verify(keys, never()).clearUserOverride(any())
+    }
+
+    @Test fun removingTheKeyDiscardsUndoHistory() {
+        val keys = mock<ApiKeyStore>()
+        whenever(keys.getKey(ProviderId.OPENAI)).thenReturn("synthetic-saved", null)
+        val vm = AiProviderKeysViewModel(keys)
+        vm.openAiKey.setTextAndPlaceCursorAtEnd("synthetic-unsaved")
+
+        vm.clearOpenAiOverride()
+        vm.openAiKey.undoState.undo()
+
+        verify(keys).clearUserOverride(ProviderId.OPENAI)
+        assertEquals("", vm.openAiKey.text.toString())
     }
 
     @Test fun rejectedEndpointDoesNotWriteCredentialEdits() {
@@ -44,7 +59,7 @@ class AiProviderKeysViewModelTest {
         val vm = AiProviderKeysViewModel(keys)
         vm.onOpenAiCompatBaseUrlChange(invalidUrl)
         vm.onOpenAiCompatKeyChange("synthetic-compatible-key")
-        vm.onGeminiKeyChange("synthetic-gemini-key")
+        vm.geminiKey.setTextAndPlaceCursorAtEnd("synthetic-gemini-key")
 
         vm.save()
 

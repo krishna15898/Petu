@@ -401,8 +401,9 @@ knowledge; only the execution machinery is shared).
 ## 2. `:core:integrations:googlehealth` (decision #7)
 
 Google Health is retained for a future release and disabled by
-`GoogleHealthConfig.ENABLED = false`. Production DI supplies an inert repository
-without constructing the credential/HTTP implementation. UI, authorization, meal
+`GoogleHealthConfig.ENABLED = false`. Production DI supplies an inert repository. The Google Identity Services bridge,
+its authorization activity and Maven client dependencies are included only in Debug.
+Preview uses the Release dependency variant. UI, authorization, meal
 sync and queued deletion execution are inactive; references/outbox data survive.
 The remaining integration details describe the retained implementation.
 
@@ -650,7 +651,7 @@ access) get a guided settings-redirect flow.
 ## Shared People and nearby transport
 
 `:core:sharing` owns the common People & sharing screen, saved/pinned peer
-repository, Wi-Fi DNS-SD/TCP and Bluetooth LE transports, notification service
+repository, Wi-Fi DNS-SD/TCP, Bluetooth LE and foreground NFC transfers, notification service
 and bounded periodic Wi-Fi discovery. The shell starts `NearbySharingRuntime` once and supplies Activity
 foreground state. Finance and Period register `NearbyDomainAdapter` implementations
 through Hilt set bindings; the common module has no feature dependencies.
@@ -694,7 +695,7 @@ can receive acknowledgements without waiting on each other's connection. An
 exclusive import waits for all admitted leases and completes rollback before new
 messages can enter. Successful acknowledgements require the digest and proof;
 an approval refusal before decryption can omit those fields and pauses the
-owning delivery with its explicit approval state. Bluetooth approval refusals
+owning delivery with its explicit approval state. Bluetooth and NFC approval refusals
 also carry a pinned-key proof bound to that attempt’s encryption nonce.
 
 Discovery combines live routes by Petu device ID and compatible public key.
@@ -710,6 +711,13 @@ DNS-SD remains `_petu-split3._tcp.` for installed peers. Split encryption and AC
 contexts retain their original strings; new domains bind the domain type into
 those contexts. Unknown domains are refused. Connections must be on the current
 Wi-Fi subnet; this is local device pairing rather than Internet account login.
+
+Each Wi-Fi listener uses a distinct DNS-SD instance name so a cached port
+from a previous session cannot identify a new listener. Wi-Fi and Bluetooth
+require a hello less than 30 seconds old for delivery after sleep.
+Older routes leave work queued until discovery confirms presence again.
+The Bluetooth server allows up to three seconds within the exchange deadline
+for the client to consume its response and close. No additional frame is sent.
 
 DNS-SD advertises one optional `wifi-addr` TXT numeric endpoint from the current
 Wi-Fi link, preferring IPv4 and otherwise non-link-local IPv6. The receiver selects
@@ -746,8 +754,41 @@ the bounded Wi-Fi fallback when the foreground service is absent.
 [Android Bluetooth reference](https://developer.android.com/reference/android/bluetooth/BluetoothAdapter#listenUsingInsecureL2capChannel()) ·
 [Android Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)
 
+### Tap to share over NFC
+
+Turn on Nearby sharing with the switch in **People & sharing**. The
+**Connections** switches show Android radio availability and open the system
+controls when applicable. The Wi-Fi row can display the connected network name
+when Android grants precise location permission. The name stays on the device
+and the permission is optional for Wi-Fi sharing.
+
+Open **People & sharing → Connections → Share by NFC** on both unlocked phones.
+The receiver starts listening when the dialog opens and needs Android host card
+emulation. Choose **Send by tap** on the sending phone, then hold the backs
+together. The first contact
+can exchange profiles for **Online nearby**. Recent NFC contacts appear there
+long enough to be saved. **Saved people** includes contacts whose devices are
+offline and supports editing their nicknames and revoking approval. Removing a
+person keeps the device ID referenced by past splits and settlements. Saving
+the same device again reuses that ID and requires approval again.
+
+Each person must explicitly save the other phone. Queue a split, settlement, or Period update in its mini app,
+then tap to deliver it. For a reply such as a Period invitation acceptance,
+switch roles on the next tap.
+
+One foreground contact carries the existing v3 envelopes in bounded short
+ISO-DEP APDUs. Petu Dev and the standard edition use different NFC AIDs.
+The receiver authenticates the reader before remembering its profile using a
+fresh challenge. The sender verifies the receiving phone before using its
+existing saved pin. NFC uses the same domain outboxes, per-app consent, encrypted
+payloads and authenticated receipts as the other routes. It does not add a
+discovery endpoint or clear failed deliveries. Leaving the dialog, locking the
+screen or losing contact ends the session. Both Wi-Fi and Bluetooth may be off.
+
+### Failure gates and diagnostics
+
 Identity keys remain in `nearby_device_identity`; session/probe failure gates keep
-the legacy `finance_nearby_failures` preference namespace for both transports.
+the legacy `finance_nearby_failures` preference namespace for Wi-Fi and Bluetooth.
 Bluetooth stores a session flag and up to 64 salted endpoint digests until explicit
 refresh. Further failures pause Bluetooth discovery until refresh. Addresses and
 ports stay in memory. Starting, foregrounding, radio changes and periodic work do not clear

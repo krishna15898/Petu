@@ -35,7 +35,8 @@ two-file APK candidate consumed by main. Local unsigned bundles are preparation
 evidence. Future Google Health re-enablement additionally requires the installed
 package/certificate to be registered in its enabled Cloud project. Neither a local test
 signature nor an Actions artifact is a Play-upload signature. Verify the registered
-upload certificate before signing; this does not change automatic APK publication.
+upload certificate before signing. Use the separate owner-approved GitHub release
+procedure for APK publication.
 
 Google Play's new-app submission uses an Android App Bundle (`.aab`), not the GitHub
 APK. An APK cannot be converted into its original bundle. Build the bundle from the

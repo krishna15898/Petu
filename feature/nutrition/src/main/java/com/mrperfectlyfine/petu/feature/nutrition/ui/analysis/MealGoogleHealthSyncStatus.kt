@@ -1,6 +1,9 @@
 package com.mrperfectlyfine.petu.feature.nutrition.ui.analysis
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -123,10 +126,11 @@ fun MealGoogleHealthBadge(meal: com.mrperfectlyfine.petu.feature.nutrition.data.
     viewModel: MealGoogleHealthSyncViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val badge = mealGoogleHealthBadge(state.linked, meal, state.meals[meal.id]?.syncing == true, state.accountId) ?: return
+    val synced = badge == GoogleHealthMealBadge.Synced
     Icon(
-        painter = androidx.compose.ui.res.painterResource(com.mrperfectlyfine.petu.core.integrations.googlehealth.R.drawable.ic_fitbit),
-        contentDescription = if (badge == GoogleHealthMealBadge.Synced) "Synced with Google Health" else "Not synced with Google Health",
-        tint = if (badge == GoogleHealthMealBadge.Synced) androidx.compose.ui.graphics.Color(0xFF00B0B9) else MaterialTheme.colorScheme.error,
+        imageVector = if (synced) Icons.Filled.CheckCircle else Icons.Filled.Info,
+        contentDescription = if (synced) "Synced with Google Health" else "Not synced with Google Health",
+        tint = if (synced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
         modifier = Modifier.padding(start = 6.dp).size(16.dp),
     )
 }

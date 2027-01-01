@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import androidx.core.app.NotificationChannelCompat
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -17,6 +16,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.mrperfectlyfine.petu.core.ai.task.LocalAiExecutionPolicy
 import com.mrperfectlyfine.petu.core.common.AppResult
+import com.mrperfectlyfine.petu.core.common.privatePetuNotification
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
 import com.mrperfectlyfine.petu.core.backup.BackupStateException
 import androidx.room.withTransaction
@@ -117,16 +117,18 @@ class AnalysisRulePreviewWorker @AssistedInject constructor(
         val notificationId = 500_000 + ((id.hashCode() and 0x7fffffff) % 90_000)
         setForeground(ForegroundInfo(
             notificationId,
-            NotificationCompat.Builder(applicationContext, FinanceLocalAiScheduler.CHANNEL_ID)
-                .setSmallIcon(com.mrperfectlyfine.petu.core.common.R.drawable.ic_petu_notification)
-                .setContentTitle("Testing analysis rule")
-                .setContentText(rule.name)
-                .setContentIntent(PetuDeepLinks.notificationPendingIntent(
+            privatePetuNotification(
+                applicationContext,
+                FinanceLocalAiScheduler.CHANNEL_ID,
+                PetuDeepLinks.notificationPendingIntent(
                     applicationContext,
                     Uri.Builder().scheme("petu").authority("finance").path("analysis-rules")
                         .appendQueryParameter("previewId", id).build(),
                     notificationId,
-                ))
+                ),
+            )
+                .setContentTitle("Testing analysis rule")
+                .setContentText(rule.name)
                 .setOngoing(true)
                 .build(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,

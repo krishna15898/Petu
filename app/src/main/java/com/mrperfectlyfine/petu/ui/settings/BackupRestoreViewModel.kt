@@ -1,7 +1,6 @@
 package com.mrperfectlyfine.petu.ui.settings
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,6 +12,7 @@ import com.mrperfectlyfine.petu.core.backup.BackupEngine
 import com.mrperfectlyfine.petu.core.backup.BackupPassphraseStore
 import com.mrperfectlyfine.petu.core.backup.BackupStateException
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
+import com.mrperfectlyfine.petu.core.backup.selectBackupFolder
 import com.mrperfectlyfine.petu.core.common.AppError
 import com.mrperfectlyfine.petu.core.common.AppResult
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -312,18 +312,14 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     fun onFolderSelected(uri: Uri) {
-        val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        try {
-            context.contentResolver.takePersistableUriPermission(uri, takeFlags)
-        } catch (_: SecurityException) {
-            return fail("Couldn't keep access to that backup folder. Choose it again.")
-        }
         viewModelScope.launch {
             try {
-                autoBackupPreferences.setFolderUri(uri.toString())
+                autoBackupPreferences.selectBackupFolder(context.contentResolver, uri)
                 autoBackupScheduler.requestBackup()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: SecurityException) {
+                fail("Couldn't keep access to that backup folder. Choose it again.")
             } catch (_: Exception) {
                 fail("Couldn't save the backup folder. Please try again.")
             }

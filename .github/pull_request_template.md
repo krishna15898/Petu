@@ -30,7 +30,11 @@ override line below.
 
 ## Verification
 
-- [ ] Complete retained unit tests, module/source guards and latest exact-source APK/R8/JNI/navigation/version checks passed locally; Release provenance/checksums verified.
+<!-- Replace this section heading with the output of python3 tools/review/cli.py verification. -->
+- [ ] Ran the Petu specialist review (`tools/review/README.md`) on the current revision, addressed actionable findings and human feedback, and recorded review gaps.
+- [ ] Before merge, verified the latest eligible Android CI candidate and its expiry, or explained why this PR does not target main.
+
+- [ ] Complete retained unit tests, module/source guards and latest exact-source APK/R8/JNI/navigation/version checks passed locally.
 - [ ] Affected checks from `TESTING.md` passed; lint/link checks stay local.
 - [ ] Current debug APK was installed and affected flows exercised in a local Android emulator (or app-unaffected changes are marked N/A).
 - [ ] UI changes include actual, comparable before/after screenshots below using synthetic data.

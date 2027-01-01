@@ -6,9 +6,11 @@ same compiled candidate after merge. Main must never compile a fallback APK.
 
 - `verify-pr` builds debug/release R8 APKs only on ready PRs and explicit manual
   requests. Drafts skip Android work; stale draft events cannot cancel ready builds.
-  Owner pushes to main run only `publish-main`. The owner must also initiate any
-  rerun. Main runs serialize without cancellation. An exact merged PR carrying
-  `release:skip` skips release creation and retains normal PR verification.
+  A separate owner dispatch on main with the exact approved SHA runs
+  `publish-main`. The owner must also initiate any rerun. GitHub runs one approved
+  publication job at a time. A new pending job can replace an earlier pending job.
+  An exact merged PR carrying `release:skip` skips
+  release creation and retains normal PR verification.
 - All unit/helper/integration/device tests, lint and androidTest compilation remain
   local. Retain every test. Hosted builds check source/module guards and packaged
   JNI/navigation/version contracts; do not add hosted test/lint jobs.
@@ -43,17 +45,26 @@ same compiled candidate after merge. Main must never compile a fallback APK.
   never overwrite or retarget them. Never uninstall/clear app data or replace keys.
 - An owner can refresh a candidate through manual dispatch from main with `pr_number`
   (including Dependabot PRs lacking secrets). Refresh before merge when inputs,
-  version or base source change. Artifact retention is three days. Explicit recovery
-  can refresh an expired merged candidate, then rerun only the failed main job.
+  version or base source change. Artifact retention is three days. The owner can
+  refresh an expired merged candidate while its source stays current, then rerun
+  only the failed publication job.
 - Keep strict Gradle configuration caching and one PR cache writer. Cross-run project
   state requires dedicated encryption; never cache its default keystore. No paid
   larger runners, paid cache services or unsigned staging Releases.
 - Run `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`, actionlint and
   local link/shell validation for workflow/helper changes. APK artifact promotion is
-  active; older local-staging/manual-signing delivery remains retired.
+  active. Local staging remains retired.
 - Dependency submission remains separate. Managed workflow/billing/required-check
   settings are administration operations. Verify latest-head CI before claiming
   hosted success; a passing build/release does not authorize merging.
 
 `preview-apk.yml` is a separate manual, read-only build for the selected branch.
-It retains a debug-signed Preview APK for phone testing. See [SDLC](../docs/super-app/SDLC.md#test-a-pull-request-on-your-phone).
+It runs as **Petu Dev APK** and retains a debug-signed Petu Dev build for phone testing.
+Keep the workflow path stable because Android upgrades use its run number. See [SDLC](../docs/super-app/SDLC.md#test-a-pull-request-on-your-phone).
+
+## Petu review
+
+Run [specialist reviews](../tools/review/README.md) from a development session.
+Keep AI inference out of Actions. Readiness stays read-only and reports current
+candidate and landing evidence. Run the local reviewer tests in addition to the
+workflow checks above when changing review tooling.

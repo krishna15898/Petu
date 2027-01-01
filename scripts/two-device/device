@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+case "$1" in
+  Alice) serial=emulator-5554 ;;
+  Bob) serial=emulator-5556 ;;
+  *) echo "Use Alice or Bob" >&2; exit 2 ;;
+esac
+id=$1
+shift
+runadb() { docker exec petu-radio "$PWD/../sdk/platform-tools/adb" -s "$serial" "$@"; }
+case "$1" in
+  prepare)
+    until [[ $(runadb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') = 1 ]]; do
+      [[ $SECONDS -lt 2400 ]] || { tail "$id.log"; exit 1; }
+      sleep 10
+    done
+    runadb shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put system screen_off_timeout 1800000; input keyevent 82'
+    runadb push /petu.apk /data/local/tmp/petu.apk
+    runadb shell pm install -r -t /data/local/tmp/petu.apk
+    runadb shell am start -n com.mrperfectlyfine.petu/.MainActivity ;;
+  shot)
+    [[ $2 =~ ^[A-Za-z0-9_-]+$ ]]
+    mkdir -p "shots/$id"
+    temp=$(mktemp -d "$PWD/shots/$id/capture.XXXXXXXX")
+    runadb emu screenrecord screenshot "$temp"
+    mv "$temp"/Screenshot_*.png "shots/$id/$2.png"
+    rmdir "$temp"
+    echo "$PWD/shots/$id/$2.png" ;;
+  tap)
+    runadb emu event mouse "$2" "$3" 0 1
+    sleep 0.55
+    runadb emu event mouse "$2" "$3" 0 0 ;;
+  people)
+    runadb shell am start -a android.intent.action.VIEW -d petu://settings/people -p com.mrperfectlyfine.petu ;;
+  *) runadb "$@" ;;
+esac
