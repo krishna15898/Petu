@@ -80,8 +80,8 @@ class DevSigning(unittest.TestCase):
                     "962e299f24ba64d168a7c9176050c6a62c9315f757b30343c4f2b0121d05dd20"):
             self.assertIn("dedicated Dev certificate", self.invoke(DEV_CERT_SHA256=pin))
         self.invoke(DEV_KEYSTORE_BASE64="")
-        self.invoke(DEV_KEYSTORE_PASSWORD="incorrect")
-        self.invoke(GITHUB_RUN_NUMBER="24")
+        self.invoke(DEV_KEYSTORE_PASSWORD=secrets.token_hex(20))
+        self.assertIn("Unexpected package or version", self.invoke(GITHUB_RUN_NUMBER="24"))
 
     def test_sign_once(self):
         self.invoke(True, DEV_CERT_SHA256=self.env["DEV_CERT_SHA256"].upper())
