@@ -67,6 +67,7 @@ class FinanceBackupContributor @Inject constructor(
     private val rulePreferences: com.mrperfectlyfine.petu.feature.finance.domain.rules.AnalysisRulePreferences,
 ) : BackupContributor {
     override val domain = "finance"
+    override val restoresProfileIdentity = true
     override val version = 18
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -120,7 +121,13 @@ class FinanceBackupContributor @Inject constructor(
                 pinned.forEach(AnalysisRules::validate)
             }
         }
-        val localId = profiles.ensureDeviceId()
+        val previousId = profiles.ensureDeviceId()
+        val localId = decoded.ownerDeviceId ?: previousId
+        if (decoded.ownerDeviceId != null) {
+            require(UUID.fromString(localId).toString() == localId &&
+                decoded.savedPeople.none { it.deviceId == localId } &&
+                decoded.settlements.none { it.peerId == localId }) { "Invalid backup profile identity." }
+        }
         val groupsNeedingRebind = decoded.pendingSplits
             .filter { it.status != "DELIVERED" }
             .mapTo(mutableSetOf()) { it.groupId }
@@ -171,10 +178,7 @@ class FinanceBackupContributor @Inject constructor(
                     transfer.split.groupId == item.groupId,
             )
             if (transfer.split.senderDeviceId != localId && item.status != "DELIVERED") {
-                // Android Keystore identity is intentionally not exportable. Rebind the
-                // queued transfer to this fresh install's public identity instead of
-                // silently dropping/pausing it forever. The recipient still has to
-                // explicitly save this new installation before it will accept delivery.
+                // Repair legacy queues whose sender differs from the restored profile.
                 val reboundSplit = transfer.split.copy(
                     senderDeviceId = localId,
                     participants = transfer.split.participants.mapIndexed { index, person ->
@@ -196,6 +200,10 @@ class FinanceBackupContributor @Inject constructor(
                     nextAttemptAt = 0,
                     lastError = "Reconnect with this person so they can save this installation before delivery.",
                 )
+            } else if (!ctx.isRollback && localId != previousId && item.status == "PENDING") {
+                // The profile travels, but the recipient must approve this phone's Keystore key.
+                item.copy(attempts = 0, nextAttemptAt = 0,
+                    lastError = "Reconnect with this person so they can save this installation before delivery.")
             } else {
                 item
             }
@@ -252,6 +260,7 @@ class FinanceBackupContributor @Inject constructor(
         budgets.setMonthlyLimit(decoded.monthlyBudgetMinor)
         categories.restore(if (payloadVersion >= 18) decoded.categories else SpendCategoryChoices())
         rulePreferences.setShowCorrectionPrompt(if (payloadVersion >= 16) decoded.showCorrectionPrompt else true)
+        if (localId != previousId) profiles.restoreProfileId(localId)
         localAiScheduler.resumeRestoredPending()
     }
 }

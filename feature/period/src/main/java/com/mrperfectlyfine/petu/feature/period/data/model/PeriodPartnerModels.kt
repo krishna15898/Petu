@@ -92,4 +92,5 @@ data class PeriodPartnerBackup(
     val sent: List<PeriodPartnerSentRecord> = emptyList(),
     val outbox: List<PeriodPartnerDelivery> = emptyList(),
     val receipts: List<PeriodPartnerReceipt> = emptyList(),
+    val installationId: String? = null,
 )

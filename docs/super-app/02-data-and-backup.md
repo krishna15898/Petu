@@ -325,12 +325,12 @@ Saved people retain one portable authority: the existing `finance.savedPeople`
 field at Finance backup version 9. The Finance contributor delegates that slice
 to the common People repository within its database transaction. There is no new
 sharing domain or duplicate Period copy, so old archives follow the same import
-path without relying on contributor order. Domain-specific Period sharing state
+path. The engine restores the profile owner first, independent of Home ordering. Domain-specific Period sharing state
 belongs to Period's contributor; Finance split outbox/receipts remain Finance-owned.
 
 Period version 2 includes both personal records and partner protocol state. Normal
 same-device import preserves current consent, revocation and replay receipts; a
-foreign device identity disconnects links and blocks delivery while retaining
+different installation disconnects links and blocks delivery while retaining
 historical rows. Internal rollback restores the exact staged personal and partner
 state, with no consent merge.
 
@@ -465,10 +465,18 @@ with a reused numeric row id from writing into restored data. Local-model binari
 remain deliberately excluded, so a restored job needs its pinned model downloaded on
 that installation before it can complete.
 
-Fresh-install split restore is special: Android/device identity keys are not exported.
-A pending outgoing split is therefore rebound to the new installation id during
-import and remains pending instead of disappearing. The other person must save the
-new installation again before secure delivery succeeds. Delivered receipts/tombstones
+The random profile UUID travels in the existing Finance `ownerDeviceId` field.
+Restore that contributor first so all apps see the same owner. Existing backups
+with this field keep their identity across phone changes, including split edits
+and settlement groups. Older archives without it keep the destination profile
+and rebind queued splits. Names and photos never establish identity.
+
+Android Keystore keys stay on each phone. Disable nearby sharing on the old
+phone, approve the replacement key on the other person's phone and retry pending
+splits. The backup is a snapshot. It cannot revoke or update an offline copy.
+Period compares the original installation UUID separately (legacy archives use
+the link's local UUID) and requires a fresh invitation on a new phone.
+Delivered receipts/tombstones
 remain the replay authority during ordinary imports so restore cannot duplicate a
 previously accepted split. Internal rollback and interrupted-import recovery restore
 the staged outbox statuses, retry metadata and exact receipt set instead. A delivery

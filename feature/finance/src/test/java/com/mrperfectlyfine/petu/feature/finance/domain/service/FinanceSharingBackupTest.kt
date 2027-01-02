@@ -8,7 +8,8 @@ import com.mrperfectlyfine.petu.core.backup.AutoBackupScheduler
 import com.mrperfectlyfine.petu.core.backup.BackupStateGate
 import com.mrperfectlyfine.petu.core.sharing.data.model.NearbyProfile
 import com.mrperfectlyfine.petu.core.sharing.domain.PeopleRepository
-import com.mrperfectlyfine.petu.core.datastore.profile.LocalProfile
+import com.mrperfectlyfine.petu.core.datastore.DataStoreFactory
+import android.content.ContextWrapper
 import com.mrperfectlyfine.petu.core.datastore.profile.ProfileStore
 import com.mrperfectlyfine.petu.core.miniapp.BackupReadContext
 import com.mrperfectlyfine.petu.core.miniapp.BackupWriteContext
@@ -54,16 +55,22 @@ class FinanceSharingBackupTest {
     private val receiver = "00000000-0000-0000-0000-000000000002"
     private val readContext = object : BackupReadContext { override suspend fun getFile(relativePath: String): File? = null }
     private val writeContext = object : BackupWriteContext { override suspend fun putFile(relativePath: String, source: File) = Unit }
-    private data class Fixture(val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>, val consent: MutableStateFlow<Boolean>, val budget: MutableStateFlow<Long?>, val patterns: MutableStateFlow<List<com.mrperfectlyfine.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern>>, val showCorrectionPrompt: MutableStateFlow<Boolean>, val categories: MutableStateFlow<SpendCategoryChoices>)
+    private data class Fixture(val profiles: ProfileStore, val db: FinanceDatabase, val splits: SharingRepository, val backup: FinanceBackupContributor, val gate: BackupStateGate, val trackedApps: MutableStateFlow<List<TrackedNotificationApp>>, val consent: MutableStateFlow<Boolean>, val budget: MutableStateFlow<Long?>, val patterns: MutableStateFlow<List<com.mrperfectlyfine.petu.feature.finance.domain.ingestion.notification.NotificationTrackingPattern>>, val showCorrectionPrompt: MutableStateFlow<Boolean>, val categories: MutableStateFlow<SpendCategoryChoices>)
 
     private suspend fun fixture(id: String): Fixture {
         val context: Context = RuntimeEnvironment.getApplication()
         val gate = BackupStateGate(context)
         val db = Room.inMemoryDatabaseBuilder(context, FinanceDatabase::class.java).allowMainThreadQueries().build()
         databases.add(db)
-        val profiles = mock<ProfileStore>()
-        whenever(profiles.ensureDeviceId()).thenReturn(id)
-        whenever(profiles.snapshot()).thenReturn(LocalProfile(id, if (id == sender) "Alice" else "Bob", null, true))
+        val phone = object : ContextWrapper(context) {
+            private val root = File(context.filesDir, java.util.UUID.randomUUID().toString())
+            override fun getFilesDir() = root
+            override fun getApplicationContext() = this
+        }
+        val profiles = ProfileStore(phone, DataStoreFactory(phone))
+        profiles.restoreProfileId(id)
+        profiles.saveProfile(if (id == sender) "Alice" else "Bob", null)
+        profiles.setNearbyEnabled(true)
         val consent = mock<FinanceConsentState>()
         val expandedConsent = MutableStateFlow(true)
         whenever(consent.consentGiven).thenReturn(expandedConsent)
@@ -97,6 +104,7 @@ class FinanceSharingBackupTest {
         )
         val people = PeopleRepository(db.peopleDao(), profiles, scheduler, gate)
         return Fixture(
+            profiles,
             db,
             SharingRepository(db, profiles, scheduler, people, gate),
             FinanceBackupContributor(repo, consent, db, profiles, mock(), people, budgets, categories, rulePreferences),
@@ -399,7 +407,7 @@ class FinanceSharingBackupTest {
         assertEquals(original.occurredAt.toEpochMilli(), restored.originalOccurredAtEpochMs)
     }
 
-    @Test fun `new installation rebinds split edit history to the fresh local identity`() = runBlocking {
+    @Test fun `ownerless legacy backup rebinds queued edit history to the current profile`() = runBlocking {
         val from = fixture(sender)
         queued(from)
         val original = from.db.txnDao().getAllSnapshot().single()
@@ -407,7 +415,7 @@ class FinanceSharingBackupTest {
 
         val newSender = "00000000-0000-0000-0000-000000000004"
         val other = fixture(newSender)
-        other.backup.import(from.backup.export(writeContext), from.backup.version, readContext)
+        other.backup.import(JsonObject(from.backup.export(writeContext).jsonObject - "ownerDeviceId"), from.backup.version, readContext)
 
         val restored = other.db.txnDao().getAllSnapshot().single().splitInfoOrNull()!!
         assertEquals(newSender, restored.senderDeviceId)
@@ -420,7 +428,49 @@ class FinanceSharingBackupTest {
         assertEquals(newSender, transfer.split.editHistory.single().participants.first().deviceId)
     }
 
-    @Test fun `new installation restores pending queue under the new local identity`() = runBlocking {
+    @Test fun `one settlement group survives moving to a new phone with a different key and name`() = runBlocking {
+        val samsung = fixture(sender)
+        val krishna = fixture(receiver)
+        val pixel = fixture("00000000-0000-0000-0000-000000000003")
+        val installation = pixel.profiles.installationId()
+        val old = NearbyProfile(sender, "Khushi Samsung", publicKey = testPublicKey(1))
+        krishna.splits.remember(old)
+        krishna.splits.savePerson(sender, old.name)
+        krishna.splits.receiveSplit(old, queued(samsung))
+        val archive = samsung.backup.export(writeContext)
+        pixel.backup.import(archive, samsung.backup.version, readContext)
+        assertEquals(installation, pixel.profiles.installationId())
+        assertEquals(archive.jsonObject["ownerDeviceId"], pixel.backup.export(writeContext).jsonObject["ownerDeviceId"])
+        pixel.profiles.saveProfile("Khushi Pixel", null)
+        val profile = pixel.profiles.snapshot()
+        val migrated = NearbyProfile(profile.deviceId, profile.name, publicKey = testPublicKey(3))
+        krishna.splits.remember(migrated)
+        assertFalse(krishna.db.peopleDao().person(sender)!!.isSaved)
+        krishna.splits.savePerson(sender, migrated.name)
+        pixel.splits.queueSplit(Txn(amountMinor = 200, direction = Direction.DEBIT, merchant = "Tea",
+            category = Category.OTHER, occurredAt = Instant.parse("2026-09-20T10:00:00Z")), listOf(receiver))
+        val fresh = pixel.splits.dueFor(receiver).single()
+        krishna.splits.receiveSplit(migrated, splitJson.decodeFromString(SplitTransfer.serializer(), fresh.payloadJson))
+        val balance = friendBalances(krishna.db.txnDao().getAllSnapshot(), emptyList()).single()
+        assertEquals(sender, balance.peerId)
+        assertEquals(2, balance.entries.size)
+        assertEquals(-17_060L, balance.net.longValueExact())
+        val repository = SettlementRepository(krishna.db, krishna.gate, mock())
+        repository.settle(balance, krishna.gate.captureCommandGeneration())
+        assertTrue(friendBalances(krishna.db.txnDao().splitSnapshot(), krishna.db.settlementDao().snapshot()).isEmpty())
+    }
+
+    @Test fun `invalid backup identity leaves the current profile intact`() = runBlocking {
+        val phone = fixture(sender)
+        val archive = phone.backup.export(writeContext).jsonObject
+        val malformed = JsonObject(archive + ("ownerDeviceId" to kotlinx.serialization.json.JsonPrimitive("bad")))
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { phone.backup.import(malformed, phone.backup.version, readContext) }
+        }
+        assertEquals(sender, phone.profiles.snapshot().deviceId)
+    }
+
+    @Test fun `new installation keeps the original profile and pauses pending delivery`() = runBlocking {
         val from = fixture(sender)
         queued(from)
         val newSender = "00000000-0000-0000-0000-000000000003"
@@ -429,12 +479,12 @@ class FinanceSharingBackupTest {
 
         val restoredTxn = other.db.txnDao().getAllSnapshot().single()
         assertEquals(16_960L, restoredTxn.amountMinor)
-        assertEquals(newSender, restoredTxn.splitInfoOrNull()!!.senderDeviceId)
+        assertEquals(sender, restoredTxn.splitInfoOrNull()!!.senderDeviceId)
 
         val pending = other.db.sharingDao().outboxSnapshot().single()
         assertEquals("PENDING", pending.status)
         val transfer = splitJson.decodeFromString(SplitTransfer.serializer(), pending.payloadJson)
-        assertEquals(newSender, transfer.split.senderDeviceId)
+        assertEquals(sender, transfer.split.senderDeviceId)
         assertTrue(other.splits.dueFor(receiver).isEmpty())
         other.splits.retryPending()
         assertEquals(pending.transferId, other.splits.dueFor(receiver).single().transferId)
@@ -551,6 +601,7 @@ class FinanceSharingBackupTest {
         val before = from.backup.export(writeContext)
 
         // A later contributor fails after Finance has installed attempted-import state.
+        from.profiles.restoreProfileId("00000000-0000-0000-0000-000000000003")
         from.db.sharingDao().markDelivered(transfer.transferId)
         from.db.sharingDao().updateReceipt(stagedReceipt.copy(payloadDigest = "attempted-import-digest"))
         from.db.sharingDao().insertReceipt(ReceivedSplit("attempted-import-only", 100L, 200L, "new-digest"))
@@ -560,6 +611,7 @@ class FinanceSharingBackupTest {
         }
         from.backup.import(before, from.backup.version, rollback)
 
+        assertEquals(sender, from.profiles.snapshot().deviceId)
         assertEquals(stagedPending, from.db.sharingDao().pending(transfer.transferId))
         assertEquals(listOf(stagedReceipt), from.db.sharingDao().receiptSnapshot())
         assertTrue(from.splits.dueFor(receiver).isEmpty())

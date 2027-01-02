@@ -699,7 +699,9 @@ an approval refusal before decryption can omit those fields and pauses the
 owning delivery with its explicit approval state. Bluetooth and NFC approval refusals
 also carry a pinned-key proof bound to that attempt’s encryption nonce.
 
-Discovery combines live routes by Petu device ID and compatible public key.
+Discovery combines live routes by Petu profile UUID (wire field `deviceId`)
+and compatible public key. Backup restore preserves that UUID for settlement
+grouping. It never grants approval to a replacement phone's public key.
 A saved person keeps the same approval as they move between radios. The runtime
 selects one eligible route before a delivery, preferring Wi-Fi for that peer
 and using Bluetooth if the peer has no eligible Wi-Fi route. Without an eligible

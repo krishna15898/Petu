@@ -59,6 +59,8 @@ class BackupEngineRoundTripTest {
         override val version: Int,
         private val exportedNote: String,
         private val exportedFileContent: String,
+        override val restoresProfileIdentity: Boolean = false,
+        private val importOrder: MutableList<String>? = null,
     ) : BackupContributor {
         var importedNote: String? = null
         var importedPayloadVersion: Int? = null
@@ -72,6 +74,7 @@ class BackupEngineRoundTripTest {
         }
 
         override suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext) {
+            importOrder?.add(domain)
             importedNote = (payload as JsonObject)["note"]?.jsonPrimitive?.content
             importedPayloadVersion = payloadVersion
             importedFileContent = ctx.getFile("payload.txt")?.readText()
@@ -113,6 +116,19 @@ class BackupEngineRoundTripTest {
         assertEquals("hello spend", spend.importedNote)
         assertEquals(3, spend.importedPayloadVersion)
         assertEquals("spend file contents", spend.importedFileContent)
+    }
+
+    @Test
+    fun `restore profile before partner consent regardless of app display order`() = runBlocking {
+        val order = mutableListOf<String>()
+        val apps = listOf(
+            FakeContributor("period", 1, "", "", importOrder = order),
+            FakeContributor("finance", 1, "", "", restoresProfileIdentity = true, importOrder = order),
+        )
+        val archive = ByteArrayOutputStream()
+        assertTrue(engine.export(archive, apps, 1) is AppResult.Success)
+        assertTrue(engine.import(ByteArrayInputStream(archive.toByteArray()), apps) is AppResult.Success)
+        assertEquals(listOf("finance", "period"), order)
     }
 
     @Test
