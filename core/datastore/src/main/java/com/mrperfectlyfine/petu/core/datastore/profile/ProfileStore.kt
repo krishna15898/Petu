@@ -49,6 +49,8 @@ class ProfileStore @Inject constructor(
         return profile.first()
     }
 
+    // "device_id" is the historical wire and backup name for the portable profile UUID.
+    // It identifies a person in ledgers, never authenticates an installation.
     suspend fun ensureDeviceId(): String {
         val current = store.data.first()[DEVICE_ID]
         if (!current.isNullOrBlank()) return current
@@ -57,6 +59,22 @@ class ProfileStore @Inject constructor(
             if (prefs[DEVICE_ID].isNullOrBlank()) prefs[DEVICE_ID] = created
         }
         return store.data.first()[DEVICE_ID] ?: created
+    }
+
+    suspend fun installationId(): String {
+        ensureDeviceId()
+        val prefs = store.data.first()
+        return prefs[INSTALLATION_ID] ?: checkNotNull(prefs[DEVICE_ID])
+    }
+
+    suspend fun restoreProfileId(id: String) {
+        require(UUID.fromString(id).toString() == id)
+        ensureDeviceId()
+        store.edit { prefs ->
+            // Before the first migration, the original profile UUID also identified this install.
+            if (prefs[INSTALLATION_ID] == null) prefs[INSTALLATION_ID] = checkNotNull(prefs[DEVICE_ID])
+            prefs[DEVICE_ID] = id
+        }
     }
 
     suspend fun saveProfile(name: String, photoBase64: String?) {
@@ -117,6 +135,7 @@ class ProfileStore @Inject constructor(
     companion object {
         const val MAX_PHOTO_BYTES = 24_576
         const val MAX_PHOTO_BASE64 = 32_768
+        private val INSTALLATION_ID = stringPreferencesKey("installation_id")
         private val DEVICE_ID = stringPreferencesKey("device_id")
         private val NAME = stringPreferencesKey("name")
         private val PHOTO = stringPreferencesKey("photo_base64")

@@ -77,6 +77,7 @@ class PeriodPartnerRepositoryTest {
         whenever(people.savedPerson(any())).thenAnswer { call -> directory.value.firstOrNull { it.deviceId == call.getArgument<String>(0) && it.isSaved } }
         val profiles = mock<ProfileStore>()
         whenever(profiles.profile).thenReturn(MutableStateFlow(LocalProfile(deviceId = profile.deviceId)))
+        whenever(profiles.installationId()).thenReturn(profile.deviceId)
         whenever(profiles.ensureDeviceId()).thenReturn(profile.deviceId)
         val scheduler = mock<AutoBackupScheduler>()
         val preferences = mock<PeriodPreferences>()
@@ -120,6 +121,22 @@ class PeriodPartnerRepositoryTest {
     @After fun close() {
         stores.forEach { it.partners.closeForTest() }
         stores.forEach { it.db.close() }
+    }
+
+    @Test fun `restoring the same profile on another installation does not transfer sharing consent`() = runBlocking {
+        val (original, _) = pair()
+        original.partners.setSharing(original.db.partnerDao().links().single().linkId, true)
+        val archive = original.partners.backup()
+        for (source in listOf(archive, archive.copy(installationId = null))) {
+            val migrated = store(a)
+            migrated.approve(b)
+            whenever(migrated.profileStore.installationId()).thenReturn(c.deviceId)
+            migrated.partners.restore(source)
+            assertEquals(PeriodPartnerLink.DISCONNECTED, migrated.db.partnerDao().links().single().status)
+            assertFalse(migrated.db.partnerDao().links().single().localSharing)
+            migrated.partners.peerApproved(b.deviceId)
+            assertTrue(migrated.partners.dueFor(b.deviceId).isEmpty())
+        }
     }
 
     @Test fun `acceptance is separate and only the inviter can opt in to share history`() = runBlocking {

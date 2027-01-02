@@ -18,6 +18,9 @@ interface BackupContributor {
     /** Version of THIS domain's payload schema. */
     val version: Int
 
+    /** Restore the shared profile before any module reconciles device-local permissions. */
+    val restoresProfileIdentity: Boolean get() = false
+
     suspend fun export(ctx: BackupWriteContext): JsonElement
     suspend fun import(payload: JsonElement, payloadVersion: Int, ctx: BackupReadContext)
 }

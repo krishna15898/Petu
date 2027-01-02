@@ -460,7 +460,7 @@ class PeriodPartnerRepository @Inject constructor(
     }
 
     suspend fun backup(): PeriodPartnerBackup = db.withTransaction {
-        PeriodPartnerBackup(dao.links(), dao.records(), dao.sent(), dao.outbox(), dao.receipts())
+        PeriodPartnerBackup(dao.links(), dao.records(), dao.sent(), dao.outbox(), dao.receipts(), profiles.installationId())
     }
 
     /** Runs within BackupEngine's exclusive gate, including rollback. */
@@ -473,6 +473,9 @@ class PeriodPartnerRepository @Inject constructor(
                 return@withTransaction
             }
             val current = backup()
+            // Legacy backups used the original profile UUID for both roles.
+            fun fromOtherPhone(link: PeriodPartnerLink) =
+                (archive.installationId ?: link.localDeviceId) != current.installationId
             val currentLinks = current.links.associateBy { it.linkId }
             val archivedLinks = archive.links.associateBy { it.linkId }
             val reaffirmConsent = mutableSetOf<String>()
@@ -490,7 +493,7 @@ class PeriodPartnerRepository @Inject constructor(
                 val reconciled = link.copy(remoteConsentRevision = remote.remoteConsentRevision,
                     remoteSharing = remote.remoteSharing && link.status !in listOf(PeriodPartnerLink.ENDED, PeriodPartnerLink.DECLINED))
                 val dataRevision = maxOf(link.nextDataRevision, archived?.nextDataRevision ?: 0)
-                if (link.localDeviceId != local) reconciled.copy(status = if (link.isActive) PeriodPartnerLink.DISCONNECTED else link.status, localSharing = false, nextDataRevision = dataRevision)
+                if (link.localDeviceId != local || (prior == null && fromOtherPhone(link))) reconciled.copy(status = if (link.isActive) PeriodPartnerLink.DISCONNECTED else link.status, localSharing = false, nextDataRevision = dataRevision)
                 else if (prior != null && archived != null && archived.localConsentRevision > prior.localConsentRevision && link.status == PeriodPartnerLink.ACCEPTED) {
                     // Preserve the current choice, but advance beyond every restored
                     // sender revision so an archived enabled choice cannot win remotely.
@@ -512,11 +515,14 @@ class PeriodPartnerRepository @Inject constructor(
                 }
                 versions.maxBy { it.revision }
             }
+            val localTransfers = current.outbox.mapTo(mutableSetOf()) { it.transferId }
             val mergedOutbox = (archive.outbox + current.outbox).associateBy { it.transferId }.values.mapNotNull { item ->
                 val link = byId[item.linkId] ?: return@mapNotNull null
                 val body = PeriodPartnerTransfer.decode(item.payloadJson).body
                 if (link.status in listOf(PeriodPartnerLink.ENDED, PeriodPartnerLink.DECLINED) && body != PeriodPartnerBody.Unlink && body != PeriodPartnerBody.Decline) return@mapNotNull null
-                if (item.senderDeviceId != local) item.copy(status = PeriodPartnerDelivery.FAILED, error = "This restored connection needs a new invitation.") else item
+                if (item.senderDeviceId != local || (fromOtherPhone(link) && item.transferId !in localTransfers)) {
+                    item.copy(status = PeriodPartnerDelivery.FAILED, error = "This restored connection needs a new invitation.")
+                } else item
             }
             dao.clearLinks()
             dao.clearAllRecords()

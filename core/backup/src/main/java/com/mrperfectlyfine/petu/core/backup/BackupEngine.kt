@@ -353,7 +353,7 @@ class BackupEngine @Inject constructor(
             // half-import anymore.
             val readContext = FileBackupReadContext(tempDir, isRollback)
             var restorationFailure: Exception? = null
-            for (contributor in contributors) {
+            for (contributor in contributors.sortedByDescending { it.restoresProfileIdentity }) {
                 val block = envelope.domains[contributor.domain] ?: continue
                 val scopedContext = ScopedBackupReadContext(readContext, contributor.domain)
                 currentCoroutineContext().ensureActive()
