@@ -18,8 +18,7 @@ backup.
 Petu requires Android 10 (API 29) or later. Install [Petu by Mr Perfectly Fine on Google Play](https://play.google.com/store/apps/details?id=com.mrperfectlyfine.petu)
 or use the [latest stable GitHub release](https://github.com/krishna15898/Petu/releases/latest).
 For GitHub, download `petu-release.apk`, `SHA256SUMS`, and `signed-build.json` from
-the same tagged release page. GitHub currently requires repository access to
-download them.
+the same tagged release page. You don't need to sign in to GitHub.
 
 Before installing, put all three files in the same directory and run
 `sha256sum -c SHA256SUMS` on Linux. On macOS, use `shasum -a 256 -c SHA256SUMS`. On Windows, use
@@ -67,7 +66,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 On Windows, run `gradlew.bat :app:assembleDebug` in place of `./gradlew`. For ADB,
 start an emulator or connect an Android device with USB debugging enabled and make
 sure Platform-Tools is on `PATH`. Debug builds use the base application ID and the
-repository's shared development certificate. Use an emulator or a test device
+Android debug key generated on your machine. Use an emulator or a test device
 without an official Petu installation.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the change and configuration workflow,
